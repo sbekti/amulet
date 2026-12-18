@@ -51,6 +51,16 @@ menu "Muse apps"
             Apps stay off until the person turns on Run apps in Settings (or
             the menu): only then is Muse offered the app commands.
 
+    config MUSE_APPS_NAV
+        bool "Apps menu gestures"
+        depends on MUSE_WASM_APPS && MUSE_GADGET_BLE_AUDIO
+        default n
+        help
+            On touch boards with the v1.0 home: a swipe up on the home screen
+            opens the apps list; a swipe up from the bottom edge, or the second
+            button held 2 s, closes the list or the app and goes home (never
+            back to the list). Run apps starts on until the person turns it off.
+
     # The rule in idf_component.yml that pulls in WAMR reads this. Unlike
     # MUSE_WASM_APPS, it's defined on every target, which the component
     # manager needs (a rule naming an undefined option fails the build).

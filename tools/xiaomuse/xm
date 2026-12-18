@@ -8,6 +8,8 @@
 #   xm sim SCENARIO OUT.png [BOARD]  one UI simulator screenshot
 #                                  (esp32/simulator/README.md: scenario keys, boards)
 #   xm idf ARGS...                 idf.py in esp32/
+#   xm app SRC.c                   a WebAssembly app (the SDK's build.py), to
+#                                  tools/xiaomuse/hil/build/ for the device tests
 #   xm shell [ARGS...]             a shell (bash ARGS) in the container
 #
 #   xm bench-setup                 the bench host's venv (esptool, pyserial)
@@ -69,7 +71,7 @@ profile() {
         *) usage ;;
     esac
 }
-build_dir() { MUSE_BENCH=$bench MUSE_XIAOMUSE=1 "$root/esp32/tools/muse/board.sh" dir s3-216; }
+build_dir() { MUSE_BENCH=$bench MUSE_APPS=1 MUSE_XIAOMUSE=1 "$root/esp32/tools/muse/board.sh" dir s3-216; }
 
 # A shell command on the bench host, in its esp32/ copy with the venv first on PATH.
 on_bench() {
@@ -119,7 +121,7 @@ build)
     # token file newer than it. ESP-IDF keeps an existing sdkconfig's values
     # over the overlays', so that sdkconfig goes first. Otherwise build in
     # place, with board.sh's log and token masking.
-    run env MUSE_BENCH=$bench MUSE_XIAOMUSE=1 bash -c '
+    run env MUSE_BENCH=$bench MUSE_APPS=1 MUSE_XIAOMUSE=1 bash -c '
         umask 077   # as board.sh: images and logs hold the SDK token
         b=$(tools/muse/board.sh dir s3-216)
         token=$HOME/.config/muse-gadgets/sdkconfig.sdk_token
@@ -154,6 +156,17 @@ sim)
     echo "$out"
     ;;
 idf) run idf.py "$@" ;;
+app)
+    [ $# -eq 1 ] || usage
+    src=$(realpath "$1")
+    out=$root/tools/xiaomuse/hil/build
+    mkdir -p "$out"
+    # The SDK's pinned Zig (sdk/zig.txt), in a venv in the container's HOME.
+    run bash -c 'v=$HOME/sdk-venv
+        [ -x "$v/bin/python" ] || { python3 -m venv "$v" &&
+            "$v/bin/pip" install -q --require-hashes -r components/muse_apps/sdk/zig.txt; } &&
+        "$v/bin/python" components/muse_apps/sdk/build.py "$1" -o "$2"' _ "$src" "$out/$(basename "${src%.c}").wasm"
+    ;;
 shell) run bash "$@" ;;
 bench-setup)
     sync_tools
@@ -188,7 +201,7 @@ flash | deploy)
     [ "$cmd" = deploy ] && "$0" build "$@"
     sync_tools
     sync_build
-    on_board "MUSE_BENCH=$bench MUSE_XIAOMUSE=1 tools/muse/board.sh flash s3-216 \"\$P\""
+    on_board "MUSE_BENCH=$bench MUSE_APPS=1 MUSE_XIAOMUSE=1 tools/muse/board.sh flash s3-216 \"\$P\""
     ;;
 log) console --secs "${1:-10}" ;;
 console) [ $# -eq 1 ] || usage; console "$1" ;;

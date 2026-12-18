@@ -27,6 +27,9 @@
 #include "muse_local_press.h"
 #include "muse_state.h"
 #include "muse_voice.h"
+#if CONFIG_MUSE_APPS_NAV
+#include "muse_nav_core.h"
+#endif
 #if CONFIG_MUSE_VIDEO
 #include "muse_video.h"
 #endif
@@ -127,9 +130,69 @@ static void on_exit_hold(void *arg)
     }
 }
 
+#if CONFIG_MUSE_APPS_NAV
+/* The bottom-edge swipe home (muse_nav_core.h), over an app and the list alike. LVGL sends an indev
+ * its presses and lifts but not the moves between: a timer samples those. LVGL task. */
+static muse_nav_touch_t s_home_swipe;
+static lv_indev_t *s_home_indev;
+
+static void on_home_press(lv_event_t *e)
+{
+    lv_indev_t *indev = lv_indev_active();
+    if (lv_event_get_code(e) != LV_EVENT_PRESSED || !indev || !atomic_load(&s_open)) {
+        s_home_swipe.armed = false;
+        return;
+    }
+    lv_point_t p;
+    lv_indev_get_point(indev, &p);
+    s_home_indev = indev;
+    muse_nav_down(&s_home_swipe, MUSE_NAV_APP, p.x, p.y, muse_board->height, false);
+    /* Only a touch on the app's own screen, awake: not the keypad, the sleep cover or a card over it. */
+    lv_obj_t *pressed = lv_event_get_param(e);
+    s_home_swipe.armed = s_home_swipe.armed && pressed && s_root &&
+                         lv_obj_get_screen(pressed) == lv_obj_get_screen(s_root) && !muse_state_asleep();
+}
+
+static void home_swipe_tick(lv_timer_t *t)
+{
+    (void)t;
+    if (!s_home_swipe.armed) return;
+    if (!atomic_load(&s_open) || lv_indev_get_state(s_home_indev) != LV_INDEV_STATE_PRESSED) {
+        s_home_swipe.armed = false;
+        return;
+    }
+    lv_point_t p;
+    lv_indev_get_point(s_home_indev, &p);
+    if (muse_nav_move(&s_home_swipe, p.x, p.y) == MUSE_NAV_HOME) {
+        lv_indev_wait_release(s_home_indev);   /* the rest of this touch reaches nothing */
+        ESP_LOGI(TAG, "touch: swipe up from the bottom edge, home");
+        if (s_cbs.exit) s_cbs.exit(MUSE_APP_STOP_USER);
+    }
+}
+
+/* Once, with LVGL's lock held. */
+static void home_swipe_start(void)
+{
+    static bool started;
+    if (started || !muse_board->touch) return;
+    started = true;
+    for (lv_indev_t *i = lv_indev_get_next(NULL); i; i = lv_indev_get_next(i)) {
+        if (lv_indev_get_type(i) == LV_INDEV_TYPE_POINTER) {
+            lv_indev_add_event_cb(i, on_home_press, LV_EVENT_PRESSED, NULL);
+            lv_indev_add_event_cb(i, on_home_press, LV_EVENT_RELEASED, NULL);
+        }
+    }
+    lv_timer_create(home_swipe_tick, LV_DEF_REFR_PERIOD, NULL);
+}
+#endif
+
 int muse_app_view_exit_button(void)
 {
     if (muse_board && muse_board->app_touch_exit) return 0;
+#if CONFIG_MUSE_APPS_NAV
+    /* The talk button's hold is the app's own: BOOT's goes home. */
+    if (muse_board && muse_board->touch) return MUSE_APP_BUTTON_SECONDARY;
+#endif
     return MUSE_APP_BUTTON_PRIMARY;
 }
 
@@ -220,6 +283,9 @@ bool muse_app_view_open(const muse_app_view_cbs_t *cbs)
         esp_timer_stop(s_long_timer);
         esp_timer_stop(s_exit_timer);
         atomic_store(&s_open, true);
+#if CONFIG_MUSE_APPS_NAV
+        home_swipe_start();
+#endif
         /* A call or the video view that started meanwhile found no view to
          * stop (each checks after it's on, we after we are): a call's hang-up
          * buttons stay its own, and the video keeps the screen. */

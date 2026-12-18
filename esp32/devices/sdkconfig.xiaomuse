@@ -50,3 +50,8 @@ CONFIG_MUSE_UI_PANEL_TYPE=y
 # edge held down, at once (components/muse/muse_orient_core.h).
 CONFIG_MUSE_MOTION_GESTURES=y
 CONFIG_MUSE_AUTO_ROTATE=y
+
+# WebAssembly apps (xm builds with devices/sdkconfig.muse-apps too) reached like a watch's:
+# swipe up on the home screen for the apps list, swipe up from the bottom edge or hold
+# BOOT 2 s to go home; Run apps starts on.
+CONFIG_MUSE_APPS_NAV=y

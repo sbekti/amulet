@@ -86,7 +86,12 @@ icon under BOOT.
   its IRQ isn't wired to the ESP32, PWR can't wake the chip from light sleep: a
   quick press while the screen is off is ignored, so use KEY3 to wake it.
   Holding KEY3 and PWR together keeps one turn going until both are released.
-- **BOOT (GPIO0):** the aux button.
+- **BOOT (GPIO0):** the aux button. In an app or the apps list, held 2 s it goes home.
+- **Apps** (`CONFIG_MUSE_APPS_NAV`; xm builds with `devices/sdkconfig.muse-apps`): swipe up
+  on the home screen for the apps list; swipe down on it, or up from the bottom edge
+  (40 px), or hold BOOT 2 s to go home. Closing an app stops it: there are no background
+  apps. The list closes itself after 30 s. Run apps starts on. `xm app SRC.c` builds an
+  app (the SDK's `build.py` and its pinned Zig) for the device tests.
 - Replies from Muse are text and show as captions; there is no spoken output
   yet (see `../README.md`, "Replies from Muse are text").
 - The RTC and TF card are not integrated. The IMU serves Lift to wake and Face-down quiet

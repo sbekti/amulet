@@ -117,6 +117,9 @@ extern uint16_t muse_pixel_cell_rgb565(int x, int y) __attribute__((weak));
 #if CONFIG_MUSE_APP_VIEW
 #include "muse_app_view.h"
 #endif
+#if CONFIG_MUSE_APPS_NAV
+#include "muse_nav_core.h"
+#endif
 #if CONFIG_MUSE_WATCHER_CAMERA
 #include "boards/watcher_camera.h"
 #endif
@@ -2982,11 +2985,55 @@ static void swipe_down(void)
     s_swipe_told = false;
 }
 
+#if CONFIG_MUSE_APPS_NAV
+static bool passcode_busy(void);
+static muse_nav_touch_t s_apps_swipe;
+
+/* The home screen as it is when nothing else owns a vertical drag, unlocked and
+ * between turns and calls, with apps on. LVGL task. */
+static bool apps_swipe_allowed(void)
+{
+    return s_home && volume_swipe_allowed() && !muse_passcode_locked() && !muse_passcode_ui_covering() &&
+           !passcode_busy() && muse_settings_apps_on() && !muse_app_view_is_open();
+}
+
+/* Swipe up on the home screen: the apps list (muse_nav_core.h). LVGL sends an indev
+ * its presses and lifts but not the moves between: swipe_tick samples those. */
+static void on_apps_press(lv_event_t *e)
+{
+    lv_point_t p;
+    lv_indev_get_point(s_indev, &p);
+    if (lv_event_get_code(e) == LV_EVENT_PRESSED) {
+        lv_obj_t *pressed = lv_event_get_param(e);   /* not a card or keypad over the face */
+        muse_nav_down(&s_apps_swipe, MUSE_NAV_FACE, p.x, p.y, s_h, false);
+        s_apps_swipe.armed = s_apps_swipe.armed && pressed && lv_obj_get_screen(pressed) != lv_layer_top() &&
+                             lv_obj_get_screen(pressed) != lv_layer_sys() && apps_swipe_allowed();
+    } else {
+        s_apps_swipe.armed = false;
+    }
+}
+
+static void apps_swipe_sample(void)
+{
+    lv_point_t p;
+    lv_indev_get_point(s_indev, &p);
+    /* Again as it fires: a talk turn or a call may have started since the touch went down. */
+    if (muse_nav_move(&s_apps_swipe, p.x, p.y) == MUSE_NAV_OPEN && apps_swipe_allowed()) {
+        drop_held_touch();   /* the hold region and the pages let go of it, with no click */
+        ESP_LOGI(TAG, "touch: swipe up, the apps list");
+        muse_app_view_home();
+    }
+}
+#endif
+
 static void swipe_tick(lv_timer_t *t)
 {
     (void)t;
     if (s_indev && lv_indev_get_state(s_indev) == LV_INDEV_STATE_PRESSED) {
         swipe_sample();
+#if CONFIG_MUSE_APPS_NAV
+        apps_swipe_sample();
+#endif
     }
 }
 
@@ -3404,6 +3451,10 @@ static void build_overlays(void)
             lv_indev_add_event_cb(s_indev, on_swipe_click, TAPS[i], NULL);
         }
         lv_timer_create(swipe_tick, LV_DEF_REFR_PERIOD, NULL);   /* a sample per LVGL read while down */
+#if CONFIG_MUSE_APPS_NAV
+        lv_indev_add_event_cb(s_indev, on_apps_press, LV_EVENT_PRESSED, NULL);
+        lv_indev_add_event_cb(s_indev, on_apps_press, LV_EVENT_RELEASED, NULL);
+#endif
     }
 
     /* The mic ring (muse_mic_ring.h): painted into every area on its way to

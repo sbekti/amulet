@@ -17,6 +17,7 @@ the port there over SSH. Builds run in the dev container on this machine.
 | `xm console '>WORD'` | one console line and the board's answer |
 | `xm log [SECS]`, `xm heap` | the log for a while; the next heartbeat |
 | `xm shot OUT.png` | the screen as LVGL drew it |
+| `xm app SRC.c` | builds a WebAssembly app into `tools/xiaomuse/hil/build/` (the apps tests need `hello.wasm`) |
 
 Each `xm` call costs a few seconds (rsync and SSH). A flow of more than one or two
 steps belongs in a test under `tools/xiaomuse/hil`, which runs in one SSH session.
@@ -42,6 +43,9 @@ screenshot as base64 lines). Read `esp32/components/muse/muse_input.c` for the r
   (`muse_orient_core.h`: +x right, +y up, +z out of the face).
 - `>press=X,Y[,X2,Y2,MS]`: a touch on Muse's own screen, in LVGL coordinates. `>touch=` is a phone app's stream, not the screen.
 - `>key=aux`: BOOT. On a sleeping screen it only wakes it. `>key=talk[,MS]` starts a voice turn: don't use it to wake.
+- `>app.status` (`@app {…"state":"running|launcher|idle"…}`), `>app.list`, `>app.run=ID`, `>app.stop`,
+  `>app.launcher`, `>app.press=talk|second,down|up` (the buttons as the app view gets them). Installing
+  over USB: `esp32/tools/muse/app.py --install-file` on the bench host, or `install()` in `test_apps.py`.
 - The heartbeat `hb t=…` comes every 5 s (every 60 s while unpaired): link state, then
   `int=free/largest min=… dma=free/largest`.
 
@@ -70,3 +74,6 @@ Add `test_*.py` to `tools/xiaomuse/hil`. The `board` fixture (`conftest.py`) giv
 `press(x, y)`, `heartbeat()`, `status()`, `user_settings()`, `screen()`, `shot(name)`.
 Wait for an answer the board logs rather than sleeping, where one exists. Tests run in file order; `test_board.py` restarts the
 board first.
+
+`test_apps.py`'s `apps` fixture gives a board with Hello installed and no app open, plus
+`drag(board, x1, y1, x2, y2)` (a `>press=` drag), `app_status`, `running` and `launcher_open`.

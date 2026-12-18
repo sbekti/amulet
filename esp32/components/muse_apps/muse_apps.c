@@ -1538,7 +1538,11 @@ static void handle_stop(const req_t *r)
     if (r->o.from == MUSE_APPS_FROM_VIEW) {
         if (r->reason == GADGET_STOP_USER) {   /* the power key: an app goes back where it came from */
             if (s_app.running) {
+#if CONFIG_MUSE_APPS_NAV
+                bool back = false;   /* every way out goes home */
+#else
                 bool back = s_app.from_launcher;
+#endif
                 stop(GADGET_STOP_USER, NULL, back);
                 if (back) {
                     show_launcher(NULL);
