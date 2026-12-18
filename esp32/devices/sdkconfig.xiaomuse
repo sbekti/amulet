@@ -16,3 +16,31 @@ CONFIG_MUSE_PERF=n
 # and the Watcher do: only the CPU touches them. Without it, DMA-capable RAM
 # stayed 17 bytes short of link.register's 16 KB even with the profilers off.
 CONFIG_MUSE_STATIC_BUFFERS_IN_PSRAM=y
+
+# The Muse Gadgets profile, as the 1.75C's (devices/sdkconfig.muse-waveshare-s3-175c-gadget),
+# less its product names (the board's stay, as above) and its optional Opus and avatar face.
+# musegadgets BLE audio, and with it the Gadgets UI: the v1.0 home, its icons and the
+# passcode lock (components/muse/muse_home_ui.h).
+CONFIG_MUSE_GADGET_BLE_AUDIO=y
+# The app tasks' stacks in PSRAM, for Wi-Fi, BLE audio and the Muse session together
+# (the static buffers already are, above).
+CONFIG_MUSE_STACKS_IN_PSRAM=y
+# Both watchdogs and the boot guard (a crash loop ends in SAFE mode), as on every BLE
+# gadget profile.
+CONFIG_ESP_INT_WDT=y
+CONFIG_ESP_INT_WDT_TIMEOUT_MS=1500
+CONFIG_ESP_INT_WDT_CHECK_CPU1=y
+CONFIG_ESP_TASK_WDT_EN=y
+CONFIG_ESP_TASK_WDT_INIT=y
+CONFIG_ESP_TASK_WDT_PANIC=y
+CONFIG_ESP_TASK_WDT_TIMEOUT_S=15
+CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU0=y
+CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU1=y
+CONFIG_MUSE_BOOTGUARD=y
+# ATT MTU 247: a full 244-byte write is one link-layer packet.
+CONFIG_BT_NIMBLE_ATT_PREFERRED_MTU=247
+
+# The Gadgets UI's type made for a 480 px panel (components/muse/fonts/type), as the
+# ESP-Mosaico's: the home's large time, Settings and the passcode in their reference
+# sizes instead of LVGL's built-in Montserrat. About 134 KB of flash.
+CONFIG_MUSE_UI_PANEL_TYPE=y

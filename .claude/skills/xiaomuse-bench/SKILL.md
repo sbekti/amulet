@@ -27,15 +27,20 @@ Lines starting with `>` are commands; a single character is a key hook (`p`: a
 screenshot as base64 lines). Read `esp32/components/muse/muse_input.c` for the rest.
 
 - `>status`: one `@status {...}` JSON line: Wi-Fi, link, volume, speaker, mic gain, brightness, sleep.
+- `>volume=N`, `>speaker=0|1`, `>mic_gain=N`, `>brightness=N`, `>sleep=S`: the app's settings commands
+  (muse_ble.c), answered `muse_ble: cmd … -> ok`. The safe way to set or restore a setting.
 - `>wake` / `>wake?`: the screen on / `screen awake|asleep|dark`.
 - `>restart`: a planned restart; the port stays open through it.
-- `>page=settings`: Settings home. It counts as input for the menu's 30 s close.
-- `>ui.settings=PAGE`: a Settings page (wifi, sound, display, battery, about, ...). It doesn't count as input.
-- `>ui=face`: back to the face.
+- `>page=face|settings|settings/PAGE`: there at once (PAGE: wifi, sound, display, battery, about,
+  passcode, ...), logged `mg.bench: page …`, and it counts as input for the menu's 30 s close.
+  Prefer it to `>ui=…` and `>ui.settings=…`, which don't count as input and didn't leave Settings here.
+- `>pass`, `>pass lock`, `>pass clear`: the passcode's state (`@pass on locked tries=0 wait=0` or
+  `@pass off`), lock now, erase the passcode. No word unlocks. `>tap=pass.N` presses keypad keys.
 - `>tap=set.NAME`: a named control on the open page, such as `set.back`, `set.rot.2`, `set.rot.confirm`.
 - `>press=X,Y[,X2,Y2,MS]`: a touch on Muse's own screen, in LVGL coordinates. `>touch=` is a phone app's stream, not the screen.
 - `>key=aux`: BOOT. On a sleeping screen it only wakes it. `>key=talk[,MS]` starts a voice turn: don't use it to wake.
-- The heartbeat `hb t=…` comes every 5 s: link state, then `int=free/largest min=… dma=free/largest`.
+- The heartbeat `hb t=…` comes every 5 s (every 60 s while unpaired): link state, then
+  `int=free/largest min=… dma=free/largest`.
 
 ## Rules
 
@@ -46,14 +51,19 @@ screenshot as base64 lines). Read `esp32/components/muse/muse_input.c` for the r
 - Only one reader on the port at a time: two split the stream between them.
 - A press or tap on a sleeping screen is refused: `>wake` first.
 - Settings closes 30 s after the last input; the screen sleeps after Settings > Display's timeout.
-- Screenshots are LVGL's frame. They don't show the panel's own rotation (MADCTL), a
-  flash on the glass, or anything heard. For those, ask the user.
+- Screenshots are LVGL's active screen. They don't show its top layer (the passcode keypad,
+  the wait screen, toasts), the panel's own rotation (MADCTL), a flash on the glass, or
+  anything heard. For those, ask the user.
+- The firmware is the Gadgets profile. A board set up from Wi-Fi-only firmware loses its
+  pairing and settings on a gadget build's first boot (no proof key: main/app.c), so warn
+  the user before flashing such a board; they re-pair with the Muse app.
+- Ask the user not to touch the board during `xm hil`: a real touch fails the settings check.
 - The board needs a powered USB hub: a laptop port browns it out when the screen and Wi-Fi start together.
 
 ## Writing a device test
 
 Add `test_*.py` to `tools/xiaomuse/hil`. The `board` fixture (`conftest.py`) gives:
-`send(line)`, `ask(line, regex)`, `expect(regex, timeout)`, `heartbeat()`, `status()`,
-`user_settings()`, `screen()`, `shot(name)`. Wait for an answer the board logs rather
-than sleeping, where one exists. Tests run in file order; `test_board.py` restarts the
+`send(line)`, `ask(line, regex)`, `expect(regex, timeout)`, `go(page)`, `tap(control)`,
+`press(x, y)`, `heartbeat()`, `status()`, `user_settings()`, `screen()`, `shot(name)`.
+Wait for an answer the board logs rather than sleeping, where one exists. Tests run in file order; `test_board.py` restarts the
 board first.

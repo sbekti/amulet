@@ -9,6 +9,7 @@ import re
 import struct
 import sys
 import termios
+import time
 import zlib
 from pathlib import Path
 
@@ -21,6 +22,8 @@ from snap import decode_snapshot  # noqa: E402
 HEARTBEAT = (r"hb t=\d+s .*?wifi=(\w+) ws=(\w+) raw=(\w+) .*?"
              r"int=(\d+)K/(\d+)K min=(\d+)K dma=(\d+)K/(\d+)K")
 USER_SETTINGS = ("volume", "speaker", "mic_gain", "brightness", "sleep")
+RENDER_S = 1.0   # a page switch is drawn on the UI task's next frames
+PRESS_S = 0.3   # a tap takes ~80 ms; the next one sent sooner is refused as busy
 SHOT_TIMEOUT_S = 20   # 480x480 RGB565 as base64 lines: about 3 s over USB Serial/JTAG
 
 
@@ -59,7 +62,24 @@ class Board:
         self.send(line)
         return self.expect(answer, timeout)[1]
 
-    def heartbeat(self, timeout: float = 15) -> dict:
+    def go(self, page: str):
+        """page=face|settings|settings/<page>: there at once, as input for the menu's 30 s close."""
+        self.ask(f">page={page}", rf"mg.bench: page {re.escape(page)}\r?\n")
+        time.sleep(RENDER_S)
+
+    def tap(self, control: str):
+        """A named control (tap= in muse_input.c), as a finger: fails unless it was on the screen and pressed."""
+        what = "a passcode key" if control.startswith("pass.") else control   # mg.bench never names a key
+        outcome = self.ask(f">tap={control}", rf"tap {re.escape(what)}: (.+?)\r?\n").group(1)
+        assert outcome.startswith("pressed"), f"tap {control}: {outcome}"
+        time.sleep(PRESS_S)
+
+    def press(self, x: int, y: int):
+        outcome = self.ask(f">press={x},{y}", r"press \d+ ms: (.+?)\r?\n").group(1)
+        assert outcome.startswith("pressed"), f"press {x},{y}: {outcome}"
+        time.sleep(PRESS_S)
+
+    def heartbeat(self, timeout: float = 65) -> dict:   # every 5 s, or 60 s while unpaired
         m = self.expect(HEARTBEAT, timeout)[1]
         link = dict(zip(("wifi", "ws", "raw"), m.groups()[:3]))
         heap = zip(("int_free", "int_largest", "int_min", "dma_free", "dma_largest"), m.groups()[3:])

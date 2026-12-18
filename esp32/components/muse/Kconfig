@@ -632,7 +632,7 @@ menu "Muse"
     config MUSE_UI_PANEL_TYPE
         bool "UI type drawn at the panel's size"
         depends on MUSE_ENABLED && !MUSE_UI_FREEINK
-        depends on MUSE_BOARD_M5STACK_STOPWATCH || MUSE_BOARD_ESP_MOSAICO || MUSE_BOARD_SENSECAP_WATCHER || MUSE_BOARD_WAVESHARE_C6_18
+        depends on MUSE_BOARD_M5STACK_STOPWATCH || MUSE_BOARD_ESP_MOSAICO || MUSE_BOARD_SENSECAP_WATCHER || MUSE_BOARD_WAVESHARE_C6_18 || MUSE_BOARD_WAVESHARE_S3_216
         default n
         help
             The home, Settings and passcode screens in Montserrat Medium

@@ -11,7 +11,7 @@ DMA_LARGEST_FLOOR = 16 * 1024
 # The lowest internal free since boot: 17 KiB measured after the PSRAM move; 0 starved the link before it.
 INT_MIN_FLOOR = 8 * 1024
 SETTINGS_PAGES = ("home", "wifi", "sound", "display", "battery", "about")
-RENDER_S = 1.0   # a bench page switch is applied on the UI task's next frames
+RENDER_S = 1.0   # a page switch is drawn on the UI task's next frames
 
 
 def test_boot_is_clean(board):
@@ -39,17 +39,12 @@ def test_wifi_is_reported(board):
 
 def test_settings_pages_open(board):
     board.ask(">wake", "@wake")
-    board.send(">ui=face")
-    time.sleep(RENDER_S)
+    board.go("face")
     shots = {"face": board.shot("face")}
     for page in SETTINGS_PAGES:
-        # Settings closes after 30 s without input. page= counts as input (ui.settings= doesn't), and presses
-        # nothing: a press would land on whatever page is still showing.
-        board.ask(">page=settings", "mg.bench: page settings")
-        board.send(f">ui.settings={page}")
-        time.sleep(RENDER_S)
+        board.go("settings" if page == "home" else f"settings/{page}")
         shots[page] = board.shot(f"settings-{page}")
-    board.send(">ui=face")
+    board.go("face")
     same = [(a, b) for a in shots for b in shots if a < b and shots[a] == shots[b]]
     assert not same, f"pages that look the same: {same}"
 
