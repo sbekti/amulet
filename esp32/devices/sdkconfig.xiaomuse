@@ -4,3 +4,15 @@
 #
 # Keep CONFIG_MUSE_DEVICE_MODEL_ID and CONFIG_HOMEHUB_BLE_NAME_PREFIX as the
 # board's: the Muse app finds and pairs gadgets by them.
+
+# The bench overlay's two profilers, off: their static buffers take about
+# 10 KB of internal RAM (muse_lv_profiler 5.4 KB, muse_perf's task 4.3 KB),
+# and without it DMA-capable RAM fell to 5 KB, too little for the tunnel's
+# link.register (16 KB). Turn CONFIG_MUSE_PERF back on for a timing session.
+CONFIG_LV_USE_PROFILER=n
+CONFIG_MUSE_PERF=n
+
+# The avatar's and audio's static buffers (about 17 KB) in PSRAM, as the 1.75C
+# and the Watcher do: only the CPU touches them. Without it, DMA-capable RAM
+# stayed 17 bytes short of link.register's 16 KB even with the profilers off.
+CONFIG_MUSE_STATIC_BUFFERS_IN_PSRAM=y
