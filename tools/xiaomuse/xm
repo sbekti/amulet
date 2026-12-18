@@ -20,6 +20,8 @@
 #   xm tap CONTROL | press X,Y[,X2,Y2,MS] | key NAME[,MS]   inject input (bench builds)
 #   xm shot OUT.png                the panel as it is (bench builds)
 #   xm heap                        the next heartbeat: internal, DMA and PSRAM free
+#   xm hil [PYTEST ARGS...]        the device tests (tools/xiaomuse/hil) on a dev build;
+#                                  report, logs and shots in ~/.cache/xiaomuse/hil
 #
 # The container runs as you (user xm), with the repository at its own path and
 # HOME in ~/.cache/xiaomuse/home (ccache, component cache). Your SDK token directory,
@@ -41,7 +43,7 @@ bench_repo=.cache/xiaomuse/repo        # on the bench host, from its HOME
 bench_venv=.local/share/xiaomuse/venv
 ssh_opts=(-o BatchMode=yes -o ControlMaster=auto -o "ControlPath=$cache/ssh-%C" -o ControlPersist=60)
 
-usage() { sed -n '5,24s/^# \{0,1\}//p' "$0" >&2; exit 2; }
+usage() { sed -n '5,26s/^# \{0,1\}//p' "$0" >&2; exit 2; }
 
 mount_dir() { mounts+=(-v "$1:$1"); }
 
@@ -89,7 +91,7 @@ quote() { printf '%q ' "$@"; }
 sync_tools() {
     mkdir -p "$cache"
     (cd "$root" && rsync -a --delete --relative --mkpath --exclude __pycache__ -e "ssh ${ssh_opts[*]}" \
-        esp32/tools tools/xiaomuse/bench "$bench_host:$bench_repo/")
+        esp32/tools tools/xiaomuse/bench tools/xiaomuse/hil "$bench_host:$bench_repo/")
 }
 
 # The images of the last build, as its flash_args lists them.
@@ -192,6 +194,16 @@ log) console --secs "${1:-10}" ;;
 console) [ $# -eq 1 ] || usage; console "$1" ;;
 tap | press | key) [ $# -eq 1 ] || usage; console ">$cmd=$1" ;;
 heap) console --until 'hb t=' --secs 40 ;;
+hil)
+    sync_tools
+    out=.cache/xiaomuse/hil   # on the bench host, from its HOME
+    rc=0
+    on_board "rm -rf ~/$out && python -m pytest ../tools/xiaomuse/hil --port \"\$P\" --out ~/$out/shots \
+        --root-logdir ~/$out/logs --junitxml ~/$out/report.xml -q $(quote "$@")" || rc=$?
+    rsync -a --delete -e "ssh ${ssh_opts[*]}" "$bench_host:$out/" "$cache/hil/"
+    echo "$cache/hil"
+    exit $rc
+    ;;
 shot)
     [ $# -eq 1 ] || usage
     sync_tools

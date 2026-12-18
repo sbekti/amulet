@@ -1,4 +1,8 @@
 # The bench host's venv (xm bench-setup): what board.sh flash, flash_backup.py,
-# shot.py and console.py need, at the versions ESP-IDF v6.0.3 ships.
+# shot.py and console.py need, at the versions ESP-IDF v6.0.3 ships, and xm hil's
+# pytest-embedded (Espressif's on-target test framework).
 esptool==5.3.1
 pyserial==3.5
+pytest==9.2.0
+pytest-embedded==2.12.0
+pytest-embedded-serial==2.12.0
