@@ -47,6 +47,16 @@
 #include "muse_pmu.h"
 #include "muse_lvgl_hold.h"
 
+#if CONFIG_MUSE_MOTION_GESTURES
+#include "qmi8658_motion.h"
+
+/* The QMI8658 (0x6b) on the shared I2C bus. */
+static esp_err_t motion_enable(bool enable)
+{
+    return muse_qmi8658_enable(bsp_i2c_get_handle(), enable);
+}
+#endif
+
 static const char *TAG = "board";
 
 #define DRAW_BUF_LINES 118 /* four bands to the screen (muse_lcd_bands.h) */
@@ -493,6 +503,10 @@ static muse_board_t s_board = {
     .read_power = muse_pmu_read_power,
     .charged = MUSE_CHARGED_DONE,   /* the AXP2101's charge-done state */
     .power_off = muse_pmu_power_off,
+#if CONFIG_MUSE_MOTION_GESTURES
+    .motion_enable = motion_enable,
+    .motion_read = muse_qmi8658_read,
+#endif
     .safe_key = safe_key,
 };
 

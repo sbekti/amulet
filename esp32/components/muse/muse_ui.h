@@ -138,6 +138,13 @@ bool muse_ui_update_prompt_shown(void);
 bool muse_ui_card_shown(void);
 /* The Settings > Display > Rotation row the screen runs: the saved one once the board applied it at boot, else 0. */
 int muse_ui_rotation(void);
+#if CONFIG_MUSE_AUTO_ROTATE
+/* Turns the screen now (LVGL's task, the display lock held): the board's set_rotation, then a full redraw. False if
+ * the board refused it (the screen stays as it was). */
+bool muse_ui_set_rotation_live(int quarter_turns);
+/* Any task: auto-rotate's next turn, applied on LVGL's task while the screen is on. */
+void muse_ui_request_turn(int quarter_turns);
+#endif
 #if CONFIG_LV_USE_SNAPSHOT
 /* Bench-only, from any task: select the touch tile without pretending a/s
  * are touch-menu navigation. No effect on non-touch boards. */

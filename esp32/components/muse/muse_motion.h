@@ -28,6 +28,11 @@ uint32_t muse_motion_poll_ms(void);
 /* Transient playback suppression; never writes the saved speaker setting. */
 bool muse_motion_quiet(void);
 void muse_motion_status(void);
+#if CONFIG_MUSE_AUTO_ROTATE
+/* Bench (motion.accel=X,Y,Z): this sample, in the screen's frame (muse_orient_core.h), in place of the sensor's
+ * for the next 3 s. */
+void muse_motion_override(int x, int y, int z);
+#endif
 #else
 static inline bool muse_motion_quiet(void) { return false; }
 #endif

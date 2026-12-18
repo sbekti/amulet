@@ -84,6 +84,9 @@ static int s_brightness_min = 10;   /* muse_settings_set_brightness_min */
 static atomic_bool s_voice_notes;
 #if CONFIG_MUSE_MOTION_GESTURES
 static atomic_bool s_lift_wake, s_face_down_quiet;
+#if CONFIG_MUSE_AUTO_ROTATE
+static atomic_bool s_rotation_auto = true;
+#endif
 #endif
 #if CONFIG_MUSE_APP_VIEW
 static bool s_apps_on;
@@ -202,6 +205,9 @@ esp_err_t muse_settings_init(void)
 #if CONFIG_MUSE_MOTION_GESTURES
     if (nvs_get_u8(s_nvs, "lift_wake", &b) == ESP_OK) atomic_store(&s_lift_wake, b != 0);
     if (nvs_get_u8(s_nvs, "face_quiet", &b) == ESP_OK) atomic_store(&s_face_down_quiet, b != 0);
+#endif
+#if CONFIG_MUSE_AUTO_ROTATE
+    if (nvs_get_u8(s_nvs, "rot_auto", &b) == ESP_OK) atomic_store(&s_rotation_auto, b != 0);
 #endif
 #if CONFIG_MUSE_UI_THEME
     b=MUSE_THEME_AUTO;load_u8("ui_theme_v1",&b);
@@ -432,6 +438,14 @@ void muse_settings_set_face_down_quiet(bool on)
 {
     atomic_store(&s_face_down_quiet, on);
     save_u8("face_quiet", on);
+}
+#endif
+#if CONFIG_MUSE_AUTO_ROTATE
+bool muse_settings_rotation_auto(void) { return atomic_load(&s_rotation_auto); }
+void muse_settings_set_rotation_auto(bool on)
+{
+    atomic_store(&s_rotation_auto, on);
+    save_u8("rot_auto", on);
 }
 #endif
 

@@ -40,7 +40,8 @@ which pulls in `waveshare/esp_lcd_touch_cst9217`.
 | I2C bus (shared) | SCL 14, SDA 15: touch, codecs, AXP2101, PCF85063, QMI8658 |
 | Audio | ES8311 speaker codec and ES7210 dual mic ADC. I2S MCLK 42, BCLK 9, LRCK 45, speaker data 8, mic data 10, amp enable 46 |
 | Power | AXP2101. DCDC1 is VCC3V3 and ALDO1 is the codecs' A3V3; the schematic leaves the other rails unconnected. Its IRQ line is not wired to the ESP32 |
-| Other, not used by Muse | PCF85063 RTC (INT 13), QMI8658 IMU (INT1 17, INT2 21), TF slot on SPI (CMD 1, CLK 2, D0 3, CS 41) |
+| IMU | QMI8658 at 0x6b (INT1 17, INT2 21, not used: it is polled), read only with `CONFIG_MUSE_MOTION_GESTURES` |
+| Other, not used by Muse | PCF85063 RTC (INT 13), TF slot on SPI (CMD 1, CLK 2, D0 3, CS 41) |
 
 ## Build and flash
 
@@ -88,7 +89,8 @@ icon under BOOT.
 - **BOOT (GPIO0):** the aux button.
 - Replies from Muse are text and show as captions; there is no spoken output
   yet (see `../README.md`, "Replies from Muse are text").
-- The IMU, RTC and TF card are not integrated.
+- The RTC and TF card are not integrated. The IMU serves Lift to wake and Face-down quiet
+  (`CONFIG_MUSE_MOTION_GESTURES`) and Settings > Display > Rotation > Auto (`CONFIG_MUSE_AUTO_ROTATE`).
 - Touch is single-point only (LVGL gesture recognition is off).
 
 ## Notes for maintainers
@@ -104,6 +106,10 @@ icon under BOOT.
 - Settings > Display > Rotation turns the picture with the CO5300's own
   addressing (MADCTL, as on the StopWatch), so video follows; touch turns with
   the touch driver's flags, and the key icons move to the edge the keys are on.
+  With `CONFIG_MUSE_AUTO_ROTATE` a turn applies at once, without the restart.
+- The QMI8658's axes match the motion frame as mounted (+x right, +y up, +z out
+  of the face, with rotation 0 upright), so the board passes its readings
+  through unchanged.
 - The CO5300 needs even-aligned update windows. Brightness is the panel's
   command `0x51`; sleep is plain `SLPIN`/`SLPOUT` (`0x10`/`0x11`), because the
   driver's own sleep enters deep standby and its wake pulses the reset line,

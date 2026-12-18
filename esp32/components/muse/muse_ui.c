@@ -562,6 +562,41 @@ int muse_ui_rotation(void)
 {
     return s_rotation;
 }
+
+#if CONFIG_MUSE_AUTO_ROTATE
+static atomic_int s_turn_requested = -1;
+
+bool muse_ui_set_rotation_live(int quarter_turns)
+{
+    if (!muse_board->set_rotation || !muse_board->set_rotation(quarter_turns)) {
+        return false;
+    }
+    s_rotation = quarter_turns;
+    /* The panel shows its memory turned until the next frame: draw all of it again. */
+    lv_obj_invalidate(lv_screen_active());
+    return true;
+}
+
+void muse_ui_request_turn(int quarter_turns)
+{
+    atomic_store(&s_turn_requested, quarter_turns & 3);
+}
+
+/* A dark screen keeps the request until it lights; a fixed turn chosen meanwhile (Auto off) drops it. */
+static void turn_tick(void)
+{
+    if (atomic_load(&s_turn_requested) < 0 || muse_state_asleep() || muse_ui_dark()) {
+        return;
+    }
+    int q = atomic_exchange(&s_turn_requested, -1);
+    if (!muse_settings_rotation_auto()) {
+        return;
+    }
+    if (q >= 0 && q != s_rotation && !muse_ui_set_rotation_live(q)) {
+        ESP_LOGW(TAG, "auto-rotate: the screen refused %d degrees", q * 90);
+    }
+}
+#endif
 #if LV_USE_SNAPSHOT
 static volatile bool s_bench_demo;
 void muse_ui_bench_demo(bool enabled)
@@ -4474,6 +4509,9 @@ static void frame_tick_body(void)
     }
 #endif
     run_posted();   /* a bench press that reads LVGL's objects (muse_ui_run_in_lvgl) */
+#if CONFIG_MUSE_AUTO_ROTATE
+    turn_tick();
+#endif
 #if LV_USE_SNAPSHOT
     if (s_bench_page >= 0) {
         bool settings = s_bench_page != 0;

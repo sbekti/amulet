@@ -36,7 +36,10 @@ screenshot as base64 lines). Read `esp32/components/muse/muse_input.c` for the r
   Prefer it to `>ui=…` and `>ui.settings=…`, which don't count as input and didn't leave Settings here.
 - `>pass`, `>pass lock`, `>pass clear`: the passcode's state (`@pass on locked tries=0 wait=0` or
   `@pass off`), lock now, erase the passcode. No word unlocks. `>tap=pass.N` presses keypad keys.
-- `>tap=set.NAME`: a named control on the open page, such as `set.back`, `set.rot.2`, `set.rot.confirm`.
+- `>tap=set.NAME`: a named control on the open page, such as `set.back`, `set.rot.auto`, `set.rot.2`.
+- `>motion`: the IMU's state (`@motion {…,"accel_mg":[x,y,z]}`) and `@motion.rotate {"auto":…,"turn":…}`.
+  `>motion.accel=X,Y,Z` stands in for the sensor for 3 s, in the screen's upright frame
+  (`muse_orient_core.h`: +x right, +y up, +z out of the face).
 - `>press=X,Y[,X2,Y2,MS]`: a touch on Muse's own screen, in LVGL coordinates. `>touch=` is a phone app's stream, not the screen.
 - `>key=aux`: BOOT. On a sleeping screen it only wakes it. `>key=talk[,MS]` starts a voice turn: don't use it to wake.
 - The heartbeat `hb t=…` comes every 5 s (every 60 s while unpaired): link state, then

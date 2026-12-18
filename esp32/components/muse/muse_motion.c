@@ -28,6 +28,38 @@ static atomic_bool s_active, s_quiet;
 static atomic_int s_pose;
 static atomic_int s_x, s_y, s_z;
 static uint32_t s_last_poll, s_last_sample;
+#if CONFIG_MUSE_AUTO_ROTATE
+#include "esp_timer.h"
+#include "muse_orient_core.h"
+#include "muse_ui.h"
+static muse_orient_t s_orient;
+static bool s_orienting;   /* Auto was on at the last sample: off and on again starts from the turn on show */
+/* Bench (motion.accel=): a sample in place of the sensor's until override_until (ms). */
+static atomic_int s_override_x, s_override_y, s_override_z;
+static atomic_uint s_override_until;
+#define OVERRIDE_MS 3000
+
+void muse_motion_override(int x, int y, int z)
+{
+    atomic_store(&s_override_x, x);
+    atomic_store(&s_override_y, y);
+    atomic_store(&s_override_z, z);
+    atomic_store(&s_override_until, (uint32_t)(esp_timer_get_time() / 1000) + OVERRIDE_MS);
+}
+
+static void orient(muse_motion_sample_t a, uint32_t now)
+{
+    bool on = muse_settings_rotation_auto();
+    if (on && !s_orienting) {
+        muse_orient_reset(&s_orient, muse_ui_rotation());
+    }
+    s_orienting = on;
+    int turn = on ? muse_orient_update(&s_orient, a, now) : -1;
+    if (turn >= 0) {
+        muse_ui_request_turn(turn);
+    }
+}
+#endif
 static bool s_was_asleep;
 static atomic_uint s_wakes;
 static atomic_uint s_detection_ms;
@@ -70,6 +102,9 @@ bool muse_motion_tick(uint32_t now)
     }
     s_was_asleep = asleep;
     bool wanted = muse_settings_lift_wake() || muse_settings_face_down_quiet();
+#if CONFIG_MUSE_AUTO_ROTATE
+    wanted = wanted || muse_settings_rotation_auto();
+#endif
     if (wanted != s_requested) {
         s_requested = wanted;
         clear_state();
@@ -89,6 +124,13 @@ bool muse_motion_tick(uint32_t now)
     s_last_poll = now;
     muse_motion_sample_t a;
     esp_err_t err = muse_board->motion_read(&a);
+#if CONFIG_MUSE_AUTO_ROTATE
+    if ((int32_t)(atomic_load(&s_override_until) - now) > 0) {
+        a = (muse_motion_sample_t){ (int16_t)atomic_load(&s_override_x), (int16_t)atomic_load(&s_override_y),
+                                    (int16_t)atomic_load(&s_override_z) };
+        err = ESP_OK;
+    }
+#endif
     if (err == ESP_ERR_NOT_FINISHED && (uint32_t)(now - s_last_sample) < 1000) return false;
     if (err != ESP_OK) {
         failed(err);
@@ -99,6 +141,9 @@ bool muse_motion_tick(uint32_t now)
     atomic_store(&s_y, a.y);
     atomic_store(&s_z, a.z);
     bool wake = muse_motion_update(&s_core, a, now);
+#if CONFIG_MUSE_AUTO_ROTATE
+    orient(a, now);
+#endif
     atomic_store(&s_pose, s_core.pose);
     atomic_store(&s_quiet, muse_settings_face_down_quiet() && s_core.pose == MUSE_POSE_DOWN);
     wake = wake && muse_settings_lift_wake();
@@ -119,5 +164,9 @@ void muse_motion_status(void)
            muse_settings_face_down_quiet() ? "true" : "false", muse_motion_quiet() ? "true" : "false",
            poses[atomic_load(&s_pose)], atomic_load(&s_x), atomic_load(&s_y), atomic_load(&s_z),
            muse_state_asleep() ? "true" : "false", atomic_load(&s_wakes), atomic_load(&s_detection_ms));
+#if CONFIG_MUSE_AUTO_ROTATE
+    printf("@motion.rotate {\"auto\":%s,\"turn\":%d}\n", muse_settings_rotation_auto() ? "true" : "false",
+           muse_ui_rotation());
+#endif
     fflush(stdout);
 }

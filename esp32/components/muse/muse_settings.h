@@ -121,6 +121,11 @@ bool muse_settings_face_down_quiet(void);
 void muse_settings_set_lift_wake(bool on);
 void muse_settings_set_face_down_quiet(bool on);
 #endif
+#if CONFIG_MUSE_AUTO_ROTATE
+/* Display > Rotation > Auto (muse_orient_core.h): the turn follows the accelerometer; a fixed turn turns it off. */
+bool muse_settings_rotation_auto(void);
+void muse_settings_set_rotation_auto(bool on);
+#endif
 /* Display > Sleep when charged (muse_charged.h): true =
  * Always (the default), the normal timeout; false = Never, a lit screen held
  * on while on USB with the battery charged. Saved on the gadget only. */

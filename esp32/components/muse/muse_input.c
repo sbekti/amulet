@@ -2805,6 +2805,21 @@ static bool console_command(char *line, bool whole)
         muse_motion_status();
         return true;
     }
+#if CONFIG_MUSE_AUTO_ROTATE
+    {
+        int x, y, z;
+        if (sscanf(line, "motion.accel=%d,%d,%d", &x, &y, &z) == 3) {
+            if (!line_talk_ok()) {   /* as an injected talk press: the USB console, or a bench build's Nordic UART */
+                ESP_LOGW("mg.bench", "motion.accel: the USB console only");
+                return true;
+            }
+            muse_motion_override(x, y, z);
+            printf("@motion.accel %d,%d,%d\n", x, y, z);
+            fflush(stdout);
+            return true;
+        }
+    }
+#endif
 #endif
     bool reset = !strcmp(line, "power.reset");
     if (reset || !strcmp(line, "power")) {
