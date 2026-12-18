@@ -147,7 +147,8 @@ elif ! command -v idf.py >/dev/null 2>&1; then
         [ -n "$d" ] && [ -f "$d/export.sh" ] && { . "$d/export.sh" >/dev/null 2>&1; break; }
     done
 fi
-[ "$cmd" = dir ] || command -v idf.py >/dev/null 2>&1 || { echo "idf.py not found; activate ESP-IDF v6.0.3 first" >&2; exit 1; }
+# Only a build needs ESP-IDF: flashing needs a python with esptool and pyserial.
+[ "$cmd" != build ] || command -v idf.py >/dev/null 2>&1 || { echo "idf.py not found; activate ESP-IDF v6.0.3 first" >&2; exit 1; }
 # The SDK token's own file (README.md, Build; MUSE_SDK_TOKEN_FRAGMENT names
 # another, from where this runs; empty for none), added last to a build.
 token_file=${MUSE_SDK_TOKEN_FRAGMENT-$HOME/.config/muse-gadgets/sdkconfig.sdk_token}

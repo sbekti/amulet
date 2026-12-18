@@ -1,0 +1,4 @@
+# The bench host's venv (xm bench-setup): what board.sh flash, flash_backup.py,
+# shot.py and console.py need, at the versions ESP-IDF v6.0.3 ships.
+esptool==5.3.1
+pyserial==3.5
