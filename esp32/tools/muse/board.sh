@@ -37,6 +37,8 @@
 # MUSE_CJK=1 adds devices/sdkconfig.muse-cjk (Chinese, Japanese and Korean
 # captions) in build-muse-<profile>-cjk/.
 # MUSE_MIRROR=1 adds the cable mirror in build-muse-<profile>-mirror/.
+# MUSE_XIAOMUSE=1 adds devices/sdkconfig.xiaomuse (this fork's own settings),
+# after every other overlay, in build-muse-<profile>-...-xiaomuse/.
 # mosaico (Espressif ESP-Mosaico, ESP32-S31) builds with ESP-IDF master
 # (IDF_EXPORT_S31) and Espressif's esp-mosaico-utils (MOSAICO_UTILS), and
 # flashes through the board's Vibe Mode firmware with their mosaico.py: an
@@ -199,6 +201,9 @@ if [ -n "${MUSE_POWER_TEST:-}" ]; then
     case $board in watcher|watcher-gadget) power_profile=watcher ;; esac
     [ -f "devices/sdkconfig.muse-$power_profile-power-test" ] || { echo "no power-test overlay for $board" >&2; exit 2; }
     B=$B-power-test; defaults="$defaults;devices/sdkconfig.muse-$power_profile-power-test"
+fi
+if [ -n "${MUSE_XIAOMUSE:-}" ]; then
+    B=$B-xiaomuse; defaults="$defaults;devices/sdkconfig.xiaomuse"
 fi
 # In the build directory, which only you can write: a fixed name in a shared /tmp
 # could be a link someone planted, and the redirect would overwrite its target.

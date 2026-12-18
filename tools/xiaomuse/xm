@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+# xm: build, test and simulate xiaomuse in the development container
+# (.devcontainer/Dockerfile), with nothing installed on the host but Docker.
+#
+#   xm build [--release]           firmware for the Waveshare S3 AMOLED-2.16;
+#                                  dev (default) has the bench console
+#   xm test PATTERN                esp32 host tests matching PATTERN (test_*.py: all, ~1 h)
+#   xm sim SCENARIO OUT.png [BOARD]  one UI simulator screenshot
+#                                  (esp32/simulator/README.md: scenario keys, boards)
+#   xm idf ARGS...                 idf.py in esp32/
+#   xm shell [ARGS...]             a shell (bash ARGS) in the container
+#
+# The container runs as you (user xm), with the repository at its own path and
+# HOME in ~/.cache/xiaomuse/home (ccache, component cache). Your SDK token directory,
+# ~/.config/muse-gadgets, is mounted read-only where board.sh looks for it.
+set -euo pipefail
+
+root=$(cd "$(dirname "$0")/../.." && pwd)
+image=xiaomuse-dev
+home=${XDG_CACHE_HOME:-$HOME/.cache}/xiaomuse/home
+mounts=()
+
+usage() { sed -n '5,11s/^# \{0,1\}//p' "$0" >&2; exit 2; }
+
+mount_dir() { mounts+=(-v "$1:$1"); }
+
+run() {
+    mkdir -p "$home"
+    # A name for your uid, which ESP-IDF's export.sh and other tools look up.
+    printf 'root:x:0:0::/root:/bin/bash\nxm:x:%s:%s::/home/xm:/bin/bash\n' "$(id -u)" "$(id -g)" > "$home.passwd"
+    mounts+=(-v "$home.passwd:/etc/passwd:ro")
+    docker build -q -t "$image" "$root/.devcontainer" > /dev/null
+    local tty=()
+    [ -t 0 ] && [ -t 1 ] && tty=(-it)
+    [ -d "$HOME/.config/muse-gadgets" ] && mounts+=(-v "$HOME/.config/muse-gadgets:/home/xm/.config/muse-gadgets:ro")
+    docker run --rm "${tty[@]}" -u "$(id -u):$(id -g)" -e HOME=/home/xm -v "$home:/home/xm" \
+        -v "$root:$root" "${mounts[@]}" -w "$root/esp32" "$image" "$@"
+}
+
+cmd=${1:-}
+[ $# -gt 0 ] && shift
+case $cmd in
+build)
+    bench=1
+    case ${1:-} in
+        "") ;;
+        --release) bench=0 ;;
+        *) usage ;;
+    esac
+    # board.sh configures a build (overlays, token) and builds, but first deletes
+    # managed_components/, which several boards share upstream: about a minute
+    # of re-fetching per build. Once a build directory is configured, and the
+    # token file isn't newer than it, build in place with board.sh's log and
+    # token masking. Delete the build directory to configure again.
+    run env MUSE_BENCH=$bench MUSE_XIAOMUSE=1 bash -c '
+        umask 077   # as board.sh: images and logs hold the SDK token
+        b=$(tools/muse/board.sh dir s3-216)
+        token=$HOME/.config/muse-gadgets/sdkconfig.sdk_token
+        if [ ! -f "$b/sdkconfig" ] || [ "$token" -nt "$b/sdkconfig" ]; then
+            exec tools/muse/board.sh build s3-216
+        fi
+        idf.py -B "$b" -DSDKCONFIG="$b/sdkconfig" build 2>&1 |
+            sed -E "s/mgst_[A-Za-z0-9_-]{6,}/mgst_<masked>/g" > "$b/muse_build.log"
+        rc=${PIPESTATUS[0]}
+        grep -E "error:|undefined reference" "$b/muse_build.log" | head -20
+        tail -3 "$b/muse_build.log"
+        exit "$rc"'
+    ;;
+test)
+    [ $# -eq 1 ] || usage
+    # As upstream CI (.github/workflows/esp32.yml): cJSON comes from a
+    # host-tests configure, and each module runs under the freeze watchdog.
+    run bash -c 'idf.py -B build-host-tests -DSDKCONFIG=build-host-tests/sdkconfig -DIDF_TARGET=esp32c5 reconfigure > /dev/null &&
+        python tools/stuck_watch.py --cap 900 -- python -m unittest discover -s tests -p "$1" -v' _ "$1"
+    ;;
+sim)
+    [ $# -ge 2 ] || usage
+    scenario=$(realpath "$1"); out=$(realpath "$2")
+    mount_dir "$(dirname "$scenario")"; mount_dir "$(dirname "$out")"
+    run bash -c 'cmake -S simulator -B simulator/build -G Ninja -DCMAKE_BUILD_TYPE=Debug > /dev/null &&
+        cmake --build simulator/build --parallel > /dev/null &&
+        MUSE_SIM_BOARD=$3 SDL_VIDEODRIVER=dummy simulator/build/muse_simulator --headless --scenario "$1" --screenshot "$2.ppm" > /dev/null &&
+        python -c "import sys; from PIL import Image; Image.open(sys.argv[1]).save(sys.argv[2])" "$2.ppm" "$2" && rm "$2.ppm"' \
+        _ "$scenario" "$out" "${3:-mosaico}"
+    echo "$out"
+    ;;
+idf) run idf.py "$@" ;;
+shell) run bash "$@" ;;
+*) usage ;;
+esac

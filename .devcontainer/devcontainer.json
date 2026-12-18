@@ -1,0 +1,15 @@
+{
+    "name": "xiaomuse",
+    "build": { "dockerfile": "Dockerfile" },
+    "remoteUser": "ubuntu",
+    "updateRemoteUserUID": true,
+    "initializeCommand": "mkdir -p -m 700 \"$HOME/.config/muse-gadgets\"",
+    "mounts": [
+        "type=bind,source=${localEnv:HOME}/.config/muse-gadgets,target=/home/ubuntu/.config/muse-gadgets,readonly"
+    ],
+    "workspaceFolder": "${localWorkspaceFolder}/esp32",
+    "workspaceMount": "type=bind,source=${localWorkspaceFolder},target=${localWorkspaceFolder}",
+    "customizations": {
+        "vscode": { "extensions": ["espressif.esp-idf-extension"] }
+    }
+}
