@@ -297,6 +297,9 @@ esp_err_t muse_audio_init(int volume, int mic_gain_db)
             ESP_LOGE(TAG, "codec init failed");
         } else {
             err = open_codecs();   /* logs its own failure */
+            if (err == ESP_OK && muse_board->audio_power) {
+                muse_board->audio_power(true);   /* as open_locked() after every later open */
+            }
         }
         if (err == ESP_ERR_NO_MEM) {
             /* No room for the DMA buffers yet: closed and unpowered, voice

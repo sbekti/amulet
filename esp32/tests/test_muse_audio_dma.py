@@ -262,6 +262,28 @@ int main(void)
 }
 """
 
+# A board whose amp the codec driver doesn't switch (muse_board_t.audio_power): on only over open, set-up codecs,
+# at boot as at every wake, so it never passes their power-up (the Waveshare 2.16's start-up pop).
+AMP = HARNESS[:HARNESS.index("static const muse_board_t s_board")] + r"""
+static bool s_amp_on;
+static void audio_power(bool on) { assert(!on || (s_spk_open && s_mic_open)); s_amp_on = on; }
+static const muse_board_t s_board = { .audio_init = audio_init, .codec_power = codec_power,
+                                      .audio_power = audio_power, .mic_slot = 0 };
+const muse_board_t *muse_board = &s_board;
+
+int main(void)
+{
+    assert(muse_audio_init(50, 24) == ESP_OK);
+    assert(s_opens == 2 && s_amp_on);
+    muse_audio_power(false);
+    assert(!s_amp_on);
+    muse_audio_power(true);
+    assert(s_amp_on);
+    printf("amp: on once open, at boot and at the wake\n");
+    return 0;
+}
+"""
+
 
 def compile_and_run(test: unittest.TestCase, files: dict[str, str], sources: list[Path], expect: list[str]) -> str:
     """Builds files (written to a stage; the .c ones compiled) with sources and runs it."""
@@ -307,6 +329,14 @@ class AudioDmaGuardTest(unittest.TestCase):
         out = compile_and_run(self, files, [MUSE / "muse_audio.c", MUSE / "muse_audio_dma.c", MUSE / "muse_spk_dsp.c"],
                               ["stopwatch: boot, rest, wake: open", "stopwatch: rest before any open, then the wake: open"])
         self.assertNotIn("audio unavailable", out)
+
+    def test_the_amp_goes_on_once_the_codecs_open(self) -> None:
+        files = {"fakes.h": FAKES, "harness.c": AMP, "sdkconfig.h": "#define CONFIG_SPIRAM 1\n"}
+        for name in ("esp_check.h", "esp_codec_dev.h", "esp_heap_caps.h", "esp_log.h", "esp_timer.h", "esp_err.h",
+                     "freertos/FreeRTOS.h", "freertos/semphr.h", "freertos/task.h", "driver/gpio.h", "lvgl.h"):
+            files[name] = '#include "fakes.h"\n'
+        compile_and_run(self, files, [MUSE / "muse_audio.c", MUSE / "muse_audio_dma.c", MUSE / "muse_spk_dsp.c"],
+                        ["amp: on once open, at boot and at the wake"])
 
 
 if __name__ == "__main__":

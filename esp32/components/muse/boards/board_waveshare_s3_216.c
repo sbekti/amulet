@@ -29,13 +29,18 @@
 #include "bsp/esp-bsp.h"
 #include "bsp/touch.h"
 #include "driver/gpio.h"
+#include "driver/i2s_std.h"
 #include "esp_check.h"
+#include "esp_codec_dev_defaults.h"
+#include "esp_heap_caps.h"
+#include "esp_lcd_co5300.h"
 #include "esp_lcd_panel_io.h"
 #include "esp_lcd_panel_ops.h"
 #include "esp_log.h"
 #include "esp_lv_adapter.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "muse_audio.h"
 #include "muse_board.h"
 #include "muse_lcd_bands.h"
 #include "muse_mem.h"
@@ -48,6 +53,7 @@ static const char *TAG = "board";
 #define LCD_CHUNK_BYTES (BSP_LCD_H_RES * 8 * 2)
 
 #define KEY_GPIO GPIO_NUM_18 /* KEY3, active low with the board's pull-up */
+#define AMP_SETTLE_MS 100    /* the ES8311's output settling after it powers up, before the amp goes on */
 #define PMU_KEY_EVERY 2      /* poll the PMU over I2C every 20 ms */
 
 /* The buttons are on the top edge: BOOT, PWR, KEY3 from the left, seen from
@@ -98,6 +104,61 @@ static void round_area(lv_event_t *e)
     a->y2 |= 1;
 }
 
+/* The BSP's init (bsp_display_new()), less brightness and display on: those
+ * follow once the panel's memory is black, so its random picture never shows. */
+static const co5300_lcd_init_cmd_t LCD_INIT[] = {
+    { 0x11, NULL, 0, 600 },   /* sleep out */
+    { 0xFE, (uint8_t[]){ 0x20 }, 1, 0 },
+    { 0x19, (uint8_t[]){ 0x10 }, 1, 0 },
+    { 0x1C, (uint8_t[]){ 0xA0 }, 1, 0 },
+    { 0xFE, (uint8_t[]){ 0x00 }, 1, 0 },
+    { 0xC4, (uint8_t[]){ 0x80 }, 1, 0 },
+    { 0x3A, (uint8_t[]){ 0x55 }, 1, 0 },
+    { 0x35, (uint8_t[]){ 0x00 }, 1, 0 },
+    { 0x53, (uint8_t[]){ 0x20 }, 1, 0 },
+    { 0x63, (uint8_t[]){ 0xFF }, 1, 0 },
+    { 0x2A, (uint8_t[]){ 0x00, 0x00, 0x01, 0xDF }, 4, 0 },
+    { 0x2B, (uint8_t[]){ 0x00, 0x00, 0x01, 0xDF }, 4, 0 },
+    { 0x36, (uint8_t[]){ 0xA0 }, 1, 0 },
+};
+
+/* bsp_display_new() with LCD_INIT: black over the panel's memory before the display goes on. */
+static esp_err_t panel_new(void)
+{
+    const spi_bus_config_t bus = CO5300_PANEL_BUS_QSPI_CONFIG(BSP_LCD_PCLK, BSP_LCD_DATA0, BSP_LCD_DATA1,
+                                                              BSP_LCD_DATA2, BSP_LCD_DATA3, LCD_CHUNK_BYTES);
+    ESP_RETURN_ON_ERROR(spi_bus_initialize(BSP_LCD_SPI_NUM, &bus, SPI_DMA_CH_AUTO), TAG, "spi bus");
+    esp_lcd_panel_io_spi_config_t io_cfg = CO5300_PANEL_IO_QSPI_CONFIG(BSP_LCD_CS, NULL, NULL);
+    io_cfg.trans_queue_depth = 3;
+    ESP_RETURN_ON_ERROR(esp_lcd_new_panel_io_spi((esp_lcd_spi_bus_handle_t)BSP_LCD_SPI_NUM, &io_cfg, &s_io),
+                        TAG, "panel io");
+    co5300_vendor_config_t vendor_cfg = {
+        .init_cmds = LCD_INIT,
+        .init_cmds_size = sizeof(LCD_INIT) / sizeof(LCD_INIT[0]),
+        .flags.use_qspi_interface = 1,
+    };
+    const esp_lcd_panel_dev_config_t panel_cfg = {
+        .reset_gpio_num = BSP_LCD_RST,
+        .rgb_ele_order = LCD_RGB_ELEMENT_ORDER_RGB,
+        .bits_per_pixel = BSP_LCD_BITS_PER_PIXEL,
+        .vendor_config = &vendor_cfg,
+    };
+    ESP_RETURN_ON_ERROR(esp_lcd_new_panel_co5300(s_io, &panel_cfg, &s_panel), TAG, "co5300");
+    ESP_RETURN_ON_ERROR(esp_lcd_panel_reset(s_panel), TAG, "panel reset");
+    ESP_RETURN_ON_ERROR(esp_lcd_panel_init(s_panel), TAG, "panel init");
+
+    uint8_t *black = heap_caps_calloc(1, LCD_CHUNK_BYTES, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+    if (black) {
+        for (int y = 0; y < BSP_LCD_V_RES; y += 8) {
+            esp_lcd_panel_draw_bitmap(s_panel, 0, y, BSP_LCD_H_RES, y + 8, black);
+        }
+    }
+    /* Brightness as the BSP sets it, until the UI sets its own; a command waits for the queued rows. */
+    esp_lcd_panel_io_tx_param(s_io, (0x02 << 24) | (0x51 << 8), (uint8_t[]){ 0xFF }, 1);
+    free(black);
+    return esp_lcd_panel_disp_on_off(s_panel, true);
+}
+
 /*
  * bsp_display_start(), less its draw buffers: the BSP's are PSRAM, and every
  * flush from them needs a fresh 46 KB internal DMA bounce buffer, which can't
@@ -113,10 +174,7 @@ static lv_display_t *display_start(lv_indev_t **touch)
         return NULL;
     }
 
-    const bsp_display_config_t panel_cfg = {
-        .max_transfer_sz = LCD_CHUNK_BYTES,
-    };
-    if (bsp_display_new(&panel_cfg, &s_panel, &s_io) != ESP_OK) {
+    if (panel_new() != ESP_OK) {
         return NULL;
     }
 
@@ -275,10 +333,75 @@ static void display_pause(bool pause)
     }
 }
 
+/* The amp (GPIO46) on once the codecs are open and their output has settled, off before they close. */
+static void audio_power(bool on)
+{
+    if (on) {
+        vTaskDelay(pdMS_TO_TICKS(AMP_SETTLE_MS));
+    }
+    gpio_set_level(BSP_POWER_AMP_IO, on);
+}
+
+/*
+ * The BSP's bsp_audio_codec_speaker_init() / _microphone_init(), less the
+ * ES8311 driver's amp pin: the driver turns the amp on the moment the DAC
+ * powers up, and the amp plays its settling as a pop; audio_power waits it
+ * out. The channels are set up as muse_audio opens them, as on the 1.75C.
+ */
 static esp_err_t audio_init(esp_codec_dev_handle_t *spk, esp_codec_dev_handle_t *mic)
 {
-    *spk = bsp_audio_codec_speaker_init();
-    *mic = bsp_audio_codec_microphone_init();
+    gpio_set_level(BSP_POWER_AMP_IO, 0);
+    const gpio_config_t amp = { .pin_bit_mask = BIT64(BSP_POWER_AMP_IO), .mode = GPIO_MODE_OUTPUT };
+    ESP_RETURN_ON_ERROR(gpio_config(&amp), TAG, "amp pin");
+
+    i2s_chan_handle_t tx, rx;
+    i2s_chan_config_t chan_cfg = I2S_CHANNEL_DEFAULT_CONFIG(CONFIG_BSP_I2S_NUM, I2S_ROLE_MASTER);
+    chan_cfg.auto_clear = true;
+    ESP_RETURN_ON_ERROR(i2s_new_channel(&chan_cfg, &tx, &rx), TAG, "i2s channel");
+    const i2s_std_config_t std_cfg = {
+        .clk_cfg = I2S_STD_CLK_DEFAULT_CONFIG(MUSE_AUDIO_RATE),
+        .slot_cfg = I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_STEREO),
+        .gpio_cfg = {
+            .mclk = BSP_I2S_MCLK,
+            .bclk = BSP_I2S_SCLK,
+            .ws = BSP_I2S_LCLK,
+            .dout = BSP_I2S_DOUT,
+            .din = BSP_I2S_DSIN,
+        },
+    };
+    ESP_RETURN_ON_ERROR(i2s_channel_init_std_mode(tx, &std_cfg), TAG, "i2s tx");
+    ESP_RETURN_ON_ERROR(i2s_channel_init_std_mode(rx, &std_cfg), TAG, "i2s rx");
+    ESP_RETURN_ON_ERROR(i2s_channel_enable(tx), TAG, "i2s tx on");
+    ESP_RETURN_ON_ERROR(i2s_channel_enable(rx), TAG, "i2s rx on");
+
+    i2c_master_bus_handle_t i2c = bsp_i2c_get_handle();
+    audio_codec_i2s_cfg_t i2s_cfg = { .port = CONFIG_BSP_I2S_NUM, .rx_handle = rx, .tx_handle = tx };
+    const audio_codec_data_if_t *data_if = audio_codec_new_i2s_data(&i2s_cfg);
+    audio_codec_i2c_cfg_t dac_i2c = { .port = BSP_I2C_NUM, .addr = ES8311_CODEC_DEFAULT_ADDR, .bus_handle = i2c };
+    const audio_codec_ctrl_if_t *dac_ctrl = audio_codec_new_i2c_ctrl(&dac_i2c);
+    audio_codec_i2c_cfg_t adc_i2c = { .port = BSP_I2C_NUM, .addr = ES7210_CODEC_DEFAULT_ADDR, .bus_handle = i2c };
+    const audio_codec_ctrl_if_t *adc_ctrl = audio_codec_new_i2c_ctrl(&adc_i2c);
+    const audio_codec_gpio_if_t *gpio_if = audio_codec_new_gpio();
+    ESP_RETURN_ON_FALSE(i2c && data_if && dac_ctrl && adc_ctrl && gpio_if, ESP_ERR_NO_MEM, TAG, "codec interfaces");
+
+    es8311_codec_cfg_t es8311_cfg = {
+        .ctrl_if = dac_ctrl,
+        .gpio_if = gpio_if,
+        .codec_mode = ESP_CODEC_DEV_WORK_MODE_DAC,
+        .pa_pin = GPIO_NUM_NC,   /* audio_power */
+        .use_mclk = true,
+        .hw_gain = { .pa_voltage = 5.0, .codec_dac_voltage = 3.3 },
+    };
+    const audio_codec_if_t *dac = es8311_codec_new(&es8311_cfg);
+    ESP_RETURN_ON_FALSE(dac, ESP_FAIL, TAG, "ES8311 not responding");
+    es7210_codec_cfg_t es7210_cfg = { .ctrl_if = adc_ctrl };   /* MIC1 and MIC2, as the BSP's */
+    const audio_codec_if_t *adc = es7210_codec_new(&es7210_cfg);
+    ESP_RETURN_ON_FALSE(adc, ESP_FAIL, TAG, "ES7210 not responding");
+
+    esp_codec_dev_cfg_t out_cfg = { .dev_type = ESP_CODEC_DEV_TYPE_OUT, .codec_if = dac, .data_if = data_if };
+    esp_codec_dev_cfg_t in_cfg = { .dev_type = ESP_CODEC_DEV_TYPE_IN, .codec_if = adc, .data_if = data_if };
+    *spk = esp_codec_dev_new(&out_cfg);
+    *mic = esp_codec_dev_new(&in_cfg);
     return *spk && *mic ? ESP_OK : ESP_FAIL;
 }
 
@@ -362,6 +485,7 @@ static muse_board_t s_board = {
     .panel_sleep = panel_sleep,
     .display_pause = display_pause,
     .audio_init = audio_init,
+    .audio_power = audio_power,
     .mic_slot = -1,
     .set_mic_gain = set_mic_gain,
     .poll_buttons = poll_buttons,
