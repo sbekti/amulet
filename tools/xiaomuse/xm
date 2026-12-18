@@ -17,7 +17,7 @@
 #   xm deploy [--release]          build, then flash
 #   xm log [SECS]                  the board's log for SECS (10)
 #   xm console LINE                send one console line, print the reply
-#   xm tap CONTROL | touch X,Y[,X2,Y2,MS] | key NAME[,MS]   inject input (bench builds)
+#   xm tap CONTROL | press X,Y[,X2,Y2,MS] | key NAME[,MS]   inject input (bench builds)
 #   xm shot OUT.png                the panel as it is (bench builds)
 #   xm heap                        the next heartbeat: internal, DMA and PSRAM free
 #
@@ -190,7 +190,7 @@ flash | deploy)
     ;;
 log) console --secs "${1:-10}" ;;
 console) [ $# -eq 1 ] || usage; console "$1" ;;
-tap | touch | key) [ $# -eq 1 ] || usage; console ">$cmd=$1" ;;
+tap | press | key) [ $# -eq 1 ] || usage; console ">$cmd=$1" ;;
 heap) console --until 'hb t=' --secs 40 ;;
 shot)
     [ $# -eq 1 ] || usage

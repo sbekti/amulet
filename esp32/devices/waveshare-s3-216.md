@@ -101,6 +101,9 @@ icon under BOOT.
   internal buffers (`muse_lcd_bands.c`), as the 1.75C does.
 - Touch is mapped as the BSP's own `bsp_display_start()` maps it at rotation 0
   (`swap_xy` and `mirror_y`).
+- Settings > Display > Rotation turns the picture with the CO5300's own
+  addressing (MADCTL, as on the StopWatch), so video follows; touch turns with
+  the touch driver's flags, and the key icons move to the edge the keys are on.
 - The CO5300 needs even-aligned update windows. Brightness is the panel's
   command `0x51`; sleep is plain `SLPIN`/`SLPOUT` (`0x10`/`0x11`), because the
   driver's own sleep enters deep standby and its wake pulses the reset line,

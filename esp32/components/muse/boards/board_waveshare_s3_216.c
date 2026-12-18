@@ -31,6 +31,7 @@
 #include "driver/gpio.h"
 #include "esp_check.h"
 #include "esp_lcd_panel_io.h"
+#include "esp_lcd_panel_ops.h"
 #include "esp_log.h"
 #include "esp_lv_adapter.h"
 #include "freertos/FreeRTOS.h"
@@ -49,6 +50,12 @@ static const char *TAG = "board";
 #define KEY_GPIO GPIO_NUM_18 /* KEY3, active low with the board's pull-up */
 #define PMU_KEY_EVERY 2      /* poll the PMU over I2C every 20 ms */
 
+/* The buttons are on the top edge: BOOT, PWR, KEY3 from the left, seen from
+ * the front. Icons sit between the edge and the ring, under KEY3 and BOOT. */
+#define TALK_HINT { LV_ALIGN_TOP_MID, 113, 6 }
+#define AUX_HINT { LV_ALIGN_TOP_MID, -113, 6 }
+
+static esp_lcd_panel_handle_t s_panel;
 static esp_lcd_panel_io_handle_t s_io;
 static esp_lcd_touch_handle_t s_tp;
 static muse_gpio_button_t s_key, s_boot;
@@ -106,16 +113,15 @@ static lv_display_t *display_start(lv_indev_t **touch)
         return NULL;
     }
 
-    esp_lcd_panel_handle_t panel;
     const bsp_display_config_t panel_cfg = {
         .max_transfer_sz = LCD_CHUNK_BYTES,
     };
-    if (bsp_display_new(&panel_cfg, &panel, &s_io) != ESP_OK) {
+    if (bsp_display_new(&panel_cfg, &s_panel, &s_io) != ESP_OK) {
         return NULL;
     }
 
     const esp_lv_adapter_display_config_t disp_cfg = {
-        .panel = panel,
+        .panel = s_panel,
         .panel_io = s_io,
         .profile = {
             .interface = ESP_LV_ADAPTER_PANEL_IF_OTHER,
@@ -145,6 +151,78 @@ static lv_display_t *display_start(lv_indev_t **touch)
         return NULL;
     }
     return disp;
+}
+
+/*
+ * Settings > Display > Rotation. The CO5300 turns its own addressing (MADCTL),
+ * so LVGL and video follow; the 480x480 panel needs no gap. Upright is already
+ * a quarter turn of the glass: the BSP's MADCTL (0xA0) exchanges rows and
+ * columns and mirrors Y, as its touch flags do (board_seeed_xiao_amoled.c, the
+ * same module). Panel and touch share the glass, so each turn sets both alike.
+ */
+static const struct {
+    bool swap, mirror_x, mirror_y;
+} TURNS[4] = {
+    { true, false, true },
+    { false, true, true },
+    { true, true, false },
+    { false, false, false },
+};
+
+typedef struct {
+    int q;
+    esp_err_t err;
+} turn_job_t;
+
+static void turn_panel(void *arg)
+{
+    turn_job_t *j = arg;
+    j->err = esp_lcd_panel_swap_xy(s_panel, TURNS[j->q].swap);
+    if (j->err == ESP_OK) {
+        j->err = esp_lcd_panel_mirror(s_panel, TURNS[j->q].mirror_x, TURNS[j->q].mirror_y);
+    }
+}
+
+/* An upright TOP_MID hint, moved to the edge the buttons are on once turned. */
+static muse_button_hint_t turn_hint(muse_button_hint_t h, int q)
+{
+    static const lv_align_t EDGE[4] = { LV_ALIGN_TOP_MID, LV_ALIGN_RIGHT_MID, LV_ALIGN_BOTTOM_MID, LV_ALIGN_LEFT_MID };
+    const int16_t x = h.x, y = h.y;
+    switch (q) {
+    case 1: h.x = -y; h.y = x;  break;
+    case 2: h.x = -x; h.y = -y; break;
+    case 3: h.x = y;  h.y = -x; break;
+    default: break;
+    }
+    h.align = EDGE[q];
+    return h;
+}
+
+static muse_board_t s_board;
+
+/* Under the display lock, before the UI is built (muse_board_t.set_rotation). */
+static bool set_rotation(int quarter_turns)
+{
+    if (quarter_turns < 0 || quarter_turns > 3) {
+        return false;
+    }
+    turn_job_t job = { .q = quarter_turns, .err = ESP_FAIL };   /* a job the bands never ran turned nothing */
+    muse_lcd_bands_run(turn_panel, &job);
+    if (job.err != ESP_OK) {
+        ESP_LOGW(TAG, "screen not turned %d degrees: %s", quarter_turns * 90, esp_err_to_name(job.err));
+        job = (turn_job_t){ .q = 0, .err = ESP_FAIL };
+        muse_lcd_bands_run(turn_panel, &job);   /* upright again, to match touch and the hints */
+        return false;
+    }
+    esp_lcd_touch_set_swap_xy(s_tp, TURNS[quarter_turns].swap);
+    esp_lcd_touch_set_mirror_x(s_tp, TURNS[quarter_turns].mirror_x);
+    esp_lcd_touch_set_mirror_y(s_tp, TURNS[quarter_turns].mirror_y);
+    s_board.talk_hint = turn_hint((muse_button_hint_t)TALK_HINT, quarter_turns);
+    s_board.aux_hint = turn_hint((muse_button_hint_t)AUX_HINT, quarter_turns);
+    if (quarter_turns) {
+        ESP_LOGI(TAG, "screen turned %d degrees", quarter_turns * 90);
+    }
+    return true;
 }
 
 static bool display_lock(int timeout_ms)
@@ -267,19 +345,18 @@ static bool safe_key(void)
     return muse_gpio_safe_key(KEY_GPIO, true);
 }
 
-static const muse_board_t s_board = {
+static muse_board_t s_board = {
     .name = "Waveshare ESP32-S3-Touch-AMOLED-2.16",
     .width = BSP_LCD_H_RES, .height = BSP_LCD_V_RES, .round = false, .touch = true, .diagonal_in = 2.16f,
     .talk_button = "key", .aux_button = "boot",
-    /* The buttons are on the top edge: BOOT, PWR, KEY3 from the left, seen from
-     * the front. Icons sit between the edge and the ring, under KEY3 and BOOT. */
-    .talk_hint = { LV_ALIGN_TOP_MID, 113, 6 },
-    .aux_hint = { LV_ALIGN_TOP_MID, -113, 6 },
+    .talk_hint = TALK_HINT,
+    .aux_hint = AUX_HINT,
     .frame_ms = 40,
     .init = init,
     .display_start = display_start,
     .display_lock = display_lock,
     .display_unlock = esp_lv_adapter_unlock,
+    .set_rotation = set_rotation,
     .set_brightness = set_brightness,
     .safe_display_off = safe_display_off,
     .panel_sleep = panel_sleep,
