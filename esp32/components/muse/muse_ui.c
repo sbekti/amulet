@@ -3182,7 +3182,8 @@ static struct {
     uint32_t frames, gaps;                        /* drawn frames; gaps between them in motion */
     int64_t total_us, max_us, total_wait_us, gap_us, max_gap_us, px;
     int64_t start_px, press_us, prev_large, last_large_us, large_gap_us, max_large_gap_us;
-    uint32_t large_gaps;
+    int64_t first_large_us, large_px, longest_gap_us;
+    uint32_t large_frames, large_gaps, slow_gaps;
 } s_frames;
 
 static void on_frame_event(lv_event_t *e)
@@ -3208,12 +3209,18 @@ static void on_frame_event(lv_event_t *e)
                 if (s_frames.prev_large) {
                     int64_t dt = s_frames.refr_start - s_frames.prev_large;
                     s_frames.large_gaps++;
+                    if (dt > 50000) s_frames.slow_gaps++;
                     s_frames.large_gap_us += dt;
                     if (dt > s_frames.max_large_gap_us) s_frames.max_large_gap_us = dt;
+                } else {
+                    s_frames.first_large_us = now - s_frames.press_us;
                 }
+                s_frames.large_frames++;
+                s_frames.large_px += s_frames.px - s_frames.start_px;
                 s_frames.prev_large = s_frames.refr_start;
                 s_frames.last_large_us = now - s_frames.press_us;
             }
+            if (s_frames.frames && gap > s_frames.longest_gap_us) s_frames.longest_gap_us = gap;
             if (s_frames.frames++ && gap < MOTION_GAP_US) {
                 s_frames.gaps++;
                 s_frames.gap_us += gap;
@@ -3234,12 +3241,16 @@ void muse_ui_fps_report(void)
     muse_board->display_lock(-1);   /* the meter is the UI task's */
     uint32_t n = s_frames.frames;
     printf("@fps {\"frames\":%lu,\"fps\":%.1f,\"worst_gap_ms\":%.1f,\"frame_ms\":%.1f,\"max_ms\":%.1f,"
-           "\"wait_ms\":%.1f,\"kpx\":%.0f,\"large_fps\":%.1f,\"large_gap_ms\":%.1f,\"last_large_ms\":%.1f}\n",
+           "\"wait_ms\":%.1f,\"kpx\":%.0f,\"large_fps\":%.1f,\"large_gap_ms\":%.1f,\"last_large_ms\":%.1f,"
+           "\"first_large_ms\":%.1f,\"large_frames\":%lu,\"large_kpx\":%.1f,\"slow_gaps\":%lu,\"longest_gap_ms\":%.1f}\n",
            (unsigned long)n, s_frames.gaps ? s_frames.gaps * 1e6f / (float)s_frames.gap_us : 0,
            s_frames.max_gap_us / 1000.0f, n ? s_frames.total_us / 1000.0f / n : 0, s_frames.max_us / 1000.0f,
            n ? s_frames.total_wait_us / 1000.0f / n : 0, n ? s_frames.px / 1000.0f / n : 0,
            s_frames.large_gap_us ? s_frames.large_gaps * 1e6f / (float)s_frames.large_gap_us : 0,
-           s_frames.max_large_gap_us / 1000.0f, s_frames.last_large_us / 1000.0f);
+           s_frames.max_large_gap_us / 1000.0f, s_frames.last_large_us / 1000.0f,
+           s_frames.first_large_us / 1000.0f, (unsigned long)s_frames.large_frames,
+           s_frames.large_frames ? s_frames.large_px / 1000.0f / s_frames.large_frames : 0,
+           (unsigned long)s_frames.slow_gaps, s_frames.longest_gap_us / 1000.0f);
     memset(&s_frames, 0, sizeof(s_frames));
     muse_board->display_unlock();
 }
