@@ -33,6 +33,7 @@ def kept_rotation(board):
     yield board
     choose(board, str(before["turn"]))
     if before["auto"]:
+        tilt(board, *EDGE_DOWN[before["turn"]])  # replace the last injected tilt before enabling Auto
         board.tap("set.rot.auto")
     board.go("face")
     assert rotation(board) == before
