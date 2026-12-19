@@ -51,6 +51,8 @@ screenshot as base64 lines). Read `esp32/components/muse/muse_input.c` for the r
   touch only wakes); `>app.event=2,B,1` hands the app a button press without waking a dim screen.
 - `>options.demo` (bench builds): a sample question in Muse's options picker, to see it; `>options.demo=0` clears it.
   Never select one: the choice goes nowhere.
+- `>pair.demo=CODE` (bench builds): the phone pairing question (the same code on both screens?) with no phone asking;
+  `>pair.demo=0` ends it. A release build takes yes only from a real touch; bench builds take the bench's taps too.
 - `>page?` (bench builds): `@page face|settings|settings/<page>|menu`, what's on screen. With the watch UI the
   face is the only page: Settings is an app (last in the apps list, or `>page=settings`) and there's no Status.
 - `>find=TEXT` (bench builds): `@find {"x":X,"y":Y}`, the centre of the visible part of the row or button showing

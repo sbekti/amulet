@@ -502,6 +502,7 @@ typedef enum {
     PAIR_OK_NONE = 0,
     PAIR_OK_SETUP,    /* a re-setup's Confirm (on_pair_ok) */
     PAIR_OK_UPDATE,   /* the update's Confirm (on_pair_ok; on_any_press passes it only a real touch) */
+    PAIR_OK_COMPARE,  /* a phone's pairing code: the same, or not (on_compare; the watch UI's) */
 } pair_ok_t;
 static pair_ok_t s_pair_ok;
 
@@ -606,13 +607,57 @@ static void on_pair_ok(lv_event_t *e)
     }
 }
 
+#if CONFIG_MUSE_WATCH_UI
+static lv_obj_t *s_pair_compare;      /* the cross and the tick under a pairing code */
+static uint32_t s_pair_compare_code;  /* the code over them */
+
+static void on_compare(lv_event_t *e)
+{
+    bool same = lv_event_get_user_data(e);
+    if (lv_event_get_code(e) == LV_EVENT_PRESSED) {
+        s_ok_down = touch_confirms();
+        return;
+    }
+    if (same && !s_ok_down) {
+        ESP_LOGW(TAG, "pairing code: a real press is needed");
+        return;
+    }
+    s_ok_down = false;
+    muse_ble_compare_answer(s_pair_compare_code, same);
+    muse_state_poke();
+}
+
+static void build_compare(void)
+{
+    s_pair_compare = lv_obj_create(s_pair);
+    lv_obj_remove_style_all(s_pair_compare);
+    lv_obj_set_size(s_pair_compare, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(s_pair_compare, LV_FLEX_FLOW_ROW);
+    lv_obj_set_style_pad_column(s_pair_compare, muse_watch_px(16), 0);
+    lv_obj_set_style_pad_top(s_pair_compare, muse_watch_px(8), 0);
+    lv_obj_remove_flag(s_pair_compare, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(s_pair_compare, LV_OBJ_FLAG_HIDDEN);
+    for (int same = 0; same < 2; same++) {   /* AlertDialog's dismiss and confirm */
+        const char *icon = same ? MUSE_WATCH_ICON_CHECK : MUSE_WATCH_ICON_CLOSE;
+        lv_obj_t *b = muse_watch_icon_toggle(s_pair_compare, icon);
+        lv_obj_set_size(b, muse_watch_px(60), muse_watch_px(60));
+        muse_watch_icon_toggle_set(b, icon, same);
+        lv_obj_add_event_cb(b, on_compare, LV_EVENT_PRESSED, (void *)(intptr_t)same);
+        lv_obj_add_event_cb(b, on_compare, LV_EVENT_CLICKED, (void *)(intptr_t)same);
+    }
+}
+#endif
+
 static void set_pair_ok(pair_ok_t card)
 {
     if (card == s_pair_ok) {
         return;
     }
     s_pair_ok = card;
-    bool on = card != PAIR_OK_NONE;
+#if CONFIG_MUSE_WATCH_UI
+    lv_obj_set_flag(s_pair_compare, LV_OBJ_FLAG_HIDDEN, card != PAIR_OK_COMPARE);
+#endif
+    bool on = card == PAIR_OK_SETUP || card == PAIR_OK_UPDATE;
     lv_obj_set_flag(s_pair_code, LV_OBJ_FLAG_CLICKABLE, on);
     /* A generous hit area: the control and its ring, and a margin of a tenth of the screen's shorter side. */
     lv_obj_set_ext_click_area(s_pair_code, on ? (s_w < s_h ? s_w : s_h) / 10 : 0);
@@ -2419,13 +2464,14 @@ static int s_shown_listen = -1;   /* 0 hidden, 1 on but paused, 2 listening */
 #if CONFIG_MUSE_WATCH_UI
 /* A card over the face (the pairing code) as Wear's Card: SurfaceContainer, its large
  * corners, no outline, Wear's type. */
-static void watch_card(lv_obj_t *card, lv_obj_t *title, lv_obj_t *footnote)
+static void watch_dialog(lv_obj_t *card, lv_obj_t *title, lv_obj_t *footnote)
 {
-    lv_obj_set_style_bg_color(card, lv_color_hex(MUSE_WATCH_SURFACE), 0);
+    lv_obj_set_size(card, lv_pct(100), lv_pct(100));
+    lv_obj_set_style_bg_color(card, lv_color_hex(MUSE_WATCH_BACKGROUND), 0);
     lv_obj_set_style_border_width(card, 0, 0);
-    lv_obj_set_style_radius(card, muse_watch_px(26), 0);
-    lv_obj_set_style_pad_all(card, muse_watch_px(12), 0);
-    lv_obj_set_style_pad_row(card, muse_watch_px(4), 0);
+    lv_obj_set_style_radius(card, 0, 0);
+    lv_obj_set_style_pad_all(card, muse_watch_px(30), 0);
+    lv_obj_set_style_pad_row(card, muse_watch_px(8), 0);
     muse_watch_text(title, MUSE_WATCH_TITLE);
     lv_obj_set_style_text_color(title, lv_color_hex(MUSE_WATCH_ON_SURFACE), 0);
     lv_obj_set_style_text_align(title, LV_TEXT_ALIGN_CENTER, 0);
@@ -3684,8 +3730,8 @@ static void build_overlays(void)
     lv_obj_set_width(s_pair_hint, lv_pct(100));
     lv_label_set_long_mode(s_pair_hint, LV_LABEL_LONG_MODE_WRAP);
 #if CONFIG_MUSE_WATCH_UI
-    watch_card(s_pair, s_pair_title, s_pair_hint);
-    lv_obj_set_height(s_pair, LV_SIZE_CONTENT);
+    watch_dialog(s_pair, s_pair_title, s_pair_hint);
+    build_compare();
     lv_obj_set_style_text_font(s_pair_code, &muse_font_watch_face_date_480, 0);
     lv_obj_set_style_text_color(s_pair_code, lv_color_hex(MUSE_WATCH_PRIMARY), 0);
     lv_obj_set_style_text_letter_space(s_pair_code, muse_watch_px(2), 0);
@@ -4348,10 +4394,17 @@ static void update_chrome(float now)
 #endif
         } else {
             snprintf(code, sizeof(code), "%06lu", (unsigned long)b.passkey);
-            strlcpy(hint, s_small ? "Enter on phone" : "Enter it on your phone", sizeof(hint));
+            strlcpy(hint, b.compare ? "Same code on your phone?" : s_small ? "Enter on phone" : "Enter it on your phone",
+                    sizeof(hint));
         }
-        set_pair_ok(ok ? PAIR_OK_SETUP : PAIR_OK_NONE);
-        const char *title = confirm ? (s_small ? "Muse app" : "Pair with Muse") : "Pairing code";
+#if CONFIG_MUSE_WATCH_UI
+        if (s_pair_compare_code != b.passkey) {
+            s_pair_compare_code = b.passkey;
+            s_ok_down = false;   /* a tap that began on another code answers nothing */
+        }
+#endif
+        set_pair_ok(ok ? PAIR_OK_SETUP : b.compare ? PAIR_OK_COMPARE : PAIR_OK_NONE);
+        const char *title = confirm ? (s_small ? "Muse app" : "Pair with Muse") : b.compare ? "Pair phone?" : "Pairing code";
         const char *shown = muse_lang_menu(code), *shown_hint = muse_lang_menu(hint);
         if (strcmp(shown, lv_label_get_text(s_pair_code)) != 0 || strcmp(shown_hint, lv_label_get_text(s_pair_hint)) != 0) {
             lv_label_set_text(s_pair_code, shown);

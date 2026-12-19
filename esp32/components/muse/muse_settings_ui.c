@@ -325,7 +325,7 @@ static int64_t s_host_bad_us;        /* when a server this build refuses was ent
 static int64_t s_token_bad_us;       /* when a device token the store refused was entered */
 
 /* Bluetooth page. */
-static lv_obj_t *s_ble_sw, *s_ble_status;
+static lv_obj_t *s_ble_sw, *s_ble_status, *s_ble_name;
 
 /* Sound page. */
 #if CONFIG_MUSE_BOARD_M5STACK_STOPWATCH_FAMILY && CONFIG_MUSE_REALTIME_VOICE
@@ -2258,6 +2258,33 @@ static void on_ble_sw(lv_event_t *e)
     muse_ble_phone_setup(lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED));
 }
 
+#if CONFIG_MUSE_WATCH_UI
+static void show_device_name(void)
+{
+    char name[MUSE_DEVICE_NAME_MAX + 1];
+    muse_settings_device_name(name);
+    muse_ble_status_t b;
+    muse_ble_status(&b);
+    set_text(s_ble_name, name[0] ? name : b.name);
+}
+
+static void on_device_name_done(const char *name)
+{
+    muse_settings_set_device_name(name);
+    show_device_name();
+}
+
+static void on_device_name(lv_event_t *e)
+{
+    (void)e;
+    char name[MUSE_DEVICE_NAME_MAX + 1];
+    muse_settings_device_name(name);
+    muse_ble_status_t b;
+    muse_ble_status(&b);
+    open_text("Name", name, false, MUSE_DEVICE_NAME_MAX, b.name, on_device_name_done, s_ble);
+}
+#endif
+
 static void on_ble_forget(lv_event_t *e)
 {
     (void)e;
@@ -2278,6 +2305,8 @@ static void build_ble_page(lv_obj_t *tile)
     s_ble_sw = switch_row(list, "Phone setup", muse_settings_ble_on(), on_ble_sw);
 #if CONFIG_MUSE_WATCH_UI
     s_ble_status = info_row(list, "Phone");
+    row(list, NULL, "Name", &s_ble_name, on_device_name, NULL);   /* a phone shows it once it connects again */
+    show_device_name();
 #else
     s_ble_status = note(list, "");
 #endif

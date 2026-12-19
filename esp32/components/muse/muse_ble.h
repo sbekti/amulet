@@ -39,7 +39,8 @@
  *   STATUS (read/notify) JSON snapshot; notifies a short result after each CMD
  *
  * Both require an encrypted, MITM-protected link: the phone pairs with the
- * 6-digit passkey Muse shows on screen. See tools/muse/ble_setup.html.
+ * 6-digit passkey Muse shows on screen (with the watch UI, both screens show
+ * it and both ask whether it's the same). See tools/muse/ble_setup.html.
  */
 
 typedef enum {
@@ -51,6 +52,7 @@ typedef enum {
 typedef struct {
     muse_ble_state_t state;
     uint32_t passkey;       /* non-zero while a phone is pairing: show it */
+    bool compare;           /* ...and ask whether the phone shows the same (muse_ble_compare_answer) */
     bool secure;            /* current link is encrypted + authenticated */
     /* Long enough for the full "MuseGadget-XXXXXX": the last hex digits are
      * what tells two gadgets apart, so this must not truncate. */
@@ -62,7 +64,8 @@ struct ble_gap_event;
 
 /* Hooks for Link's BLE server (ble_server_set_companion), set before it starts. */
 const struct ble_gatt_svc_def *muse_ble_services(void);
-/* Security manager config: display-only passkey pairing with bonding. */
+/* Security manager config: passkey pairing with bonding, compared on both screens with the watch UI, else shown here
+ * and typed on the phone. */
 void muse_ble_configure_host(void);
 /* Sees every GAP event on Link's connection; returns the event's result code. */
 int muse_ble_gap_event(struct ble_gap_event *ev);
@@ -72,6 +75,13 @@ void muse_ble_set_name(const char *name);
 void muse_ble_apply(void);
 void muse_ble_status(muse_ble_status_t *out);
 void muse_ble_forget_all(void);
+/* The user's answer to status.compare: the phone shows passkey too, or not. Nothing unless passkey is still the one
+ * being asked about. Any task but NimBLE's host. */
+void muse_ble_compare_answer(uint32_t passkey, bool same);
+#if CONFIG_MUSE_BENCH_IMAGE
+/* Bench (pair.demo=CODE): that question with no phone asking, to see it; 0 ends it. */
+void muse_ble_compare_demo(uint32_t passkey);
+#endif
 /* Runs one CMD line ("key=value", no newline) as if written over BLE; the
  * serial console uses it for USB setup. origin says where the line came from
  * (muse_line_origin.h): Wi-Fi and account writes from a wireless origin go

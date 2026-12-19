@@ -396,7 +396,7 @@ int main(void) {
         rest = press[press.index("#endif"):]
         self.assertNotIn("muse_link_confirm_dismiss", rest)
         self.assertNotIn("muse_input_touch_talk", rest)
-        self.assertIn("set_pair_ok(ok ? PAIR_OK_SETUP : PAIR_OK_NONE);", ui)
+        self.assertIn("set_pair_ok(ok ? PAIR_OK_SETUP : b.compare ? PAIR_OK_COMPARE : PAIR_OK_NONE);", ui)
 
 
 class OnlyTheGadgetsOwnPressOnThePrompt(unittest.TestCase):

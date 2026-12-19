@@ -116,8 +116,8 @@ def test_network_pages(board):
 
 
 def test_text_entry(board):
-    from fixtures import CLOSE
-    from test_apps import page
+    from fixtures import CLOSE, SWIPE_UP, scroll_to
+    from test_apps import drag, page
 
     board.ask(">wake", "@wake")
     time.sleep(RENDER_S)
@@ -125,7 +125,7 @@ def test_text_entry(board):
     try:
         board.tap("set.wifi.add")
         time.sleep(RENDER_S)
-        board.press_text("Other network...")
+        board.press(*scroll_to(board.find, lambda: drag(board, *SWIPE_UP), "Other network..."))   # under those nearby
         time.sleep(RENDER_S)
         assert page(board) == "settings/text"
         board.shot("text-empty")
@@ -136,5 +136,52 @@ def test_text_entry(board):
         board.press_text(CLOSE)   # back, with nothing saved
         time.sleep(RENDER_S)
         assert page(board) == "settings/add"
+    finally:
+        board.go("face")
+
+
+def test_pairing_question(board):
+    from fixtures import CHECK, CLOSE
+
+    board.ask(">wake", "@wake")
+    time.sleep(RENDER_S)
+    try:
+        for answer in (CLOSE, CHECK):   # the bench's taps count as a person's in a bench build (MUSE_NO_PERSON)
+            board.ask(">pair.demo=123456", "@pair.demo ok")
+            time.sleep(RENDER_S)
+            assert board.find("123456")
+            board.shot("pairing")
+            board.press_text(answer)
+            time.sleep(RENDER_S)
+            assert not board.find("123456")
+    finally:
+        board.ask(">pair.demo=0", "@pair.demo ok")
+
+
+def test_device_name(board):
+    from fixtures import BACKSPACE, DONE
+
+    board.ask(">wake", "@wake")
+    time.sleep(RENDER_S)
+    board.go("settings/bluetooth")
+
+    def edit(*keys):
+        board.press_text("Name")
+        time.sleep(RENDER_S)
+        for key in keys:
+            board.press_text(key)
+        board.shot("device-name")
+        board.press_text(DONE)
+        time.sleep(RENDER_S)
+
+    try:
+        board.shot("settings-bluetooth")
+        advertised = board.status()["device"]["name"]
+        if not board.find(advertised):
+            pytest.skip("the watch has a name of its own")
+        edit("q", "q")
+        assert board.find("qq")
+        edit(BACKSPACE, BACKSPACE)
+        assert board.find(advertised)
     finally:
         board.go("face")

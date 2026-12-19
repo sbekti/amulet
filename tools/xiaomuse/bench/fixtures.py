@@ -16,10 +16,14 @@ CENTRE = (240, 240)                  # a tap on a full-screen target
 
 # Icon buttons, Pomodoro's and the text page's: the text find= matches is the Material icon.
 PLAY, PAUSE, SKIP, RESET, CHECK, CLOSE = "\ue037", "\ue034", "\ue044", "\uf053", "\ue5ca", "\ue5cd"
+DONE, BACKSPACE = "\uf00c", "\uf55a"   # the keyboard's, by the text LVGL knows them by
 
 
 def inventory(command):
-    reply = command(">app.list")
+    try:
+        reply = command(">app.list")
+    except TimeoutError:   # a reply lost among the board's log lines: it changes nothing, so ask again
+        reply = command(">app.list")
     if not reply.get("ok"):
         raise RuntimeError(reply)
     return {a["id"]: a["sha256"] for a in reply["payload"]["apps"]}

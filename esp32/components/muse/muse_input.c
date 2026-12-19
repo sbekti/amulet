@@ -2433,6 +2433,12 @@ static bool console_command(char *line, bool whole)
         muse_ui_run_in_lvgl(print_page, "");   /* @page face|settings|settings/<page>|status|menu */
         return true;
     }
+    if (!strncmp(line, "pair.demo=", 10)) {
+        muse_ble_compare_demo(strtoul(line + 10, NULL, 10));
+        printf("@pair.demo ok\n");
+        fflush(stdout);
+        return true;
+    }
     if (!strncmp(line, "find=", 5)) {
         muse_ui_run_in_lvgl(print_find, line + 5);   /* @find {"x":X,"y":Y}, or {} when TEXT isn't on the screen */
         return true;

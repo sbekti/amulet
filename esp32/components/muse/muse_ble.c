@@ -26,6 +26,7 @@
 #include "secure_random.h"
 #include "host/ble_hs.h"
 #include "host/ble_store.h"
+#include "services/gap/ble_svc_gap.h"
 #include "mbedtls/platform_util.h"
 #include "nvs.h"
 
@@ -39,6 +40,7 @@
 #include "muse_chat.h"
 #include "muse_link.h"
 #include "muse_mem.h"
+#include "muse_passcode.h"
 #include "muse_settings.h"
 #include "muse_state.h"
 #include "muse_voice.h"
@@ -62,6 +64,8 @@ static const ble_uuid128_t STATUS_UUID = MUSE_UUID(0x03);
 static uint16_t s_conn = BLE_HS_CONN_HANDLE_NONE;
 static uint16_t s_status_handle;
 static volatile uint32_t s_passkey;
+static volatile bool s_compare;   /* s_passkey awaits the user's answer (muse_ble_compare_answer) */
+static portMUX_TYPE s_compare_mux = portMUX_INITIALIZER_UNLOCKED;   /* the two change together */
 static volatile bool s_secure;
 static volatile bool s_forget_pending;   /* muse_ble_forget_all() ran with the stack down */
 static char s_name[32];   /* the whole "MuseGadget-XXXXXX", not a prefix of it */
@@ -651,7 +655,11 @@ void muse_ble_configure_host(void)
         s_writes_lock = xSemaphoreCreateMutex();
     }
     ble_hs_cfg.store_status_cb = ble_store_util_status_rr;
+#if CONFIG_MUSE_WATCH_UI
+    ble_hs_cfg.sm_io_cap = BLE_SM_IO_CAP_DISP_YES_NO;   /* with a phone's screen: numeric comparison */
+#else
     ble_hs_cfg.sm_io_cap = BLE_SM_IO_CAP_DISP_ONLY;
+#endif
     ble_hs_cfg.sm_bonding = 1;
     ble_hs_cfg.sm_mitm = 1;
     ble_hs_cfg.sm_sc = 1;
@@ -664,6 +672,53 @@ void muse_ble_set_name(const char *name)
 {
     strlcpy(s_name, name, sizeof(s_name));
 }
+
+/* The Device Name a phone reads after it connects: the user's own, else the advertised one. Advertising keeps
+ * "MuseGadget-XXXXXX", which the Muse app looks for. */
+static void apply_device_name(void)
+{
+    char name[MUSE_DEVICE_NAME_MAX + 1];
+    muse_settings_device_name(name);
+    ble_svc_gap_device_name_set(name[0] ? name : s_name);
+}
+
+static void set_passkey(uint32_t passkey, bool compare)
+{
+    taskENTER_CRITICAL(&s_compare_mux);
+    s_passkey = passkey;
+    s_compare = compare;
+    taskEXIT_CRITICAL(&s_compare_mux);
+}
+
+static void answer_compare(uint16_t conn, bool same)
+{
+    struct ble_sm_io io = { .action = BLE_SM_IOACT_NUMCMP, .numcmp_accept = same };
+    int rc = ble_sm_inject_io(conn, &io);
+    ESP_LOGI(TAG, "pairing: codes %s (rc=%d)", same ? "match" : "refused", rc);
+}
+
+void muse_ble_compare_answer(uint32_t passkey, bool same)
+{
+    taskENTER_CRITICAL(&s_compare_mux);
+    bool asked = s_compare && s_passkey == passkey;
+    uint16_t conn = s_conn;
+    if (asked) {
+        s_passkey = 0;
+        s_compare = false;
+    }
+    taskEXIT_CRITICAL(&s_compare_mux);
+    if (asked) {
+        answer_compare(conn, same && !muse_passcode_locked());
+    }
+}
+
+#if CONFIG_MUSE_BENCH_IMAGE
+void muse_ble_compare_demo(uint32_t passkey)
+{
+    set_passkey(passkey, passkey != 0);
+    muse_state_poke();
+}
+#endif
 
 /*
  * Link's connection is shared with the Muse app, which doesn't pair, so this
@@ -685,6 +740,7 @@ int muse_ble_gap_event(struct ble_gap_event *ev)
             }
             s_conn = ev->connect.conn_handle;
             s_secure = false;
+            apply_device_name();
             s_write_lost = false;
             atomic_fetch_add(&s_conn_gen, 1);   /* this connection's writes: from 1 */
             ask_to_pair(s_conn);
@@ -692,7 +748,7 @@ int muse_ble_gap_event(struct ble_gap_event *ev)
         break;
     case BLE_GAP_EVENT_DISCONNECT:
         s_conn = BLE_HS_CONN_HANDLE_NONE;
-        s_passkey = 0;
+        set_passkey(0, false);
         s_secure = false;
         /* The write task wipes what the link left (pending Wi-Fi credentials, an unfinished token) once it sees this
          * generation ended. The wake-up may not fit a full queue; the task then reads it after the writes it holds. */
@@ -718,14 +774,24 @@ int muse_ble_gap_event(struct ble_gap_event *ev)
                 break;
             }
             struct ble_sm_io io = { .action = BLE_SM_IOACT_DISP, .passkey = 100000 + r % 900000 };
-            s_passkey = io.passkey;
+            set_passkey(io.passkey, false);
             muse_state_poke();
             ESP_LOGI(TAG, "pairing: showing passkey");
             ble_sm_inject_io(ev->passkey.conn_handle, &io);
+        } else if (ev->passkey.params.action == BLE_SM_IOACT_NUMCMP) {
+            uint32_t passkey = ev->passkey.params.numcmp;
+            if (!passkey || muse_passcode_locked()) {
+                /* 0 is "none" everywhere here: one pairing in a million starts over. A locked watch pairs nobody. */
+                answer_compare(ev->passkey.conn_handle, false);
+                break;
+            }
+            set_passkey(passkey, true);
+            muse_state_poke();
+            ESP_LOGI(TAG, "pairing: asking whether the codes match");
         }
         break;
     case BLE_GAP_EVENT_ENC_CHANGE: {
-        s_passkey = 0;
+        set_passkey(0, false);
         struct ble_gap_conn_desc d;
         if (ev->enc_change.status == 0 && ble_gap_conn_find(ev->enc_change.conn_handle, &d) == 0) {
             s_secure = d.sec_state.encrypted && d.sec_state.authenticated;
@@ -770,7 +836,10 @@ static bool link_advertising(void)
 
 void muse_ble_status(muse_ble_status_t *out)
 {
+    taskENTER_CRITICAL(&s_compare_mux);
     out->passkey = s_passkey;
+    out->compare = s_compare;
+    taskEXIT_CRITICAL(&s_compare_mux);
     out->secure = s_secure;
     strlcpy(out->name, s_name[0] ? s_name : "Muse", sizeof(out->name));
     if (!muse_link_ble_started() || !(muse_settings_ble_on() || link_advertising())) {

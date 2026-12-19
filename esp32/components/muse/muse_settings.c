@@ -58,6 +58,7 @@ static struct {
     char pass[MUSE_PASS_MAX + 1];
     char host[MUSE_HOST_MAX + 1];
     char vm[MUSE_VM_MAX + 1];
+    char device_name[MUSE_DEVICE_NAME_MAX + 1];
     char token[MUSE_TOKEN_MAX + 1];
 } s = {
     .volume = CONFIG_MUSE_DEFAULT_VOLUME,
@@ -275,6 +276,7 @@ esp_err_t muse_settings_init(void)
         strlcpy(s.host, DEFAULT_HOST, sizeof(s.host));
     }
     load_str(MUSE_SETTINGS_KEY_VM, s.vm, sizeof(s.vm));
+    load_str("device_name", s.device_name, sizeof(s.device_name));
     /* A token that doesn't read back whole is none: no bytes of a failed read stay in use. */
     size_t token_n = sizeof(s.token);
     if (nvs_get_str(s_nvs, MUSE_SETTINGS_KEY_TOKEN, s.token, &token_n) != ESP_OK) {
@@ -523,6 +525,11 @@ void muse_settings_server_host(char out[MUSE_HOST_MAX + 1])
 void muse_settings_vm_id(char out[MUSE_VM_MAX + 1])
 {
     LOCKED(strlcpy(out, s.vm, MUSE_VM_MAX + 1));
+}
+
+void muse_settings_device_name(char out[MUSE_DEVICE_NAME_MAX + 1])
+{
+    LOCKED(strlcpy(out, s.device_name, MUSE_DEVICE_NAME_MAX + 1));
 }
 
 void muse_settings_device_token(char out[MUSE_TOKEN_MAX + 1])
@@ -774,6 +781,14 @@ void muse_settings_set_vm_id(const char *vm)
         save_str(MUSE_SETTINGS_KEY_VM, s.vm);
     });
     notify(MUSE_SETTING_SERVER);
+}
+
+void muse_settings_set_device_name(const char *name)
+{
+    LOCKED({
+        strlcpy(s.device_name, name, sizeof(s.device_name));
+        save_str("device_name", s.device_name);
+    });
 }
 
 esp_err_t muse_settings_set_device_token(const char *token, bool append)

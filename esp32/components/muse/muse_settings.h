@@ -40,6 +40,7 @@
 #define MUSE_PASS_MAX 64
 #define MUSE_HOST_MAX 63
 #define MUSE_VM_MAX 63
+#define MUSE_DEVICE_NAME_MAX 31   /* NimBLE's BLE_SVC_GAP_NAME_MAX_LEN default */
 #define MUSE_TOKEN_MAX 1023
 
 #define MUSE_MIC_GAIN_MAX 36      /* dB; ES7210 PGA, applied in 3 dB steps */
@@ -165,6 +166,8 @@ void muse_settings_set_photo_notes(bool on);
 void muse_settings_wifi(char ssid[MUSE_SSID_MAX + 1], char pass[MUSE_PASS_MAX + 1]);
 void muse_settings_server_host(char out[MUSE_HOST_MAX + 1]);
 void muse_settings_vm_id(char out[MUSE_VM_MAX + 1]);
+/* The watch's name on a paired phone; "" for its advertised one. */
+void muse_settings_device_name(char out[MUSE_DEVICE_NAME_MAX + 1]);
 void muse_settings_device_token(char out[MUSE_TOKEN_MAX + 1]);
 size_t muse_settings_device_token_len(void);
 /* Whether a Muse token set by hand is there, read fresh and failing closed: any read error other than "not found"
@@ -246,5 +249,6 @@ void muse_settings_set_wifi(const char *ssid, const char *pass);
  * (muse_server_hosts.h); empty means the default. */
 bool muse_settings_set_server_host(const char *host);
 void muse_settings_set_vm_id(const char *vm);
+void muse_settings_set_device_name(const char *name);
 /* append=true adds to the stored token (for chunked BLE writes). */
 esp_err_t muse_settings_set_device_token(const char *token, bool append);
