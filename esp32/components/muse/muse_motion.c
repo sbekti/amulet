@@ -21,6 +21,7 @@
 #include "esp_log.h"
 #include <stdatomic.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 static muse_motion_core_t s_core;
 static bool s_requested, s_polled;
@@ -64,11 +65,71 @@ static bool s_was_asleep;
 static atomic_uint s_wakes;
 static atomic_uint s_detection_ms;
 
+/* Only the input task reads the sensor or changes the offsets. */
+enum { LEVEL_IDLE, LEVEL_START, LEVEL_RESET, LEVEL_SAMPLING, LEVEL_SAVED, LEVEL_UNSTABLE, LEVEL_FAILED };
+static atomic_int s_level;
+static int16_t s_offset[2];
+
+void muse_motion_calibrate(bool reset)
+{
+    int state = atomic_load(&s_level);
+    if (state != LEVEL_START && state != LEVEL_RESET && state != LEVEL_SAMPLING) {
+        atomic_store(&s_level, reset ? LEVEL_RESET : LEVEL_START);
+    }
+}
+
+const char *muse_motion_calibration_status(void)
+{
+    switch (atomic_load(&s_level)) {
+    case LEVEL_START:
+    case LEVEL_RESET:
+    case LEVEL_SAMPLING: return "Keep still...";
+    case LEVEL_SAVED: return "Saved";
+    case LEVEL_UNSTABLE: return "Lay flat and retry";
+    case LEVEL_FAILED: return "Calibration failed";
+    default: return "Lay flat, face up";
+    }
+}
+
+static void save_level(int x, int y)
+{
+    int16_t xy[] = { x, y };
+    if (!muse_settings_save_level(xy)) {
+        atomic_store(&s_level, LEVEL_FAILED);
+        return;
+    }
+    s_offset[0] = xy[0];
+    s_offset[1] = xy[1];
+    muse_motion_reset(&s_core);
+    atomic_store(&s_level, LEVEL_SAVED);
+}
+
+static void sample_level(muse_motion_sample_t a)
+{
+    static int count, sum_x, sum_y;
+    static muse_motion_sample_t first;
+    if (atomic_load(&s_level) == LEVEL_START) {
+        first = a;
+        count = sum_x = sum_y = 0;
+        atomic_store(&s_level, LEVEL_SAMPLING);
+    }
+    /* One stationary second at 20 Hz. A tilted device must not overwrite a good calibration. */
+    if (a.z < 850 || a.z > 1150 || abs(a.x) > 400 || abs(a.y) > 400 ||
+        abs(a.x - first.x) > 80 || abs(a.y - first.y) > 80 || abs(a.z - first.z) > 80) {
+        atomic_store(&s_level, LEVEL_UNSTABLE);
+        return;
+    }
+    sum_x += a.x;
+    sum_y += a.y;
+    if (++count == 20) save_level(sum_x / count, sum_y / count);
+}
+
 bool muse_motion_active(void) { return atomic_load(&s_active); }
 bool muse_motion_quiet(void) { return atomic_load(&s_quiet); }
 uint32_t muse_motion_poll_ms(void)
 {
-    return muse_settings_lift_wake() ? 50 : muse_state_asleep() ? 250 : 100;
+    int state = atomic_load(&s_level);
+    return (state == LEVEL_START || state == LEVEL_SAMPLING || muse_settings_lift_wake()) ? 50 : muse_state_asleep() ? 250 : 100;
 }
 
 static void clear_state(void)
@@ -83,6 +144,8 @@ static void clear_state(void)
 
 static void failed(esp_err_t err)
 {
+    int level = atomic_load(&s_level);
+    if (level == LEVEL_START || level == LEVEL_SAMPLING) atomic_store(&s_level, LEVEL_FAILED);
     atomic_store(&s_active, false);
     clear_state();
     (void)muse_board->motion_enable(false);
@@ -101,7 +164,15 @@ bool muse_motion_tick(uint32_t now)
         if (s_core.have_reference) s_core.rebase = true;
     }
     s_was_asleep = asleep;
-    bool wanted = muse_settings_lift_wake() || muse_settings_face_down_quiet();
+    static bool loaded;
+    if (!loaded) {
+        muse_settings_read_level(s_offset);
+        loaded = true;
+    }
+    int level = atomic_load(&s_level);
+    if (level == LEVEL_RESET) save_level(0, 0);
+    bool measuring = level == LEVEL_START || level == LEVEL_SAMPLING;
+    bool wanted = measuring || muse_settings_lift_wake() || muse_settings_face_down_quiet();
 #if CONFIG_MUSE_AUTO_ROTATE
     wanted = wanted || muse_settings_rotation_auto();
 #endif
@@ -115,7 +186,10 @@ bool muse_motion_tick(uint32_t now)
         s_last_sample = now;
         if (err != ESP_OK) failed(err);
     }
-    if (!muse_motion_active()) return false;
+    if (!muse_motion_active()) {
+        if (measuring) atomic_store(&s_level, LEVEL_FAILED);
+        return false;
+    }
     /* Lift wake follows the 21 Hz sensor at 20 Hz; quiet-only keeps its
      * slower cadence. The input wait uses this same interval. */
     uint32_t interval = muse_motion_poll_ms();
@@ -125,7 +199,7 @@ bool muse_motion_tick(uint32_t now)
     muse_motion_sample_t a;
     esp_err_t err = muse_board->motion_read(&a);
 #if CONFIG_MUSE_AUTO_ROTATE
-    if ((int32_t)(atomic_load(&s_override_until) - now) > 0) {
+    if (!measuring && (int32_t)(atomic_load(&s_override_until) - now) > 0) {
         a = (muse_motion_sample_t){ (int16_t)atomic_load(&s_override_x), (int16_t)atomic_load(&s_override_y),
                                     (int16_t)atomic_load(&s_override_z) };
         err = ESP_OK;
@@ -137,6 +211,12 @@ bool muse_motion_tick(uint32_t now)
         return false;
     }
     s_last_sample = now;
+    if (measuring) {
+        sample_level(a);
+        return false;
+    }
+    a.x -= s_offset[0];
+    a.y -= s_offset[1];
     atomic_store(&s_x, a.x);
     atomic_store(&s_y, a.y);
     atomic_store(&s_z, a.z);

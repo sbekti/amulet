@@ -53,6 +53,7 @@
 #include "muse_passcode.h"
 #include "muse_passcode_ui.h"
 #include "muse_settings.h"
+#include "muse_motion.h"
 #if CONFIG_MUSE_AVATAR_SYNC
 #include "muse_avatar.h"
 #endif
@@ -1213,6 +1214,7 @@ static void forget_controls(lv_obj_t *p);
 static lv_obj_t *s_confirm_parent, *s_saved_row, *s_proxy_row, *s_forget_row;
 static lv_obj_t *s_add, *s_saved_page, *s_network, *s_advanced;
 static const page_t WIFI, SLEEP, MUSE, BATTERY;
+static lv_obj_t *s_calibration;
 static lv_obj_t *s_apps_page, *s_timeout, *s_rotation, *s_gestures, *s_account, *s_usage;
 static lv_obj_t *s_rotation_row, *s_timeout_value, *s_rotation_value;
 static page_t s_network_page;
@@ -1220,7 +1222,7 @@ static char s_network_ssid[MUSE_SSID_MAX + 1];
 
 static lv_obj_t **const s_pages[] = { &s_wifi, &s_muse, &s_ble, &s_sound, &s_sleep, &s_battery, &s_confirm, &s_text,
                                  &s_talk, &s_aboutp, &s_dev, &s_tests, &s_vib, &s_passp, &s_pass_lockp,
-                                 &s_apps_page, &s_timeout, &s_rotation, &s_gestures, &s_account, &s_usage,
+                                 &s_calibration, &s_apps_page, &s_timeout, &s_rotation, &s_gestures, &s_account, &s_usage,
                                  &s_facep, &s_proxy, &s_add, &s_saved_page, &s_network, &s_advanced,
 #if CONFIG_MUSE_UI_THEME
                                  &s_appearance,
@@ -3260,12 +3262,50 @@ static void on_dev_sw(lv_event_t *e)
     }
 }
 
+#if CONFIG_MUSE_MOTION_GESTURES && CONFIG_MUSE_BOARD_WAVESHARE_S3_216
+static lv_obj_t *s_calibration_status;
+
+static void calibrate(lv_event_t *e)
+{
+    (void)e;
+    muse_motion_calibrate(false);
+}
+
+static void clear_level(lv_event_t *e)
+{
+    (void)e;
+    go_back();
+    muse_motion_calibrate(true);
+}
+
+static void ask_clear_level(lv_event_t *e)
+{
+    (void)e;
+    confirm_action("Clear offsets?", NULL, "Clear", clear_level);
+}
+
+static void build_calibration(lv_obj_t *tile)
+{
+    lv_obj_t *list;
+    s_calibration = page(tile, "Motion", true, &list);
+    note(list, "Lay the screen face up on a level surface. Keep it still for one second.");
+    button(list, "Calibrate", COLOR_ACCENT, calibrate, NULL);
+    s_calibration_status = note(list, "");
+    button(list, "Clear offsets", COLOR_DANGER, ask_clear_level, NULL);
+}
+
+static const page_t CALIBRATION = { &s_calibration, build_calibration, &DEV };
+#endif
+
 static void build_dev_page(lv_obj_t *tile)
 {
     lv_obj_t *list;
     s_dev = page(tile, "Developer", true, &list);
     s_dev_tests = NULL;
     s_dev_sw = switch_row(list, "Developer mode", muse_settings_developer(), on_dev_sw);
+#if CONFIG_MUSE_MOTION_GESTURES && CONFIG_MUSE_BOARD_WAVESHARE_S3_216
+    row(list, NULL, "Calibrate motion", NULL, on_nav, (void *)&CALIBRATION);
+#endif
     s_dev_heap = dev_row(list, "Free memory");
     s_dev_up = dev_row(list, "Up");
     /* Tests: only when the gadget has one (Vibration with an actuator, Ask
@@ -4422,6 +4462,10 @@ void muse_settings_ui_tick(bool visible)
         tick_talk();
     } else if (s_current == s_aboutp) {
         tick_about();
+#if CONFIG_MUSE_MOTION_GESTURES && CONFIG_MUSE_BOARD_WAVESHARE_S3_216
+    } else if (s_current == s_calibration) {
+        set_text(s_calibration_status, muse_motion_calibration_status());
+#endif
     } else if (s_current == s_dev) {
         tick_dev();
     } else if (s_current == s_tests) {
@@ -4638,7 +4682,7 @@ const char *muse_settings_ui_page_name(void)
         { s_home, "home" }, { s_wifi, "wifi" }, { s_add, "add" }, { s_saved_page, "saved" },
         { s_network, "network" }, { s_advanced, "advanced" }, { s_muse, "muse" }, { s_ble, "bluetooth" },
         { s_rotation, "rotation" }, { s_gestures, "gestures" }, { s_timeout, "timeout" },
-        { s_apps_page, "apps" }, { s_account, "account" }, { s_usage, "usage" }, { s_sound, "sound" }, { s_sleep, "sleep" }, { s_battery, "battery" }, { s_confirm, "confirm" },
+        { s_calibration, "motion" }, { s_apps_page, "apps" }, { s_account, "account" }, { s_usage, "usage" }, { s_sound, "sound" }, { s_sleep, "sleep" }, { s_battery, "battery" }, { s_confirm, "confirm" },
         { s_text, "text" }, { s_talk, "talk" }, { s_aboutp, "about" }, { s_dev, "developer" },
         { s_tests, "tests" }, { s_vib, "vibration" }, { s_passp, "passcode" }, { s_pass_lockp, "passcode_lock" },
         { s_facep, "watchface" }, { s_proxy, "proxy" },

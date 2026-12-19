@@ -445,6 +445,20 @@ void muse_settings_set_tap_sound(bool on)
 }
 #endif
 #if CONFIG_MUSE_MOTION_GESTURES
+void muse_settings_read_level(int16_t xy[2])
+{
+    size_t n = 2 * sizeof(*xy);
+    if (nvs_get_blob(s_nvs, "level_xy", xy, &n) != ESP_OK || n != 2 * sizeof(*xy) ||
+        xy[0] < -400 || xy[0] > 400 || xy[1] < -400 || xy[1] > 400) {
+        xy[0] = xy[1] = 0;
+    }
+}
+
+bool muse_settings_save_level(const int16_t xy[2])
+{
+    return nvs_set_blob(s_nvs, "level_xy", xy, 2 * sizeof(*xy)) == ESP_OK && nvs_commit(s_nvs) == ESP_OK;
+}
+
 bool muse_settings_lift_wake(void) { return atomic_load(&s_lift_wake); }
 bool muse_settings_face_down_quiet(void) { return atomic_load(&s_face_down_quiet); }
 void muse_settings_set_lift_wake(bool on)

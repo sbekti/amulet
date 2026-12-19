@@ -120,6 +120,8 @@ bool muse_settings_tap_sound(void);     /* a mallet note on each tap of a contro
 void muse_settings_set_tap_sound(bool on);
 #endif
 #if CONFIG_MUSE_MOTION_GESTURES
+void muse_settings_read_level(int16_t xy[2]);
+bool muse_settings_save_level(const int16_t xy[2]);
 bool muse_settings_lift_wake(void);
 bool muse_settings_face_down_quiet(void);
 void muse_settings_set_lift_wake(bool on);

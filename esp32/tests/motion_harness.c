@@ -25,6 +25,9 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
+static int16_t level[2];
+void muse_settings_read_level(int16_t xy[2]) { memcpy(xy, level, sizeof(level)); }
+bool muse_settings_save_level(const int16_t xy[2]) { memcpy(level, xy, sizeof(level)); return true; }
 static bool lift, quiet, asleep, enabled;
 static int enable_calls, reads;
 static esp_err_t enable_error, read_error;
@@ -346,6 +349,22 @@ static void lowering_test(void)
     assert(muse_motion_update(&s, (muse_motion_sample_t){600,0,800}, 2400));
 }
 
+static void calibration_test(void)
+{
+    sample = (muse_motion_sample_t){-250, -110, 1000};
+    muse_motion_calibrate(false);
+    for (int t = 0; t < 1000; t += 50) assert(!muse_motion_tick(t));
+    assert(level[0] == -250 && level[1] == -110);
+    muse_motion_calibrate(false);
+    muse_motion_tick(1000);
+    sample.x += 150;
+    muse_motion_tick(1050);
+    assert(level[0] == -250 && level[1] == -110);
+    muse_motion_calibrate(true);
+    muse_motion_tick(1100);
+    assert(level[0] == 0 && level[1] == 0);
+}
+
 int main(int argc, char **argv)
 {
     assert(argc == 2);
@@ -359,6 +378,7 @@ int main(int argc, char **argv)
         }
     }
     else if (!strcmp(argv[1], "core")) core_test();
+    else if (!strcmp(argv[1], "calibration")) calibration_test();
     else if (!strcmp(argv[1], "runtime")) runtime_test();
     else if (!strcmp(argv[1], "driver")) driver_test();
     else if (!strcmp(argv[1], "audio")) audio_test();

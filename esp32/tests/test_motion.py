@@ -46,7 +46,9 @@ class MotionTests(unittest.TestCase):
         (tmp / "esp_log.h").write_text("#define ESP_LOGW(...) ((void)0)\n")
         (tmp / "muse_settings.h").write_text(
             "#include <stdbool.h>\nbool muse_settings_lift_wake(void);\n"
-            "bool muse_settings_face_down_quiet(void);\n")
+            "bool muse_settings_face_down_quiet(void);\n"
+            "void muse_settings_read_level(int16_t xy[2]);\n"
+            "bool muse_settings_save_level(const int16_t xy[2]);\n")
         (tmp / "muse_board.h").write_text(
             '#pragma once\n#include "esp_err.h"\n#include "muse_motion_core.h"\n'
             'typedef struct { esp_err_t (*motion_enable)(bool); '
@@ -72,6 +74,9 @@ class MotionTests(unittest.TestCase):
 
     def test_face_up_pickup_gradual_tilt_noise_stale_samples_and_clock_rollover(self):
         subprocess.run([str(self.binary), "core"], check=True)
+
+    def test_calibration_preserves_previous_offsets_on_motion_and_resets(self):
+        subprocess.run([str(self.binary), "calibration"], check=True)
 
     def test_opt_in_quiet_recovery_poll_budget_and_sensor_failure(self):
         subprocess.run([str(self.binary), "runtime"], check=True)
