@@ -6,6 +6,7 @@
 
 #include "muse_board.h"
 #include "muse_clock.h"
+#include "muse_icons.h"
 
 #define REFERENCE_DP 240       /* the panel's short side, as a large watch */
 #define MARGIN_PERMILLE 52     /* a list's side margins: 5.2 % of the screen */
@@ -73,6 +74,48 @@ void muse_watch_text(lv_obj_t *label, muse_watch_text_t text)
     lv_obj_set_style_text_font(label, font, 0);
     lv_obj_set_style_text_line_space(label, space > 0 ? space : 0, 0);
     lv_obj_set_style_text_letter_space(label, 1, 0);   /* 0.4 sp */
+}
+
+/* ---- Icons ---- */
+
+LV_FONT_DECLARE(muse_font_watch_icons_480);
+
+lv_obj_t *muse_watch_icon(lv_obj_t *parent, const char *icon, uint32_t color)
+{
+    lv_obj_t *l = lv_label_create(parent);
+    lv_obj_set_style_text_font(l, &muse_font_watch_icons_480, 0);
+    lv_obj_set_style_text_color(l, lv_color_hex(color), 0);
+    lv_obj_set_size(l, muse_watch_px(MUSE_WATCH_ICON), muse_watch_px(MUSE_WATCH_ICON));
+    lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+    lv_label_set_text(l, icon);
+    return l;
+}
+
+const char *muse_watch_icon_for(int muse_icon)
+{
+    static const char *const ICONS[MUSE_ICON_COUNT] = {
+        [MUSE_ICON_CALL] = MUSE_WATCH_ICON_CALL,
+        [MUSE_ICON_CALL_END] = MUSE_WATCH_ICON_CALL_END,
+        [MUSE_ICON_VOLUME_UP] = MUSE_WATCH_ICON_VOLUME_UP,
+        [MUSE_ICON_VOLUME_OFF] = MUSE_WATCH_ICON_VOLUME_OFF,
+        [MUSE_ICON_MIC] = MUSE_WATCH_ICON_MIC,
+        [MUSE_ICON_BLUETOOTH] = MUSE_WATCH_ICON_BLUETOOTH,
+        [MUSE_ICON_WIFI] = MUSE_WATCH_ICON_WIFI,
+        [MUSE_ICON_POWER] = MUSE_WATCH_ICON_POWER_SETTINGS_NEW,
+        [MUSE_ICON_INFO] = MUSE_WATCH_ICON_INFO,
+        [MUSE_ICON_VIDEOCAM] = MUSE_WATCH_ICON_VIDEOCAM,
+        [MUSE_ICON_ADD] = MUSE_WATCH_ICON_ADD,
+        [MUSE_ICON_REMOVE] = MUSE_WATCH_ICON_REMOVE,
+        [MUSE_ICON_DISPLAY] = MUSE_WATCH_ICON_BRIGHTNESS_6,
+        [MUSE_ICON_BATTERY] = MUSE_WATCH_ICON_BATTERY_FULL,
+        [MUSE_ICON_HOME] = MUSE_WATCH_ICON_HOME,
+        [MUSE_ICON_DEVELOPER] = MUSE_WATCH_ICON_DEVELOPER_MODE,
+        [MUSE_ICON_CHARGING] = MUSE_WATCH_ICON_BOLT,
+        [MUSE_ICON_LOCK] = MUSE_WATCH_ICON_LOCK,
+        [MUSE_ICON_TOUCH] = MUSE_WATCH_ICON_TOUCH_APP,
+        [MUSE_ICON_BACKSPACE] = MUSE_WATCH_ICON_BACKSPACE,
+    };
+    return muse_icon >= 0 && muse_icon < MUSE_ICON_COUNT && ICONS[muse_icon] ? ICONS[muse_icon] : "";
 }
 
 /* ---- The list: TimeText above it, ScrollIndicator beside it ---- */

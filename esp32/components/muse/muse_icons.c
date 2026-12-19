@@ -60,9 +60,13 @@ typedef struct {
 #define MUSE_ICON_PX(px) ((px) == 42 || ((px) == 28 && MUSE_ICON_CALLS) || (px) == 32 || (px) == 23 || (px) == 29 || (px) == 51 || (px) == 27 || (px) == 22)
 #define MUSE_ICON_MENU(px) ((px) == 29)
 #define MUSE_ICON_INK(h) ((h) == 18)
-#elif CONFIG_MUSE_BOARD_ESP_MOSAICO         /* 480: buttons 95 -> 48, bolt 24, ink 18; menu 35; passcode 30/53/33, phone 38 */
+#elif CONFIG_MUSE_BOARD_ESP_MOSAICO || CONFIG_MUSE_BOARD_WAVESHARE_S3_216   /* 480: buttons 95 -> 48, bolt 24, ink 18; menu 35; passcode 30/53/33, phone 38 */
 #define MUSE_ICON_PX(px) ((px) == 48 || ((px) == 28 && MUSE_ICON_CALLS) || (px) == 24 || (px) == 30 || (px) == 53 || (px) == 33 || (px) == 38)
+#if CONFIG_MUSE_WATCH_UI
+#define MUSE_ICON_MENU(px) 0   /* Settings' icons are the watch UI's font (muse_watch_ui.h) */
+#else
 #define MUSE_ICON_MENU(px) ((px) == 35)
+#endif
 #define MUSE_ICON_INK(h) ((h) == 18)
 #elif CONFIG_MUSE_BOARD_SENSECAP_WATCHER    /* 412: buttons 82 -> 42, bolt 21, ink 16; menu 28; passcode 26/45/26, phone 23 */
 #define MUSE_ICON_PX(px) ((px) == 42 || ((px) == 28 && MUSE_ICON_CALLS) || (px) == 21 || (px) == 26 || (px) == 45 || (px) == 23)

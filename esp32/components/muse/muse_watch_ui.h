@@ -33,6 +33,48 @@
 #define MUSE_WATCH_ICON_LARGE 32   /* an app's */
 #define MUSE_WATCH_ICON_SPACING 6
 
+/* Icons: Material Icons' codepoints in the watch icon font (fonts/watch). */
+#define MUSE_WATCH_ICON_CALL "\xEE\x82\xB0"
+#define MUSE_WATCH_ICON_CALL_END "\xEE\x82\xB1"
+#define MUSE_WATCH_ICON_VOLUME_UP "\xEE\x81\x90"
+#define MUSE_WATCH_ICON_VOLUME_OFF "\xEE\x81\x8F"
+#define MUSE_WATCH_ICON_BRIGHTNESS_6 "\xEE\x8E\xAB"
+#define MUSE_WATCH_ICON_WATCH "\xEE\x8C\xB4"
+#define MUSE_WATCH_ICON_LOCK "\xEE\xA2\x97"
+#define MUSE_WATCH_ICON_MIC "\xEE\x80\xA9"
+#define MUSE_WATCH_ICON_BATTERY_FULL "\xEE\x86\xA4"
+#define MUSE_WATCH_ICON_BATTERY_CHARGING_FULL "\xEE\x86\xA3"
+#define MUSE_WATCH_ICON_BLUETOOTH "\xEE\x86\xA7"
+#define MUSE_WATCH_ICON_BLUETOOTH_DISABLED "\xEE\x86\xA9"
+#define MUSE_WATCH_ICON_WIFI "\xEE\x98\xBE"
+#define MUSE_WATCH_ICON_WIFI_OFF "\xEE\x99\x88"
+#define MUSE_WATCH_ICON_HOME "\xEE\xA2\x8A"
+#define MUSE_WATCH_ICON_INFO "\xEE\xA2\x8E"
+#define MUSE_WATCH_ICON_POWER_SETTINGS_NEW "\xEE\xA2\xAC"
+#define MUSE_WATCH_ICON_VIDEOCAM "\xEE\x81\x8B"
+#define MUSE_WATCH_ICON_DEVELOPER_MODE "\xEE\x86\xB0"
+#define MUSE_WATCH_ICON_TOUCH_APP "\xEE\xA4\x93"
+#define MUSE_WATCH_ICON_REFRESH "\xEE\x97\x95"
+#define MUSE_WATCH_ICON_RESTART_ALT "\xEF\x81\x93"
+#define MUSE_WATCH_ICON_EDIT "\xEE\x8F\x89"
+#define MUSE_WATCH_ICON_BEDTIME "\xEE\xBD\x84"
+#define MUSE_WATCH_ICON_DELETE "\xEE\xA1\xB2"
+#define MUSE_WATCH_ICON_PALETTE "\xEE\x90\x8A"
+#define MUSE_WATCH_ICON_FACE "\xEE\xA1\xBC"
+#define MUSE_WATCH_ICON_APPS "\xEE\x97\x83"
+#define MUSE_WATCH_ICON_WB_SUNNY "\xEE\x90\xB0"
+#define MUSE_WATCH_ICON_BOLT "\xEE\xA8\x8B"
+#define MUSE_WATCH_ICON_SETTINGS_INPUT_ANTENNA "\xEE\xA2\xBF"
+#define MUSE_WATCH_ICON_CHECK "\xEE\x97\x8A"
+#define MUSE_WATCH_ICON_CLOSE "\xEE\x97\x8D"
+#define MUSE_WATCH_ICON_ADD "\xEE\x85\x85"
+#define MUSE_WATCH_ICON_REMOVE "\xEE\x85\x9B"
+#define MUSE_WATCH_ICON_BACKSPACE "\xEE\x85\x8A"
+#define MUSE_WATCH_ICON_SETTINGS "\xEE\xA2\xB8"
+#define MUSE_WATCH_ICON_PHONE_IPHONE "\xEE\x8C\xA5"
+#define MUSE_WATCH_ICON_TIMER "\xEE\x90\xA5"
+#define MUSE_WATCH_ICON_SCREEN_ROTATION "\xEE\x87\x81"
+
 typedef enum {
     MUSE_WATCH_TITLE,       /* TitleMedium: a list's header */
     MUSE_WATCH_LABEL,       /* LabelMedium: a button's label */
@@ -48,6 +90,11 @@ const lv_font_t *muse_watch_font(muse_watch_text_t text);
 /* Sets label as that text: its font, line height and letter spacing. The
  * caller sets its colour. */
 void muse_watch_text(lv_obj_t *label, muse_watch_text_t text);
+
+/* An icon (MUSE_WATCH_ICON_*) in its 24 dp box, in color. */
+lv_obj_t *muse_watch_icon(lv_obj_t *parent, const char *icon, uint32_t color);
+/* The Material icon for one of the standard icons (muse_icons.h). */
+const char *muse_watch_icon_for(int muse_icon);
 
 /* A screen's scrolling column, filling parent: the time at its top (it
  * scrolls away with the list), its side margins, the 4 dp between items and

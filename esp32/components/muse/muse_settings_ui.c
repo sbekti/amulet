@@ -684,6 +684,32 @@ static bool stacked_rows(void)
 #endif
 }
 
+#if CONFIG_MUSE_WATCH_UI
+/* The Material icon for each LVGL symbol a row or button leads with. */
+static const struct {
+    const char *symbol, *icon;
+} WATCH_SYMBOLS[] = {
+    { LV_SYMBOL_REFRESH, MUSE_WATCH_ICON_REFRESH },   { LV_SYMBOL_EDIT, MUSE_WATCH_ICON_EDIT },
+    { LV_SYMBOL_EYE_CLOSE, MUSE_WATCH_ICON_BEDTIME }, { LV_SYMBOL_POWER, MUSE_WATCH_ICON_POWER_SETTINGS_NEW },
+    { LV_SYMBOL_TRASH, MUSE_WATCH_ICON_DELETE },      { LV_SYMBOL_IMAGE, MUSE_WATCH_ICON_PALETTE },
+    { LV_SYMBOL_LIST, MUSE_WATCH_ICON_APPS },         { LV_SYMBOL_EYE_OPEN, MUSE_WATCH_ICON_WB_SUNNY },
+    { LV_SYMBOL_WIFI, MUSE_WATCH_ICON_WIFI },         { LV_SYMBOL_CHARGE, MUSE_WATCH_ICON_BOLT },
+};
+
+/* The icon for text that starts with one of those symbols (its length in *len), else NULL. */
+static const char *watch_symbol(const char *text, size_t *len)
+{
+    for (size_t i = 0; i < sizeof(WATCH_SYMBOLS) / sizeof(WATCH_SYMBOLS[0]); i++) {
+        size_t n = strlen(WATCH_SYMBOLS[i].symbol);
+        if (!strncmp(text, WATCH_SYMBOLS[i].symbol, n)) {
+            *len = n;
+            return WATCH_SYMBOLS[i].icon;
+        }
+    }
+    return NULL;
+}
+#endif
+
 /* A stacked row's label or value: Montserrat 16, or Wear's label and secondary label. */
 static const lv_font_t *stacked_font(bool value)
 {
@@ -740,6 +766,15 @@ static lv_obj_t *stacked_row(lv_obj_t *list, const char *icon, bool img, muse_ic
 {
     lv_obj_t *c = card(list, cb != NULL);
     card_grows(c, value_out ? 60 : 48);
+#if CONFIG_MUSE_WATCH_UI
+    size_t symbol_len;
+    const char *watch = img ? muse_watch_icon_for(img_icon) : icon ? watch_symbol(icon, &symbol_len) : NULL;
+    if (watch) {
+        muse_watch_icon(c, watch, COLOR_ACCENT);
+        img = false;
+        icon = NULL;
+    }
+#endif
 #if MUSE_HOME_UI
     if (img) {
         muse_icon_create(c, img_icon, s_icon_px, COLOR_ACCENT);
@@ -931,6 +966,27 @@ static lv_obj_t *switch_row(lv_obj_t *list, const char *text, bool on, lv_event_
 
 static lv_obj_t *button(lv_obj_t *list, const char *text, uint32_t color, lv_event_cb_t cb, lv_obj_t **label_out)
 {
+#if CONFIG_MUSE_WATCH_UI
+    /* Wear's button: the symbol it leads with as its icon, then its label. */
+    lv_obj_t *wb = card(list, true);
+    size_t n;
+    const char *icon = watch_symbol(text, &n);
+    if (icon) {
+        muse_watch_icon(wb, icon, color == COLOR_ACCENT ? COLOR_ACCENT : color);
+        text += n;
+        while (*text == ' ') {
+            text++;
+        }
+    }
+    lv_obj_t *wl = label(wb, s_font_label, color == COLOR_ACCENT ? COLOR_TEXT : color, text);
+    lv_obj_set_flex_grow(wl, 1);
+    wraps(wl, 1);
+    lv_obj_add_event_cb(wb, cb, LV_EVENT_CLICKED, NULL);
+    if (label_out) {
+        *label_out = wl;
+    }
+    return wb;
+#endif
     lv_obj_t *b = card(list, true);
     lv_obj_set_flex_align(b, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     /* A grown list (the millimeter minimums) sets its buttons at the label size. */
@@ -2707,6 +2763,15 @@ static void build_pass_page(lv_obj_t *tile)
         }
         return;
     }
+#if CONFIG_MUSE_WATCH_UI
+    lv_obj_t *c = card(list, true);
+    muse_watch_icon(c, MUSE_WATCH_ICON_LOCK, COLOR_ACCENT);
+    lv_obj_set_flex_grow(label(c, s_font_label, COLOR_TEXT, "Passcode"), 1);
+    s_pass_sw = lv_switch_create(c);
+    lv_obj_add_state(s_pass_sw, LV_STATE_CHECKED);
+    muse_watch_switch(c, s_pass_sw);
+    lv_obj_add_event_cb(s_pass_sw, on_pass_sw, LV_EVENT_VALUE_CHANGED, NULL);
+#else
     lv_obj_t *c = card(list, false);
     muse_icon_create(c, MUSE_ICON_LOCK, s_icon_px, COLOR_ACCENT);
     lv_obj_t *t = label(c, stacked_rows() ? &lv_font_montserrat_16 : s_font_label, COLOR_TEXT, "Passcode");
@@ -2727,6 +2792,7 @@ static void build_pass_page(lv_obj_t *tile)
     } else {
         muse_settings_ui_card_fit(c, s_list_w, 60 + s_icon_gap);
     }
+#endif
     s_pass_lock = icon_row(list, MUSE_ICON_DISPLAY, "Lock", &s_pass_lock_val, on_nav, (void *)&PASS_LOCK);
     set_text(s_pass_lock_val, pass_lock_name(muse_passcode_lock_mode()));
     s_pass_change = icon_row(list, MUSE_ICON_TOUCH, fit_label("Change passcode", "Change code"), NULL, on_pass_change,
