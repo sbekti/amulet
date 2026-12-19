@@ -1,7 +1,7 @@
 #pragma once
 
 /*
- * The apps menu's swipes and its rows' edge look, pure C (tests/test_nav.py),
+ * The apps menu's swipes, pure C (tests/test_nav.py),
  * for CONFIG_MUSE_APPS_NAV. Coordinates are LVGL's, which follow the screen's turn.
  *
  * A swipe counts once the finger has moved MUSE_NAV_TRIGGER_PX in its direction,
@@ -31,6 +31,3 @@ typedef struct {
 void muse_nav_down(muse_nav_touch_t *t, muse_nav_mode_t mode, int x, int y, int screen_h, bool list_at_top);
 /* The finger is at (x, y): the touch's result, once; NONE otherwise. */
 muse_nav_result_t muse_nav_move(muse_nav_touch_t *t, int x, int y);
-/* A list row whose middle is at mid_y: its opacity (0-255). Rows within a fifth of the screen of
- * either edge fade to about 35 % at the edge. */
-int muse_nav_row_opa(int mid_y, int screen_h);

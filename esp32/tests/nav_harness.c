@@ -50,13 +50,5 @@ int main(void)
     muse_nav_down(&t, MUSE_NAV_FACE, 240, 300, H, false);
     assert(muse_nav_move(&t, 240, 400) == MUSE_NAV_NONE);   /* down */
     printf("the face opens on a swipe up, not sideways\n");
-
-    assert(muse_nav_row_opa(240, H) == 255);
-    assert(muse_nav_row_opa(0, H) == 90);
-    int o = muse_nav_row_opa(48, H);
-    assert(o > 90 && o < 255);
-    assert(muse_nav_row_opa(H, H) == 90);
-    assert(muse_nav_row_opa(-40, H) == 90);   /* scrolled past the edge */
-    printf("rows fade at the edges\n");
     return 0;
 }

@@ -64,11 +64,8 @@
 #define COLOR_CHIP 0x2C2C2E    /* the selected row, Cancel, the Close row's disc */
 #define COLOR_DANGER 0xE5484D
 #define COLOR_PILL 0x1C1C1E   /* a row of the touch list (LIST_NAV) */
-/* With CONFIG_MUSE_APPS_NAV on a touch screen, the list is a watch's: each row a filled pill, its middle
- * full size and its ends shrunk and faded (muse_nav_row_look), sliding in and out; swipes close it. */
 #if CONFIG_MUSE_APPS_NAV
 #define LIST_NAV (L.touch)
-#define LIST_SLIDE_MS 200
 #define LIST_IDLE_S 30   /* as Settings' close (MENU_IDLE_CLOSE_MS) */
 #else
 #define LIST_NAV false
@@ -114,7 +111,7 @@ static struct {
     const lv_font_t *font;
 } L;
 
-static lv_obj_t *s_screen, *s_title, *s_list, *s_note, *s_ask, *s_ask_name, *s_hint_down, *s_hint_select;
+static lv_obj_t *s_screen, *s_list, *s_note, *s_ask, *s_ask_name, *s_hint_down, *s_hint_select;
 
 /* ---- Glyphs, drawn into a row's disc ---- */
 
@@ -249,7 +246,7 @@ static void on_answer(lv_event_t *e)
 static void on_deleted(lv_event_t *e)
 {
     (void)e;   /* with the view's root: everything below it went too */
-    s_screen = s_title = s_list = s_note = s_ask = s_ask_name = s_hint_down = s_hint_select = NULL;
+    s_screen = s_list = s_note = s_ask = s_ask_name = s_hint_down = s_hint_select = NULL;
     memset(s_rows, 0, sizeof(s_rows));
 }
 
@@ -304,10 +301,6 @@ static lv_obj_t *add_row(int i, const char *name, const look_t *look, const char
     lv_obj_set_size(r, lv_pct(100), L.row_h);
     lv_obj_set_style_pad_hor(r, L.pad, 0);
     lv_obj_set_style_pad_column(r, L.pad + 2, 0);
-    lv_obj_set_style_radius(r, L.small ? 3 : L.row_h / 4, 0);
-    lv_obj_set_style_bg_color(r, lv_color_hex(COLOR_CHIP), 0);
-    lv_obj_set_style_bg_opa(r, LV_OPA_TRANSP, 0);
-    lv_obj_set_style_bg_opa(r, LV_OPA_COVER, LV_STATE_PRESSED);
     lv_obj_set_flex_flow(r, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(r, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_remove_flag(r, LV_OBJ_FLAG_SCROLLABLE);
@@ -317,9 +310,12 @@ static lv_obj_t *add_row(int i, const char *name, const look_t *look, const char
         lv_obj_set_style_bg_opa(r, LV_OPA_COVER, 0);
         lv_obj_set_style_bg_color(r, lv_color_hex(COLOR_CHIP), LV_STATE_PRESSED);
         lv_obj_set_style_pad_left(r, (L.row_h - L.disc) / 2, 0);
-        lv_obj_set_style_transform_pivot_x(r, lv_pct(50), 0);
-        lv_obj_set_style_transform_pivot_y(r, lv_pct(50), 0);
-        lv_obj_add_flag(r, LV_OBJ_FLAG_EVENT_BUBBLE);   /* its presses reach the list's swipe */
+        lv_obj_set_event_bubble(r, true);   /* its presses reach the list's swipe */
+    } else {
+        lv_obj_set_style_radius(r, L.small ? 3 : L.row_h / 4, 0);
+        lv_obj_set_style_bg_color(r, lv_color_hex(COLOR_CHIP), 0);
+        lv_obj_set_style_bg_opa(r, LV_OPA_TRANSP, 0);
+        lv_obj_set_style_bg_opa(r, LV_OPA_COVER, LV_STATE_PRESSED);
     }
     if (L.touch) {
         lv_obj_add_flag(r, LV_OBJ_FLAG_CLICKABLE);
@@ -476,60 +472,6 @@ static void build_ask(void)
 
 #if CONFIG_MUSE_APPS_NAV
 static muse_nav_touch_t s_list_swipe;
-static bool s_dismissing;
-
-/* Each row's fade from where its middle is on the screen (the list's slide aside). A plain
- * opacity, drawn as it goes: a transform or opa_layered would draw each row offscreen first. */
-static void apply_row_look(void)
-{
-    lv_obj_update_layout(s_list);
-    lv_area_t screen;
-    lv_obj_get_coords(s_screen, &screen);
-    for (int i = 0; i <= s_count; i++) {
-        if (!s_rows[i]) continue;
-        lv_area_t a;
-        lv_obj_get_coords(s_rows[i], &a);
-        lv_obj_set_style_opa(s_rows[i], (lv_opa_t)muse_nav_row_opa((a.y1 + a.y2) / 2 - screen.y1, L.h), 0);
-    }
-}
-
-static void on_list_scroll(lv_event_t *e)
-{
-    (void)e;
-    apply_row_look();
-}
-
-static void slide_y(void *obj, int32_t y)
-{
-    lv_obj_set_style_translate_y(obj, y, 0);
-}
-
-static void on_slid_out(lv_anim_t *a)
-{
-    (void)a;
-    muse_apps_launcher_close();   /* home: the app task hides it */
-}
-
-static void slide(int32_t from, int32_t to, lv_anim_path_cb_t path, lv_anim_completed_cb_t done)
-{
-    lv_anim_t a;
-    lv_anim_init(&a);
-    lv_anim_set_var(&a, s_screen);
-    lv_anim_set_exec_cb(&a, slide_y);
-    lv_anim_set_values(&a, from, to);
-    lv_anim_set_duration(&a, LIST_SLIDE_MS);
-    lv_anim_set_path_cb(&a, path);
-    lv_anim_set_completed_cb(&a, done);
-    lv_anim_start(&a);
-}
-
-/* Slides the list down and away, then closes it; once. LVGL's lock held. */
-static void dismiss(void)
-{
-    if (s_dismissing || !s_screen) return;
-    s_dismissing = true;
-    slide(0, L.h, lv_anim_path_ease_in, on_slid_out);
-}
 
 /* A swipe down from the list's top closes it (muse_nav_core.h); rows pass their presses up. */
 static void on_list_press(lv_event_t *e)
@@ -542,7 +484,7 @@ static void on_list_press(lv_event_t *e)
         muse_nav_down(&s_list_swipe, MUSE_NAV_MENU, p.x, p.y, L.h, lv_obj_get_scroll_y(s_list) <= 0);
     } else if (muse_nav_move(&s_list_swipe, p.x, p.y) == MUSE_NAV_CLOSE) {
         lv_indev_wait_release(indev);   /* the rest of this touch reaches no row */
-        dismiss();
+        muse_apps_launcher_close();
     }
 }
 #endif
@@ -578,15 +520,18 @@ bool muse_apps_launcher_show(void)
         int hint_h = L.touch ? 0 : (L.small ? 15 : 40);
         int title_h = L.small ? 14 : L.row_h * 3 / 4;
         int top = L.round ? L.inset : title_h, bottom = L.round ? L.inset : hint_h;
-        s_title = label(s_screen, L.small ? FONT_SMALL : &lv_font_montserrat_20, COLOR_DIM, "Apps");
-        lv_obj_align(s_title, LV_ALIGN_TOP_MID, 0, L.round ? (L.inset - lv_font_get_line_height(L.small ? FONT_SMALL : &lv_font_montserrat_20)) / 2 + L.pad : L.pad / 2);
+        const lv_font_t *font = L.small ? FONT_SMALL : &lv_font_montserrat_20;
+        lv_obj_t *title = label(s_screen, font, COLOR_DIM, "Apps");
+        int title_y = (top - lv_font_get_line_height(font)) / 2;
+        lv_obj_align(title, LV_ALIGN_TOP_MID, 0, L.round ? title_y + L.pad : LIST_NAV ? title_y : L.pad / 2);
 
         s_list = lv_obj_create(s_screen);
         lv_obj_remove_style_all(s_list);
-        lv_obj_set_size(s_list, L.w - 2 * (L.round ? L.inset : 0), L.h - top - bottom);
-        lv_obj_set_pos(s_list, L.round ? L.inset : 0, top);
+        int inset = L.round ? L.inset : LIST_NAV && L.w >= 400 ? L.w / 8 : 0;
+        lv_obj_set_size(s_list, L.w - 2 * inset, L.h - top - bottom);
+        lv_obj_set_pos(s_list, inset, top);
         lv_obj_set_style_pad_hor(s_list, L.round ? 0 : L.pad, 0);
-        lv_obj_set_style_pad_row(s_list, L.small ? 0 : 2, 0);
+        lv_obj_set_style_pad_row(s_list, LIST_NAV ? 12 : L.small ? 0 : 2, 0);
         lv_obj_set_flex_flow(s_list, LV_FLEX_FLOW_COLUMN);
         lv_obj_set_scrollbar_mode(s_list, LV_SCROLLBAR_MODE_OFF);
         lv_obj_set_scroll_dir(s_list, LV_DIR_VER);
@@ -595,14 +540,8 @@ bool muse_apps_launcher_show(void)
         }
 #if CONFIG_MUSE_APPS_NAV
         if (LIST_NAV) {
-            /* Edge to edge, rows passing faded under the title, as a watch's list does. */
-            lv_obj_set_pos(s_list, 0, 0);
-            lv_obj_set_height(s_list, L.h);
-            lv_obj_set_style_pad_top(s_list, top, 0);
-            lv_obj_move_foreground(s_title);
-            lv_obj_set_style_pad_row(s_list, 12, 0);
+            lv_obj_set_ext_click_area(s_list, LV_MAX(top, inset));   /* swipes still start at the edges */
             lv_obj_set_style_pad_bottom(s_list, L.h / 3, 0);   /* the last row can come up to the middle */
-            lv_obj_add_event_cb(s_list, on_list_scroll, LV_EVENT_SCROLL, NULL);
             lv_obj_add_event_cb(s_list, on_list_press, LV_EVENT_PRESSED, NULL);
             lv_obj_add_event_cb(s_list, on_list_press, LV_EVENT_PRESSING, NULL);
         }
@@ -636,13 +575,6 @@ bool muse_apps_launcher_show(void)
             set_hints();
         }
         show_selection();
-#if CONFIG_MUSE_APPS_NAV
-        if (LIST_NAV) {
-            s_dismissing = false;
-            apply_row_look();
-            slide(L.h, 0, lv_anim_path_ease_out, NULL);
-        }
-#endif
     }
     muse_app_view_unlock();
     return s_screen != NULL;
@@ -874,13 +806,10 @@ void muse_apps_launcher_frame(uint32_t now_ms)
         }
         show_selection();
         set_hints();
-#if CONFIG_MUSE_APPS_NAV
-        if (LIST_NAV) apply_row_look();
-#endif
     }
 #if CONFIG_MUSE_APPS_NAV
     if (LIST_NAV && s_screen && muse_state_idle_secs() >= LIST_IDLE_S) {
-        dismiss();
+        muse_apps_launcher_close();
     }
 #endif
     if (s_note && s_note_until && (int32_t)(s_note_until - now_ms) <= 0) {

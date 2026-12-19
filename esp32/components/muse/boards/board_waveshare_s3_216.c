@@ -59,7 +59,7 @@ static esp_err_t motion_enable(bool enable)
 
 static const char *TAG = "board";
 
-#define DRAW_BUF_LINES 118 /* four bands to the screen (muse_lcd_bands.h) */
+#define DRAW_BUF_LINES 120 /* four bands to the screen (muse_lcd_bands.h) */
 #define LCD_CHUNK_BYTES (BSP_LCD_H_RES * 8 * 2)
 
 #define KEY_GPIO GPIO_NUM_18 /* KEY3, active low with the board's pull-up */

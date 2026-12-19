@@ -213,6 +213,14 @@ static void update_tileview_swipe(void)
     }
 }
 
+#if CONFIG_MUSE_APPS_NAV
+static void on_page_snap(lv_event_t *e)
+{
+    lv_anim_t *anim = lv_event_get_scroll_anim(e);
+    if (anim) lv_anim_set_duration(anim, 120);   /* the snap after release, never the drag */
+}
+#endif
+
 static void tile_changed_cb(lv_event_t *e)
 {
     lv_obj_t *tv = lv_event_get_target(e);
@@ -2402,6 +2410,9 @@ static void build_screen(void)
         s_settings = lv_tileview_add_tile(s_tv, s_home ? 2 : 1, 0, LV_DIR_LEFT);
 #endif
         lv_obj_add_event_cb(s_tv, tile_changed_cb, LV_EVENT_VALUE_CHANGED, NULL);
+#if CONFIG_MUSE_APPS_NAV
+        lv_obj_add_event_cb(s_tv, on_page_snap, LV_EVENT_SCROLL_BEGIN, NULL);
+#endif
         face = s_face;
         if (left_pages) {
             lv_obj_update_layout(s_tv);
@@ -3050,6 +3061,7 @@ bool muse_ui_touch_swiped(void)
 
 /* ---- The frame meter (muse_ui_fps_report), on the UI task ---- */
 
+#if CONFIG_MUSE_BENCH_IMAGE
 #define MOTION_GAP_US 100000   /* frames further apart than this: the screen was still between them */
 
 static struct {
@@ -3058,6 +3070,8 @@ static struct {
     int64_t wait_us;                              /* this refresh's wait for the panel */
     uint32_t frames, gaps;                        /* drawn frames; gaps between them in motion */
     int64_t total_us, max_us, total_wait_us, gap_us, max_gap_us, px;
+    int64_t start_px, press_us, prev_large, last_large_us, large_gap_us, max_large_gap_us;
+    uint32_t large_gaps;
 } s_frames;
 
 static void on_frame_event(lv_event_t *e)
@@ -3065,6 +3079,7 @@ static void on_frame_event(lv_event_t *e)
     int64_t now = esp_timer_get_time();
     switch (lv_event_get_code(e)) {
     case LV_EVENT_REFR_START:
+        s_frames.start_px = s_frames.px;
         s_frames.refr_start = now;
         s_frames.drawn = false;
         s_frames.wait_us = 0;
@@ -3076,6 +3091,18 @@ static void on_frame_event(lv_event_t *e)
     case LV_EVENT_REFR_READY:
         if (s_frames.drawn) {
             int64_t us = now - s_frames.refr_start, gap = s_frames.refr_start - s_frames.prev_start;
+            /* A swipe redraws at least half this panel. Ignore idle updates between gestures,
+             * but count even a long stall between two such frames of the same swipe. */
+            if (s_frames.press_us && s_frames.px - s_frames.start_px >= s_w * s_h / 2) {
+                if (s_frames.prev_large) {
+                    int64_t dt = s_frames.refr_start - s_frames.prev_large;
+                    s_frames.large_gaps++;
+                    s_frames.large_gap_us += dt;
+                    if (dt > s_frames.max_large_gap_us) s_frames.max_large_gap_us = dt;
+                }
+                s_frames.prev_large = s_frames.refr_start;
+                s_frames.last_large_us = now - s_frames.press_us;
+            }
             if (s_frames.frames++ && gap < MOTION_GAP_US) {
                 s_frames.gaps++;
                 s_frames.gap_us += gap;
@@ -3096,13 +3123,16 @@ void muse_ui_fps_report(void)
     muse_board->display_lock(-1);   /* the meter is the UI task's */
     uint32_t n = s_frames.frames;
     printf("@fps {\"frames\":%lu,\"fps\":%.1f,\"worst_gap_ms\":%.1f,\"frame_ms\":%.1f,\"max_ms\":%.1f,"
-           "\"wait_ms\":%.1f,\"kpx\":%.0f}\n",
+           "\"wait_ms\":%.1f,\"kpx\":%.0f,\"large_fps\":%.1f,\"large_gap_ms\":%.1f,\"last_large_ms\":%.1f}\n",
            (unsigned long)n, s_frames.gaps ? s_frames.gaps * 1e6f / (float)s_frames.gap_us : 0,
            s_frames.max_gap_us / 1000.0f, n ? s_frames.total_us / 1000.0f / n : 0, s_frames.max_us / 1000.0f,
-           n ? s_frames.total_wait_us / 1000.0f / n : 0, n ? s_frames.px / 1000.0f / n : 0);
+           n ? s_frames.total_wait_us / 1000.0f / n : 0, n ? s_frames.px / 1000.0f / n : 0,
+           s_frames.large_gap_us ? s_frames.large_gaps * 1e6f / (float)s_frames.large_gap_us : 0,
+           s_frames.max_large_gap_us / 1000.0f, s_frames.last_large_us / 1000.0f);
     memset(&s_frames, 0, sizeof(s_frames));
     muse_board->display_unlock();
 }
+#endif
 
 #if CONFIG_MUSE_APP_SPEAKER
 /* Whether a tap on obj does something: a switch or checkbox, or an object (or one its
@@ -3187,6 +3217,11 @@ static void swipe_down(void);
 static void on_any_press(lv_event_t *e)
 {
     s_press_us = esp_timer_get_time();
+#if CONFIG_MUSE_BENCH_IMAGE
+    s_frames.press_us = s_press_us;
+    s_frames.prev_large = 0;
+    s_frames.last_large_us = 0;
+#endif
 #if CONFIG_MUSE_GADGET_BLE_AUDIO
     if (s_pair_ok == PAIR_OK_UPDATE && muse_local_press_prompting() && atomic_load(&s_ask_shown)) {
         /* The update card's Confirm, a real tap on it, confirms the update (on_pair_ok, at the tap's release on the
@@ -3552,12 +3587,14 @@ static void build_overlays(void)
     }
 
     lv_display_t *disp = lv_display_get_default();
+#if CONFIG_MUSE_BENCH_IMAGE
     lv_display_add_event_cb(disp, on_frame_event, LV_EVENT_REFR_START, NULL);
     lv_display_add_event_cb(disp, on_frame_event, LV_EVENT_RENDER_START, NULL);
     lv_display_add_event_cb(disp, on_frame_event, LV_EVENT_FLUSH_START, NULL);
     lv_display_add_event_cb(disp, on_frame_event, LV_EVENT_FLUSH_WAIT_START, NULL);
     lv_display_add_event_cb(disp, on_frame_event, LV_EVENT_FLUSH_WAIT_FINISH, NULL);
     lv_display_add_event_cb(disp, on_frame_event, LV_EVENT_REFR_READY, NULL);
+#endif
 
     /* The mic ring (muse_mic_ring.h): painted into every area on its way to
      * the panel, over everything LVGL draws (on_flush_start). */

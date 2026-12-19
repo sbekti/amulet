@@ -4,8 +4,6 @@
 
 #include "muse_swipe.h"
 
-#define ROW_MIN_OPA 90      /* about 35 % */
-
 void muse_nav_down(muse_nav_touch_t *t, muse_nav_mode_t mode, int x, int y, int screen_h, bool list_at_top)
 {
     t->x0 = (int16_t)x;
@@ -28,13 +26,4 @@ muse_nav_result_t muse_nav_move(muse_nav_touch_t *t, int x, int y)
     if (along < MUSE_NAV_TRIGGER_PX || along < 2 * across) return MUSE_NAV_NONE;
     t->armed = false;
     return t->mode == MUSE_NAV_FACE ? MUSE_NAV_OPEN : down ? MUSE_NAV_CLOSE : MUSE_NAV_HOME;
-}
-
-int muse_nav_row_opa(int mid_y, int screen_h)
-{
-    int zone = screen_h / 5;
-    int edge = mid_y < screen_h - mid_y ? mid_y : screen_h - mid_y;
-    if (edge < 0) edge = 0;
-    if (edge > zone) edge = zone;
-    return ROW_MIN_OPA + (255 - ROW_MIN_OPA) * edge / zone;
 }

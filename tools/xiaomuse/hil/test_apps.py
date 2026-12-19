@@ -13,7 +13,6 @@ import pytest
 HELLO = Path(__file__).resolve().parent / "build" / "hello.wasm"
 PIECE = 768   # base64 characters per console line, as tools/muse/app.py sends them
 RENDER_S = 1.0
-SLIDE_S = 0.4   # the list's 200 ms slide, and a frame or two
 
 
 def app_line(board, line: str, timeout: float = 5) -> dict:
@@ -114,13 +113,11 @@ def test_swipe_down_closes_list(apps):
     drag(apps, 240, 360, 240, 200)
     assert launcher_open(apps)
     drag(apps, 240, 120, 240, 300)
-    time.sleep(SLIDE_S)
     assert not launcher_open(apps)
 
 
 def test_tapping_a_row_opens_its_app(apps):
     drag(apps, 240, 360, 240, 200)
-    time.sleep(SLIDE_S)
     assert launcher_open(apps)
     apps.press(240, 110)   # the first row's middle, under the "Apps" title
     time.sleep(RENDER_S)

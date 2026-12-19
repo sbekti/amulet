@@ -791,11 +791,15 @@ static bool call_ready(void)
 static void show_call(void)
 {
     bool ready = call_ready();
+    bool active = ready && muse_call_active();
     bool pressed = s_call_press.down && !s_call_press.fired;
     /* In a call it's End call: the red disc with call_end. */
-    uint32_t bg = !ready ? COLOR_CALL_OFF : muse_call_active() ? 0xe0393b : pressed ? COLOR_CALL_PRESSED : COLOR_CALL;
+    uint32_t bg = !ready ? COLOR_CALL_OFF : active ? 0xe0393b : pressed ? COLOR_CALL_PRESSED : COLOR_CALL;
+    if (lv_color_eq(lv_obj_get_style_bg_color(s_call, LV_PART_MAIN), lv_color_hex(bg))) {
+        return;   /* Each state has its own colour. Setting it again redraws the disc even under an app. */
+    }
     lv_obj_set_style_bg_color(s_call, lv_color_hex(bg), 0);
-    muse_icon_set(s_call_icon, muse_call_active() ? MUSE_ICON_CALL_END : MUSE_ICON_CALL,
+    muse_icon_set(s_call_icon, active ? MUSE_ICON_CALL_END : MUSE_ICON_CALL,
                   muse_icon_button_glyph(s_g.button_d), ready ? 0xffffff : COLOR_CALL_OFF_ICON);
 }
 

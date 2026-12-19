@@ -38,12 +38,16 @@ bool muse_ui_dark(void);
 enum { MUSE_UI_SCREEN_DARK = 0, MUSE_UI_SCREEN_LIT = 1, MUSE_UI_SCREEN_DIM = 2 };
 int muse_ui_screen(void);
 
+#if CONFIG_MUSE_BENCH_IMAGE
 /* Bench: frames drawn since the last call, as @fps {"frames","fps","worst_gap_ms","frame_ms","max_ms",
  * "wait_ms","kpx"}: the rate and the longest gap between frames while things moved (gaps over 100 ms
  * are stillness, left out); each frame's average and longest time from refresh start to its last band
  * handed to the panel, the average part of it LVGL waited for the panel, and the average thousands of
- * pixels it sent. Then starts over. */
+ * pixels it sent. For redraws of half the panel or more after a press, large_fps and large_gap_ms
+ * count all gaps within a gesture. last_large_ms is from the latest press to the last such handoff.
+ * Then starts over. */
 void muse_ui_fps_report(void);
+#endif
 #if CONFIG_MUSE_AMBIENT
 /* Bench (console "ambient"): @ambient {"screen":"lit|dim|dark","look":"none|app|clock|home",
  * "walk":[dx,dy],"brightness":N,"min":N}. */

@@ -57,30 +57,43 @@ static void chime(int up)
 
 static void two_digits(char *s, int v) { s[0] = (char)('0' + v / 10 % 10); s[1] = (char)('0' + v % 10); }
 
+static void draw_countdown(int force)
+{
+    static int32_t shown_progress, shown_time;
+    int32_t total = phase_ms();
+    int32_t progress = (int32_t)((int64_t)(total - left_ms) * 1000 / total);
+    if (force || progress != shown_progress) {
+        ui_set(ring, P_VALUE, progress);
+        shown_progress = progress;
+    }
+
+    int32_t unit = dim ? 60000 : 1000;
+    int32_t time = (left_ms + unit - 1) / unit;
+    if (!force && time == shown_time) return;
+    shown_time = time;
+    char text[8];
+    if (dim) {
+        int k = 0;
+        if (time >= 10) text[k++] = (char)('0' + time / 10);
+        text[k++] = (char)('0' + time % 10);
+        text[k] = 0;
+    } else {
+        two_digits(text, time / 60);
+        text[2] = ':';
+        two_digits(text + 3, time % 60);
+        text[5] = 0;
+    }
+    ui_set_text(time_label, P_TEXT, text);
+}
+
 static void draw(void)
 {
-    int32_t total = phase_ms();
-    ui_set(ring, P_VALUE, (int32_t)((int64_t)(total - left_ms) * 1000 / total));   /* 64-bit: 25 min in ms * 1000 */
+    draw_countdown(1);
     uint32_t accent = phase == FOCUS ? FOCUS_RED : BREAK_MINT;
     ui_style(ring, PART_INDICATOR, P_ARC_COLOR, (int32_t)(dim ? AMBIENT_GREY : accent));
     ui_style(ring, PART_INDICATOR, P_ARC_WIDTH, dim ? 3 : 18);
     ui_style(ring, PART_MAIN, P_ARC_OPA, dim ? OPA_TRANSP : OPA_COVER);
 
-    int32_t s = (left_ms + 999) / 1000;
-    char text[8];
-    if (dim) {   /* the minutes left only: changes once a minute */
-        int32_t m = (s + 59) / 60;
-        int k = 0;
-        if (m >= 10) text[k++] = (char)('0' + m / 10);
-        text[k++] = (char)('0' + m % 10);
-        text[k] = 0;
-    } else {
-        two_digits(text, s / 60);
-        text[2] = ':';
-        two_digits(text + 3, s % 60);
-        text[5] = 0;
-    }
-    ui_set_text(time_label, P_TEXT, text);
     ui_set(time_label, P_TEXT_COLOR, dim ? AMBIENT_GREY : TEXT);
 
     ui_set_text(phase_label, P_TEXT, dim ? "min" : PHASE_NAME[phase]);
@@ -143,7 +156,7 @@ static void tick(void)
         rechime_at = 0;
         chime(chime_up);
     }
-    draw();
+    if (running) draw_countdown(0);
 }
 
 static void primary(void)
