@@ -2,7 +2,7 @@
   "schema": 1,
   "title": "Muse gadget apps API",
   "module": "gadget",
-  "version": [1, 5],
+  "version": [1, 6],
   "status": "draft",
   "lvgl": "9.6",
   "doc": "What a WebAssembly app on a Muse gadget can call, the events it gets and the constants it uses. The firmware embeds its machine-readable projection and serves it in parts with app.api; gen_api.py makes the C header apps include, the reference, and the firmware's import table from it.",
@@ -1109,6 +1109,22 @@
       "ret": ["result", "The event's index, as EV_DEV_EVENT gives it."],
       "errors": ["HANDLE", "NOT_FOUND"],
       "doc": "Finds an event by name."
+    },
+    {
+      "name": "state_local_save",
+      "group": "state",
+      "args": [["data", "bytes", "Copied during the call."]],
+      "ret": ["op", ""],
+      "errors": ["ARG", "UNSUPPORTED", "LIMIT", "BUSY"],
+      "doc": "Atomically replace this installed app’s local checkpoint (1–256 bytes). EV_DONE reports 0 on success."
+    },
+    {
+      "name": "state_local_load",
+      "group": "state",
+      "args": [["buf", "out", "Reserve until EV_DONE."]],
+      "ret": ["op", ""],
+      "errors": ["ARG", "UNSUPPORTED", "LIMIT", "BUSY"],
+      "doc": "Read this installed app’s local checkpoint offline. EV_DONE reports bytes read or ERR_NOT_FOUND. Uninstalling removes it."
     }
   ],
   "structs": [

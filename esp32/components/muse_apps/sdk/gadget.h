@@ -1,5 +1,5 @@
 /*
- * gadget.h: the Muse gadget apps API, version 1.5 (draft).
+ * gadget.h: the Muse gadget apps API, version 1.6 (draft).
  *
  * Generated from components/muse_apps/sdk/api/api.json by components/muse_apps/sdk/api/gen_api.py. Don't edit it:
  * change api.json and run gen_api.py.
@@ -25,7 +25,7 @@
 #include <stdint.h>
 
 #define GADGET_API_MAJOR 1
-#define GADGET_API_MINOR 5
+#define GADGET_API_MINOR 6
 
 #ifdef __wasm__
 #define GADGET_IMPORT(name) __attribute__((import_module("gadget"), import_name(#name)))
@@ -1210,6 +1210,18 @@ GADGET_IMPORT(state_save) int32_t state_save(const char *name, const void *data,
  * reserved until EV_DONE.
  */
 GADGET_IMPORT(state_load) int32_t state_load(const char *name, void *buf, int32_t buf_size);
+
+/*
+ * Atomically replace this installed app’s local checkpoint (1–256 bytes).
+ * EV_DONE reports 0 on success. data: Copied during the call.
+ */
+GADGET_IMPORT(state_local_save) int32_t state_local_save(const void *data, int32_t data_len);
+
+/*
+ * Read this installed app’s local checkpoint offline. EV_DONE reports bytes
+ * read or ERR_NOT_FOUND. Uninstalling removes it. buf: Reserve until EV_DONE.
+ */
+GADGET_IMPORT(state_local_load) int32_t state_local_load(void *buf, int32_t buf_size);
 
 /* == Devices == */
 /*

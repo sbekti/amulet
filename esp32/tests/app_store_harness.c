@@ -120,6 +120,10 @@ int main(int argc, char **argv) {
     CHECK(install("hello", NULL, "v1", NULL, ROOM, &changed) == NULL && !changed);   /* keeps its name */
     CHECK(install("hello", "Hi there", "v1", NULL, ROOM, &changed) == NULL && changed);
     CHECK(!strcmp(muse_apps_catalog_get(0)->name, "Hi there"));
+    const uint8_t sample[] = {0, 45, 1};
+    CHECK(muse_apps_checkpoint_save("hello", sample, sizeof(sample)));
+    CHECK(!muse_apps_checkpoint_save("unknown", sample, sizeof(sample)));
+    CHECK(!muse_apps_checkpoint_save("hello", sample, MUSE_CHECKPOINT_MAX + 1));
     sha_of("v2", sha);
     CHECK(install("hello", NULL, "v2", sha, ROOM, &changed) == NULL && changed);
     CHECK(has_module("v2") && !has_module("v1") && !strcmp(muse_apps_catalog_get(0)->sha256, sha));
@@ -144,7 +148,12 @@ int main(int argc, char **argv) {
 
     /* Two apps with the same bytes share a file; it goes with the last of them. */
     CHECK(install("timer", "Timer", "v2", NULL, ROOM, &changed) == NULL && changed);
-    CHECK(muse_apps_catalog_count() == 2 && files() == 2);
+    CHECK(muse_apps_catalog_count() == 2 && files() == 3);
+    size_t saved_len = 0;
+    CHECK(!muse_apps_checkpoint_load("timer", &saved_len));
+    uint8_t *saved = muse_apps_checkpoint_load("hello", &saved_len);
+    CHECK(saved && saved_len == sizeof(sample) && !memcmp(saved, sample, saved_len));
+    free(saved);
     CHECK(muse_apps_catalog_remove("hello", &removed, err, sizeof(err)) == NULL && removed);
     CHECK(muse_apps_catalog_count() == 1 && has_module("v2"));
     CHECK(muse_apps_catalog_remove("hello", &removed, err, sizeof(err)) == NULL && !removed);

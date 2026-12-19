@@ -14,7 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 -->
 
-# The apps API, version 1.4 (draft)
+# The apps API, version 1.6 (draft)
 
 `api.json` defines the API WebAssembly apps get on a gadget: every function
 with its arguments and WAMR signature, the events, the constants, the LVGL
@@ -37,7 +37,7 @@ example to check that the header's imports match the signatures. Then run
 `python3 components/muse_apps/sdk/muse_brief.py`: `components/muse_apps/sdk/MUSE.md`, the guide Muse gets, carries
 `gadget.h` whole.
 
-The firmware serves 1.4 (`components/muse_apps`, built with `MUSE_APPS=1`;
+The firmware serves 1.6 (`components/muse_apps`, built with `MUSE_APPS=1`;
 [component instructions](../../AGENTS.md)). LVGL's own functions (module
 `lvgl`, [LVGL.md](../LVGL.md)) aren't part of this API: `gen_lvgl.py`
 generates them from the headers of the LVGL release the firmware pins, and
@@ -46,6 +46,8 @@ whose immediate-mode canvas and raw VM requests are gone.
 
 1.4 added `sys_ambient` and `EV_SCREEN` 2 (dim): the always-on dim look, on
 gadgets built with `CONFIG_MUSE_AMBIENT`.
+
+1.6 adds state_local_save and state_local_load for installed apps on boards with persistent app storage.
 
 1.5 added `FONT_DISPLAY`, `FONT_HEADLINE` and `FONT_BODY`: the gadget's own type, so an app can match
 its home screen.

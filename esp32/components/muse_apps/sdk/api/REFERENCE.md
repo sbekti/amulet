@@ -1,4 +1,4 @@
-# Muse gadget apps API 1.5 (draft)
+# Muse gadget apps API 1.6 (draft)
 
 <!-- Generated from api.json by gen_api.py. Don't edit: change api.json. -->
 
@@ -910,6 +910,30 @@ Loads a state file. EV_DONE's b is its size, or ERR_NOT_FOUND.
 - `buf`: Keep it reserved until EV_DONE.
 - Errors: `ERR_ARG`, `ERR_OFFLINE`, `ERR_LIMIT`
 - WAMR signature: `($*~)i`
+
+#### `state_local_save`
+
+```c
+int32_t state_local_save(const void *data, int32_t data_len);
+```
+
+Atomically replace this installed app’s local checkpoint (1–256 bytes). EV_DONE reports 0 on success.
+
+- `data`: Copied during the call.
+- Errors: `ERR_ARG`, `ERR_UNSUPPORTED`, `ERR_LIMIT`, `ERR_BUSY`
+- WAMR signature: `(*~)i`
+
+#### `state_local_load`
+
+```c
+int32_t state_local_load(void *buf, int32_t buf_size);
+```
+
+Read this installed app’s local checkpoint offline. EV_DONE reports bytes read or ERR_NOT_FOUND. Uninstalling removes it.
+
+- `buf`: Reserve until EV_DONE.
+- Errors: `ERR_ARG`, `ERR_UNSUPPORTED`, `ERR_LIMIT`, `ERR_BUSY`
+- WAMR signature: `(*~)i`
 
 ### Devices
 

@@ -82,7 +82,7 @@ static const char *TAG = "muse_apps_store";
 #define READER_STACK_BYTES 4096
 #define READER_QUEUE_LEN 4
 
-typedef enum { ST_INSTALL, ST_REMOVE, ST_OPEN, ST_FORGET, ST_FILE_PUT, ST_FILE_REMOVE, ST_FILE_LIST } st_kind_t;
+typedef enum { ST_INSTALL, ST_REMOVE, ST_OPEN, ST_FORGET, ST_CHECKPOINT, ST_FILE_PUT, ST_FILE_REMOVE, ST_FILE_LIST } st_kind_t;
 
 typedef struct {
     st_kind_t kind;
@@ -95,6 +95,7 @@ typedef struct {
     char file[MUSE_APPS_FLASH_NAME_MAX];  // ST_FILE_*: the file's name in the partition
     uint8_t *bytes;  // ST_INSTALL, ST_FILE_PUT from the console's upload: no download; owned by the request
     size_t len;
+    int32_t op;  // ST_CHECKPOINT
     uint32_t epoch;  // s_epoch when it was asked
 } st_req_t;
 
@@ -552,7 +553,9 @@ static void store_task(void *arg) {
         forget_if_asked();
         if (r.kind != ST_FORGET && r.epoch != atomic_load(&s_epoch)) {
             // Asked before the gadget was unpaired: not for its next owner.
-            if (r.kind == ST_OPEN) {
+            if (r.kind == ST_CHECKPOINT) {
+                muse_apps_op_finish(r.op, GADGET_ERR_FAILED, NULL, 0);
+            } else if (r.kind == ST_OPEN) {
                 muse_apps_open_failed(&r.o, "unpaired", "the gadget was unpaired");
             } else {
                 muse_apps_reply(&r.o, muse_apps_error("unpaired", "the gadget was unpaired"));
@@ -565,6 +568,22 @@ static void store_task(void *arg) {
         case ST_REMOVE: remove_app(&r); break;
         case ST_OPEN: open_app(&r); break;
         case ST_FORGET: break;
+        case ST_CHECKPOINT:
+            if (r.bytes) {
+                bool ok = muse_apps_checkpoint_save(r.id, r.bytes, r.len);
+                free(r.bytes);
+                muse_apps_op_finish(r.op, ok ? 0 : GADGET_ERR_FAILED, NULL, 0);
+            } else {
+                size_t len = 0;
+                uint8_t *data = muse_apps_checkpoint_load(r.id, &len);
+                if (len > r.len) {
+                    free(data);
+                    muse_apps_op_finish(r.op, GADGET_ERR_TOO_LARGE, NULL, 0);
+                } else {
+                    muse_apps_op_finish(r.op, data ? (int32_t)len : GADGET_ERR_NOT_FOUND, data, len);
+                }
+            }
+            break;
         case ST_FILE_PUT:
             if (!no_files(&r)) file_put(&r);
             free(r.bytes);
@@ -633,6 +652,32 @@ void muse_apps_store_start(void) {
 static bool post(st_req_t *r) {
     r->epoch = atomic_load(&s_epoch);
     return s_q && xQueueSend(s_q, r, 0) == pdTRUE;
+}
+
+static int32_t checkpoint(wasm_exec_env_t env, const void *data, void *buf, uint32_t len) {
+    st_req_t r = {.kind = ST_CHECKPOINT, .len = len};
+    muse_apps_running_id(r.id, sizeof(r.id));
+    if (!s_persistent || !r.id[0]) return GADGET_ERR_UNSUPPORTED;
+    if (!len || len > MUSE_CHECKPOINT_MAX || (!data && !buf)) return GADGET_ERR_ARG;
+    if (data) {
+        r.bytes = malloc(len);
+        if (!r.bytes) return GADGET_ERR_NO_MEMORY;
+        memcpy(r.bytes, data, len);
+    }
+    r.op = muse_apps_op_begin(env, buf, buf ? len : 0);
+    if (r.op < 0 || !post(&r)) {
+        free(r.bytes);
+        if (r.op >= 0) muse_apps_op_finish(r.op, GADGET_ERR_BUSY, NULL, 0);
+    }
+    return r.op;
+}
+
+int32_t gadget_state_local_save(wasm_exec_env_t env, const void *data, uint32_t len) {
+    return checkpoint(env, data, NULL, len);
+}
+
+int32_t gadget_state_local_load(wasm_exec_env_t env, void *buf, uint32_t len) {
+    return checkpoint(env, NULL, buf, len);
 }
 
 static void set_app(st_req_t *r, const char *id, const char *name, const char *icon, const char *color) {

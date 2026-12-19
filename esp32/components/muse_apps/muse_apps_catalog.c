@@ -162,6 +162,26 @@ static bool write_all(const char *path, const void *data, size_t len) {
     return true;
 }
 
+#define CHECKPOINT "resume-"
+
+static void checkpoint_path(char *path, size_t cap, const char *id) {
+    snprintf(path, cap, "%s/" CHECKPOINT "%s", s_dir, id);
+}
+
+bool muse_apps_checkpoint_save(const char *id, const uint8_t *data, size_t len) {
+    if (!s_persistent || find(id) < 0 || !len || len > MUSE_CHECKPOINT_MAX) return false;
+    char path[224];
+    checkpoint_path(path, sizeof(path), id);
+    return write_all(path, data, len);
+}
+
+uint8_t *muse_apps_checkpoint_load(const char *id, size_t *len) {
+    if (!s_persistent || find(id) < 0) return NULL;
+    char path[224];
+    checkpoint_path(path, sizeof(path), id);
+    return read_all(path, MUSE_CHECKPOINT_MAX, len);
+}
+
 static bool save(void) {
     if (!s_persistent) return true;
     // Every piece or nothing: a catalog missing one would drop its modules at the next start.
@@ -192,6 +212,7 @@ static bool delete_unnamed(void) {
     for (struct dirent *d; (d = readdir(dir));) {
         const char *name = d->d_name;
         if (!strcmp(name, ".") || !strcmp(name, "..") || !strcmp(name, CATALOG)) continue;
+        if (!strncmp(name, CHECKPOINT, sizeof(CHECKPOINT) - 1) && find(name + sizeof(CHECKPOINT) - 1) >= 0) continue;
         size_t n = strlen(name);
         char sha[MUSE_APPS_SHA_HEX + 1] = "";
         if (n == MUSE_APPS_SHA_HEX + 5 && !strcmp(name + MUSE_APPS_SHA_HEX, ".wasm")) {
@@ -398,6 +419,11 @@ const char *muse_apps_catalog_remove(const char *id, bool *removed, char *err, s
         s_apps[i] = old;
         s_count++;
         return fail(err, err_len, "storage_failed", "couldn't update the list of apps");
+    }
+    if (s_persistent) {
+        char path[224];
+        checkpoint_path(path, sizeof(path), id);
+        remove(path);
     }
     if (s_persistent && !sha_in_use(old.e.sha256)) {
         char path[224];
