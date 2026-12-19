@@ -368,6 +368,14 @@ static void build_rows(void)
 {
     memset(s_rows, 0, sizeof(s_rows));
     lv_obj_clean(s_list);
+#if CONFIG_MUSE_APPS_NAV
+    if (LIST_NAV) {   /* Settings' header, so every list screen opens the same way */
+        lv_obj_t *title = lv_label_create(muse_watch_header(s_list));
+        muse_watch_text(title, MUSE_WATCH_TITLE);
+        lv_obj_set_style_text_color(title, lv_color_hex(MUSE_WATCH_ON_BACKGROUND), 0);
+        lv_label_set_text(title, "Apps");
+    }
+#endif
     if (!s_count && !LIST_NAV) {
         lv_obj_t *empty = label(s_list, L.font, COLOR_DIM, "No apps yet.\nAsk Muse to make you one.");
         lv_obj_set_width(empty, lv_pct(100));

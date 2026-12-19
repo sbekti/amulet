@@ -7,6 +7,7 @@
 #include "muse_board.h"
 #include "muse_clock.h"
 #include "muse_icons.h"
+#include "muse_type.h"
 
 #define REFERENCE_DP 240       /* the panel's short side, as a large watch */
 #define TITLE_PERMILLE 73      /* a header's own margins, so its text doesn't clip: 7.3 % more */
@@ -75,6 +76,9 @@ void muse_watch_text(lv_obj_t *label, muse_watch_text_t text)
     lv_obj_set_style_text_font(label, font, 0);
     lv_obj_set_style_text_line_space(label, space > 0 ? space : 0, 0);
     lv_obj_set_style_text_letter_space(label, 1, 0);   /* 0.4 sp */
+    /* Centred on its capitals, not its line box: from the capitals' top to the last baseline, whatever the line
+     * count. Text centred by line box sits high, the room under the baseline being larger than over the caps. */
+    lv_obj_set_style_translate_y(label, (font->base_line - muse_type_ink_top(font, 'H')) / 2, 0);
 }
 
 /* ---- Icons ---- */
@@ -219,7 +223,8 @@ lv_obj_t *muse_watch_list(lv_obj_t *parent)
     lv_obj_t *list = lv_obj_create(parent);
     lv_obj_remove_style_all(list);
     int gap = muse_watch_px(4);
-    int top = muse_watch_px(33);
+    int band = muse_watch_px(33);   /* the time's, at the top */
+    int top = muse_watch_px(28);    /* the list's: its header's capitals 8 dp under the time's digits */
     int width = muse_watch_list_width();
     int margin = (muse_board->width - width) / 2;
     lv_obj_set_size(list, width, muse_board->height - top);
@@ -232,7 +237,7 @@ lv_obj_t *muse_watch_list(lv_obj_t *parent)
     lv_obj_set_scroll_dir(list, LV_DIR_VER);
     lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_OFF);
     lv_obj_align(muse_watch_time(parent), LV_ALIGN_TOP_MID, 0,
-                 (top - lv_font_get_line_height(muse_watch_font(MUSE_WATCH_TIME))) / 2);
+                 (band - lv_font_get_line_height(muse_watch_font(MUSE_WATCH_TIME))) / 2);
     add_indicator(parent, list);
     return list;
 }
@@ -242,9 +247,7 @@ lv_obj_t *muse_watch_header(lv_obj_t *list)
     lv_obj_t *h = lv_obj_create(list);
     lv_obj_remove_style_all(h);
     lv_obj_set_size(h, lv_pct(100), LV_SIZE_CONTENT);
-    lv_obj_set_style_min_height(h, muse_watch_px(48), 0);
-    lv_obj_set_style_pad_top(h, muse_watch_px(16), 0);
-    lv_obj_set_style_pad_bottom(h, muse_watch_px(12), 0);
+    lv_obj_set_style_pad_bottom(h, muse_watch_px(12), 0);   /* the time above it is the list's own top margin */
     lv_obj_set_style_pad_hor(h, short_side() * TITLE_PERMILLE / 1000, 0);
     lv_obj_set_flex_flow(h, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(h, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
