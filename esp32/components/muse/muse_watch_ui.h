@@ -94,6 +94,8 @@ void muse_watch_text(lv_obj_t *label, muse_watch_text_t text);
 
 /* An icon (MUSE_WATCH_ICON_*) in its 24 dp box, in color. */
 lv_obj_t *muse_watch_icon(lv_obj_t *parent, const char *icon, uint32_t color);
+/* An icon button's icon (IconButton's 26 dp; volume_up, volume_off, call, call_end only). */
+lv_obj_t *muse_watch_button_icon(lv_obj_t *parent, const char *icon, uint32_t color);
 /* The Material icon for one of the standard icons (muse_icons.h). */
 const char *muse_watch_icon_for(int muse_icon);
 

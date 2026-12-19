@@ -66,6 +66,9 @@
 #define COLOR_BATTERY 0xc8c8c8
 #define COLOR_BATTERY_LOW 0xe53935
 #define COLOR_ACCENT 0xa77dff
+#if CONFIG_MUSE_WATCH_UI
+#include "muse_watch_ui.h"
+#endif
 
 #define CALL_HOLD_MS 600        /* a long press starts (or ends) a Live call */
 #define TALK_HOLD_MS 250        /* the hold threshold, as muse_voice.c's */
@@ -176,6 +179,9 @@ void muse_home_geom(int w, int h, bool round, int corner_px, muse_home_geom_t *g
     g->muse_px = 64 * cell;
     g->hold_d = pr(216.0 / 466.0 * s);
     g->button_d = clampi((int)ceil(92 * k), 44, 1000);
+#if CONFIG_MUSE_WATCH_UI
+    g->button_d = muse_watch_px(52);   /* Wear's icon button */
+#endif
     g->call_ring_d = g->button_d + 2 * clampi((int)lroundf(4 * (float)k * 466 / 360), 3, 6) + 4;
     g->dot_d = clampi(pr(8 * k), 4, 100);
     g->dot_pitch = clampi(pr(20 * k), 10, 100);
@@ -630,12 +636,37 @@ void muse_home_touch_lost(void)
 
 /* ---- Speaker: tap = volume slider, long press = mute --------------- */
 
+/* A home button's icon: a Material glyph in the watch UI (an icon button's 26 dp), or the icon set's mask. */
+static lv_obj_t *button_icon(lv_obj_t *b, muse_icon_t icon, uint32_t color)
+{
+#if CONFIG_MUSE_WATCH_UI
+    return muse_watch_button_icon(b, muse_watch_icon_for(icon), color);
+#else
+    return muse_icon_create(b, icon, muse_icon_button_glyph(s_g.button_d), color);
+#endif
+}
+
+static void button_icon_set(lv_obj_t *l, muse_icon_t icon, uint32_t color)
+{
+#if CONFIG_MUSE_WATCH_UI
+    lv_label_set_text(l, muse_watch_icon_for(icon));
+    lv_obj_set_style_text_color(l, lv_color_hex(color), 0);
+#else
+    muse_icon_set(l, icon, muse_icon_button_glyph(s_g.button_d), color);
+#endif
+}
+
 static void show_speaker(void)
 {
     bool on = muse_settings_speaker_on();
+#if CONFIG_MUSE_WATCH_UI
+    /* Wear's tonal icon button; muted, its icon dims. */
+    button_icon_set(s_spk_icon, on ? MUSE_ICON_VOLUME_UP : MUSE_ICON_VOLUME_OFF,
+                    on ? MUSE_WATCH_PRIMARY : MUSE_WATCH_ON_SURFACE_VARIANT);
+#else
     lv_obj_set_style_bg_color(s_spk, lv_color_hex(on ? COLOR_SPEAKER : COLOR_MUTED), 0);
-    muse_icon_set(s_spk_icon, on ? MUSE_ICON_VOLUME_UP : MUSE_ICON_VOLUME_OFF,
-                  muse_icon_button_glyph(s_g.button_d), 0xffffff);
+    button_icon_set(s_spk_icon, on ? MUSE_ICON_VOLUME_UP : MUSE_ICON_VOLUME_OFF, 0xffffff);
+#endif
 }
 
 static void slider_close(void)
@@ -652,7 +683,8 @@ static void on_slider(lv_event_t *e)
     snprintf(buf, sizeof(buf), "%d%%", v);
     lv_label_set_text(s_slider_val, buf);
     s_slider_touched = lv_tick_get();
-    if (lv_event_get_code(e) == LV_EVENT_RELEASED) {
+    /* Done: the end of a drag, or the watch slider's - or + (READY). */
+    if (lv_event_get_code(e) == LV_EVENT_RELEASED || lv_event_get_code(e) == LV_EVENT_READY) {
         muse_settings_set_volume(v);
         if (v > 0 && !muse_settings_speaker_on()) muse_settings_set_speaker_on(true);
         if (v == 0 && muse_settings_speaker_on()) muse_settings_set_speaker_on(false);   /* 0 is muted */
@@ -674,6 +706,32 @@ static void build_slider(void)
     lv_obj_add_flag(s_slider_box, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_HIDDEN);
     lv_obj_remove_flag(s_slider_box, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_event_cb(s_slider_box, on_slider_backdrop, LV_EVENT_CLICKED, NULL);
+#if CONFIG_MUSE_WATCH_UI
+    /* Wear's: the level over its slider, on a dark scrim over the face. */
+    lv_obj_set_style_bg_color(s_slider_box, lv_color_black(), 0);
+    lv_obj_set_style_bg_opa(s_slider_box, LV_OPA_80, 0);
+    lv_obj_t *wc = s_slider_card = lv_obj_create(s_slider_box);
+    lv_obj_remove_style_all(wc);
+    lv_obj_set_size(wc, s_w - 2 * (s_w * 52 / 1000), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(wc, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(wc, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_row(wc, muse_watch_px(8), 0);
+    lv_obj_remove_flag(wc, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_center(wc);
+    s_slider_val = lv_label_create(wc);
+    muse_watch_text(s_slider_val, MUSE_WATCH_TITLE);
+    lv_obj_set_style_text_color(s_slider_val, lv_color_hex(MUSE_WATCH_ON_BACKGROUND), 0);
+    s_slider_by = lv_label_create(wc);
+    muse_watch_text(s_slider_by, MUSE_WATCH_SECONDARY);
+    lv_obj_set_style_text_color(s_slider_by, lv_color_hex(MUSE_WATCH_ON_SURFACE_VARIANT), 0);
+    lv_label_set_text(s_slider_by, "");
+    lv_obj_add_flag(s_slider_by, LV_OBJ_FLAG_HIDDEN);
+    s_slider = muse_watch_slider(wc, 0, 100, 0, 10);
+    lv_obj_add_event_cb(s_slider, on_slider, LV_EVENT_VALUE_CHANGED, NULL);
+    lv_obj_add_event_cb(s_slider, on_slider, LV_EVENT_RELEASED, NULL);
+    lv_obj_add_event_cb(s_slider, on_slider, LV_EVENT_READY, NULL);
+    return;
+#endif
     float k = s_g.short_side / 466.0f;
     lv_obj_t *card = s_slider_card = lv_obj_create(s_slider_box);
     lv_obj_remove_style_all(card);
@@ -721,16 +779,16 @@ static void slider_open_by(const char *by)
     char buf[16];
     snprintf(buf, sizeof(buf), "%d%%", v);
     lv_label_set_text(s_slider_val, buf);
-    float k = s_g.short_side / 466.0f;
-    int base_h = (int)lroundf(96 * k);
     if (by) {
         lv_label_set_text(s_slider_by, by);
-        lv_obj_remove_flag(s_slider_by, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_set_height(s_slider_card, base_h + lv_font_get_line_height(&lv_font_montserrat_14) + 4);
-    } else {
-        lv_obj_add_flag(s_slider_by, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_set_height(s_slider_card, base_h);
     }
+    lv_obj_set_flag(s_slider_by, LV_OBJ_FLAG_HIDDEN, !by);
+#if !CONFIG_MUSE_WATCH_UI
+    /* The card grows by "Set by phone"'s line (the watch UI's is a column that does). */
+    float k = s_g.short_side / 466.0f;
+    int base_h = (int)lroundf(96 * k);
+    lv_obj_set_height(s_slider_card, by ? base_h + lv_font_get_line_height(&lv_font_montserrat_14) + 4 : base_h);
+#endif
     s_slider_touched = lv_tick_get();
     lv_obj_remove_flag(s_slider_box, LV_OBJ_FLAG_HIDDEN);
 }
@@ -799,8 +857,7 @@ static void show_call(void)
         return;   /* Each state has its own colour. Setting it again redraws the disc even under an app. */
     }
     lv_obj_set_style_bg_color(s_call, lv_color_hex(bg), 0);
-    muse_icon_set(s_call_icon, active ? MUSE_ICON_CALL_END : MUSE_ICON_CALL,
-                  muse_icon_button_glyph(s_g.button_d), ready ? 0xffffff : COLOR_CALL_OFF_ICON);
+    button_icon_set(s_call_icon, active ? MUSE_ICON_CALL_END : MUSE_ICON_CALL, ready ? 0xffffff : COLOR_CALL_OFF_ICON);
 }
 
 static void on_call(lv_event_t *e)
@@ -1006,8 +1063,12 @@ void muse_home_build(lv_obj_t *face, const muse_home_geom_t *g)
     }
 
     if (muse_board->audio_init) {
+#if CONFIG_MUSE_WATCH_UI
+        s_spk = button_disc(s_root, -g->button_x, g->button_y, g->button_d, MUSE_WATCH_SURFACE);
+#else
         s_spk = button_disc(s_root, -g->button_x, g->button_y, g->button_d, COLOR_SPEAKER);
-        s_spk_icon = muse_icon_create(s_spk, MUSE_ICON_VOLUME_UP, muse_icon_button_glyph(g->button_d), 0xffffff);
+#endif
+        s_spk_icon = button_icon(s_spk, MUSE_ICON_VOLUME_UP, 0xffffff);
         lv_obj_add_event_cb(s_spk, on_speaker, LV_EVENT_SHORT_CLICKED, NULL);
         lv_obj_add_event_cb(s_spk, on_speaker, LV_EVENT_LONG_PRESSED, NULL);
         show_speaker();
@@ -1015,7 +1076,7 @@ void muse_home_build(lv_obj_t *face, const muse_home_geom_t *g)
 #if CONFIG_MUSE_GADGET_BLE_LIVE_CALL
     if (muse_call_supported()) {
         s_call = button_disc(s_root, g->button_x, g->button_y, g->button_d, COLOR_CALL);
-        s_call_icon = muse_icon_create(s_call, MUSE_ICON_CALL, muse_icon_button_glyph(g->button_d), 0xffffff);
+        s_call_icon = button_icon(s_call, MUSE_ICON_CALL, 0xffffff);
         int rw = (g->call_ring_d - g->button_d - 4) / 2;
         s_call_ring = lv_arc_create(s_root);
         lv_obj_set_size(s_call_ring, g->call_ring_d, g->call_ring_d);

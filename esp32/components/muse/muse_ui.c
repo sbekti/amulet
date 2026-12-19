@@ -4760,6 +4760,30 @@ void muse_ui_bench_page(bool settings)
 }
 #endif
 
+#if LV_USE_SNAPSHOT
+/* What the top layer shows (cards, the keypad, captions) blended onto the screen's snapshot, as the panel
+ * shows them. */
+static void blend_top_layer(lv_draw_buf_t *screen)
+{
+    lv_draw_buf_t *top = lv_snapshot_take(lv_layer_top(), LV_COLOR_FORMAT_ARGB8888);
+    if (!top) {
+        return;
+    }
+    for (uint32_t y = 0; y < screen->header.h && y < top->header.h; y++) {
+        uint16_t *d = (uint16_t *)(screen->data + y * screen->header.stride);
+        const lv_color32_t *s = (const lv_color32_t *)(top->data + y * top->header.stride);
+        for (uint32_t x = 0; x < screen->header.w && x < top->header.w; x++) {
+            if (s[x].alpha) {
+                lv_color_t under = lv_color_make((d[x] >> 8) & 0xf8, (d[x] >> 3) & 0xfc, d[x] << 3);
+                lv_color_t over = lv_color_make(s[x].red, s[x].green, s[x].blue);
+                d[x] = lv_color_to_u16(lv_color_mix(over, under, s[x].alpha));
+            }
+        }
+    }
+    lv_draw_buf_destroy(top);
+}
+#endif
+
 /* Streams the screen over the USB cable as base64 RGB565 (bench testing; needs
  * LV_USE_SNAPSHOT, which devices/sdkconfig.muse-bench turns on). */
 static void send_snapshot(void)
@@ -4769,6 +4793,7 @@ static void send_snapshot(void)
     if (!buf) {
         return;
     }
+    blend_top_layer(buf);
     enum { RAW = 144 };   /* lines must fit the driver's 256-byte TX ring */
     char hdr[48];
     int n = snprintf(hdr, sizeof(hdr), "\nSNAP BEGIN %d %d %d\n", (int)buf->header.w, (int)buf->header.h, RAW);

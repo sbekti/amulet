@@ -81,6 +81,7 @@ void muse_watch_text(lv_obj_t *label, muse_watch_text_t text)
 /* ---- Icons ---- */
 
 LV_FONT_DECLARE(muse_font_watch_icons_480);
+LV_FONT_DECLARE(muse_font_watch_icons_button_480);
 
 lv_obj_t *muse_watch_icon(lv_obj_t *parent, const char *icon, uint32_t color)
 {
@@ -90,6 +91,16 @@ lv_obj_t *muse_watch_icon(lv_obj_t *parent, const char *icon, uint32_t color)
     lv_obj_set_size(l, muse_watch_px(MUSE_WATCH_ICON), muse_watch_px(MUSE_WATCH_ICON));
     lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
     lv_label_set_text(l, icon);
+    return l;
+}
+
+lv_obj_t *muse_watch_button_icon(lv_obj_t *parent, const char *icon, uint32_t color)
+{
+    lv_obj_t *l = lv_label_create(parent);
+    lv_obj_set_style_text_font(l, &muse_font_watch_icons_button_480, 0);
+    lv_obj_set_style_text_color(l, lv_color_hex(color), 0);
+    lv_label_set_text(l, icon);
+    lv_obj_center(l);
     return l;
 }
 
