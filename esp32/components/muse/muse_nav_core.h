@@ -4,7 +4,7 @@
  * The apps menu's swipes, pure C (tests/test_nav.py),
  * for CONFIG_MUSE_APPS_NAV. Coordinates are LVGL's, which follow the screen's turn.
  *
- * A swipe counts once the finger has moved MUSE_NAV_TRIGGER_PX in its direction,
+ * A swipe counts once the finger has crossed its distance threshold,
  * at least twice as far as sideways; it doesn't wait for the lift. A move past
  * the touch slop the other way, or mostly sideways, gives the touch back.
  *   FACE: up, from anywhere (the caller decides whether the face allows it): OPEN;
@@ -19,6 +19,7 @@
 
 #define MUSE_NAV_EDGE_PX 40   /* about 3 mm at this panel's ~314 ppi */
 #define MUSE_NAV_TRIGGER_PX 80
+#define MUSE_NAV_FACE_PX 48   /* vertical swipes on the face and shade compete with no scrolling */
 
 typedef enum { MUSE_NAV_FACE, MUSE_NAV_APP, MUSE_NAV_MENU, MUSE_NAV_SHADE } muse_nav_mode_t;
 typedef enum { MUSE_NAV_NONE, MUSE_NAV_OPEN, MUSE_NAV_HOME, MUSE_NAV_CLOSE, MUSE_NAV_QUICK } muse_nav_result_t;

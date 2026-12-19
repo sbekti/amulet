@@ -30,7 +30,8 @@ muse_nav_result_t muse_nav_move(muse_nav_touch_t *t, int x, int y)
         t->armed = false;   /* the other way, or sideways: not this swipe */
         return MUSE_NAV_NONE;
     }
-    if (along < MUSE_NAV_TRIGGER_PX || along < 2 * across) return MUSE_NAV_NONE;
+    int trigger = (t->mode == MUSE_NAV_FACE || t->mode == MUSE_NAV_SHADE) ? MUSE_NAV_FACE_PX : MUSE_NAV_TRIGGER_PX;
+    if (along < trigger || along < 2 * across) return MUSE_NAV_NONE;
     t->armed = false;
     switch (t->mode) {
     case MUSE_NAV_FACE: return down ? MUSE_NAV_QUICK : MUSE_NAV_OPEN;
