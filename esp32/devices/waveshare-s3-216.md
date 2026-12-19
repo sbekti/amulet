@@ -92,6 +92,13 @@ icon under BOOT.
   (40 px), or hold BOOT 2 s to go home. Closing an app stops it: there are no background
   apps. The list closes itself after 30 s. Run apps starts on. `xm app SRC.c` builds an
   app (the SDK's `build.py` and its pinned Zig) for the device tests.
+- **Always-on dim look** (`CONFIG_MUSE_AMBIENT`): at the screen's timeout (a minute when
+  it's "Never"), an app that called `sys_ambient(1)` stays visible in its own dim look at
+  the lowest brightness instead of going dark; an app that only keeps the screen awake
+  gets a dim clock; a home screen held lit (charging with "Sleep when charged: Never", or
+  the timeout at "Never") dims with its Speaker and Call buttons hidden. The picture moves
+  a pixel a minute within a 5 x 5 px square. The first touch or key only wakes it; dim
+  counts as off for the passcode lock.
 - Replies from Muse are text and show as captions; there is no spoken output
   yet (see `../README.md`, "Replies from Muse are text").
 - The RTC and TF card are not integrated. The IMU serves Lift to wake and Face-down quiet

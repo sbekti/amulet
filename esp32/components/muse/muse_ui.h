@@ -34,6 +34,14 @@ void muse_ui_page_name(char *buf, size_t n);
 
 /* From any task: the screen has gone dark for sleep (and not yet woken). */
 bool muse_ui_dark(void);
+/* What the screen shows, for apps (EV_SCREEN's values): dark, lit, or the always-on dim state. */
+enum { MUSE_UI_SCREEN_DARK = 0, MUSE_UI_SCREEN_LIT = 1, MUSE_UI_SCREEN_DIM = 2 };
+int muse_ui_screen(void);
+#if CONFIG_MUSE_AMBIENT
+/* Bench (console "ambient"): @ambient {"screen":"lit|dim|dark","look":"none|app|clock|home",
+ * "walk":[dx,dy],"brightness":N,"min":N}. */
+void muse_ui_ambient_status(void);
+#endif
 
 /* From any task: the brightness a running app asks for, 1 to 100, or 0 for
  * the person's own setting again. */

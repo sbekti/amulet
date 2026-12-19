@@ -1086,13 +1086,50 @@ static void check_sleep(void)
      * runs from there. */
     static int64_t held_seen_us;
     bool turn = mode == MUSE_MODE_LISTENING || mode == MUSE_MODE_THINKING || mode == MUSE_MODE_SPEAKING;
+#if CONFIG_MUSE_AMBIENT
+    /* The charged hold and "Never" no longer keep the screen lit indefinitely: at the timeout
+     * (a minute for "Never") the screen dims instead (muse_ambient_core.h). */
+    bool held = muse_input_charged_hold() || after == 0;
+    after = muse_ambient_timeout_s(after);
+    muse_ambient_in_t in = {
+        .app_open = muse_app_view_app_running(),
+        .app_ambient = muse_app_view_ambient(),
+        .app_keep_awake = muse_app_view_keep_awake(),
+        .held = held,
+    };
+    muse_dim_look_t dim = muse_state_dim();
+    if (dim != MUSE_DIM_NONE) {
+        /* Dim lasts while its reason does: unplugged, the app's wish gone or changed. */
+        muse_dim_look_t look = muse_ambient_look(&in);
+        if (look == MUSE_DIM_NONE) {
+            ESP_LOGI(TAG, "sleeping (dim ended)");
+            muse_state_set_asleep(true);
+        } else if (look != dim) {
+            muse_state_set_dim(look);
+        }
+        return;
+    }
+    if ((turn && muse_state_own_turn()) || muse_voice_reply_holds_panel()) {
+#else
     if ((turn && muse_state_own_turn()) || muse_voice_reply_holds_panel() || muse_input_charged_hold()) {
+#endif
         held_seen_us = now;
         return;
     }
     bool rested = !held_seen_us || now - held_seen_us > (int64_t)after * 1000000;
     if (after && !muse_state_asleep() && (mode == MUSE_MODE_IDLE || turn) && rested
         && muse_state_idle_secs() > after) {
+#if CONFIG_MUSE_AMBIENT
+        muse_dim_look_t look = muse_ambient_look(&in);
+        if (look != MUSE_DIM_NONE) {
+            ESP_LOGI(TAG, "dimming (%s)", look == MUSE_DIM_APP ? "the app's look" : look == MUSE_DIM_CLOCK ? "clock" : "home");
+            muse_state_set_dim(look);
+            if (s_input) {
+                xTaskNotifyGive(s_input);
+            }
+            return;
+        }
+#endif
         set_asleep(true, "auto-sleep");
     }
 }
@@ -2355,6 +2392,7 @@ static bool console_command(char *line, bool whole)
      *   page=face|settings|settings/<page>   (not during a call: it keeps its face)
      *   wake / wake?          the screen on / whether it is ("screen awake|asleep|dark")
      * A press on a sleeping screen is refused ("screen asleep"): wake it first.
+     * A dim screen (CONFIG_MUSE_AMBIENT) takes it: its first touch only wakes.
      * What reads LVGL's objects (home.*, set.*, page=) runs on the LVGL task
      * (muse_ui_run_in_lvgl); nothing here waits for the display lock. */
     if (!strncmp(line, "press=", 6)) {
@@ -2369,7 +2407,12 @@ static bool console_command(char *line, bool whole)
             v[3] = v[1];
         }
         muse_state_poke();
-        if (muse_state_asleep() || muse_ui_dark()) {
+#if CONFIG_MUSE_AMBIENT
+        bool dim = muse_state_dim() != MUSE_DIM_NONE;   /* lit, at its lowest: a press there is a real case */
+#else
+        bool dim = false;
+#endif
+        if ((muse_state_asleep() && !dim) || muse_ui_dark()) {
             ESP_LOGW("mg.bench", "press: screen asleep");
             return true;
         }
@@ -2801,6 +2844,12 @@ static bool console_command(char *line, bool whole)
         return true;
     }
 #if CONFIG_MUSE_MOTION_GESTURES
+#if CONFIG_MUSE_AMBIENT
+    if (!strcmp(line, "ambient")) {
+        muse_ui_ambient_status();   /* not a poke: a dim screen stays dim */
+        return true;
+    }
+#endif
     if (!strcmp(line, "motion")) {
         muse_motion_status();
         return true;

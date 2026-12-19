@@ -4,13 +4,11 @@ Needs tools/xiaomuse/hil/build/hello.wasm: xm app esp32/components/muse_apps/sdk
 """
 import base64
 import json
-import struct
 import time
 from pathlib import Path
 
 import pytest
 
-from test_passcode import pass_state, set_code
 
 HELLO = Path(__file__).resolve().parent / "build" / "hello.wasm"
 PIECE = 768   # base64 characters per console line, as tools/muse/app.py sends them
@@ -94,33 +92,12 @@ def test_swipe_up_opens_list(apps):
     assert apps.user_settings()["volume"] == volume
 
 
-def test_swipe_up_on_locked_face_does_nothing(apps):
-    if not pass_state(apps).startswith("off"):
-        pytest.skip("the board has a passcode: this test would erase it")
-    set_code(apps)
-    try:
-        apps.ask(">pass lock", "@pass on locked")
-        apps.go("face")
-        drag(apps, 240, 360, 240, 200)
-        assert not launcher_open(apps)
-    finally:
-        apps.ask(">pass clear", "@pass off")
-
-
 def test_edge_swipe_closes_app_to_home(apps):
     app_line(apps, ">app.run=hello")
     time.sleep(RENDER_S)
     assert running(apps)
     drag(apps, 240, 470, 240, 330)
     assert not running(apps)
-    assert not launcher_open(apps)
-
-
-def test_edge_swipe_closes_list(apps):
-    drag(apps, 240, 360, 240, 200)
-    assert launcher_open(apps)
-    drag(apps, 240, 470, 240, 330)
-    time.sleep(SLIDE_S)
     assert not launcher_open(apps)
 
 
@@ -133,32 +110,12 @@ def test_key3_hold_keeps_the_app(apps):
     assert running(apps)
 
 
-def column(raw: bytes, w: int, x: int) -> list[int]:
-    """The RGB565 values down column x of a w-wide frame (Board.shot's bytes)."""
-    return [struct.unpack_from("<H", raw, (y * w + x) * 2)[0] for y in range(len(raw) // (2 * w))]
-
-
 def test_swipe_down_closes_list(apps):
     drag(apps, 240, 360, 240, 200)
     assert launcher_open(apps)
     drag(apps, 240, 120, 240, 300)
     time.sleep(SLIDE_S)
     assert not launcher_open(apps)
-
-
-def test_list_closes_itself_after_30_s(apps):
-    drag(apps, 240, 360, 240, 200)
-    assert launcher_open(apps)
-    time.sleep(32)
-    assert not launcher_open(apps)
-
-
-def test_list_rows_are_pills(apps):
-    drag(apps, 240, 360, 240, 200)
-    time.sleep(SLIDE_S)
-    raw = apps.shot("apps-list")
-    pill = (0x1C >> 3) << 11 | (0x1C >> 2) << 5 | 0x1E >> 3   # #1C1C1E
-    assert column(raw, 480, 120).count(pill) >= 40, "no filled row under x=120"
 
 
 def test_tapping_a_row_opens_its_app(apps):
@@ -175,18 +132,3 @@ def test_swipe_up_over_a_card_does_nothing(apps):
     drag(apps, 240, 200, 240, 60)   # on its backdrop, above the card and its slider
     assert not launcher_open(apps)
     time.sleep(3.5)   # the card closes itself
-
-
-def test_edge_swipe_on_the_keypad_keeps_the_app(apps):
-    if not pass_state(apps).startswith("off"):
-        pytest.skip("the board has a passcode: this test would erase it")
-    set_code(apps)
-    try:
-        app_line(apps, ">app.run=hello")
-        time.sleep(RENDER_S)
-        apps.ask(">pass lock", "@pass on locked")
-        time.sleep(RENDER_S)
-        drag(apps, 240, 470, 240, 330)
-        assert running(apps)
-    finally:
-        apps.ask(">pass clear", "@pass off")

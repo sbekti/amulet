@@ -46,6 +46,9 @@ static volatile uint32_t s_happy_seq;
 static volatile int64_t s_flash_start_us;   /* 0 = no reply flash */
 #endif
 static volatile bool s_asleep;
+#if CONFIG_MUSE_AMBIENT
+static volatile muse_dim_look_t s_dim;
+#endif
 static uint32_t s_sleep_changes;   /* each s_asleep write (s_lock): publish_awake() checks it */
 static volatile bool s_own_turn;
 
@@ -515,6 +518,9 @@ void muse_state_set_asleep(bool asleep)
     }
     portENTER_CRITICAL(&s_lock);
     s_asleep = asleep;
+#if CONFIG_MUSE_AMBIENT
+    s_dim = MUSE_DIM_NONE;
+#endif
     s_sleep_changes++;
     portEXIT_CRITICAL(&s_lock);
     publish_awake();
@@ -524,6 +530,23 @@ bool muse_state_asleep(void)
 {
     return s_asleep;
 }
+
+#if CONFIG_MUSE_AMBIENT
+void muse_state_set_dim(muse_dim_look_t look)
+{
+    portENTER_CRITICAL(&s_lock);
+    s_asleep = true;
+    s_dim = look;
+    s_sleep_changes++;
+    portEXIT_CRITICAL(&s_lock);
+    publish_awake();
+}
+
+muse_dim_look_t muse_state_dim(void)
+{
+    return s_dim;
+}
+#endif
 
 void muse_state_wait_awake(uint32_t timeout_ms)
 {

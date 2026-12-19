@@ -120,6 +120,10 @@ extern uint16_t muse_pixel_cell_rgb565(int x, int y) __attribute__((weak));
 #if CONFIG_MUSE_APPS_NAV
 #include "muse_nav_core.h"
 #endif
+#if CONFIG_MUSE_AMBIENT
+#include "muse_clock.h"
+#include "muse_orbit_core.h"
+#endif
 #if CONFIG_MUSE_WATCHER_CAMERA
 #include "boards/watcher_camera.h"
 #endif
@@ -3495,6 +3499,32 @@ bool muse_ui_dark(void)
     return s_dark;
 }
 
+#if CONFIG_MUSE_AMBIENT
+static int s_walk_dx, s_walk_dy;   /* the dim state's pixel walk, as applied */
+static muse_dim_look_t s_dim_look; /* the dim look on show; MUSE_DIM_NONE when not dim */
+#endif
+
+int muse_ui_screen(void)
+{
+#if CONFIG_MUSE_AMBIENT
+    if (s_dim_look != MUSE_DIM_NONE) return MUSE_UI_SCREEN_DIM;
+#endif
+    return s_dark ? MUSE_UI_SCREEN_DARK : MUSE_UI_SCREEN_LIT;
+}
+
+#if CONFIG_MUSE_AMBIENT
+
+void muse_ui_ambient_status(void)
+{
+    static const char *const LOOKS[] = { "none", "app", "clock", "home" };
+    muse_dim_look_t look = muse_state_dim();
+    const char *screen = look != MUSE_DIM_NONE ? "dim" : muse_state_asleep() ? "dark" : "lit";
+    printf("@ambient {\"screen\":\"%s\",\"look\":\"%s\",\"walk\":[%d,%d],\"brightness\":%d,\"min\":%d}\n",
+           screen, LOOKS[look], s_walk_dx, s_walk_dy, s_brightness, muse_settings_brightness_min());
+    fflush(stdout);
+}
+#endif
+
 /* A Live call or the gadget's own talk turn is on: no passcode lock until
  * the first screen-off after it ends. */
 static bool passcode_busy(void)
@@ -3508,10 +3538,146 @@ static bool passcode_busy(void)
     return turn || call;
 }
 
+#if CONFIG_MUSE_AMBIENT
+/* The always-on dim state (muse_ambient_core.h) as shown. LVGL task. */
+#define WALK_STEP_US (60 * 1000000LL)   /* a pixel a minute */
+#define LIT_AFTER_US (150 * 1000LL)     /* back to lit: the app redraws (EV_SCREEN 1) before brightness rises */
+static lv_obj_t *s_dim_clock, *s_dim_time;   /* the system's dim clock: a black screen and its time */
+static uint32_t s_walk_step;
+static int64_t s_walk_next_us, s_lit_after_us;
+
+static void walk_to(int dx, int dy)
+{
+    s_walk_dx = dx;
+    s_walk_dy = dy;
+    if (s_dim_look == MUSE_DIM_HOME) {
+        for (uint32_t i = 0; i < lv_obj_get_child_count(s_face); i++) {
+            lv_obj_set_style_translate_x(lv_obj_get_child(s_face, i), dx, 0);
+            lv_obj_set_style_translate_y(lv_obj_get_child(s_face, i), dy, 0);
+        }
+        return;
+    }
+    if (s_dim_look == MUSE_DIM_APP) {
+        /* Its own position, not a translate: the runtime keeps an app's screen untranslated
+         * (muse_apps_root_keeps) and would take it off, ending an LVGL app. */
+        lv_obj_t *root = muse_app_view_root();
+        if (root) lv_obj_set_pos(root, dx, dy);
+    } else if (s_dim_time) {
+        lv_obj_set_style_translate_x(s_dim_time, dx, 0);
+        lv_obj_set_style_translate_y(s_dim_time, dy, 0);
+    }
+}
+
+static void walk_step(void)
+{
+    int dx, dy;
+    muse_orbit_offset(s_walk_step, &dx, &dy);
+    walk_to(dx, dy);
+}
+
+static void dim_clock_time(void)
+{
+    struct tm tm;
+    char buf[8] = "";
+    if (muse_clock_local(&tm)) {
+        int h = muse_clock_24h() ? tm.tm_hour : (tm.tm_hour % 12 ? tm.tm_hour % 12 : 12);
+        snprintf(buf, sizeof(buf), muse_clock_24h() ? "%02d:%02d" : "%d:%02d", h, tm.tm_min);
+    }
+    if (strcmp(lv_label_get_text(s_dim_time), buf)) lv_label_set_text(s_dim_time, buf);
+}
+
+/* Over an app that only keeps the screen awake: black, the time in the middle, dimmed. */
+static void dim_clock_show(bool on)
+{
+    if (on && !s_dim_clock) {
+        s_dim_clock = lv_obj_create(lv_screen_active());
+        lv_obj_remove_style_all(s_dim_clock);
+        lv_obj_set_size(s_dim_clock, s_w, s_h);
+        lv_obj_set_style_bg_color(s_dim_clock, lv_color_black(), 0);
+        lv_obj_set_style_bg_opa(s_dim_clock, LV_OPA_COVER, 0);
+        lv_obj_remove_flag(s_dim_clock, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+        s_dim_time = lv_label_create(s_dim_clock);
+        lv_obj_set_style_text_font(s_dim_time, &lv_font_montserrat_48, 0);
+        lv_obj_set_style_text_color(s_dim_time, lv_color_white(), 0);
+        lv_obj_set_style_text_opa(s_dim_time, LV_OPA_60, 0);
+        lv_label_set_text(s_dim_time, "");
+        lv_obj_center(s_dim_time);
+    }
+    if (!s_dim_clock) return;
+    lv_obj_set_flag(s_dim_clock, LV_OBJ_FLAG_HIDDEN, !on);
+    if (on) {
+        lv_obj_move_foreground(s_dim_clock);
+        dim_clock_time();
+    }
+}
+
+static void enter_dim(muse_dim_look_t look)
+{
+    if (s_home) {
+        muse_passcode_screen_off(passcode_busy());   /* dim counts as off for the lock */
+        muse_passcode_ui_screen_off();
+    }
+    muse_menu_close();
+    if (look == MUSE_DIM_HOME) {
+        if (muse_app_view_is_open()) muse_app_view_preempt(MUSE_APP_STOP_USER);   /* the apps list goes */
+        if (s_tv) lv_tileview_set_tile(s_tv, s_face, LV_ANIM_OFF);
+        muse_home_set_idle(true);
+    } else if (look == MUSE_DIM_CLOCK) {
+        dim_clock_show(true);
+    }
+    apply_brightness(muse_settings_brightness_min());   /* before the app hears of it (EV_SCREEN 2) */
+    lv_obj_set_style_bg_opa(s_cover, LV_OPA_TRANSP, 0);   /* its first touch only wakes (on_cover_event) */
+    lv_obj_remove_flag(s_cover, LV_OBJ_FLAG_HIDDEN);
+    drop_held_touch();
+    s_dim_look = look;
+    s_walk_next_us = esp_timer_get_time() + WALK_STEP_US;
+    walk_step();
+}
+
+/* To lit, or (lit false) on to dark, whose own steps follow. */
+static void leave_dim(bool lit)
+{
+    walk_to(0, 0);
+    if (s_dim_look == MUSE_DIM_HOME) muse_home_set_idle(false);
+    if (s_dim_look == MUSE_DIM_CLOCK) dim_clock_show(false);
+    s_dim_look = MUSE_DIM_NONE;
+    /* Woken by a touch, the cover goes on its release (on_cover_event); by anything else, now. */
+    if (!(s_indev && lv_indev_get_state(s_indev) == LV_INDEV_STATE_PRESSED)) {
+        lv_obj_add_flag(s_cover, LV_OBJ_FLAG_HIDDEN);
+    }
+    if (!lit) return;
+    if (s_home) muse_passcode_screen_on();
+    s_lit_after_us = esp_timer_get_time() + LIT_AFTER_US;
+}
+
+static void dim_tick(void)
+{
+    int64_t now = esp_timer_get_time();
+    if (now >= s_walk_next_us) {
+        s_walk_next_us = now + WALK_STEP_US;
+        s_walk_step++;
+        walk_step();
+    }
+    if (s_dim_look == MUSE_DIM_CLOCK) dim_clock_time();
+    apply_brightness(muse_settings_brightness_min());
+}
+#endif
+
 /* Returns true while asleep (skip rendering). */
 static bool update_sleep(void)
 {
     bool asleep = muse_state_asleep();
+#if CONFIG_MUSE_AMBIENT
+    muse_dim_look_t dim = muse_state_dim();
+    if (dim != s_dim_look) {
+        if (s_dim_look != MUSE_DIM_NONE) leave_dim(!asleep);
+        if (dim != MUSE_DIM_NONE && !s_dark) enter_dim(dim);
+    }
+    if (s_dim_look != MUSE_DIM_NONE) {
+        dim_tick();
+        return false;
+    }
+#endif
     if (asleep && !s_dark) {
         if (s_home) {
             muse_passcode_screen_off(passcode_busy());   /* the lock at screen-off */
@@ -3549,6 +3715,11 @@ static bool update_sleep(void)
         int app = atomic_load(&s_app_brightness);
         if (app > 0) {
             target = app;
+        }
+#endif
+#if CONFIG_MUSE_AMBIENT
+        if (esp_timer_get_time() < s_lit_after_us) {
+            target = muse_settings_brightness_min();
         }
 #endif
         if (s_preview_brightness >= 0) {

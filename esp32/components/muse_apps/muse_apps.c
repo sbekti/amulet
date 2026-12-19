@@ -154,8 +154,9 @@ typedef struct {
     int frame_rate;
     int64_t next_frame_us;
     int mode;                  /* the last Muse mode the app was told */
-    int dark, online;          /* the last screen and link states it was told */
+    int screen, online;        /* the last screen (muse_ui_screen) and link states it was told */
     bool keep_awake;
+    bool ambient;   /* sys_ambient(1): dim, not dark, at the timeout */
     int64_t last_poke_us;
     bool exit_asked;
     app_timer_t timers[MAX_TIMERS + 1];
@@ -270,6 +271,19 @@ bool muse_apps_device_allowed(const char *name)
 void muse_apps_keep_awake(bool on)
 {
     s_app.keep_awake = on;
+    muse_app_view_set_app(s_app.running, s_app.ambient, on);
+}
+
+void muse_apps_ambient(bool on)
+{
+    bool was = s_app.ambient;
+    s_app.ambient = on;
+    muse_app_view_set_app(s_app.running, on, s_app.keep_awake);
+#if CONFIG_MUSE_AMBIENT
+    if (was && !on && muse_state_dim() == MUSE_DIM_APP) {
+        muse_state_set_asleep(false);   /* done (a timer ended, say): lit, so the person sees why */
+    }
+#endif
 }
 
 void muse_apps_exit(void)
@@ -920,6 +934,12 @@ static void stop(int reason, const char *message, bool keep_view)
     }
     bool was_running = s_app.running;
     s_app.running = false;
+    muse_app_view_set_app(false, false, false);
+#if CONFIG_MUSE_AMBIENT
+    if (muse_state_dim() == MUSE_DIM_APP) {
+        muse_state_set_asleep(true);   /* its dim look went with it: dark */
+    }
+#endif
     if (was_running && reason != STOP_TRAP && s_app.on_stop) {
         uint32_t argv[1] = {(uint32_t)reason};
         if (!call_app(s_app.on_stop, 1, argv, STEP_LIMIT)) {
@@ -1463,8 +1483,14 @@ static void run(req_t *r)
     s_app.frames = s_app.events = 0;
     s_app.frame_rate = s_app.on_frame ? 30 : 0;
     s_app.next_frame_us = s_app.started_us;
-    s_app.mode = s_app.dark = s_app.online = -1;   /* told on its first turn */
-    s_app.keep_awake = s_app.exit_asked = false;
+    s_app.mode = s_app.screen = s_app.online = -1;   /* told on its first turn */
+    s_app.keep_awake = s_app.ambient = s_app.exit_asked = false;
+    muse_app_view_set_app(true, false, false);
+#if CONFIG_MUSE_AMBIENT
+    if (muse_state_dim() != MUSE_DIM_NONE) {
+        muse_state_set_asleep(false);   /* an app starting is something to see */
+    }
+#endif
     if (!s_app.has_manifest) {
         muse_apps_log("no manifest: no permissions, no devices");
     }
@@ -1634,11 +1660,14 @@ static bool deliver_changes(void)
             return false;
         }
     }
-    int dark = muse_ui_dark();
-    if (dark != s_app.dark) {
-        bool first = s_app.dark < 0;
-        s_app.dark = dark;
-        if (!first && !deliver(GADGET_EV_SCREEN, !dark, 0)) {
+    int screen = muse_ui_screen();
+    if (screen == MUSE_UI_SCREEN_DIM && !s_app.ambient) {
+        screen = MUSE_UI_SCREEN_DARK;   /* dim only for an app that asked: the rest are covered */
+    }
+    if (screen != s_app.screen) {
+        bool first = s_app.screen < 0;
+        s_app.screen = screen;
+        if (!first && !deliver(GADGET_EV_SCREEN, screen, 0)) {
             return false;
         }
     }
@@ -1661,7 +1690,7 @@ static int64_t next_deadline(int64_t now)
             next = s_app.timers[i].due_us;
         }
     }
-    if (s_app.on_frame && s_app.frame_rate > 0 && !s_app.dark && s_app.next_frame_us < next) {
+    if (s_app.on_frame && s_app.frame_rate > 0 && s_app.screen == MUSE_UI_SCREEN_LIT && s_app.next_frame_us < next) {
         next = s_app.next_frame_us;
     }
     return next;
@@ -1710,7 +1739,8 @@ static void turn(void)
             }
         }
     }
-    if (s_app.running && s_app.on_frame && s_app.frame_rate > 0 && !s_app.dark && s_app.next_frame_us <= now) {
+    if (s_app.running && s_app.on_frame && s_app.frame_rate > 0 && s_app.screen == MUSE_UI_SCREEN_LIT &&
+        s_app.next_frame_us <= now) {
         uint32_t argv[1] = {(uint32_t)(now / 1000)};
         if (!call_app(s_app.on_frame, 1, argv, STEP_LIMIT)) {
             crashed("on_frame");
@@ -1725,10 +1755,13 @@ static void turn(void)
             }
         }
     }
+#if !CONFIG_MUSE_AMBIENT
+    /* With the dim state, keep-awake isn't input: it chooses dim over dark at the timeout instead. */
     if (s_app.running && s_app.keep_awake && now - s_app.last_poke_us > 1000000) {
         s_app.last_poke_us = now;
         muse_state_poke();   /* as a touch would */
     }
+#endif
     if (s_app.running && s_app.exit_asked) {
         bool back = s_app.from_launcher;
         stop(GADGET_STOP_EXIT, NULL, back);

@@ -46,6 +46,9 @@ screenshot as base64 lines). Read `esp32/components/muse/muse_input.c` for the r
 - `>app.status` (`@app {…"state":"running|launcher|idle"…}`), `>app.list`, `>app.run=ID`, `>app.stop`,
   `>app.launcher`, `>app.press=talk|second,down|up` (the buttons as the app view gets them). Installing
   over USB: `esp32/tools/muse/app.py --install-file` on the bench host, or `install()` in `test_apps.py`.
+- `>ambient`: the dim state, `@ambient {"screen":"lit|dim|dark","look":"none|app|clock|home","walk":[dx,dy],
+  "brightness":N,"min":N}`; not input, so a dim screen stays dim. `>press=` works on a dim screen (its first
+  touch only wakes); `>app.event=2,B,1` hands the app a button press without waking a dim screen.
 - The heartbeat `hb t=…` comes every 5 s (every 60 s while unpaired): link state, then
   `int=free/largest min=… dma=free/largest`.
 
@@ -77,3 +80,7 @@ board first.
 
 `test_apps.py`'s `apps` fixture gives a board with Hello installed and no app open, plus
 `drag(board, x1, y1, x2, y2)` (a `>press=` drag), `app_status`, `running` and `launcher_open`.
+
+`test_ambient.py`'s `probe` fixture runs `tools/xiaomuse/hil/apps/ambient-probe.c` (build it with `xm app`)
+with the screen's timeout at 10 s, put back after. App logs outlive a run and wrap at 4 KB: compare counts
+the app logs (its "button N"), not line positions.

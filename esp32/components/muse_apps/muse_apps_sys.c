@@ -126,6 +126,12 @@ void gadget_sys_keep_awake(wasm_exec_env_t env, int32_t on)
     muse_apps_keep_awake(on != 0);
 }
 
+void gadget_sys_ambient(wasm_exec_env_t env, int32_t on)
+{
+    (void)env;
+    muse_apps_ambient(on != 0);
+}
+
 int32_t gadget_sys_brightness(wasm_exec_env_t env, int32_t percent)
 {
     (void)env;

@@ -101,6 +101,7 @@ static uint32_t s_caption_at;   /* lv_tick of the last fresh caption */
 static bool s_caption_turn;     /* it came during a turn's thinking or reply: reply text */
 static bool s_talks;
 static bool s_locked;           /* the passcode's locked face */
+static bool s_idle;             /* the burn-in guard's idle look (muse_home_set_idle) */
 static lv_obj_t *s_lock;        /* the lock glyph in the page dots' place */
 
 static struct {
@@ -1046,6 +1047,26 @@ void muse_home_build(lv_obj_t *face, const muse_home_geom_t *g)
     bench_build(g, (int)lround(g->dot_cy + g->dot_d / 2.0 - box));
 }
 
+/* No Speaker or Call buttons and no hold region on the locked face (nothing
+ * on it starts a turn or a call) or the idle look. */
+static void show_buttons(void)
+{
+    bool hide = s_locked || s_idle;
+    lv_obj_t *const objs[] = {
+        s_spk,
+#if CONFIG_MUSE_GADGET_BLE_LIVE_CALL
+        s_call,
+#endif
+        s_hold,
+    };
+    for (size_t i = 0; i < sizeof(objs) / sizeof(objs[0]); i++) {
+        if (objs[i]) lv_obj_set_flag(objs[i], LV_OBJ_FLAG_HIDDEN, hide);
+    }
+#if CONFIG_MUSE_GADGET_BLE_LIVE_CALL
+    if (s_call_ring && hide) lv_obj_add_flag(s_call_ring, LV_OBJ_FLAG_HIDDEN);
+#endif
+}
+
 void muse_home_set_locked(bool locked)
 {
     s_locked = locked;
@@ -1056,22 +1077,17 @@ void muse_home_set_locked(bool locked)
         hold_release();
         slider_close();
     }
-    /* No Speaker or Call buttons (nothing on it starts a turn or a call), no
-     * hold region; the lock glyph instead of the page dots (muse_ui.c). */
-    lv_obj_t *const objs[] = {
-        s_spk,
-#if CONFIG_MUSE_GADGET_BLE_LIVE_CALL
-        s_call,
-#endif
-        s_hold,
-    };
-    for (size_t i = 0; i < sizeof(objs) / sizeof(objs[0]); i++) {
-        if (objs[i]) lv_obj_set_flag(objs[i], LV_OBJ_FLAG_HIDDEN, locked);
-    }
-#if CONFIG_MUSE_GADGET_BLE_LIVE_CALL
-    if (s_call_ring && locked) lv_obj_add_flag(s_call_ring, LV_OBJ_FLAG_HIDDEN);
-#endif
+    show_buttons();
+    /* The lock glyph instead of the page dots (muse_ui.c). */
     lv_obj_set_flag(s_lock, LV_OBJ_FLAG_HIDDEN, !locked);
+}
+
+void muse_home_set_idle(bool idle)
+{
+    s_idle = idle;
+    if (s_root) {
+        show_buttons();
+    }
 }
 
 /* ---- the bench mark (bench.out=1) ----------------------------------------

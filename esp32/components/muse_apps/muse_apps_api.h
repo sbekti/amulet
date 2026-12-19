@@ -1,5 +1,5 @@
 /*
- * muse_apps_api.h: the firmware's side of the apps API 1.3.
+ * muse_apps_api.h: the firmware's side of the apps API 1.4.
  * Generated from components/muse_apps/sdk/api/api.json by gen_api.py. Don't edit it.
  *
  * Copyright (c) Meta Platforms, Inc. and affiliates.
@@ -20,7 +20,7 @@
 #pragma once
 
 #define MUSE_APPS_API_MAJOR 1
-#define MUSE_APPS_API_MINOR 3
+#define MUSE_APPS_API_MINOR 4
 
 /* Every import: GADGET_FN(name, WAMR signature, permission or NULL). */
 #define MUSE_APPS_FUNCTIONS(GADGET_FN) \
@@ -33,6 +33,7 @@
     GADGET_FN(sys_timer_stop, "(i)i", NULL) \
     GADGET_FN(sys_frame_rate, "(i)i", NULL) \
     GADGET_FN(sys_keep_awake, "(i)", NULL) \
+    GADGET_FN(sys_ambient, "(i)", NULL) \
     GADGET_FN(sys_exit, "()", NULL) \
     GADGET_FN(sys_brightness, "(i)i", NULL) \
     GADGET_FN(ui_create, "(ii)i", NULL) \
@@ -549,6 +550,7 @@ int32_t gadget_sys_timer(wasm_exec_env_t env, int32_t id, int32_t ms, int32_t re
 int32_t gadget_sys_timer_stop(wasm_exec_env_t env, int32_t id);
 int32_t gadget_sys_frame_rate(wasm_exec_env_t env, int32_t fps);
 void gadget_sys_keep_awake(wasm_exec_env_t env, int32_t on);
+void gadget_sys_ambient(wasm_exec_env_t env, int32_t on);
 void gadget_sys_exit(wasm_exec_env_t env);
 int32_t gadget_sys_brightness(wasm_exec_env_t env, int32_t percent);
 int32_t gadget_ui_create(wasm_exec_env_t env, int32_t type, int32_t parent);
@@ -635,6 +637,7 @@ __attribute__((weak)) int32_t gadget_sys_timer(wasm_exec_env_t env, int32_t id, 
 __attribute__((weak)) int32_t gadget_sys_timer_stop(wasm_exec_env_t env, int32_t id) { (void)env; (void)id; return -8; }
 __attribute__((weak)) int32_t gadget_sys_frame_rate(wasm_exec_env_t env, int32_t fps) { (void)env; (void)fps; return -8; }
 __attribute__((weak)) void gadget_sys_keep_awake(wasm_exec_env_t env, int32_t on) { (void)env; (void)on; }
+__attribute__((weak)) void gadget_sys_ambient(wasm_exec_env_t env, int32_t on) { (void)env; (void)on; }
 __attribute__((weak)) void gadget_sys_exit(wasm_exec_env_t env) { (void)env; }
 __attribute__((weak)) int32_t gadget_sys_brightness(wasm_exec_env_t env, int32_t percent) { (void)env; (void)percent; return -8; }
 __attribute__((weak)) int32_t gadget_ui_create(wasm_exec_env_t env, int32_t type, int32_t parent) { (void)env; (void)type; (void)parent; return -8; }

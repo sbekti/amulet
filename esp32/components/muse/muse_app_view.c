@@ -282,6 +282,7 @@ bool muse_app_view_open(const muse_app_view_cbs_t *cbs)
         atomic_store(&s_long_button, 0);
         esp_timer_stop(s_long_timer);
         esp_timer_stop(s_exit_timer);
+        muse_app_view_set_app(false, false, false);
         atomic_store(&s_open, true);
 #if CONFIG_MUSE_APPS_NAV
         home_swipe_start();
@@ -306,6 +307,7 @@ bool muse_app_view_open(const muse_app_view_cbs_t *cbs)
 void muse_app_view_close(void)
 {
     atomic_store(&s_open, false);
+    muse_app_view_set_app(false, false, false);
     atomic_store(&s_nav, NULL);
     atomic_store(&s_long_button, 0);
     if (s_long_timer) {
@@ -336,6 +338,19 @@ void muse_app_view_set_nav(muse_app_view_nav_fn fn)
 {
     atomic_store(&s_nav, fn);
 }
+
+static atomic_bool s_app_running, s_wish_ambient, s_wish_keep_awake;
+
+void muse_app_view_set_app(bool running, bool ambient, bool keep_awake)
+{
+    atomic_store(&s_app_running, running);
+    atomic_store(&s_wish_ambient, ambient);
+    atomic_store(&s_wish_keep_awake, keep_awake);
+}
+
+bool muse_app_view_app_running(void) { return atomic_load(&s_open) && atomic_load(&s_app_running); }
+bool muse_app_view_ambient(void) { return muse_app_view_app_running() && atomic_load(&s_wish_ambient); }
+bool muse_app_view_keep_awake(void) { return muse_app_view_app_running() && atomic_load(&s_wish_keep_awake); }
 
 void muse_app_view_talk_to_muse(bool on)
 {

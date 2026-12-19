@@ -25,7 +25,7 @@ sensors and other devices.
 
 ## The API
 
-Version 1.3, a draft. `api/api.json` defines it, and everything else is
+Version 1.4, a draft. `api/api.json` defines it, and everything else is
 generated from it (`api/README.md` has the design):
 
 - `gadget.h`, here: what apps include, every function, event and constant
@@ -35,7 +35,7 @@ generated from it (`api/README.md` has the design):
 
 | Group | Calls |
 |---|---|
-| System | `sys_millis`, `sys_time`, `sys_log`, `sys_info` (screen, buttons, memory), timers, `sys_frame_rate`, `sys_keep_awake`, `sys_exit` |
+| System | `sys_millis`, `sys_time`, `sys_log`, `sys_info` (screen, buttons, memory), timers, `sys_frame_rate`, `sys_keep_awake`, `sys_ambient`, `sys_exit` |
 | Screen | `ui_create` and the widgets (`W_LABEL`, `W_BUTTON`, `W_ARC`, `W_CHART`...), properties (`ui_set`, `ui_set_text`), `ui_on` for their events, layout, scrolling, images |
 | Styles and animation | `ui_style` for parts and states, shared styles, `ui_animate` |
 | Canvas | `cv_*`: shapes, lines, arcs and text drawn in a `W_CANVAS` |
@@ -67,6 +67,21 @@ only the machine-readable API, never a second runtime summary.
 Apps-off builds retain the original Markdown-only response and add no
 runtime capabilities code. Absence of `capabilities.wasm` is not evidence
 that the physical gadget lacks a screen or sensors.
+
+### The always-on dim look
+
+On gadgets built with `CONFIG_MUSE_AMBIENT`, an app with something worth
+watching calls `sys_ambient(1)` (and 0 when it's done). At the screen's
+timeout the screen then dims instead of going dark, and the app gets
+`EV_SCREEN` 2: it redraws a dim look, mostly black with outlines rather than
+filled shapes, no seconds or animation, at most about 15 % of pixels lit and
+nothing private (a locked gadget shows it too), and updates it from a timer
+about once a minute. The gadget keeps it at the lowest brightness and moves it
+a pixel a minute against burn-in. `EV_SCREEN` 1 brings the normal look back;
+turning `sys_ambient` off while dim lights the screen. These are the rules
+watches use: [Wear OS](https://developer.android.com/training/wearables/views/always-on),
+[Garmin](https://forums.garmin.com/developer/connect-iq/b/news-announcements/posts/changes-to-watch-face-low--and-high-power-modes).
+An app that only calls `sys_keep_awake` gets a dim clock over it at the timeout.
 
 ## The examples
 

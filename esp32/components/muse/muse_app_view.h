@@ -77,6 +77,14 @@ void muse_app_view_unlock(void);
 /* The root, with the lock held; NULL while closed. */
 lv_obj_t *muse_app_view_root(void);
 
+/* Whether an app (not the apps list) runs on the view, and what it asked of the screen
+ * (sys_ambient, sys_keep_awake), for the screen's timeout (muse_ambient_core.h). All off
+ * whenever the view opens or closes. Any task. */
+void muse_app_view_set_app(bool running, bool ambient, bool keep_awake);
+bool muse_app_view_app_running(void);
+bool muse_app_view_ambient(void);
+bool muse_app_view_keep_awake(void);
+
 /* While on, the talk key records for Muse rather than going to the app. */
 void muse_app_view_talk_to_muse(bool on);
 void muse_app_view_size(int *w, int *h, bool *round);

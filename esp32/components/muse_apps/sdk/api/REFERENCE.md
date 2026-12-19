@@ -1,4 +1,4 @@
-# Muse gadget apps API 1.3 (draft)
+# Muse gadget apps API 1.4 (draft)
 
 <!-- Generated from api.json by gen_api.py. Don't edit: change api.json. -->
 
@@ -75,7 +75,7 @@ The same on every gadget that runs apps.
 | `EV_MUSE` | MUSE_ |  | Muse's mode changed. |
 | `EV_DEV_DATA` | device | readings waiting | Readings to take with dev_take, after dev_open. At most one per frame per device. |
 | `EV_DEV_EVENT` | device | event index | A device's event (dev_event gives the index), after dev_open. |
-| `EV_SCREEN` | 1 on, 0 off |  | The screen went off (on_frame stops) or came back. |
+| `EV_SCREEN` | 1 on, 0 off, 2 dim |  | The screen went off (on_frame stops), came back, or went dim (on_frame stops; only after sys_ambient(1)). |
 | `EV_CONNECTION` | 1 up, 0 down |  | The link to the VM came up or went down. |
 
 ## Functions
@@ -180,6 +180,15 @@ void sys_keep_awake(int32_t on);
 ```
 
 Keeps the screen on while on is 1. Use it only while showing something the person is watching.
+- WAMR signature: `(i)`
+
+#### `sys_ambient`
+
+```c
+void sys_ambient(int32_t on);
+```
+
+While on is 1, the screen dims at its timeout instead of going dark, and EV_SCREEN brings 2: draw your dim look (mostly black, outlines, no seconds or animation, at most about 15 % of pixels lit, nothing private) and update it from a timer, about once a minute. 1 brings the normal look back. Turn it on only while the app has something worth watching (a timer running), off otherwise; off while dim lights the screen. Off when the app starts.
 - WAMR signature: `(i)`
 
 #### `sys_exit`

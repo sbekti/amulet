@@ -29,7 +29,7 @@ My gadget only runs apps once I've turned on Run apps in its Settings (or its
 menu): until then it doesn't offer you the app commands. If you don't see
 `app.run`, ask me to turn it on.
 
-This is the gadget apps API, version 1.3. `gadget.h`, at the end of this
+This is the gadget apps API, version 1.4. `gadget.h`, at the end of this
 guide, declares every function, event and constant, with what each does; read
 it before writing an app. Where this guide and the gadget disagree, the
 gadget is right: `device.guide` says what it has.
@@ -210,6 +210,13 @@ used it.
 - The screen sleeps after the person's idle time; `on_frame` stops and
   `EV_SCREEN` says so, but events still come. An app meant to be watched (a
   clock, a timer) keeps it on with `sys_keep_awake(1)` while it matters.
+- Better on gadgets with an always-on dim screen: `sys_ambient(1)` while
+  something runs (a timer counting down), 0 otherwise. At the timeout the
+  screen dims instead of going dark and `EV_SCREEN` brings 2: draw a dim
+  look (mostly black, outlines, no seconds or animation, about 15 % of pixels
+  lit at most, nothing private) and update it from a timer about once a
+  minute; 1 brings the normal look back. Turning it off while dim lights the
+  screen, so do that when the timer ends.
 - The app's memory goes when it stops. To keep something between runs, save
   it with `state_save` (in `on_stop` is fine: saves made there finish before
   the memory goes) and load it with `state_load` in `on_start`.
@@ -682,7 +689,7 @@ As C defines, for an app:
 <!-- BEGIN gadget.h -->
 ```c
 /*
- * gadget.h: the Muse gadget apps API, version 1.3 (draft).
+ * gadget.h: the Muse gadget apps API, version 1.4 (draft).
  *
  * Generated from components/muse_apps/sdk/api/api.json by components/muse_apps/sdk/api/gen_api.py. Don't edit it:
  * change api.json and run gen_api.py.
@@ -708,7 +715,7 @@ As C defines, for an app:
 #include <stdint.h>
 
 #define GADGET_API_MAJOR 1
-#define GADGET_API_MINOR 3
+#define GADGET_API_MINOR 4
 
 #ifdef __wasm__
 #define GADGET_IMPORT(name) __attribute__((import_module("gadget"), import_name(#name)))
@@ -772,7 +779,7 @@ As C defines, for an app:
 #define EV_MUSE 11  /* a: MUSE_. Muse's mode changed. */
 #define EV_DEV_DATA 12  /* a: device, b: readings waiting. Readings to take with dev_take, after dev_open. At most one per frame per device. */
 #define EV_DEV_EVENT 13  /* a: device, b: event index. A device's event (dev_event gives the index), after dev_open. */
-#define EV_SCREEN 14  /* a: 1 on, 0 off. The screen went off (on_frame stops) or came back. */
+#define EV_SCREEN 14  /* a: 1 on, 0 off, 2 dim. The screen went off (on_frame stops), came back, or went dim (on_frame stops; only after sys_ambient(1)). */
 #define EV_CONNECTION 15  /* a: 1 up, 0 down. The link to the VM came up or went down. */
 
 /* ---- Constants ---- */
@@ -1456,6 +1463,16 @@ GADGET_IMPORT(sys_frame_rate) int32_t sys_frame_rate(int32_t fps);
  * person is watching.
  */
 GADGET_IMPORT(sys_keep_awake) void sys_keep_awake(int32_t on);
+
+/*
+ * While on is 1, the screen dims at its timeout instead of going dark, and
+ * EV_SCREEN brings 2: draw your dim look (mostly black, outlines, no seconds
+ * or animation, at most about 15 % of pixels lit, nothing private) and update
+ * it from a timer, about once a minute. 1 brings the normal look back. Turn it
+ * on only while the app has something worth watching (a timer running), off
+ * otherwise; off while dim lights the screen. Off when the app starts.
+ */
+GADGET_IMPORT(sys_ambient) void sys_ambient(int32_t on);
 
 /*
  * Ends the app once the current callback returns, after on_stop(STOP_EXIT).

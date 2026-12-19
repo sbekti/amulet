@@ -237,6 +237,14 @@ float muse_state_idle_secs(void);
 /* Screen sleep (display dark, rendering paused). Waking also pokes. */
 void muse_state_set_asleep(bool asleep);
 bool muse_state_asleep(void);
+#if CONFIG_MUSE_AMBIENT
+#include "muse_ambient_core.h"
+/* The always-on dim state: asleep (so the first key or touch only wakes, and whatever wakes a
+ * dark screen wakes it), shown dim with this look rather than dark. muse_state_set_asleep() in
+ * either direction ends it. MUSE_DIM_NONE: lit, or dark. */
+void muse_state_set_dim(muse_dim_look_t look);
+muse_dim_look_t muse_state_dim(void);
+#endif
 /* For a task with nothing to do asleep: returns once awake, nudged
  * (muse_state_nudge, which doesn't wake the screen) or timeout_ms passes. */
 void muse_state_wait_awake(uint32_t timeout_ms);

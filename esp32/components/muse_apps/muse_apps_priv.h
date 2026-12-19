@@ -132,6 +132,7 @@ int32_t muse_apps_timer_set(int32_t id, int32_t ms, bool repeat);
 int32_t muse_apps_timer_stop(int32_t id);
 int32_t muse_apps_frame_rate(int32_t fps);
 void muse_apps_keep_awake(bool on);
+void muse_apps_ambient(bool on);
 void muse_apps_exit(void);
 
 /* ---- Module hooks: the runtime calls them on the app task ---- */
