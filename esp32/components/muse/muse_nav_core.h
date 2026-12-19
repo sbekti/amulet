@@ -9,9 +9,9 @@
  * the touch slop the other way, or mostly sideways, gives the touch back.
  *   FACE: up, from anywhere (the caller decides whether the face allows it): OPEN;
  *         down, from anywhere: QUICK (Quick Settings).
- *   SHADE: up, from anywhere: CLOSE (Quick Settings goes).
+ *   SHADE: up or right: CLOSE (Quick Settings goes).
  *   APP:  up, from the bottom MUSE_NAV_EDGE_PX only: HOME.
- *   MENU: down, only when the list was at its top as the touch went down: CLOSE.
+ *   MENU: right anywhere or down from the top: CLOSE.
  */
 
 #include <stdbool.h>
@@ -26,7 +26,7 @@ typedef enum { MUSE_NAV_NONE, MUSE_NAV_OPEN, MUSE_NAV_HOME, MUSE_NAV_CLOSE, MUSE
 typedef struct {
     int16_t x0, y0;
     uint8_t mode;
-    bool armed;
+    bool armed, list_at_top;
 } muse_nav_touch_t;
 
 /* A touch went down at (x, y) on a screen screen_h tall. */

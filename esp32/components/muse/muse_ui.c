@@ -3118,9 +3118,11 @@ static void on_apps_press(lv_event_t *e)
     if (lv_event_get_code(e) == LV_EVENT_PRESSED) {
         lv_obj_t *pressed = lv_event_get_param(e);   /* not a card or keypad over the face */
         bool shade = quick_shown();
-        muse_nav_down(&s_apps_swipe, shade ? MUSE_NAV_SHADE : MUSE_NAV_FACE, p.x, p.y, s_h, false);
+        bool settings = settings_shown() && !passcode_busy() && !muse_passcode_ui_covering();
+        muse_nav_mode_t mode = settings ? MUSE_NAV_APP : shade ? MUSE_NAV_SHADE : MUSE_NAV_FACE;
+        muse_nav_down(&s_apps_swipe, mode, p.x, p.y, s_h, false);
         s_apps_swipe.armed = s_apps_swipe.armed && pressed && lv_obj_get_screen(pressed) != lv_layer_top() &&
-                             lv_obj_get_screen(pressed) != lv_layer_sys() && (shade || face_swipe_allowed());
+                             lv_obj_get_screen(pressed) != lv_layer_sys() && (shade || settings || face_swipe_allowed());
     } else {
         s_apps_swipe.armed = false;
     }
@@ -3131,9 +3133,15 @@ static void apps_swipe_sample(void)
     lv_point_t p;
     lv_indev_get_point(s_indev, &p);
     muse_nav_result_t swipe = muse_nav_move(&s_apps_swipe, p.x, p.y);
+    if (swipe == MUSE_NAV_HOME && settings_shown()) {
+        drop_held_touch();
+        muse_settings_ui_go_home();
+        muse_ui_show_face();
+        return;
+    }
     if (swipe == MUSE_NAV_CLOSE) {
         drop_held_touch();   /* no click on the button the swipe started on */
-        ESP_LOGI(TAG, "touch: swipe up, Quick Settings closes");
+        ESP_LOGI(TAG, "touch: Quick Settings closes");
         show_panel(NULL);
         return;
     }

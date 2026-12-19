@@ -40,3 +40,8 @@ def temporary_app(command, app_id, name, wasm):
     finally:
         if inventory(command).get(app_id) == digest:
             send(">app.remove=" + app_id)
+
+
+def settings_position(count):
+    """Settings follows the installed apps. At the end of a long list it sits above 120 px of padding."""
+    return min(118 + 112 * count, 308)

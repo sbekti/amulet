@@ -64,5 +64,10 @@ int main(void)
     muse_nav_down(&t, MUSE_NAV_SHADE, 240, 200, H, false);
     assert(muse_nav_move(&t, 240, 300) == MUSE_NAV_NONE);   /* down: nothing */
     printf("Quick Settings closes on a swipe up\n");
+    muse_nav_down(&t, MUSE_NAV_MENU, 10, 200, H, false);
+    assert(muse_nav_move(&t, 110, 210) == MUSE_NAV_CLOSE);
+    assert(muse_nav_move(&t, 200, 210) == MUSE_NAV_NONE);
+    muse_nav_down(&t, MUSE_NAV_SHADE, 50, 200, H, false);
+    assert(muse_nav_move(&t, 150, 200) == MUSE_NAV_CLOSE);
     return 0;
 }

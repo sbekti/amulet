@@ -261,6 +261,7 @@ static bool s_proxy_saving;
 #if CONFIG_MUSE_UI_THEME
 static lv_obj_t *s_appearance,*s_appearance_mode,*s_home_appearance,*s_appearance_status;
 #endif
+static lv_obj_t *s_home_list;
 static lv_obj_t *s_home, *s_wifi, *s_muse, *s_ble, *s_sound, *s_sleep, *s_battery, *s_power, *s_text;
 #if CONFIG_MUSE_BOARD_WXM_WG1200
 static lv_obj_t *s_weather, *s_weatherxm;
@@ -4020,6 +4021,7 @@ static void build_home(lv_obj_t *tile)
 {
     lv_obj_t *list;
     s_home = page(tile, "Settings", false, &list);
+    s_home_list = list;
 #if CONFIG_MUSE_BOARD_WXM_WG1200
     row(list, LV_SYMBOL_EYE_OPEN, "Weather", &s_home_weather, on_nav, (void *)&WEATHER);
     row(list, LV_SYMBOL_POWER, "WeatherXM", &s_home_weatherxm, on_nav, (void *)&WEATHERXM);
@@ -4408,6 +4410,9 @@ void muse_settings_ui_go_home(void)
     if (s_home && s_current != s_home) {
         show(s_home);
     }
+#if CONFIG_MUSE_WATCH_UI
+    if (s_home_list) lv_obj_scroll_to_y(s_home_list, 0, LV_ANIM_OFF);
+#endif
 }
 
 /* Bench (the console's tap=set.*), on the Sound page: "speaker" (its

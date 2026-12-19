@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from fixtures import temporary_app
+from fixtures import inventory, settings_position, temporary_app
 
 
 HELLO = Path(__file__).resolve().parent / "build" / "hello.wasm"
@@ -110,7 +110,7 @@ def test_swipe_down_closes_list(apps):
 def test_tapping_a_row_opens_its_app(apps):
     drag(apps, 240, 360, 240, 200)
     assert launcher_open(apps)
-    apps.press(240, 210)   # the first app's row, under the time and Settings
+    apps.press(240, 118)   # first app
     time.sleep(RENDER_S)
     assert running(apps)
 
@@ -118,7 +118,10 @@ def test_tapping_a_row_opens_its_app(apps):
 def test_settings_opens_from_the_list_and_swipes_back(apps):
     drag(apps, 240, 360, 240, 200)
     assert launcher_open(apps)
-    apps.press(240, 97)   # Settings, the list's first row
+    count = len(inventory(lambda line: app_line(apps, line)))
+    for _ in range(max(0, count - 1)):
+        drag(apps, 240, 400, 240, 100)
+    apps.press(240, settings_position(count))
     time.sleep(RENDER_S)
     assert page(apps) == "settings"
     assert not launcher_open(apps)
@@ -150,3 +153,24 @@ def test_quick_settings_swipes_down_and_mutes(apps):
     assert apps.user_settings()["speaker"]
     drag(apps, 240, 400, 240, 200)   # swipe up: closed
     assert page(apps) == "face"
+
+
+def test_right_closes_list_and_quick_settings(apps):
+    for start, end in ((360, 200), (120, 320)):
+        drag(apps, 240, start, 240, end)
+        assert launcher_open(apps) if start == 360 else page(apps) == "quick"
+        drag(apps, 30, 220, 350, 220)
+        assert not launcher_open(apps) and page(apps) == "face"
+
+
+def test_settings_reopens_at_top(apps):
+    apps.go("settings")
+    drag(apps, 240, 400, 240, 100)
+    drag(apps, 240, 470, 240, 290)
+    assert page(apps) == "face"
+    apps.go("settings")
+    apps.press(240, 330)   # Sound
+    time.sleep(RENDER_S)
+    assert page(apps) == "settings/sound"
+    drag(apps, 20, 220, 360, 220)
+    assert page(apps) == "settings"
