@@ -53,7 +53,7 @@ menu "Muse apps"
 
     config MUSE_APPS_NAV
         bool "Apps menu gestures"
-        depends on MUSE_WASM_APPS && MUSE_GADGET_BLE_AUDIO
+        depends on MUSE_WASM_APPS && MUSE_GADGET_BLE_AUDIO && MUSE_WATCH_UI
         default n
         help
             On touch boards with the v1.0 home: a swipe up on the home screen
