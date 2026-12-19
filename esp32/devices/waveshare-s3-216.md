@@ -114,7 +114,7 @@ icon under BOOT.
   Only completed focus periods count toward the long break.
 - Replies from Muse are text and show as captions; there is no spoken output
   yet (see `../README.md`, "Replies from Muse are text").
-- The RTC and TF card are not integrated. The IMU serves Lift to wake and Face-down quiet
+- The RTC and TF card are not integrated. The IMU serves Lift to wake and Flip to mute (Face-down quiet on other boards)
   (`CONFIG_MUSE_MOTION_GESTURES`) and Settings > Display > Rotation > Auto (`CONFIG_MUSE_AUTO_ROTATE`).
 - Touch is single-point only (LVGL gesture recognition is off).
 

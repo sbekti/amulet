@@ -492,6 +492,13 @@ static lv_obj_t *label(lv_obj_t *parent, const lv_font_t *font, uint32_t color, 
     return l;
 }
 
+/* The watch UI's shorter label (one line beside a switch or icon), else the classic one. */
+#if CONFIG_MUSE_WATCH_UI
+#define WATCH_OR(watch, classic) watch
+#else
+#define WATCH_OR(watch, classic) classic
+#endif
+
 static const char ROW_VALUE[] = "row value";   /* a stacked row's value: no line while it's empty (set_text) */
 
 static void set_text(lv_obj_t *l, const char *text)
@@ -2725,14 +2732,113 @@ static void ask_clear_level(lv_event_t *e)
     confirm_action("Clear offsets?", NULL, "Clear", clear_level);
 }
 
+#if CONFIG_MUSE_WATCH_UI
+/* A bubble level: the bubble rises toward the higher edge, the tilt's share of LEVEL_RANGE_DEG of the way to the
+ * dial's rim, and turns Primary within LEVEL_OK_DEG of flat. Sizes in dp. */
+#define LEVEL_DIAL 136
+#define LEVEL_BUBBLE 28
+#define LEVEL_RANGE_DEG 10.0f
+#define LEVEL_OK_DEG 1.0f
+static lv_obj_t *s_level_dial, *s_level_bubble, *s_level_angle;
+static lv_timer_t *s_level_timer;   /* paused while the page is hidden; Settings' tick resumes it */
+
+static lv_obj_t *level_disc(lv_obj_t *parent, int dp, uint32_t color)
+{
+    lv_obj_t *o = lv_obj_create(parent);
+    lv_obj_remove_style_all(o);
+    lv_obj_set_size(o, muse_watch_px(dp), muse_watch_px(dp));
+    lv_obj_set_style_radius(o, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(o, lv_color_hex(color), 0);
+    lv_obj_remove_flag(o, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_center(o);
+    return o;
+}
+
+static void level_line(lv_obj_t *dial, bool vertical)
+{
+    lv_obj_t *l = lv_obj_create(dial);
+    lv_obj_remove_style_all(l);
+    lv_obj_set_size(l, vertical ? muse_watch_px(1) : lv_pct(100), vertical ? lv_pct(100) : muse_watch_px(1));
+    lv_obj_set_style_bg_opa(l, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(l, lv_color_hex(MUSE_WATCH_SURFACE_HIGH), 0);
+    lv_obj_center(l);
+}
+
+static void on_level_timer(lv_timer_t *t)
+{
+    if (!lv_obj_is_visible(s_level_dial)) {
+        lv_timer_pause(t);
+        return;
+    }
+    muse_motion_view();
+    muse_motion_sample_t a;
+    muse_motion_tilt(&a);
+    /* The sample's frame is the screen held upright: right and up as the screen shows them now. */
+    int right, up;
+    switch (muse_ui_rotation()) {
+    case 1: right = a.y, up = -a.x; break;
+    case 2: right = -a.x, up = -a.y; break;
+    case 3: right = -a.y, up = a.x; break;
+    default: right = a.x, up = a.y; break;
+    }
+    float plane = sqrtf((float)right * right + (float)up * up);
+    float deg = atan2f(plane, (float)a.z) * 180.0f / (float)M_PI;
+    float travel = (muse_watch_px(LEVEL_DIAL) - muse_watch_px(LEVEL_BUBBLE)) / 2.0f;
+    float r = deg >= LEVEL_RANGE_DEG ? travel : travel * deg / LEVEL_RANGE_DEG;
+    int x = plane > 0 ? (int)lroundf(r * right / plane) : 0;
+    int y = plane > 0 ? (int)lroundf(-r * up / plane) : 0;
+    if (lv_obj_get_x_aligned(s_level_bubble) != x || lv_obj_get_y_aligned(s_level_bubble) != y) {
+        lv_obj_align(s_level_bubble, LV_ALIGN_CENTER, x, y);
+    }
+    bool level = deg < LEVEL_OK_DEG;
+    lv_color_t bubble = lv_color_hex(level ? MUSE_WATCH_PRIMARY : MUSE_WATCH_OUTLINE);
+    if (!lv_color_eq(lv_obj_get_style_bg_color(s_level_bubble, 0), bubble)) {
+        lv_obj_set_style_bg_color(s_level_bubble, bubble, 0);
+    }
+    char text[16];
+    snprintf(text, sizeof(text), "%.1f\u00b0", (double)deg);
+    set_text(s_level_angle, muse_motion_active() ? text : "\u2014");
+}
+
+static void build_level(lv_obj_t *list)
+{
+    lv_obj_t *box = lv_obj_create(list);   /* the dial's row: centred, with a gap under it */
+    lv_obj_remove_style_all(box);
+    lv_obj_set_size(box, lv_pct(100), muse_watch_px(LEVEL_DIAL + 8));
+    lv_obj_remove_flag(box, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    s_level_dial = level_disc(box, LEVEL_DIAL, MUSE_WATCH_SURFACE);
+    lv_obj_align(s_level_dial, LV_ALIGN_TOP_MID, 0, 0);
+    level_line(s_level_dial, false);
+    level_line(s_level_dial, true);
+    lv_obj_t *ring = level_disc(s_level_dial, LEVEL_BUBBLE + 8, MUSE_WATCH_SURFACE);   /* where level is */
+    lv_obj_set_style_bg_opa(ring, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(ring, muse_watch_px(1), 0);
+    lv_obj_set_style_border_color(ring, lv_color_hex(MUSE_WATCH_OUTLINE), 0);
+    s_level_bubble = level_disc(s_level_dial, LEVEL_BUBBLE, MUSE_WATCH_OUTLINE);
+    s_level_angle = label(list, s_font_title, MUSE_WATCH_ON_SURFACE, "");
+    lv_obj_set_style_text_align(s_level_angle, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_width(s_level_angle, lv_pct(100));
+    s_level_timer = lv_timer_create(on_level_timer, 50, NULL);   /* the sensor's 20 Hz */
+}
+#endif
+
 static void build_calibration(lv_obj_t *tile)
 {
     lv_obj_t *list;
+#if CONFIG_MUSE_WATCH_UI
+    s_calibration = page(tile, "Calibrate motion", true, &list);
+    build_level(list);
+    s_calibration_status = note(list, "");
+    button(list, "Calibrate", COLOR_ACCENT, calibrate, NULL);
+    button(list, "Clear offsets", COLOR_DANGER, ask_clear_level, NULL);
+#else
     s_calibration = page(tile, "Motion", true, &list);
     note(list, "Lay the screen face up on a level surface. Keep it still for one second.");
     button(list, "Calibrate", COLOR_ACCENT, calibrate, NULL);
     s_calibration_status = note(list, "");
     button(list, "Clear offsets", COLOR_DANGER, ask_clear_level, NULL);
+#endif
 }
 
 static const page_t CALIBRATION = { &s_calibration, build_calibration, &GESTURES };
@@ -2744,12 +2850,12 @@ static void build_gestures(lv_obj_t *tile)
     s_gestures = page(tile, "Gestures", true, &list);
 #if CONFIG_MUSE_MOTION_GESTURES
     switch_row(list, "Lift to wake", muse_settings_lift_wake(), on_lift_sw);
-    switch_row(list, "Face-down quiet", muse_settings_face_down_quiet(), on_face_quiet_sw);
+    switch_row(list, WATCH_OR("Flip to mute", "Face-down quiet"), muse_settings_face_down_quiet(), on_face_quiet_sw);
 #if CONFIG_MUSE_BOARD_WAVESHARE_S3_216
     row(list, NULL, "Calibrate motion", NULL, on_nav, (void *)&CALIBRATION);
 #endif
     note(list, "Lift to wake: lift and tilt the screen toward you. "
-               "Face-down quiet silences playback until you turn it back. "
+               WATCH_OR("Flip to mute", "Face-down quiet") " silences playback until you turn it back. "
                "Motion controls use extra battery and cannot wake a powered-off device.");
 #endif
 }
@@ -3002,7 +3108,7 @@ static void build_pass_page(lv_obj_t *tile)
     s_passp = page(tile, "Passcode", true, &list);
     s_pass_on = s_pass_sw = s_pass_change = s_pass_lock = s_pass_lock_val = NULL;
     if (!muse_passcode_on()) {
-        s_pass_on = icon_row(list, MUSE_ICON_LOCK, "Turn passcode on", NULL, on_pass_on, NULL);
+        s_pass_on = icon_row(list, MUSE_ICON_LOCK, WATCH_OR("Set passcode", "Turn passcode on"), NULL, on_pass_on, NULL);
         if (!stacked_rows()) {
             muse_settings_ui_card_fit(s_pass_on, s_list_w, 0);   /* a stacked row's label wraps */
         }
@@ -3330,7 +3436,7 @@ static void build_dev_page(lv_obj_t *tile)
     lv_obj_t *list;
     s_dev = page(tile, "Developer", true, &list);
     s_dev_tests = NULL;
-    s_dev_sw = switch_row(list, "Developer mode", muse_settings_developer(), on_dev_sw);
+    s_dev_sw = switch_row(list, WATCH_OR("Developer", "Developer mode"), muse_settings_developer(), on_dev_sw);
     s_dev_heap = dev_row(list, "Free memory");
     s_dev_up = dev_row(list, "Up");
     /* Tests: only when the gadget has one (Vibration with an actuator, Ask
@@ -4490,6 +4596,9 @@ void muse_settings_ui_tick(bool visible)
 #if CONFIG_MUSE_MOTION_GESTURES && CONFIG_MUSE_BOARD_WAVESHARE_S3_216
     } else if (s_current == s_calibration) {
         set_text(s_calibration_status, muse_motion_calibration_status());
+#if CONFIG_MUSE_WATCH_UI
+        lv_timer_resume(s_level_timer);
+#endif
 #endif
     } else if (s_current == s_dev) {
         tick_dev();

@@ -124,12 +124,33 @@ static void sample_level(muse_motion_sample_t a)
     if (++count == 20) save_level(sum_x / count, sum_y / count);
 }
 
+/* A live view's request (muse_motion_view): the polls still owed to it, half a second's at 50 ms. */
+#define VIEW_POLLS 10
+static atomic_int s_view_polls;
+
+void muse_motion_view(void)
+{
+    atomic_store(&s_view_polls, VIEW_POLLS);
+}
+
+static bool viewed(void)
+{
+    return atomic_load(&s_view_polls) > 0;
+}
+
+void muse_motion_tilt(muse_motion_sample_t *out)
+{
+    *out = (muse_motion_sample_t){ (int16_t)atomic_load(&s_x), (int16_t)atomic_load(&s_y), (int16_t)atomic_load(&s_z) };
+}
+
 bool muse_motion_active(void) { return atomic_load(&s_active); }
 bool muse_motion_quiet(void) { return atomic_load(&s_quiet); }
 uint32_t muse_motion_poll_ms(void)
 {
     int state = atomic_load(&s_level);
-    return (state == LEVEL_START || state == LEVEL_SAMPLING || muse_settings_lift_wake()) ? 50 : muse_state_asleep() ? 250 : 100;
+    return (state == LEVEL_START || state == LEVEL_SAMPLING || muse_settings_lift_wake() || viewed()) ? 50
+           : muse_state_asleep()                                                                        ? 250
+                                                                                                        : 100;
 }
 
 static void clear_state(void)
@@ -172,7 +193,7 @@ bool muse_motion_tick(uint32_t now)
     int level = atomic_load(&s_level);
     if (level == LEVEL_RESET) save_level(0, 0);
     bool measuring = level == LEVEL_START || level == LEVEL_SAMPLING;
-    bool wanted = measuring || muse_settings_lift_wake() || muse_settings_face_down_quiet();
+    bool wanted = measuring || viewed() || muse_settings_lift_wake() || muse_settings_face_down_quiet();
 #if CONFIG_MUSE_AUTO_ROTATE
     wanted = wanted || muse_settings_rotation_auto();
 #endif
@@ -196,6 +217,9 @@ bool muse_motion_tick(uint32_t now)
     if (s_polled && (uint32_t)(now - s_last_poll) < interval) return false;
     s_polled = true;
     s_last_poll = now;
+    if (viewed()) {
+        atomic_fetch_sub(&s_view_polls, 1);
+    }
     muse_motion_sample_t a;
     esp_err_t err = muse_board->motion_read(&a);
 #if CONFIG_MUSE_AUTO_ROTATE

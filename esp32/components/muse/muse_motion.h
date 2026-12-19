@@ -18,6 +18,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include "sdkconfig.h"
+#include "muse_motion_core.h"
 
 #if CONFIG_MUSE_MOTION_GESTURES
 /* Input-task only. Returns a lift event; caller owns screen waking. */
@@ -25,6 +26,10 @@ bool muse_motion_tick(uint32_t now_ms);
 void muse_motion_calibrate(bool reset);
 const char *muse_motion_calibration_status(void);
 bool muse_motion_active(void);
+/* A live view of the tilt (Settings' level): keep sampling for the next half second; call again to keep it. */
+void muse_motion_view(void);
+/* The latest sample, offsets applied, in the screen's frame (muse_orient_core.h). Any task. */
+void muse_motion_tilt(muse_motion_sample_t *out);
 /* Shared with the input task's sleep wait so its cadence cannot delay reads. */
 uint32_t muse_motion_poll_ms(void);
 /* Transient playback suppression; never writes the saved speaker setting. */
