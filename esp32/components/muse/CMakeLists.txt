@@ -487,6 +487,11 @@ elseif(CONFIG_MUSE_ENABLED)
     # and reboots. PUBLIC reaches LVGL and every file that includes lvgl.h.
     # (LVGL 9.6 takes the header for it as LV_ASSERT_CUSTOM_INCLUDE.)
     idf_component_get_property(lvgl_lib lvgl__lvgl COMPONENT_LIB)
+    # Keep rendering fast when the rest of the watch image is optimized for size.
+    if(CONFIG_MUSE_WATCH_UI AND CONFIG_COMPILER_OPTIMIZATION_SIZE)
+        target_compile_options(${COMPONENT_LIB} PRIVATE -O2)
+        target_compile_options(${lvgl_lib} PRIVATE -O2)
+    endif()
     target_compile_definitions(${lvgl_lib} PUBLIC
         "LV_ASSERT_USE_CUSTOM_INCLUDE=1"
         "LV_ASSERT_CUSTOM_INCLUDE=<stdlib.h>"
