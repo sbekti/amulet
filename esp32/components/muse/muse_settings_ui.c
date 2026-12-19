@@ -1440,6 +1440,38 @@ static void build_keyboard(void)
     lv_obj_add_event_cb(s_text_kb, on_text_cancel, LV_EVENT_CANCEL, NULL);
 }
 
+#if CONFIG_MUSE_WATCH_UI
+/* Wear has no text field: the page in its parts. The title as a screen's, on one line; the field a pill;
+ * the keys tonal, the control keys a step lighter; a swipe right above the keys is back, as everywhere
+ * (no arrow), and the keyboard's own key cancels. */
+static void watch_text_page(lv_obj_t *back)
+{
+    lv_obj_add_flag(back, LV_OBJ_FLAG_HIDDEN);
+    muse_watch_text(s_text_title, MUSE_WATCH_TITLE);
+    lv_obj_set_style_text_color(s_text_title, lv_color_hex(MUSE_WATCH_ON_BACKGROUND), 0);
+    single_line(s_text_title, text_field_w());
+    lv_obj_align(s_text_title, LV_ALIGN_TOP_MID, 0, muse_watch_px(12));
+
+    const lv_font_t *font = muse_watch_font(MUSE_WATCH_LABEL);
+    int pad = (text_field_h() - 2 * lv_obj_get_style_border_width(s_text_ta, 0) - lv_font_get_line_height(font)) / 2;
+    lv_obj_set_style_text_font(s_text_ta, font, 0);
+    lv_obj_set_style_pad_ver(s_text_ta, pad > 0 ? pad : 0, 0);
+    lv_obj_set_style_pad_hor(s_text_ta, muse_watch_px(14), 0);
+    lv_obj_set_style_radius(s_text_ta, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_text_font(s_text_ta, muse_watch_font(MUSE_WATCH_SECONDARY), LV_PART_TEXTAREA_PLACEHOLDER);
+
+    lv_obj_set_style_radius(s_text_show, LV_RADIUS_CIRCLE, 0);
+    muse_watch_text(lv_obj_get_child(s_text_show, 0), MUSE_WATCH_LABEL);
+
+    lv_obj_set_style_text_font(s_text_kb, muse_watch_font(MUSE_WATCH_SECONDARY), LV_PART_ITEMS);   /* narrow keys */
+    lv_obj_set_style_radius(s_text_kb, muse_watch_px(6), LV_PART_ITEMS);
+    lv_obj_set_style_bg_color(s_text_kb, lv_color_hex(MUSE_WATCH_SURFACE_HIGH), LV_PART_ITEMS | LV_STATE_CHECKED);
+    lv_obj_set_style_text_color(s_text_kb, lv_color_hex(MUSE_WATCH_ON_SURFACE), LV_PART_ITEMS | LV_STATE_CHECKED);
+    lv_obj_set_style_bg_color(s_text_kb, lv_color_hex(MUSE_WATCH_PRIMARY), LV_PART_ITEMS | LV_STATE_PRESSED);
+    lv_obj_set_style_text_color(s_text_kb, lv_color_hex(MUSE_WATCH_ON_PRIMARY), LV_PART_ITEMS | LV_STATE_PRESSED);
+}
+#endif
+
 /* The text page's back arrow (it has a field, not a title, at the top). */
 static lv_obj_t *back_button(lv_obj_t *p)
 {
@@ -1514,6 +1546,9 @@ static void build_text_page(lv_obj_t *tile)
     /* A full keyboard's keys are too small to hit on a screen under 2", or a narrow one. */
     if (muse_board->diagonal_in >= 2.0f && !narrow_panel()) {
         build_keyboard();
+#if CONFIG_MUSE_WATCH_UI
+        watch_text_page(back);
+#endif
         return;
     }
 
