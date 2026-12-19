@@ -185,3 +185,20 @@ def test_device_name(board):
         assert board.find(advertised)
     finally:
         board.go("face")
+
+
+def test_motion_level_reopens(board):
+    from fixtures import SWIPE_RIGHT, SWIPE_UP, scroll_to
+    from test_apps import drag, page
+
+    board.ask(">wake", "@wake")
+    board.go("settings/display")
+    try:
+        board.press(*scroll_to(board.find, lambda: drag(board, *SWIPE_UP), "Gestures"))
+        for _ in range(5):
+            board.press_text("Calibrate motion")
+            assert page(board) == "settings/motion"
+            drag(board, *SWIPE_RIGHT)
+            assert page(board) == "settings/gestures"
+    finally:
+        board.go("face")

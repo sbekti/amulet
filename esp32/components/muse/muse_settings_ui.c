@@ -1236,6 +1236,9 @@ static lv_obj_t *s_confirm_parent, *s_saved_row, *s_proxy_row, *s_forget_row;
 static lv_obj_t *s_add, *s_saved_page, *s_network, *s_advanced;
 static const page_t WIFI, SLEEP, MUSE, BATTERY;
 static lv_obj_t *s_calibration;
+#if CONFIG_MUSE_MOTION_GESTURES && CONFIG_MUSE_BOARD_WAVESHARE_S3_216 && CONFIG_MUSE_WATCH_UI
+static lv_timer_t *s_level_timer;
+#endif
 static lv_obj_t *s_apps_page, *s_timeout, *s_rotation, *s_gestures, *s_account, *s_usage;
 static lv_obj_t *s_rotation_row, *s_timeout_value, *s_rotation_value;
 static page_t s_network_page;
@@ -1258,6 +1261,12 @@ static lv_obj_t **const s_pages[] = { &s_wifi, &s_muse, &s_ble, &s_sound, &s_sle
 
 static void drop(lv_obj_t *p)
 {
+#if CONFIG_MUSE_MOTION_GESTURES && CONFIG_MUSE_BOARD_WAVESHARE_S3_216 && CONFIG_MUSE_WATCH_UI
+    if (p == s_calibration) {
+        lv_timer_delete(s_level_timer);
+        s_level_timer = NULL;
+    }
+#endif
     if (p == s_proxy) network_proxy_wipe(&s_proxy_edit, sizeof(s_proxy_edit));
     if (p == s_sleep) {
         muse_ui_preview_brightness(-1);   /* a brightness drag the page goes from under ends its preview too */
@@ -2830,7 +2839,6 @@ static void ask_clear_level(lv_event_t *e)
 #define LEVEL_RANGE_DEG 10.0f
 #define LEVEL_OK_DEG 1.0f
 static lv_obj_t *s_level_dial, *s_level_bubble, *s_level_angle;
-static lv_timer_t *s_level_timer;   /* paused while the page is hidden; Settings' tick resumes it */
 
 static lv_obj_t *level_disc(lv_obj_t *parent, int dp, uint32_t color)
 {
