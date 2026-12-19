@@ -387,9 +387,13 @@ static bool wake_note_wanted(void)
 static volatile bool s_monitor;
 static volatile float s_monitor_db = -100.0f;
 static volatile bool s_chirp;
-static struct { uint16_t hz, ms; uint8_t volume; } s_notes[8];
-static volatile uint8_t s_note_head, s_note_tail;   /* app task in, voice task out */
+#if CONFIG_MUSE_APP_SPEAKER
+typedef struct { uint16_t hz, ms; uint8_t volume; } note_t;
+enum { NOTE_COUNT = 8 };
+static note_t s_notes[NOTE_COUNT];
+static atomic_uchar s_note_head, s_note_tail;   /* serialized producers, one voice task consumer */
 static portMUX_TYPE s_note_lock = portMUX_INITIALIZER_UNLOCKED;
+#endif
 static volatile bool s_loopback;
 static volatile bool s_mp3test;
 static atomic_int s_call_view;
@@ -2922,7 +2926,12 @@ static void voice_task(void *arg)
              * does the wake word opt-in. Not muse_wakeword_listening(): it
              * reads false while resting, and briefly after a reply until the
              * wake task applies playback off. */
-            bool rest = asleep && battery && !s_chirp && s_note_head == s_note_tail && !s_mp3test && !s_loopback && !client_playing() &&
+#if CONFIG_MUSE_APP_SPEAKER
+            bool notes = s_note_head != s_note_tail;
+#else
+            bool notes = false;
+#endif
+            bool rest = asleep && battery && !s_chirp && !notes && !s_mp3test && !s_loopback && !client_playing() &&
                         !muse_wakeword_enabled();
 #if CONFIG_MUSE_REALTIME_VOICE
             rest = rest && !call_waiting();   /* a call asked for (muse_input_call wakes this wait) starts now */
@@ -2969,19 +2978,22 @@ static void voice_task(void *arg)
                 muse_state_wait_awake(s_waiting ? HELD_POLL_MS : REST_BACKSTOP_MS);
                 continue;
             }
-            if (s_chirp || s_mp3test || s_loopback || s_note_head != s_note_tail) {
+            if (s_chirp || s_mp3test || s_loopback || notes) {
                 claim_audio(true);
             }
-            if (s_note_head != s_note_tail) {
+#if CONFIG_MUSE_APP_SPEAKER
+            if (notes) {
                 muse_wakeword_set_playback(true);
                 while (s_note_head != s_note_tail) {
-                    uint8_t i = s_note_tail % 8;
-                    muse_audio_note(s_notes[i].hz, s_notes[i].ms, s_notes[i].volume);
-                    s_note_tail++;
+                    uint8_t tail = s_note_tail;
+                    note_t note = s_notes[tail % NOTE_COUNT];
+                    muse_audio_note(note.hz, note.ms, note.volume);
+                    s_note_tail = tail + 1;
                 }
                 muse_wakeword_set_playback(false);
                 pre_reset();
             }
+#endif
             if (s_chirp) {
                 s_chirp = false;
                 muse_wakeword_set_playback(true);
@@ -3424,26 +3436,24 @@ void muse_voice_request_chirp(void)
     muse_state_nudge();
 }
 
+#if CONFIG_MUSE_APP_SPEAKER
 bool muse_voice_request_note(int hz, int ms, int volume)
 {
     if (muse_state_mode(NULL) != MUSE_MODE_IDLE || muse_voice_in_call()) {
         return false;
     }
-    bool queued = false;
-    taskENTER_CRITICAL(&s_note_lock);
-    if ((uint8_t)(s_note_head - s_note_tail) < 8) {
-        s_notes[s_note_head % 8].hz = (uint16_t)hz;
-        s_notes[s_note_head % 8].ms = (uint16_t)ms;
-        s_notes[s_note_head % 8].volume = (uint8_t)volume;
-        s_note_head++;
-        queued = true;
-    }
-    taskEXIT_CRITICAL(&s_note_lock);
+    portENTER_CRITICAL(&s_note_lock);
+    uint8_t head = s_note_head;
+    bool queued = (uint8_t)(head - s_note_tail) < NOTE_COUNT;
     if (queued) {
-        muse_state_nudge();
+        s_notes[head % NOTE_COUNT] = (note_t){hz, ms, volume};
+        s_note_head = head + 1;
     }
+    portEXIT_CRITICAL(&s_note_lock);
+    if (queued) muse_state_nudge();
     return queued;
 }
+#endif
 
 void muse_voice_request_loopback(void)
 {

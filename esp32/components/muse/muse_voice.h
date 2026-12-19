@@ -91,9 +91,11 @@ float muse_voice_monitor_db(void);
 /* Plays a short chirp at the current volume (when idle). */
 void muse_voice_request_chirp(void);
 
+#if CONFIG_MUSE_APP_SPEAKER
 /* An app's note (muse_audio_note), played in turn when idle. false: Muse is
  * listening, thinking or speaking, or 8 notes already wait. */
 bool muse_voice_request_note(int hz, int ms, int volume);
+#endif
 
 /* Runs muse_audio_loopback_test() at the current volume (when idle); results go to the log. */
 void muse_voice_request_loopback(void);
