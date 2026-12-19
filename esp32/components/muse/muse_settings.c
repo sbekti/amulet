@@ -84,6 +84,9 @@ static int s_brightness_min = 10;   /* muse_settings_set_brightness_min */
 static atomic_bool s_voice_notes;
 #if CONFIG_MUSE_MOTION_GESTURES
 static atomic_bool s_lift_wake, s_face_down_quiet;
+#if CONFIG_MUSE_APP_SPEAKER
+static atomic_bool s_tap_sound;
+#endif
 #if CONFIG_MUSE_AUTO_ROTATE
 static atomic_bool s_rotation_auto = true;
 #endif
@@ -206,6 +209,9 @@ esp_err_t muse_settings_init(void)
     }
 
     uint8_t b;
+#if CONFIG_MUSE_APP_SPEAKER
+    if (nvs_get_u8(s_nvs, "tap_sound", &b) == ESP_OK) atomic_store(&s_tap_sound, b != 0);
+#endif
 #if CONFIG_MUSE_MOTION_GESTURES
     if (nvs_get_u8(s_nvs, "lift_wake", &b) == ESP_OK) atomic_store(&s_lift_wake, b != 0);
     if (nvs_get_u8(s_nvs, "face_quiet", &b) == ESP_OK) atomic_store(&s_face_down_quiet, b != 0);
@@ -430,6 +436,14 @@ int muse_settings_text_size(void) { return s.text_size == TEXT_SIZE_UNSET ? s_te
 bool muse_settings_wifi_on(void) { return s.wifi_on; }
 bool muse_settings_ble_on(void) { return s.ble_on; }
 bool muse_settings_voice_notes(void) { return atomic_load(&s_voice_notes); }
+#if CONFIG_MUSE_APP_SPEAKER
+bool muse_settings_tap_sound(void) { return atomic_load(&s_tap_sound); }
+void muse_settings_set_tap_sound(bool on)
+{
+    atomic_store(&s_tap_sound, on);
+    save_u8("tap_sound", on);
+}
+#endif
 #if CONFIG_MUSE_MOTION_GESTURES
 bool muse_settings_lift_wake(void) { return atomic_load(&s_lift_wake); }
 bool muse_settings_face_down_quiet(void) { return atomic_load(&s_face_down_quiet); }

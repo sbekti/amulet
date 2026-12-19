@@ -49,6 +49,7 @@
 #include "mbedtls/base64.h"
 #include "src/image/lv_image_decoder_private.h"  /* custom decoder */
 #include "src/misc/lv_area_private.h"            /* lv_area_intersect, for the ring */
+#include "src/misc/lv_event_private.h"           /* an event handler's filter, for Tap sound */
 
 #include "muse_ble.h"
 #include "muse_audio.h"
@@ -3051,6 +3052,36 @@ bool muse_ui_touch_swiped(void)
  * touch's start: none for a swipe (LVGL stops its own once a page or list
  * scrolls; this covers a drag nothing scrolls with, as a vertical one on the
  * home). LVGL task. */
+#if CONFIG_MUSE_APP_SPEAKER
+/* Whether a tap on obj does something: a switch or checkbox, or an object (or one its
+ * events bubble to) with a handler for clicks or value changes. Not a backdrop, a
+ * screen or the cover that only wakes the panel. */
+static bool takes_taps(lv_obj_t *obj)
+{
+    for (; obj; obj = lv_obj_has_flag(obj, LV_OBJ_FLAG_EVENT_BUBBLE) ? lv_obj_get_parent(obj) : NULL) {
+        if (lv_obj_check_type(obj, &lv_switch_class) || lv_obj_check_type(obj, &lv_checkbox_class)) {
+            return true;
+        }
+        for (uint32_t i = 0; i < lv_obj_get_event_count(obj); i++) {
+            uint32_t f = lv_obj_get_event_dsc(obj, i)->filter & ~LV_EVENT_PREPROCESS;
+            if (f == LV_EVENT_CLICKED || f == LV_EVENT_SHORT_CLICKED || f == LV_EVENT_VALUE_CHANGED ||
+                f == LV_EVENT_ALL) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+/* Settings > Sound > Tap sound: the Pomodoro chime's top note, short and soft. */
+static void on_tap_sound(lv_event_t *e)
+{
+    if (muse_settings_tap_sound() && !muse_ui_touch_swiped() && takes_taps(lv_event_get_param(e))) {
+        muse_voice_request_note(1047, 90, 45);
+    }
+}
+#endif
+
 static void on_swipe_click(lv_event_t *e)
 {
     if (!muse_ui_touch_swiped()) {
@@ -3455,6 +3486,9 @@ static void build_overlays(void)
             lv_indev_add_event_cb(s_indev, on_swipe_click, TAPS[i], NULL);
         }
         lv_timer_create(swipe_tick, LV_DEF_REFR_PERIOD, NULL);   /* a sample per LVGL read while down */
+#if CONFIG_MUSE_APP_SPEAKER
+        lv_indev_add_event_cb(s_indev, on_tap_sound, LV_EVENT_CLICKED, NULL);
+#endif
 #if CONFIG_MUSE_APPS_NAV
         lv_indev_add_event_cb(s_indev, on_apps_press, LV_EVENT_PRESSED, NULL);
         lv_indev_add_event_cb(s_indev, on_apps_press, LV_EVENT_RELEASED, NULL);

@@ -115,6 +115,10 @@ bool muse_settings_speaker_on(void);    /* off: replies are shown, not played */
 int muse_settings_mic_gain(void);       /* dB, 0..MUSE_MIC_GAIN_MAX */
 int muse_settings_brightness(void);     /* muse_settings_brightness_min()..100 */
 int muse_settings_sleep_s(void);        /* 0 = never */
+#if CONFIG_MUSE_APP_SPEAKER
+bool muse_settings_tap_sound(void);     /* a mallet note on each tap of a control; off by default */
+void muse_settings_set_tap_sound(bool on);
+#endif
 #if CONFIG_MUSE_MOTION_GESTURES
 bool muse_settings_lift_wake(void);
 bool muse_settings_face_down_quiet(void);

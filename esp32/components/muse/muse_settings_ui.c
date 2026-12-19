@@ -1998,6 +1998,13 @@ static void text_size_row(lv_obj_t *list)
     set_text(s_text_val, TEXT_SIZE_NAMES[muse_settings_text_size()]);
 }
 
+#if CONFIG_MUSE_APP_SPEAKER
+static void on_tap_sound_sw(lv_event_t *e)
+{
+    muse_settings_set_tap_sound(lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED));
+}
+#endif
+
 static void build_sound_page(lv_obj_t *tile)
 {
     lv_obj_t *list;
@@ -2057,6 +2064,10 @@ static void build_sound_page(lv_obj_t *tile)
         note(list, "Talk at arm's length: the bar should reach green (-30 to -15 dBFS) without going orange.");
     }
 
+#if CONFIG_MUSE_APP_SPEAKER
+    switch_row(list, "Tap sound", muse_settings_tap_sound(), on_tap_sound_sw);
+    note(list, "A soft mallet note when you tap a control, or press a button in an app.");
+#endif
 #if CONFIG_MUSE_WAKEWORD_ENABLE
     s_wake_sw = switch_row(list, "Wake word", muse_wakeword_enabled(), on_wake_sw);
     note(list, "Listens for \"Hey Muse\" so you can start a voice note without holding the talk button.");

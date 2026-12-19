@@ -164,6 +164,8 @@ static int32_t label(int32_t font, int32_t dy)
 GADGET_EXPORT(on_start) void on_start(void)
 {
     ui_set(UI_ROOT, P_BG_COLOR, 0x000000);
+    ui_set(UI_ROOT, P_CLICKABLE, 1);
+    ui_on(UI_ROOT, UI_CLICKED);   /* a tap, not a swipe; and a control, for Settings > Sound > Tap sound */
     int32_t side = sys_info(INFO_SCREEN_WIDTH) < sys_info(INFO_SCREEN_HEIGHT) ? sys_info(INFO_SCREEN_WIDTH) : sys_info(INFO_SCREEN_HEIGHT);
 
     ring = ui_create(W_ARC, UI_ROOT);
@@ -209,7 +211,7 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
     } else if (type == EV_SCREEN) {
         dim = a == 2;
         draw();
-    } else if (type == EV_TOUCH_UP) {
+    } else if (type == EV_UI && a == UI_ROOT && b == UI_CLICKED) {
         primary();
     } else if (type == EV_BUTTON && a == BUTTON_PRIMARY && b == BTN_DOWN) {
         primary();
