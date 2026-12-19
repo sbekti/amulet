@@ -38,12 +38,15 @@ def test_a_focus_phase_ends_with_the_chime(pomodoro):
     time.sleep(0.5)
     for x in (330, 148):   # Skip, Reset: each needs confirmation
         board.press(x, 390)
-        board.press(x, 390)
+        board.press(330, 288)
     assert app_logs(board)[-2:] == ["skip", "reset"]
 
 
 def test_leave_and_resume(pomodoro):
     board = pomodoro
+    board.press(148, 390)
+    board.shot("pomodoro-confirm")
+    board.press(148, 288)   # Cancel
     board.press(240, 282)
     time.sleep(2)
     assert app_logs(board)[-1] == "start"
@@ -51,7 +54,7 @@ def test_leave_and_resume(pomodoro):
     assert not running(board)
     board.send(">restart")
     board.expect(r"rst:0x[0-9a-f]+ ", 15)
-    board.expect(r"hb t=\d+s .*ws=up raw=up", 90)
+    board.expect(r"hb t=\d+s setup=done", 90)
     board.ask(">wake", "@wake")
     assert app_line(board, ">app.run=bench-focus")["ok"]
     time.sleep(1)

@@ -48,3 +48,20 @@ static inline int watch_progress(int y, int width)
     ui_align(bar, ALIGN_CENTER, 0, watch_px(y));
     return bar;
 }
+
+static inline int watch_dial(int y, int diameter)
+{
+    int arc = ui_create(W_ARC, UI_ROOT);
+    ui_set(arc, P_WIDTH, watch_px(diameter));
+    ui_set(arc, P_HEIGHT, watch_px(diameter));
+    ui_set(arc, P_CLICKABLE, 0);
+    ui_set(arc, P_BG_START_ANGLE, 135);
+    ui_set(arc, P_BG_END_ANGLE, 45);
+    ui_set(arc, P_MAX_VALUE, 270);
+    ui_set(arc, P_ARC_COLOR, MUSE_WATCH_SURFACE);
+    ui_set(arc, P_ARC_WIDTH, watch_px(6));
+    ui_style(arc, PART_INDICATOR, P_ARC_WIDTH, watch_px(6));
+    ui_style(arc, PART_KNOB, P_OPA, 0);
+    ui_align(arc, ALIGN_CENTER, 0, watch_px(y));
+    return arc;
+}

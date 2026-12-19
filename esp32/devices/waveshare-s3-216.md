@@ -107,8 +107,9 @@ icon under BOOT.
 - **Speaker for apps** (`CONFIG_MUSE_APP_SPEAKER`): the apps API's `speaker` device; a tone plays
   as a soft mallet note when Muse is idle (`ERR_BUSY` otherwise), at the speaker's volume.
 - **Pomodoro** (`apps/pomodoro/pomodoro.c`): `tools/xiaomuse/xm app apps/pomodoro/pomodoro.c --install`.
-  Tap the main button or press and release KEY3 to start, pause or resume. Tap Reset
-  or Skip twice within three seconds to confirm. Swipe right or press BOOT to leave.
+  Tap the main button or press and release KEY3 to start, pause or resume. Pause to
+  reveal Reset and Skip, then confirm or cancel. The dial shows time remaining. Swipe right
+  or press BOOT to go back.
   Closing pauses the timer. Reopen to resume, even offline after a restart.
   Only completed focus periods count toward the long break.
 - Replies from Muse are text and show as captions; there is no spoken output
