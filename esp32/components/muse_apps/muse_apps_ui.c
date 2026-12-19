@@ -40,6 +40,9 @@
 #include "muse_apps_ui_priv.h"
 #include "muse_link.h"
 #include "muse_type.h"
+#if CONFIG_MUSE_WATCH_UI
+#include "muse_watch_ui.h"
+#endif
 #include "src/core/lv_obj_private.h"         /* an object's style list, for STYLES_PER_OBJECT */
 #include "src/core/lv_obj_style_private.h"
 #if LV_USE_LODEPNG
@@ -295,13 +298,16 @@ const lv_font_t *muse_apps_ui_font(int32_t id)
         const muse_type_t *type = muse_type(w < h ? w : h);
         return id == GADGET_FONT_DISPLAY ? type->time : id == GADGET_FONT_HEADLINE ? type->date : type->label;
     }
+#if CONFIG_MUSE_WATCH_UI
+    case GADGET_FONT_ICON: return muse_watch_icon_font();
+#endif
     default: return NULL;
     }
 }
 
 static int32_t font_id(const void *font)
 {
-    for (int32_t id = GADGET_FONT_14; id <= GADGET_FONT_BODY; id++) {
+    for (int32_t id = GADGET_FONT_14; id <= GADGET_FONT_ICON; id++) {
         if (font && muse_apps_ui_font(id) == font) {
             return id;
         }

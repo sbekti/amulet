@@ -17,7 +17,7 @@ import time
 
 import serial
 
-from fixtures import BUILD, SWIPE_DOWN, SWIPE_RIGHT, SWIPE_UP, find, scroll_to, temporary_app
+from fixtures import BUILD, PLAY, SWIPE_DOWN, SWIPE_RIGHT, SWIPE_UP, find, scroll_to, temporary_app
 
 WORKLOADS = ("timer", "hello", "stopwatch", "chat", "dashboard", "ambient-probe", "ambient-lvgl")
 DRAG_MS = 250   # a brisk flick
@@ -130,7 +130,7 @@ def main():
         with temporary_app(app, "bench-focus", "Focus", BUILD / "pomodoro.wasm"):
             ask(">app.run=bench-focus", wait=2)
             expect_app("running", "bench-focus")
-            x, y = on_screen("Start")
+            x, y = on_screen(PLAY)
             ask(f">press={x},{y}", wait=0.5)
             scene("pomodoro", settle=3)
             ask(">app.stop", wait=1)

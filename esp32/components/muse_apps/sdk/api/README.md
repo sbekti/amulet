@@ -37,7 +37,7 @@ example to check that the header's imports match the signatures. Then run
 `python3 components/muse_apps/sdk/muse_brief.py`: `components/muse_apps/sdk/MUSE.md`, the guide Muse gets, carries
 `gadget.h` whole.
 
-The firmware serves 1.6 (`components/muse_apps`, built with `MUSE_APPS=1`;
+The firmware serves 1.7 (`components/muse_apps`, built with `MUSE_APPS=1`;
 [component instructions](../../AGENTS.md)). LVGL's own functions (module
 `lvgl`, [LVGL.md](../LVGL.md)) aren't part of this API: `gen_lvgl.py`
 generates them from the headers of the LVGL release the firmware pins, and
@@ -46,6 +46,8 @@ whose immediate-mode canvas and raw VM requests are gone.
 
 1.4 added `sys_ambient` and `EV_SCREEN` 2 (dim): the always-on dim look, on
 gadgets built with `CONFIG_MUSE_AMBIENT`.
+
+1.7 added `FONT_ICON`: the Material icons Settings draws, on gadgets built with `CONFIG_MUSE_WATCH_UI`.
 
 1.6 adds state_local_save and state_local_load for installed apps on boards with persistent app storage.
 

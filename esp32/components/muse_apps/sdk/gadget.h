@@ -1,5 +1,5 @@
 /*
- * gadget.h: the Muse gadget apps API, version 1.6 (draft).
+ * gadget.h: the Muse gadget apps API, version 1.7 (draft).
  *
  * Generated from components/muse_apps/sdk/api/api.json by components/muse_apps/sdk/api/gen_api.py. Don't edit it:
  * change api.json and run gen_api.py.
@@ -25,7 +25,7 @@
 #include <stdint.h>
 
 #define GADGET_API_MAJOR 1
-#define GADGET_API_MINOR 6
+#define GADGET_API_MINOR 7
 
 #ifdef __wasm__
 #define GADGET_IMPORT(name) __attribute__((import_module("gadget"), import_name(#name)))
@@ -287,6 +287,7 @@
 #define FONT_DISPLAY 6  /* The home screen's time, at this gadget's size (64 px on a 480 px screen): digits, ':' and '-' only. */
 #define FONT_HEADLINE 7  /* The home screen's date line, at this gadget's size (40 px on a 480 px screen). */
 #define FONT_BODY 8  /* Settings' row labels, at this gadget's size (28 px on a 480 px screen). */
+#define FONT_ICON 9  /* The watch UI's Material icons, 48 px on a 480 px screen (WATCH_ICON_ in watch.h). UNSUPPORTED on gadgets without the watch UI. */
 
 /*
  * Layout.

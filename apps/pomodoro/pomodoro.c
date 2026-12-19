@@ -1,12 +1,13 @@
 /* Focus for 25 minutes, then take a break. Each phase starts on request. */
 #include "../../esp32/components/muse_apps/sdk/watch.h"
 
-GADGET_MANIFEST("{\"api\":\"1.6\",\"name\":\"pomodoro\",\"title\":\"Pomodoro\",\"icon\":\"timer\",\"color\":\"red\","
+GADGET_MANIFEST("{\"api\":\"1.7\",\"name\":\"pomodoro\",\"title\":\"Pomodoro\",\"icon\":\"timer\",\"color\":\"red\","
                 "\"uses\":[\"speaker\"]}");
 
 enum { FOCUS, SHORT_BREAK, LONG_BREAK };
 enum { TICK = 1 };
 enum { NONE, RESET, SKIP };
+enum { RING = 360 };   /* a degree a step */
 
 static const int minutes[] = {25, 5, 15};
 static const char *const names[] = {"Focus", "Short break", "Long break"};
@@ -19,7 +20,7 @@ static session_t session = {1, FOCUS, 0, 25 * 60000}, saved;
 static int running, dim, test_mode, confirm, load_op, dirty;
 static uint32_t last_ms, chime_ms;
 static int reminder;
-static int phase_label, time_label, count_label, progress, marks[4];
+static int phase_label, time_label, count_label, ring, marks[4];
 static watch_action_t primary, reset, skip;
 static int32_t speaker = -1, tone = -1;
 
@@ -64,7 +65,7 @@ static void two_digits(char *s, int v) { s[0] = (char)('0' + v / 10 % 10); s[1] 
 
 static void countdown(int force)
 {
-    static int shown_time, shown_progress;
+    static int shown_time, shown_left;
     int unit = dim ? 60000 : 1000;
     int time = (session.left_ms + unit - 1) / unit;
     if (force || time != shown_time) {
@@ -81,10 +82,10 @@ static void countdown(int force)
     }
     if (dim) return;
     int total = duration(session.phase);
-    int value = (session.left_ms * 270 + total - 1) / total;
-    if (force || value != shown_progress) {
-        ui_set(progress, P_VALUE, value);
-        shown_progress = value;
+    int left = (session.left_ms * RING + total - 1) / total;
+    if (force || left != shown_left) {
+        ui_set(ring, P_VALUE, left);
+        shown_left = left;
     }
 }
 
@@ -100,24 +101,22 @@ static void draw(void)
     ui_set(time_label, P_TEXT_COLOR, dim ? 0x6e6a80 : MUSE_WATCH_ON_SURFACE);
     ui_set(count_label, P_HIDDEN, !dim);
     ui_set(phase_label, P_HIDDEN, dim);
-    ui_set(progress, P_HIDDEN, dim || confirm);
-    ui_style(progress, PART_INDICATOR, P_ARC_COLOR, color);
+    ui_set(ring, P_HIDDEN, dim);
+    ui_style(ring, PART_INDICATOR, P_ARC_COLOR, color);
     for (int i = 0; i < 4; i++) {
-        ui_set(marks[i], P_HIDDEN, dim || confirm);
+        ui_set(marks[i], P_HIDDEN, dim);
         ui_set(marks[i], P_BG_COLOR, i < session.completed ? colors[FOCUS] : MUSE_WATCH_SURFACE_HIGH);
     }
     ui_set(primary.button, P_HIDDEN, dim || confirm);
-    ui_align(primary.button, ALIGN_CENTER, 0, watch_px(running ? 53 : 28));
     ui_set(primary.button, P_BG_COLOR, color);
-    ui_set_text(primary.label, P_TEXT, running ? "Pause" : session.left_ms == duration(session.phase) ? "Start" : "Resume");
-    ui_set(reset.button, P_HIDDEN, dim || running);
-    ui_set(skip.button, P_HIDDEN, dim || running);
-    int y = watch_px(confirm ? 24 : 79);
-    ui_align(reset.button, ALIGN_CENTER, watch_px(-46), y);
-    ui_align(skip.button, ALIGN_CENTER, watch_px(46), y);
-    ui_set_text(reset.label, P_TEXT, confirm ? "Cancel" : "Reset");
-    ui_set_text(skip.label, P_TEXT, confirm == RESET ? "Reset" : "Skip");
-    ui_set(skip.button, P_BG_COLOR, confirm ? MUSE_WATCH_PRIMARY_CONTAINER : MUSE_WATCH_SURFACE);
+    ui_set_text(primary.label, P_TEXT, running ? WATCH_ICON_PAUSE : WATCH_ICON_PLAY);
+    ui_set(reset.button, P_HIDDEN, dim);
+    ui_set(skip.button, P_HIDDEN, dim);
+    /* The question takes the buttons' places: cancel where reset is, the answer where skip is. */
+    ui_set_text(reset.label, P_TEXT, confirm ? WATCH_ICON_CLOSE : WATCH_ICON_RESET);
+    ui_set_text(skip.label, P_TEXT, confirm ? WATCH_ICON_CHECK : WATCH_ICON_SKIP);
+    ui_set(skip.button, P_BG_COLOR, confirm ? color : MUSE_WATCH_SURFACE);
+    ui_set(skip.label, P_TEXT_COLOR, confirm ? MUSE_WATCH_ON_PRIMARY : MUSE_WATCH_ON_SURFACE);
     countdown(1);
 }
 
@@ -183,7 +182,6 @@ static void action(int button)
         sys_log(running ? "start" : "pause");
         return;
     }
-    if (running) return;
     if (!confirm) {
         confirm = button == reset.button ? RESET : SKIP;
         draw();
@@ -203,12 +201,12 @@ static void action(int button)
 GADGET_EXPORT(on_start) void on_start(void)
 {
     ui_set(UI_ROOT, P_BG_COLOR, MUSE_WATCH_BACKGROUND);
-    progress = watch_dial(-49, 136);
-    phase_label = watch_label(UI_ROOT, FONT_BODY, -77);
-    count_label = watch_label(UI_ROOT, FONT_BODY, -18);
+    ring = watch_ring(RING);
+    phase_label = watch_label(UI_ROOT, FONT_BODY, -66);
+    count_label = watch_label(UI_ROOT, FONT_BODY, -6);
     ui_set_text(count_label, P_TEXT, "min");
     ui_set(count_label, P_TEXT_COLOR, 0x6e6a80);
-    time_label = watch_label(UI_ROOT, FONT_DISPLAY, -48);
+    time_label = watch_label(UI_ROOT, FONT_DISPLAY, -36);
     for (int i = 0; i < 4; i++) {
         marks[i] = ui_create(W_OBJ, UI_ROOT);
         ui_set(marks[i], P_WIDTH, watch_px(7));
@@ -216,11 +214,11 @@ GADGET_EXPORT(on_start) void on_start(void)
         ui_set(marks[i], P_RADIUS, RADIUS_CIRCLE);
         ui_set(marks[i], P_BG_OPA, 255);
         ui_set(marks[i], P_BORDER_WIDTH, 0);
-        ui_align(marks[i], ALIGN_CENTER, watch_px(14 * i - 21), watch_px(-18));
+        ui_align(marks[i], ALIGN_CENTER, watch_px(14 * i - 21), watch_px(-8));
     }
-    primary = watch_action(0, 28, 180, 1);
-    reset = watch_action(-46, 79, 88, 0);
-    skip = watch_action(46, 79, 88, 0);
+    primary = watch_icon_action(0, 44, 60, 1);
+    reset = watch_icon_action(-62, 44, 48, 0);
+    skip = watch_icon_action(62, 44, 48, 0);
     speaker = dev_find(DEV_SPEAKER);
     if (speaker >= 0) tone = dev_action(speaker, "tone");
     load_op = state_local_load(&saved, sizeof(saved));
