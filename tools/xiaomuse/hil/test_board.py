@@ -72,3 +72,37 @@ def test_sleep_then_a_key_wakes(board):
     board.ask(">key=aux", "key aux pressed")
     time.sleep(RENDER_S)
     assert board.screen() == "awake"
+
+
+def test_network_pages(board):
+    from test_apps import drag, page
+
+    board.ask(">wake", "@wake")
+    time.sleep(RENDER_S)
+    board.go("settings/wifi")
+    try:
+        board.tap("set.wifi.add")
+        time.sleep(RENDER_S)
+        assert page(board) == "settings/add"
+        board.shot("wifi-add")
+        drag(board, 30, 180, 380, 180)
+        assert page(board) == "settings/wifi"
+        board.tap("set.wifi.saved")
+        time.sleep(RENDER_S)
+        assert page(board) == "settings/saved"
+        board.shot("wifi-saved")
+        board.press(240, 215)
+        time.sleep(RENDER_S)
+        assert page(board) == "settings/network"
+        board.shot("wifi-details")
+        for name in ("proxy", "forget"):
+            board.ask(">wake", "@wake")
+            board.tap(f"set.wifi.{name}")
+            time.sleep(RENDER_S)
+            assert page(board) == ("settings/proxy" if name == "proxy" else "settings/confirm")
+            if name == "forget":
+                board.shot("wifi-forget")
+            drag(board, 30, 160, 380, 160)
+            assert page(board) == "settings/network"
+    finally:
+        board.go("face")

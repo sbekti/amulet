@@ -22,8 +22,9 @@ def tilt(board, x: int, y: int, z: int):
 
 
 def choose(board, row: str):
-    board.ask(">wake", "@wake")
+    board.ask(">wake", "mg.bench: wake:")
     board.go("settings/display")
+    board.tap("set.rotation")
     board.tap(f"set.rot.{row}")
 
 
