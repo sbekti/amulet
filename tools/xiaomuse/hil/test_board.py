@@ -41,6 +41,16 @@ def test_settings_pages_open(board):
     board.ask(">wake", "@wake")
     board.go("face")
     shots = {"face": board.shot("face")}
+    board.go("quick")
+    shots["quick"] = board.shot("quick")
+    board.go("face")
+    board.ask(">app.launcher", "@app ")
+    time.sleep(RENDER_S)
+    try:
+        shots["launcher"] = board.shot("launcher")
+    finally:
+        board.ask(">app.stop", "@app ")
+        time.sleep(RENDER_S)
     for page in SETTINGS_PAGES:
         board.go("settings" if page == "home" else f"settings/{page}")
         shots[page] = board.shot(f"settings-{page}")

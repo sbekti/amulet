@@ -123,3 +123,16 @@ def board(dut, request):
     with ExitStack() as b.fixtures:
         yield b
     assert b.user_settings() == before, "the test changed the user's settings"
+
+
+def pytest_sessionfinish(session):
+    """Keep a local, portable contact sheet beside the test captures."""
+    out = Path(session.config.getoption("--out"))
+    shots = sorted(out.glob("*.png"))
+    if shots:
+        cards = (f'<figure><img src="{p.name}" width="240"><figcaption>{p.stem}</figcaption></figure>'
+                 for p in shots)
+        (out / "index.html").write_text(
+            '<!doctype html><title>Watch screens</title><style>body{display:flex;flex-wrap:wrap;'
+            'background:#18181b;color:white;font:16px system-ui}figure{margin:12px}</style>\n'
+            + "\n".join(cards))
