@@ -851,6 +851,15 @@ menu "Muse"
             muse_dictation_text(), and nothing goes to the chat. For a
             keyboard's microphone key on a device with a text field.
 
+    config MUSE_APP_SPEAKER
+        bool "The speaker as an app device"
+        depends on MUSE_VOICE_SESSION
+        default n
+        help
+            Registers the apps API's speaker device: an app's tone plays as a
+            soft mallet note when Muse is idle (ERR_BUSY while it listens or
+            speaks), at the speaker's volume, silent when the speaker is off.
+
     config MUSE_REPLY_NOTIFY
         bool "Flash the screen and ping when a reply arrives"
         depends on MUSE_VOICE_SESSION && !MUSE_UI_FREEINK

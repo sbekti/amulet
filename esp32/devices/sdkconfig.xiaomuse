@@ -59,3 +59,4 @@ CONFIG_MUSE_APPS_NAV=y
 # Always-on dim look for apps that ask for it, and for a home screen held lit
 # (components/muse/muse_ambient_core.h).
 CONFIG_MUSE_AMBIENT=y
+CONFIG_MUSE_APP_SPEAKER=y

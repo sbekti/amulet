@@ -744,6 +744,28 @@ void muse_audio_chirp(int rising)
     muse_audio_write_end();
 }
 
+void muse_audio_note(float hz, int ms, int volume)
+{
+    static int16_t buf[MUSE_AUDIO_CHUNK];
+    const int n = MUSE_AUDIO_RATE * ms / 1000;
+    const int attack = MUSE_AUDIO_RATE * 5 / 1000;
+    const float amp = 9000.0f * (float)volume / 100.0f / 1.2f;   /* 1.2: the partial's share of the peak */
+    const float step = 2.0f * (float)M_PI * hz / MUSE_AUDIO_RATE;
+    float phase = 0;
+    for (int i = 0; i < n;) {
+        int k = 0;
+        for (; k < MUSE_AUDIO_CHUNK && i < n; k++, i++) {
+            float x = (float)i / n;
+            float env = (i < attack ? (float)i / attack : 1.0f) * expf(-5.0f * x) * (1.0f - x);
+            float partial = 0.2f * expf(-12.0f * x) * sinf(4.0f * phase);   /* the bar's bright overtone, gone first */
+            buf[k] = (int16_t)((sinf(phase) + partial) * env * amp);
+            phase += step;
+        }
+        muse_audio_write(buf, k);
+    }
+    muse_audio_write_end();
+}
+
 #if CONFIG_MUSE_REPLY_NOTIFY
 void muse_audio_notify(void)
 {

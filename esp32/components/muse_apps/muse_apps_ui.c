@@ -39,6 +39,7 @@
 #include "muse_apps_priv.h"
 #include "muse_apps_ui_priv.h"
 #include "muse_link.h"
+#include "muse_type.h"
 #include "src/core/lv_obj_private.h"         /* an object's style list, for STYLES_PER_OBJECT */
 #include "src/core/lv_obj_style_private.h"
 #if LV_USE_LODEPNG
@@ -286,13 +287,21 @@ const lv_font_t *muse_apps_ui_font(int32_t id)
 #if LV_FONT_MONTSERRAT_48
     case GADGET_FONT_48: return &lv_font_montserrat_48;
 #endif
+    case GADGET_FONT_DISPLAY:
+    case GADGET_FONT_HEADLINE:
+    case GADGET_FONT_BODY: {   /* the home screen's own type, at this panel's size */
+        lv_display_t *d = lv_display_get_default();
+        int32_t w = lv_display_get_horizontal_resolution(d), h = lv_display_get_vertical_resolution(d);
+        const muse_type_t *type = muse_type(w < h ? w : h);
+        return id == GADGET_FONT_DISPLAY ? type->time : id == GADGET_FONT_HEADLINE ? type->date : type->label;
+    }
     default: return NULL;
     }
 }
 
 static int32_t font_id(const void *font)
 {
-    for (int32_t id = GADGET_FONT_14; id <= GADGET_FONT_48; id++) {
+    for (int32_t id = GADGET_FONT_14; id <= GADGET_FONT_BODY; id++) {
         if (font && muse_apps_ui_font(id) == font) {
             return id;
         }

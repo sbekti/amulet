@@ -689,7 +689,7 @@ As C defines, for an app:
 <!-- BEGIN gadget.h -->
 ```c
 /*
- * gadget.h: the Muse gadget apps API, version 1.4 (draft).
+ * gadget.h: the Muse gadget apps API, version 1.5 (draft).
  *
  * Generated from components/muse_apps/sdk/api/api.json by components/muse_apps/sdk/api/gen_api.py. Don't edit it:
  * change api.json and run gen_api.py.
@@ -715,7 +715,7 @@ As C defines, for an app:
 #include <stdint.h>
 
 #define GADGET_API_MAJOR 1
-#define GADGET_API_MINOR 4
+#define GADGET_API_MINOR 5
 
 #ifdef __wasm__
 #define GADGET_IMPORT(name) __attribute__((import_module("gadget"), import_name(#name)))
@@ -964,7 +964,9 @@ As C defines, for an app:
 #define TEXT_ALIGN_RIGHT 3
 
 /*
- * The fonts every gadget has: Montserrat, with LVGL's symbols (SYM_).
+ * The fonts every gadget has: Montserrat, with LVGL's symbols (SYM_) in 14 to
+ * 48. DISPLAY, HEADLINE and BODY are the gadget's own type, sized for its
+ * screen (no symbols): use them to match its home screen.
  */
 #define FONT_DEFAULT 0  /* The theme's font, 14 px. */
 #define FONT_14 1
@@ -972,6 +974,9 @@ As C defines, for an app:
 #define FONT_20 3
 #define FONT_28 4
 #define FONT_48 5  /* Digits, ':', '.', '-', '%' and the degree sign only. */
+#define FONT_DISPLAY 6  /* The home screen's time, at this gadget's size (64 px on a 480 px screen): digits, ':' and '-' only. */
+#define FONT_HEADLINE 7  /* The home screen's date line, at this gadget's size (40 px on a 480 px screen). */
+#define FONT_BODY 8  /* Settings' row labels, at this gadget's size (28 px on a 480 px screen). */
 
 /*
  * Layout.

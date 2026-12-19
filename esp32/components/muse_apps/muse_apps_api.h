@@ -1,5 +1,5 @@
 /*
- * muse_apps_api.h: the firmware's side of the apps API 1.4.
+ * muse_apps_api.h: the firmware's side of the apps API 1.5.
  * Generated from components/muse_apps/sdk/api/api.json by gen_api.py. Don't edit it.
  *
  * Copyright (c) Meta Platforms, Inc. and affiliates.
@@ -20,7 +20,7 @@
 #pragma once
 
 #define MUSE_APPS_API_MAJOR 1
-#define MUSE_APPS_API_MINOR 4
+#define MUSE_APPS_API_MINOR 5
 
 /* Every import: GADGET_FN(name, WAMR signature, permission or NULL). */
 #define MUSE_APPS_FUNCTIONS(GADGET_FN) \
@@ -250,6 +250,9 @@
 #define GADGET_FONT_20 (3)
 #define GADGET_FONT_28 (4)
 #define GADGET_FONT_48 (5)
+#define GADGET_FONT_DISPLAY (6)
+#define GADGET_FONT_HEADLINE (7)
+#define GADGET_FONT_BODY (8)
 #define GADGET_LAYOUT_NONE (0)
 #define GADGET_LAYOUT_FLEX (1)
 #define GADGET_LAYOUT_GRID (2)

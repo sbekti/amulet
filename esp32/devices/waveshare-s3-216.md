@@ -99,6 +99,10 @@ icon under BOOT.
   the timeout at "Never") dims with its Speaker and Call buttons hidden. The picture moves
   a pixel a minute within a 5 x 5 px square. The first touch or key only wakes it; dim
   counts as off for the passcode lock.
+- **Speaker for apps** (`CONFIG_MUSE_APP_SPEAKER`): the apps API's `speaker` device; a tone plays
+  as a soft mallet note when Muse is idle (`ERR_BUSY` otherwise), at the speaker's volume.
+- **Pomodoro** (`apps/pomodoro/pomodoro.c`): `tools/xiaomuse/xm app apps/pomodoro/pomodoro.c --install`.
+  KEY3 or a tap starts and pauses, KEY3 held resets the phase, BOOT skips to the next one.
 - Replies from Muse are text and show as captions; there is no spoken output
   yet (see `../README.md`, "Replies from Muse are text").
 - The RTC and TF card are not integrated. The IMU serves Lift to wake and Face-down quiet

@@ -47,6 +47,9 @@ whose immediate-mode canvas and raw VM requests are gone.
 1.4 added `sys_ambient` and `EV_SCREEN` 2 (dim): the always-on dim look, on
 gadgets built with `CONFIG_MUSE_AMBIENT`.
 
+1.5 added `FONT_DISPLAY`, `FONT_HEADLINE` and `FONT_BODY`: the gadget's own type, so an app can match
+its home screen.
+
 1.3 added the `accel` events `tilt_left`, `tilt_right`, `upright` and
 `upside_down`, and the `orientation` device. It also changed `accel` on every
 BMI270 board, the StopWatch included: the pose held when `accel` starts (an

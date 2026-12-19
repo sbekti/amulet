@@ -8,8 +8,8 @@
 #   xm sim SCENARIO OUT.png [BOARD]  one UI simulator screenshot
 #                                  (esp32/simulator/README.md: scenario keys, boards)
 #   xm idf ARGS...                 idf.py in esp32/
-#   xm app SRC.c                   a WebAssembly app (the SDK's build.py), to
-#                                  tools/xiaomuse/hil/build/ for the device tests
+#   xm app SRC.c [--install]       a WebAssembly app (the SDK's build.py), to
+#                                  tools/xiaomuse/hil/build/; --install puts it on the board
 #   xm shell [ARGS...]             a shell (bash ARGS) in the container
 #
 #   xm bench-setup                 the bench host's venv (esptool, pyserial)
@@ -157,7 +157,7 @@ sim)
     ;;
 idf) run idf.py "$@" ;;
 app)
-    [ $# -eq 1 ] || usage
+    [ $# -eq 1 ] || { [ $# -eq 2 ] && [ "$2" = --install ]; } || usage
     src=$(realpath "$1")
     out=$root/tools/xiaomuse/hil/build
     mkdir -p "$out"
@@ -166,6 +166,11 @@ app)
         [ -x "$v/bin/python" ] || { python3 -m venv "$v" &&
             "$v/bin/pip" install -q --require-hashes -r components/muse_apps/sdk/zig.txt; } &&
         "$v/bin/python" components/muse_apps/sdk/build.py "$1" -o "$2"' _ "$src" "$out/$(basename "${src%.c}").wasm"
+    if [ "${2:-}" = --install ]; then
+        id=$(basename "${src%.c}")
+        sync_tools
+        on_board "python tools/muse/app.py --port \"\$P\" --install-file ../tools/xiaomuse/hil/build/$id.wasm --id $id --name ${id^}"
+    fi
     ;;
 shell) run bash "$@" ;;
 bench-setup)

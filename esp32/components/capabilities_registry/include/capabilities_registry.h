@@ -53,6 +53,9 @@ typedef struct {
 
 typedef struct capability capability_t;
 
+/* call's result when the thing is in use now (apps get ERR_BUSY); other negatives are failures. */
+#define CAPABILITY_BUSY (-5)
+
 struct capability {
     const char *name;               /* unique on the gadget: a-z, 0-9, '_' */
     const char *desc;               /* for Muse: what it is and where it sits */

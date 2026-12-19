@@ -387,6 +387,9 @@ static bool wake_note_wanted(void)
 static volatile bool s_monitor;
 static volatile float s_monitor_db = -100.0f;
 static volatile bool s_chirp;
+static struct { uint16_t hz, ms; uint8_t volume; } s_notes[8];
+static volatile uint8_t s_note_head, s_note_tail;   /* app task in, voice task out */
+static portMUX_TYPE s_note_lock = portMUX_INITIALIZER_UNLOCKED;
 static volatile bool s_loopback;
 static volatile bool s_mp3test;
 static atomic_int s_call_view;
@@ -2919,7 +2922,7 @@ static void voice_task(void *arg)
              * does the wake word opt-in. Not muse_wakeword_listening(): it
              * reads false while resting, and briefly after a reply until the
              * wake task applies playback off. */
-            bool rest = asleep && battery && !s_chirp && !s_mp3test && !s_loopback && !client_playing() &&
+            bool rest = asleep && battery && !s_chirp && s_note_head == s_note_tail && !s_mp3test && !s_loopback && !client_playing() &&
                         !muse_wakeword_enabled();
 #if CONFIG_MUSE_REALTIME_VOICE
             rest = rest && !call_waiting();   /* a call asked for (muse_input_call wakes this wait) starts now */
@@ -2966,8 +2969,18 @@ static void voice_task(void *arg)
                 muse_state_wait_awake(s_waiting ? HELD_POLL_MS : REST_BACKSTOP_MS);
                 continue;
             }
-            if (s_chirp || s_mp3test || s_loopback) {
+            if (s_chirp || s_mp3test || s_loopback || s_note_head != s_note_tail) {
                 claim_audio(true);
+            }
+            if (s_note_head != s_note_tail) {
+                muse_wakeword_set_playback(true);
+                while (s_note_head != s_note_tail) {
+                    uint8_t i = s_note_tail % 8;
+                    muse_audio_note(s_notes[i].hz, s_notes[i].ms, s_notes[i].volume);
+                    s_note_tail++;
+                }
+                muse_wakeword_set_playback(false);
+                pre_reset();
             }
             if (s_chirp) {
                 s_chirp = false;
@@ -3409,6 +3422,27 @@ void muse_voice_request_chirp(void)
 {
     s_chirp = true;
     muse_state_nudge();
+}
+
+bool muse_voice_request_note(int hz, int ms, int volume)
+{
+    if (muse_state_mode(NULL) != MUSE_MODE_IDLE || muse_voice_in_call()) {
+        return false;
+    }
+    bool queued = false;
+    taskENTER_CRITICAL(&s_note_lock);
+    if ((uint8_t)(s_note_head - s_note_tail) < 8) {
+        s_notes[s_note_head % 8].hz = (uint16_t)hz;
+        s_notes[s_note_head % 8].ms = (uint16_t)ms;
+        s_notes[s_note_head % 8].volume = (uint8_t)volume;
+        s_note_head++;
+        queued = true;
+    }
+    taskEXIT_CRITICAL(&s_note_lock);
+    if (queued) {
+        muse_state_nudge();
+    }
+    return queued;
 }
 
 void muse_voice_request_loopback(void)
