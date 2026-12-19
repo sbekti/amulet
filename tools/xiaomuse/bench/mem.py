@@ -12,20 +12,22 @@ TASK = r"@task (.+?) +prio +\d+ free +(\d+) of +(\d+) (internal|psram)"
 
 def collect(port):
     console = [sys.executable, Path(__file__).with_name("console.py"), port]
+    task_count = None
     for _ in range(3):  # A heartbeat can interrupt a line of the task dump.
         output = subprocess.check_output([*console, ">tasks"], text=True)
         tasks = [dict(name=name, unused_bytes=int(free), size_bytes=int(size), memory=pool)
                  for name, free, size, pool in re.findall(TASK, output)]
         count = re.search(r"@tasks (\d+);", output)
-        if count and tasks and len(tasks) == int(count[1]):
+        task_count = int(count[1]) if count else None
+        if tasks and len(tasks) == task_count:
             break
     else:
-        raise SystemExit("Incomplete task list from >tasks")
+        print(f"Incomplete task list from >tasks ({len(tasks)} of {task_count or 'unknown'})", file=sys.stderr)
     line = subprocess.check_output([*console, "--until", HEARTBEAT, "--secs", "65"], text=True)
     uptime, wifi, ws, raw, ble, *sizes = re.search(HEARTBEAT, line).groups()
     fields = ("internal", "internal_largest", "internal_min", "dma", "dma_largest", "psram")
     return dict(uptime_s=int(uptime), wifi=wifi, ws=ws, raw=raw, ble=ble,
-                heap_kib=dict(zip(fields, map(int, sizes))), tasks=tasks)
+                heap_kib=dict(zip(fields, map(int, sizes))), task_count=task_count, tasks=tasks)
 
 
 def main():
