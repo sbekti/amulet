@@ -54,7 +54,11 @@
 
 /* Palette. */
 #define COLOR_TEXT 0xf2efff
+#if CONFIG_MUSE_WATCH_UI
+#define COLOR_DIM 0xcac4d0   /* Wear's OnSurfaceVariant (muse_watch_ui.h) */
+#else
 #define COLOR_DIM 0x8b84a8
+#endif
 #define COLOR_CARD 0x1a1530
 #define COLOR_OK 0x6ff0bf
 #define COLOR_CALL 0x2fbf71

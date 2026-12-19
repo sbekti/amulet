@@ -49,6 +49,18 @@
 static const char *TAG = "muse_pass";
 
 /* The passcode screens' colors. */
+#if CONFIG_MUSE_WATCH_UI
+#include "muse_watch_ui.h"
+/* Wear's roles (muse_watch_ui.h): tonal keys, Primary for what's entered and the key under the finger. */
+#define COLOR_TEXT MUSE_WATCH_ON_SURFACE
+#define COLOR_DIM MUSE_WATCH_ON_SURFACE_VARIANT
+#define COLOR_CARD MUSE_WATCH_SURFACE
+#define COLOR_FOCUS MUSE_WATCH_SURFACE_HIGH
+#define COLOR_ACCENT MUSE_WATCH_PRIMARY
+#define COLOR_DANGER MUSE_WATCH_ERROR
+#define COLOR_KEY_TEXT_ON MUSE_WATCH_ON_PRIMARY
+#define COLOR_ACTION MUSE_WATCH_PRIMARY   /* Cancel, a text button */
+#else
 #define COLOR_TEXT 0xf2efff
 #define COLOR_DIM 0x8b84a8
 #define COLOR_CARD 0x1a1530
@@ -56,6 +68,8 @@ static const char *TAG = "muse_pass";
 #define COLOR_ACCENT 0xa77dff
 #define COLOR_DANGER 0xff5c5c
 #define COLOR_KEY_TEXT_ON 0x14102a   /* the digit on the accent-filled key under the finger */
+#define COLOR_ACTION COLOR_DIM
+#endif
 #define TRAIL_OPA 150                /* the trail, of 255 (59 %) */
 
 /* The keypad's timing. */
@@ -442,7 +456,11 @@ static void build_keypad(void)
         } else {
             int w = (int)lround(s_g.key_w), h = (int)lround(s_g.key_h);
             lv_obj_set_size(key, w, h);
+#if CONFIG_MUSE_WATCH_UI
+            lv_obj_set_style_radius(key, LV_RADIUS_CIRCLE, 0);   /* Wear's buttons are pills */
+#else
             lv_obj_set_style_radius(key, s_g.key_r, 0);
+#endif
             lv_obj_set_pos(key, (int)lround(s_g.key_x[k] - w / 2.0), (int)lround(s_g.key_y[k] - h / 2.0));
         }
         lv_obj_set_style_bg_opa(key, LV_OPA_COVER, 0);
@@ -491,7 +509,7 @@ static void build_keypad(void)
     double dx = s_g.layout == MUSE_PASS_RING ? s_g.cx : s_g.key_x[MUSE_PASS_KEY_DEL];
     double dy = s_g.layout == MUSE_PASS_RING ? s_g.del_cy : s_g.key_y[MUSE_PASS_KEY_DEL];
     s_del_icon = icon_at(p, MUSE_ICON_BACKSPACE, s_g.del_box, COLOR_DIM, dx, dy);
-    s_del_lbl = text_at(p, s_f_small, COLOR_DIM, "Cancel", dx, (int)lround(dy - s_small_caps / 2.0));
+    s_del_lbl = text_at(p, s_f_small, COLOR_ACTION, "Cancel", dx, (int)lround(dy - s_small_caps / 2.0));
     set_prompt(purpose_prompt(), COLOR_TEXT);
     paint();
 }

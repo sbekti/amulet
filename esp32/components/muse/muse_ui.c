@@ -103,6 +103,10 @@ extern uint16_t muse_pixel_cell_rgb565(int x, int y) __attribute__((weak));
 #include "muse_settings.h"
 #include "muse_settings_ui.h"
 #if CONFIG_MUSE_WATCH_UI
+#include "muse_watch_ui.h"
+LV_FONT_DECLARE(muse_font_watch_face_date_480);
+#endif
+#if CONFIG_MUSE_WATCH_UI
 #include "muse_quick_ui.h"
 #endif
 #include "muse_vol_show.h"
@@ -2410,6 +2414,23 @@ static int s_shown_listen = -1;   /* 0 hidden, 1 on but paused, 2 listening */
 #endif
 
 #if CONFIG_MUSE_WATCH_UI
+/* A card over the face (the pairing code) as Wear's Card: SurfaceContainer, its large
+ * corners, no outline, Wear's type. */
+static void watch_card(lv_obj_t *card, lv_obj_t *title, lv_obj_t *footnote)
+{
+    lv_obj_set_style_bg_color(card, lv_color_hex(MUSE_WATCH_SURFACE), 0);
+    lv_obj_set_style_border_width(card, 0, 0);
+    lv_obj_set_style_radius(card, muse_watch_px(26), 0);
+    lv_obj_set_style_pad_all(card, muse_watch_px(12), 0);
+    lv_obj_set_style_pad_row(card, muse_watch_px(4), 0);
+    muse_watch_text(title, MUSE_WATCH_TITLE);
+    lv_obj_set_style_text_color(title, lv_color_hex(MUSE_WATCH_ON_SURFACE), 0);
+    lv_obj_set_style_text_align(title, LV_TEXT_ALIGN_CENTER, 0);
+    muse_watch_text(footnote, MUSE_WATCH_SECONDARY);
+    lv_obj_set_style_text_color(footnote, lv_color_hex(MUSE_WATCH_ON_SURFACE_VARIANT), 0);
+    lv_obj_set_style_text_align(footnote, LV_TEXT_ALIGN_CENTER, 0);
+}
+
 /* A hidden screen over the pages, as an app is: Settings, Quick Settings. */
 static lv_obj_t *panel_create(lv_obj_t *scr)
 {
@@ -3640,6 +3661,13 @@ static void build_overlays(void)
     /* Wraps: "bottom right button" is wider than the AIPI's card. */
     lv_obj_set_width(s_pair_hint, lv_pct(100));
     lv_label_set_long_mode(s_pair_hint, LV_LABEL_LONG_MODE_WRAP);
+#if CONFIG_MUSE_WATCH_UI
+    watch_card(s_pair, s_pair_title, s_pair_hint);
+    lv_obj_set_height(s_pair, LV_SIZE_CONTENT);
+    lv_obj_set_style_text_font(s_pair_code, &muse_font_watch_face_date_480, 0);
+    lv_obj_set_style_text_color(s_pair_code, lv_color_hex(MUSE_WATCH_PRIMARY), 0);
+    lv_obj_set_style_text_letter_space(s_pair_code, muse_watch_px(2), 0);
+#endif
 
 #if CONFIG_MUSE_REPLY_NOTIFY
     /* Reply flash: drawn over everything, never takes a touch. */
