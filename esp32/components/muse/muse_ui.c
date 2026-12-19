@@ -102,6 +102,9 @@ extern uint16_t muse_pixel_cell_rgb565(int x, int y) __attribute__((weak));
 #endif
 #include "muse_settings.h"
 #include "muse_settings_ui.h"
+#if CONFIG_MUSE_WATCH_UI
+#include "muse_quick_ui.h"
+#endif
 #include "muse_vol_show.h"
 #include "muse_ring_clip.h"
 #include "muse_state.h"
@@ -221,12 +224,12 @@ static void on_page_snap(lv_event_t *e)
 }
 #endif
 
-static bool settings_shown(void);
+static bool panel_shown(void);
 
 static void tile_changed_cb(lv_event_t *e)
 {
     lv_obj_t *tv = lv_event_get_target(e);
-    s_face_active = lv_tileview_get_tile_active(tv) == s_face && !settings_shown();
+    s_face_active = lv_tileview_get_tile_active(tv) == s_face && !panel_shown();
 #if CONFIG_MUSE_LATEST_REPLY
     muse_latest_reply_set_visible(lv_tileview_get_tile_active(tv) == muse_latest_reply_tile());
 #endif
@@ -271,6 +274,10 @@ static lv_obj_t *s_status;     /* the Status page, one swipe right of the home *
 static lv_obj_t *s_dots[PAGE_DOTS];
 static int s_ndots;
 
+#if CONFIG_MUSE_WATCH_UI
+static lv_obj_t *s_quick;   /* Quick Settings (muse_quick_ui.h) */
+#endif
+
 /* Settings is on screen: its tile, or with the watch UI its own screen over the face (Wear's
  * Settings app, opened from the apps list). */
 static bool settings_shown(void)
@@ -282,15 +289,34 @@ static bool settings_shown(void)
 #endif
 }
 
-/* Settings, or the face. */
-static void show_settings(bool on)
+static bool quick_shown(void)
+{
+#if CONFIG_MUSE_WATCH_UI
+    return s_quick && !lv_obj_has_flag(s_quick, LV_OBJ_FLAG_HIDDEN);
+#else
+    return false;
+#endif
+}
+
+/* Something over the face: Settings or Quick Settings. */
+static bool panel_shown(void)
+{
+    return settings_shown() || quick_shown();
+}
+
+/* Settings, Quick Settings (the watch UI's), or NULL: the face. */
+static void show_panel(lv_obj_t *panel)
 {
 #if CONFIG_MUSE_WATCH_UI
     lv_tileview_set_tile(s_tv, s_face, LV_ANIM_OFF);
-    lv_obj_set_flag(s_settings, LV_OBJ_FLAG_HIDDEN, !on);
-    s_face_active = !on;
+    lv_obj_set_flag(s_settings, LV_OBJ_FLAG_HIDDEN, panel != s_settings);
+    lv_obj_set_flag(s_quick, LV_OBJ_FLAG_HIDDEN, panel != s_quick);
+    if (panel == s_quick) {
+        muse_quick_ui_refresh();
+    }
+    s_face_active = !panel;
 #else
-    lv_tileview_set_tile(s_tv, on ? s_settings : s_face, LV_ANIM_OFF);
+    lv_tileview_set_tile(s_tv, panel ? panel : s_face, LV_ANIM_OFF);
 #endif
 }
 /* The v1.0 home: the reference layout on every full-layout touch
@@ -2383,6 +2409,21 @@ static lv_obj_t *s_listen_icon;   /* status line: "Hey Muse" listening is on */
 static int s_shown_listen = -1;   /* 0 hidden, 1 on but paused, 2 listening */
 #endif
 
+#if CONFIG_MUSE_WATCH_UI
+/* A hidden screen over the pages, as an app is: Settings, Quick Settings. */
+static lv_obj_t *panel_create(lv_obj_t *scr)
+{
+    lv_obj_t *p = lv_obj_create(scr);
+    lv_obj_remove_style_all(p);
+    lv_obj_set_size(p, lv_pct(100), lv_pct(100));
+    lv_obj_set_style_bg_color(p, lv_color_black(), 0);
+    lv_obj_set_style_bg_opa(p, LV_OPA_COVER, 0);
+    lv_obj_remove_flag(p, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(p, LV_OBJ_FLAG_HIDDEN);
+    return p;
+}
+#endif
+
 static void build_screen(void)
 {
 #if CONFIG_MUSE_LATIN_FONT
@@ -2437,13 +2478,8 @@ static void build_screen(void)
 #if CONFIG_MUSE_LATEST_REPLY
         s_settings = lv_tileview_add_tile(s_tv, s_home ? 3 : 2, 0, LV_DIR_LEFT);
 #elif CONFIG_MUSE_WATCH_UI
-        s_settings = lv_obj_create(scr);   /* over the pages, as an app is */
-        lv_obj_remove_style_all(s_settings);
-        lv_obj_set_size(s_settings, lv_pct(100), lv_pct(100));
-        lv_obj_set_style_bg_color(s_settings, lv_color_black(), 0);
-        lv_obj_set_style_bg_opa(s_settings, LV_OPA_COVER, 0);
-        lv_obj_remove_flag(s_settings, LV_OBJ_FLAG_SCROLLABLE);
-        lv_obj_add_flag(s_settings, LV_OBJ_FLAG_HIDDEN);
+        s_settings = panel_create(scr);
+        s_quick = panel_create(scr);
 #else
         s_settings = lv_tileview_add_tile(s_tv, s_home ? 2 : 1, 0, LV_DIR_LEFT);
 #endif
@@ -3044,24 +3080,26 @@ static bool passcode_busy(void);
 static muse_nav_touch_t s_apps_swipe;
 
 /* The home screen as it is when nothing else owns a vertical drag, unlocked and
- * between turns and calls, with apps on. LVGL task. */
-static bool apps_swipe_allowed(void)
+ * between turns and calls. LVGL task. */
+static bool face_swipe_allowed(void)
 {
     return s_home && volume_swipe_allowed() && !muse_passcode_locked() && !muse_passcode_ui_covering() &&
-           !passcode_busy() && muse_settings_apps_on() && !muse_app_view_is_open();
+           !passcode_busy() && !muse_app_view_is_open();
 }
 
-/* Swipe up on the home screen: the apps list (muse_nav_core.h). LVGL sends an indev
- * its presses and lifts but not the moves between: swipe_tick samples those. */
+/* The home screen's swipes (muse_nav_core.h): up, the apps list; down, Quick Settings; and up on
+ * Quick Settings closes it. LVGL sends an indev its presses and lifts but not the moves between:
+ * swipe_tick samples those. */
 static void on_apps_press(lv_event_t *e)
 {
     lv_point_t p;
     lv_indev_get_point(s_indev, &p);
     if (lv_event_get_code(e) == LV_EVENT_PRESSED) {
         lv_obj_t *pressed = lv_event_get_param(e);   /* not a card or keypad over the face */
-        muse_nav_down(&s_apps_swipe, MUSE_NAV_FACE, p.x, p.y, s_h, false);
+        bool shade = quick_shown();
+        muse_nav_down(&s_apps_swipe, shade ? MUSE_NAV_SHADE : MUSE_NAV_FACE, p.x, p.y, s_h, false);
         s_apps_swipe.armed = s_apps_swipe.armed && pressed && lv_obj_get_screen(pressed) != lv_layer_top() &&
-                             lv_obj_get_screen(pressed) != lv_layer_sys() && apps_swipe_allowed();
+                             lv_obj_get_screen(pressed) != lv_layer_sys() && (shade || face_swipe_allowed());
     } else {
         s_apps_swipe.armed = false;
     }
@@ -3071,9 +3109,23 @@ static void apps_swipe_sample(void)
 {
     lv_point_t p;
     lv_indev_get_point(s_indev, &p);
+    muse_nav_result_t swipe = muse_nav_move(&s_apps_swipe, p.x, p.y);
+    if (swipe == MUSE_NAV_CLOSE) {
+        drop_held_touch();   /* no click on the button the swipe started on */
+        ESP_LOGI(TAG, "touch: swipe up, Quick Settings closes");
+        show_panel(NULL);
+        return;
+    }
     /* Again as it fires: a talk turn or a call may have started since the touch went down. */
-    if (muse_nav_move(&s_apps_swipe, p.x, p.y) == MUSE_NAV_OPEN && apps_swipe_allowed()) {
+    if (swipe == MUSE_NAV_NONE || !face_swipe_allowed()) {
+        return;
+    }
+    if (swipe == MUSE_NAV_QUICK) {
         drop_held_touch();   /* the hold region and the pages let go of it, with no click */
+        ESP_LOGI(TAG, "touch: swipe down, Quick Settings");
+        show_panel(s_quick);
+    } else if (swipe == MUSE_NAV_OPEN && muse_settings_apps_on()) {
+        drop_held_touch();
         ESP_LOGI(TAG, "touch: swipe up, the apps list");
         muse_app_view_home();
     }
@@ -3797,7 +3849,7 @@ static void enter_dim(muse_dim_look_t look)
     muse_menu_close();
     if (look == MUSE_DIM_HOME) {
         if (muse_app_view_is_open()) muse_app_view_preempt(MUSE_APP_STOP_USER);   /* the apps list goes */
-        if (s_tv) show_settings(false);
+        if (s_tv) show_panel(NULL);
         muse_home_set_idle(true);
     } else if (look == MUSE_DIM_CLOCK) {
         dim_clock_show(true);
@@ -3956,6 +4008,11 @@ static void update_chrome(float now)
     if (s_tv) {
         lv_obj_t *active = lv_tileview_get_tile_active(s_tv);
         int page = settings_shown();
+#if CONFIG_MUSE_WATCH_UI
+        if (quick_shown()) {
+            muse_quick_ui_refresh();
+        }
+#endif
         bool subpage = muse_settings_ui_in_subpage();
         bool call = false;
 #if CONFIG_MUSE_GADGET_BLE_LIVE_CALL
@@ -3994,7 +4051,7 @@ static void update_chrome(float now)
 #if CONFIG_MUSE_LATEST_REPLY
         reading = active == muse_latest_reply_tile();
 #endif
-        if ((active != s_face || page) && !reading && ui_inactive_ms() > MENU_IDLE_CLOSE_MS) {
+        if ((active != s_face || panel_shown()) && !reading && ui_inactive_ms() > MENU_IDLE_CLOSE_MS) {
             muse_settings_ui_go_home();
             muse_ui_show_face();
         }
@@ -4435,7 +4492,7 @@ static void update_status(muse_mode_t mode, float now)
     if (s_talk_hint_lbl) {
         /* Hidden over the settings rows, as the rim icons are, and once the
          * call is ending (an empty hint). */
-        s_call_hint_on = hint && hint[0] && !settings_shown();
+        s_call_hint_on = hint && hint[0] && !panel_shown();
         if (s_call_hint_on && strcmp(lv_label_get_text(s_talk_hint_lbl), hint)) {
             lv_label_set_text(s_talk_hint_lbl, hint);
             s_call_hint_fits[0] = false;   /* placed again for its new lines (show_call_hints) */
@@ -4846,6 +4903,8 @@ void muse_ui_page_name(char *buf, size_t n)
     } else if (lv_tileview_get_tile_active(s_tv) == muse_latest_reply_tile()) {
         strlcpy(buf, "latest_reply", n);
 #endif
+    } else if (quick_shown()) {
+        strlcpy(buf, "quick", n);
     } else if (!settings_shown()) {
         strlcpy(buf, "face", n);
     } else if (muse_settings_ui_in_subpage()) {
@@ -4944,7 +5003,7 @@ static void frame_tick_body(void)
     if (s_bench_page >= 0) {
         bool settings = s_bench_page != 0;
         s_bench_page = -1;
-        if (s_tv) show_settings(settings);
+        if (s_tv) show_panel(settings ? s_settings : NULL);
     }
 #endif
 #if CONFIG_MUSE_LATEST_REPLY
@@ -5315,6 +5374,9 @@ esp_err_t muse_ui_start(void)
     }
     if (s_settings) {
         muse_settings_ui_build(s_settings);
+#if CONFIG_MUSE_WATCH_UI
+        muse_quick_ui_build(s_quick);
+#endif
     } else {
         muse_menu_build(lv_screen_active(), s_w, s_h);
     }
@@ -5340,16 +5402,20 @@ void muse_ui_goto(const char *page)
     }
     lv_display_trigger_activity(NULL);   /* counts as a touch for the menu's 30 s close */
     if (!strcmp(page, "status") && s_status) {
-        show_settings(false);
+        show_panel(NULL);
         lv_tileview_set_tile(s_tv, s_status, LV_ANIM_OFF);
+#if CONFIG_MUSE_WATCH_UI
+    } else if (!strcmp(page, "quick")) {
+        show_panel(s_quick);
+#endif
     } else if (!strncmp(page, "settings", 8)) {
-        show_settings(true);
+        show_panel(s_settings);
         muse_settings_ui_go_home();
         if (page[8] == '/') {
             muse_settings_ui_open(page + 9);
         }
     } else {
-        show_settings(false);
+        show_panel(NULL);
     }
     s_shown_page = -1;
     s_next_settings_tick = 0;
@@ -5368,8 +5434,8 @@ void muse_ui_show_face(void)
     s_swipe_enabled = true;
     update_tileview_swipe();   /* still locked while the screen mic is held */
 #if CONFIG_MUSE_WATCH_UI
-    if (settings_shown()) {
-        show_settings(false);
+    if (panel_shown()) {
+        show_panel(NULL);
         return;
     }
 #endif
@@ -5381,7 +5447,7 @@ void muse_ui_open_settings(void)
 {
     if (s_tv && s_settings) {
         muse_settings_ui_go_home();
-        show_settings(true);
+        show_panel(s_settings);
         s_shown_page = -1;
     }
 }

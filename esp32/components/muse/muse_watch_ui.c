@@ -153,9 +153,9 @@ static void on_time_deleted(lv_event_t *e)
     lv_timer_delete(lv_event_get_user_data(e));
 }
 
-static void add_time(lv_obj_t *list)
+lv_obj_t *muse_watch_time(lv_obj_t *parent)
 {
-    lv_obj_t *l = lv_label_create(list);
+    lv_obj_t *l = lv_label_create(parent);
     muse_watch_text(l, MUSE_WATCH_TIME);
     lv_obj_set_style_text_color(l, lv_color_hex(TIME_COLOR), 0);
     lv_obj_set_style_min_height(l, lv_font_get_line_height(muse_watch_font(MUSE_WATCH_TIME)), 0);
@@ -164,6 +164,7 @@ static void add_time(lv_obj_t *list)
     lv_timer_t *t = lv_timer_create(time_tick, 1000, l);
     time_tick(t);
     lv_obj_add_event_cb(l, on_time_deleted, LV_EVENT_DELETE, t);
+    return l;
 }
 
 static void on_list_scroll(lv_event_t *e)
@@ -220,7 +221,7 @@ lv_obj_t *muse_watch_list(lv_obj_t *parent)
     lv_obj_set_flex_align(list, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_scroll_dir(list, LV_DIR_VER);
     lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_OFF);
-    add_time(list);
+    muse_watch_time(list);
     add_indicator(parent, list);
     return list;
 }
@@ -228,7 +229,7 @@ lv_obj_t *muse_watch_list(lv_obj_t *parent)
 void muse_watch_list_clean(lv_obj_t *list)
 {
     while (lv_obj_get_child_count(list) > 1) {
-        lv_obj_delete(lv_obj_get_child(list, 1));   /* child 0 is the time (add_time) */
+        lv_obj_delete(lv_obj_get_child(list, 1));   /* child 0 is the time (muse_watch_time) */
     }
 }
 
@@ -258,6 +259,32 @@ lv_obj_t *muse_watch_subheader(lv_obj_t *list)
     lv_obj_set_style_pad_hor(h, muse_watch_px(14), 0);
     lv_obj_remove_flag(h, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
     return h;
+}
+
+/* ---- IconToggleButton ---- */
+
+lv_obj_t *muse_watch_icon_toggle(lv_obj_t *parent, const char *icon)
+{
+    lv_obj_t *b = lv_obj_create(parent);
+    lv_obj_remove_style_all(b);
+    lv_obj_set_size(b, muse_watch_px(48), muse_watch_px(48));
+    lv_obj_set_style_radius(b, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
+    lv_obj_remove_flag(b, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_center(muse_watch_icon(b, icon, 0));
+    muse_watch_icon_toggle_set(b, icon, false);
+    return b;
+}
+
+void muse_watch_icon_toggle_set(lv_obj_t *button, const char *icon, bool on)
+{
+    lv_obj_t *l = lv_obj_get_child(button, 0);
+    if (strcmp(lv_label_get_text(l), icon)) {
+        lv_label_set_text(l, icon);
+    }
+    lv_obj_set_style_bg_color(button, lv_color_hex(on ? MUSE_WATCH_PRIMARY : MUSE_WATCH_SURFACE), 0);
+    lv_obj_set_style_text_color(l, lv_color_hex(on ? MUSE_WATCH_ON_PRIMARY : MUSE_WATCH_ON_SURFACE_VARIANT), 0);
 }
 
 /* ---- Button, SwitchButton, RadioButton ---- */

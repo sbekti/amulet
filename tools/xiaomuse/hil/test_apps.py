@@ -129,11 +129,11 @@ def test_settings_opens_from_the_list_and_swipes_back(apps):
     assert launcher_open(apps)
     apps.press(240, 97)   # Settings, the list's first row
     time.sleep(RENDER_S)
-    assert apps.ask(">page?", r"@page (\S+)").group(1) == "settings"
+    assert page(apps) == "settings"
     assert not launcher_open(apps)
     drag(apps, 60, 240, 420, 240)   # swipe right: back, out of Settings
     time.sleep(RENDER_S)
-    assert apps.ask(">page?", r"@page (\S+)").group(1) == "face"
+    assert page(apps) == "face"
 
 
 def test_swipe_up_over_a_card_does_nothing(apps):
@@ -141,3 +141,21 @@ def test_swipe_up_over_a_card_does_nothing(apps):
     drag(apps, 240, 200, 240, 60)   # on its backdrop, above the card and its slider
     assert not launcher_open(apps)
     time.sleep(3.5)   # the card closes itself
+
+
+def page(board) -> str:
+    return board.ask(">page?", r"@page (\S+)").group(1)
+
+
+def test_quick_settings_swipes_down_and_mutes(apps):
+    drag(apps, 240, 120, 240, 320)   # swipe down on the face
+    assert page(apps) == "quick"
+    assert apps.user_settings()["speaker"]
+    apps.press(352, 130)   # the speaker button, the first row's third
+    time.sleep(RENDER_S)
+    assert not apps.user_settings()["speaker"]
+    apps.press(352, 130)
+    time.sleep(RENDER_S)
+    assert apps.user_settings()["speaker"]
+    drag(apps, 240, 400, 240, 200)   # swipe up: closed
+    assert page(apps) == "face"

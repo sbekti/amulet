@@ -7,7 +7,9 @@
  * A swipe counts once the finger has moved MUSE_NAV_TRIGGER_PX in its direction,
  * at least twice as far as sideways; it doesn't wait for the lift. A move past
  * the touch slop the other way, or mostly sideways, gives the touch back.
- *   FACE: up, from anywhere (the caller decides whether the face allows it): OPEN.
+ *   FACE: up, from anywhere (the caller decides whether the face allows it): OPEN;
+ *         down, from anywhere: QUICK (Quick Settings).
+ *   SHADE: up, from anywhere: CLOSE (Quick Settings goes).
  *   APP:  up, from the bottom MUSE_NAV_EDGE_PX only: HOME.
  *   MENU: down, only when the list was at its top as the touch went down: CLOSE.
  */
@@ -18,8 +20,8 @@
 #define MUSE_NAV_EDGE_PX 40   /* about 3 mm at this panel's ~314 ppi */
 #define MUSE_NAV_TRIGGER_PX 80
 
-typedef enum { MUSE_NAV_FACE, MUSE_NAV_APP, MUSE_NAV_MENU } muse_nav_mode_t;
-typedef enum { MUSE_NAV_NONE, MUSE_NAV_OPEN, MUSE_NAV_HOME, MUSE_NAV_CLOSE } muse_nav_result_t;
+typedef enum { MUSE_NAV_FACE, MUSE_NAV_APP, MUSE_NAV_MENU, MUSE_NAV_SHADE } muse_nav_mode_t;
+typedef enum { MUSE_NAV_NONE, MUSE_NAV_OPEN, MUSE_NAV_HOME, MUSE_NAV_CLOSE, MUSE_NAV_QUICK } muse_nav_result_t;
 
 typedef struct {
     int16_t x0, y0;

@@ -47,8 +47,22 @@ int main(void)
     muse_nav_down(&t, MUSE_NAV_FACE, 240, 300, H, false);
     assert(muse_nav_move(&t, 340, 290) == MUSE_NAV_NONE);   /* sideways first: the pages' */
     assert(muse_nav_move(&t, 340, 180) == MUSE_NAV_NONE);
-    muse_nav_down(&t, MUSE_NAV_FACE, 240, 300, H, false);
-    assert(muse_nav_move(&t, 240, 400) == MUSE_NAV_NONE);   /* down */
     printf("the face opens on a swipe up, not sideways\n");
+
+    muse_nav_down(&t, MUSE_NAV_FACE, 240, 100, H, false);
+    assert(muse_nav_move(&t, 240, 170) == MUSE_NAV_NONE);   /* 70 px */
+    assert(muse_nav_move(&t, 240, 180) == MUSE_NAV_QUICK);  /* 80 px */
+    muse_nav_down(&t, MUSE_NAV_FACE, 240, 300, H, false);
+    assert(muse_nav_move(&t, 240, 304) == MUSE_NAV_NONE);   /* a jitter down first */
+    assert(muse_nav_move(&t, 240, 220) == MUSE_NAV_OPEN);
+    muse_nav_down(&t, MUSE_NAV_FACE, 240, 100, H, false);
+    assert(muse_nav_move(&t, 340, 190) == MUSE_NAV_NONE);   /* 90 down, 100 across */
+    printf("a swipe down on the face is Quick Settings\n");
+
+    muse_nav_down(&t, MUSE_NAV_SHADE, 240, 400, H, false);
+    assert(muse_nav_move(&t, 240, 300) == MUSE_NAV_CLOSE);
+    muse_nav_down(&t, MUSE_NAV_SHADE, 240, 200, H, false);
+    assert(muse_nav_move(&t, 240, 300) == MUSE_NAV_NONE);   /* down: nothing */
+    printf("Quick Settings closes on a swipe up\n");
     return 0;
 }

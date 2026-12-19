@@ -25,6 +25,7 @@
 #define MUSE_WATCH_OUTLINE 0x948f9a
 #define MUSE_WATCH_PRIMARY 0xe9ddff              /* icons, a control that's on */
 #define MUSE_WATCH_PRIMARY_CONTAINER 0x4d3d76    /* a button that's on */
+#define MUSE_WATCH_ON_PRIMARY 0x210f48            /* an icon on Primary */
 #define MUSE_WATCH_ERROR 0xf2b8b5
 
 /* Sizes in dp (ButtonDefaults, FilledTonalButtonTokens). */
@@ -94,6 +95,10 @@ void muse_watch_text(lv_obj_t *label, muse_watch_text_t text);
 
 /* An icon (MUSE_WATCH_ICON_*) in its 24 dp box, in color. */
 lv_obj_t *muse_watch_icon(lv_obj_t *parent, const char *icon, uint32_t color);
+/* An icon toggle button (IconToggleButton, small: 48 dp, its icon 24 dp): CLICKABLE, its icon child 0. */
+lv_obj_t *muse_watch_icon_toggle(lv_obj_t *parent, const char *icon);
+/* Its icon and whether it's on (Primary) or off (SurfaceContainer). */
+void muse_watch_icon_toggle_set(lv_obj_t *button, const char *icon, bool on);
 /* An icon button's icon (IconButton's 26 dp; volume_up, volume_off, call, call_end only). */
 lv_obj_t *muse_watch_button_icon(lv_obj_t *parent, const char *icon, uint32_t color);
 /* The Material icon for one of the standard icons (muse_icons.h). */
@@ -104,6 +109,8 @@ const char *muse_watch_icon_for(int muse_icon);
  * room below the last; and on parent, the scroll indicator at the right edge
  * while the list is longer than the screen. */
 lv_obj_t *muse_watch_list(lv_obj_t *parent);
+/* The time at the top of a screen (TimeText), kept current. */
+lv_obj_t *muse_watch_time(lv_obj_t *parent);
 /* Deletes the list's items, keeping its time. */
 void muse_watch_list_clean(lv_obj_t *list);
 /* The list's header, its first item after the time: put its text in it. */
