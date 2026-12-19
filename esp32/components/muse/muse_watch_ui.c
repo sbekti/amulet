@@ -294,12 +294,15 @@ void muse_watch_icon_toggle_set(lv_obj_t *button, const char *icon, bool on)
 static void on_button_layout(lv_event_t *e)
 {
     lv_obj_t *b = lv_event_get_current_target(e);
-    int tallest = 0;
-    for (uint32_t i = 0; i < lv_obj_get_child_count(b); i++) {
+    /* What it holds: its tallest child in a row, or in a column (a label over its value) all of them. */
+    bool column = lv_obj_get_style_flex_flow(b, 0) == LV_FLEX_FLOW_COLUMN;
+    uint32_t n = lv_obj_get_child_count(b);
+    int content = column && n > 1 ? (int)(n - 1) * lv_obj_get_style_pad_row(b, 0) : 0;
+    for (uint32_t i = 0; i < n; i++) {
         int h = lv_obj_get_height(lv_obj_get_child(b, i));
-        tallest = h > tallest ? h : tallest;
+        content = column ? content + h : h > content ? h : content;
     }
-    int need = tallest + lv_obj_get_style_pad_top(b, 0) + lv_obj_get_style_pad_bottom(b, 0);
+    int need = content + lv_obj_get_style_pad_top(b, 0) + lv_obj_get_style_pad_bottom(b, 0);
     int h = need > muse_watch_px(MUSE_WATCH_BUTTON_H) ? need : muse_watch_px(MUSE_WATCH_BUTTON_H);
     if (lv_obj_get_height(b) != h) {
         lv_obj_set_height(b, h);

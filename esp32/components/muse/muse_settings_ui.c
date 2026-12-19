@@ -495,6 +495,8 @@ static lv_obj_t *label(lv_obj_t *parent, const lv_font_t *font, uint32_t color, 
     return l;
 }
 
+static const char ROW_VALUE[] = "row value";   /* a stacked row's value: no line while it's empty (set_text) */
+
 static void set_text(lv_obj_t *l, const char *text)
 {
     char shown[SHOWN_MAX];
@@ -504,6 +506,9 @@ static void set_text(lv_obj_t *l, const char *text)
     }
     if (strcmp(lv_label_get_text(l), text) != 0) {
         lv_label_set_text(l, text);
+    }
+    if (lv_obj_get_user_data(l) == (void *)ROW_VALUE) {
+        lv_obj_set_flag(l, LV_OBJ_FLAG_HIDDEN, !text[0]);   /* the label centres on its own */
     }
 }
 
@@ -826,6 +831,10 @@ static lv_obj_t *stacked_row(lv_obj_t *list, const char *icon, bool img, muse_ic
     if (value_out) {
         *value_out = label(col, stacked_font(true), COLOR_DIM, "");
         wraps(*value_out, lv_pct(100));
+#if CONFIG_MUSE_WATCH_UI
+        lv_obj_set_user_data(*value_out, (void *)ROW_VALUE);
+        lv_obj_add_flag(*value_out, LV_OBJ_FLAG_HIDDEN);
+#endif
     }
     if (cb) {
         lv_obj_add_event_cb(c, cb, LV_EVENT_CLICKED, user);
@@ -901,6 +910,14 @@ static lv_obj_t *icon_row_line(lv_obj_t *list, muse_icon_t icon, const char *tex
 }
 
 /* A Settings row led by an icon: stacked on stacked panels, else on one line. */
+#if CONFIG_MUSE_WATCH_UI
+/* A row's icon that the standard icons (muse_icons.h) don't have. */
+static void set_watch_icon(lv_obj_t *row, const char *icon)
+{
+    lv_label_set_text(lv_obj_get_child(row, 0), icon);
+}
+#endif
+
 static lv_obj_t *icon_row(lv_obj_t *list, muse_icon_t icon, const char *text, lv_obj_t **value_out,
                           lv_event_cb_t cb, void *user)
 {
@@ -1098,12 +1115,20 @@ static lv_obj_t *info_row(lv_obj_t *list, const char *text)
         lv_obj_set_style_min_height(c, 44, 0);
         lv_obj_set_flex_flow(c, LV_FLEX_FLOW_COLUMN);
         lv_obj_set_flex_align(c, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+#if CONFIG_MUSE_WATCH_UI
+        /* Wear's button with a secondary label: the name, the value under it, and its padding. */
+        lv_obj_set_style_min_height(c, muse_watch_px(MUSE_WATCH_BUTTON_H), 0);
+        lv_obj_set_style_pad_ver(c, muse_watch_px(6), 0);
+        lv_obj_t *t = label(c, stacked_font(false), COLOR_TEXT, text);
+        lv_obj_t *v = label(c, stacked_font(true), COLOR_DIM, "");
+#else
         lv_obj_set_style_pad_ver(c, 6, 0);
         lv_obj_set_style_pad_row(c, 2, 0);
         lv_obj_t *t = label(c, stacked_font(true), COLOR_DIM, text);
+        lv_obj_t *v = label(c, stacked_font(false), COLOR_TEXT, "");
+#endif
         lv_obj_set_width(t, lv_pct(100));
         lv_label_set_long_mode(t, LV_LABEL_LONG_MODE_WRAP);
-        lv_obj_t *v = label(c, stacked_font(false), COLOR_TEXT, "");
         lv_obj_set_width(v, lv_pct(100));
         lv_label_set_long_mode(v, LV_LABEL_LONG_MODE_WRAP);
         return v;
@@ -1833,7 +1858,7 @@ static bool rebuild_scan_list(void)
         } else {
             snprintf(buf, sizeof(buf), "%s%d dBm", T(saved ? "saved  " : (s_aps[i].secure ? "" : "open  ")), s_aps[i].rssi);
         }
-        lv_label_set_text(v, buf);
+        set_text(v, buf);
     }
     if (gen && !n) {
         note(s_wifi_list, "No networks found");
@@ -2845,6 +2870,9 @@ static void build_pass_page(lv_obj_t *tile)
     }
 #endif
     s_pass_lock = icon_row(list, MUSE_ICON_DISPLAY, "Lock", &s_pass_lock_val, on_nav, (void *)&PASS_LOCK);
+#if CONFIG_MUSE_WATCH_UI
+    set_watch_icon(s_pass_lock, MUSE_WATCH_ICON_LOCK);
+#endif
     set_text(s_pass_lock_val, pass_lock_name(muse_passcode_lock_mode()));
     s_pass_change = icon_row(list, MUSE_ICON_TOUCH, fit_label("Change passcode", "Change code"), NULL, on_pass_change,
                              NULL);
@@ -4010,6 +4038,9 @@ static void build_home(lv_obj_t *tile)
      * has more than one face (shown by tick_home once the avatar face is).
      * No value: a face's name doesn't fit beside the label on a grown list. */
     s_home_face = icon_row(list, MUSE_ICON_DISPLAY, "Watch face", NULL, on_nav, (void *)&FACE);
+#if CONFIG_MUSE_WATCH_UI
+    set_watch_icon(s_home_face, MUSE_WATCH_ICON_WATCH);
+#endif
     lv_obj_set_flag(s_home_face, LV_OBJ_FLAG_HIDDEN, !muse_link_face_available());
     icon_row(list, MUSE_ICON_DISPLAY, "Display", &s_home_sleep, on_nav, (void *)&SLEEP);
 #if CONFIG_MUSE_UI_THEME
