@@ -25,7 +25,7 @@ sensors and other devices.
 
 ## The API
 
-Version 1.4, a draft. `api/api.json` defines it, and everything else is
+Version 1.6, a draft. `api/api.json` defines it, and everything else is
 generated from it (`api/README.md` has the design):
 
 - `gadget.h`, here: what apps include, every function, event and constant
@@ -205,3 +205,18 @@ for Muse to ask about. A gadget only runs apps when it's built with `MUSE_APPS=1
 After changing `gadget.h` (through `api/api.json` and `api/gen_api.py`),
 `build.py` or `hello.c`, run `python3 components/muse_apps/sdk/muse_brief.py` to update their
 copies in `MUSE.md`, and send Muse the new guide.
+
+### Watch apps
+
+For a touch watch, include `watch.h` in place of `gadget.h`. Use
+`watch_label(UI_ROOT, FONT_DISPLAY, -40)` for a centred readout and
+`watch_action(0, 30, 180, 1)` for a primary pill. Set its label with
+`ui_set_text(action.label, P_TEXT, "Start")`. Handle `UI_CLICKED` on
+`action.button`. Positions use dp from the centre. The progress bar's
+maximum is its pixel width, so update it only when a pixel changes.
+
+For local resume, API 1.6 provides one 1–256 byte checkpoint per installed
+app. Save with `state_local_save` on pause or exit and read with
+`state_local_load` at startup. Keep the load buffer alive until `EV_DONE`.
+Validate the version and size before use. Updates preserve the checkpoint.
+Removing the app or unpairing erases it. No network is needed.
