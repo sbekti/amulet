@@ -3287,9 +3287,11 @@ static bool console_command(char *line, bool whole)
 }
 
 /*
- * Bench testing over the USB cable: 'd' / 'u' act as the talk button going
- * down / up for push-to-talk only (they never confirm a pairing), so the
- * voice path can be driven without a finger on the button;
+ * Bench testing over the USB cable, in bench builds only (CONFIG_MUSE_BENCH_IMAGE;
+ * elsewhere a stray byte, such as a host's modem probe, mustn't act): 'd' / 'u'
+ * act as the talk button going down / up for push-to-talk only (they never
+ * confirm a pairing), so the voice path can be driven without a finger on the
+ * button;
  * 'm' plays a built-in MP3 through the reply decoder; 'a' / 's' press the
  * menu's Down / Select; 'p' sends a screenshot; 'z' / 'w' sleep and wake.
  * A line starting with '>' is a setup command, the same "key=value" text as
@@ -3313,6 +3315,11 @@ static void serial_task(void *arg)
         if (!muse_console_getc(&c)) {
             continue;
         }
+#if !CONFIG_MUSE_BENCH_IMAGE
+        if (c != '>') {
+            continue;
+        }
+#endif
         if (c == 'm') {
             muse_voice_request_mp3test();
         } else if (c == 'a' || c == 's') {

@@ -356,6 +356,9 @@ while time.monotonic() < deadline:
             fd = os.open(port, os.O_RDONLY | os.O_NOCTTY | os.O_NONBLOCK)
             a = termios.tcgetattr(fd)
             a[2] &= ~termios.HUPCL
+            # A re-enumerated port starts with echo on, which would send the board's own log
+            # back to its console as keys ('m' in "muse_audio" plays the test MP3).
+            a[3] &= ~(termios.ICANON | termios.ECHO)
             a[4] = a[5] = termios.B115200   # a bridge board's console UART; ignored over USB-Serial-JTAG
             termios.tcsetattr(fd, termios.TCSANOW, a)
         c = os.read(fd, 4096)
