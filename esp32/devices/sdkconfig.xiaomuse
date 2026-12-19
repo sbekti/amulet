@@ -64,3 +64,6 @@ CONFIG_MUSE_APP_SPEAKER=y
 # Settings and the apps list as a watch's lists, both from Wear OS Material 3's elements
 # (components/muse/muse_watch_ui.h): one look for every list.
 CONFIG_MUSE_WATCH_UI=y
+
+# Both software draw workers use about 2 KiB each during navigation.
+CONFIG_LV_DRAW_THREAD_STACK_SIZE=5120
