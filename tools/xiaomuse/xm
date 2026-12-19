@@ -19,7 +19,8 @@
 #   xm deploy [--release]          build, then flash
 #   xm log [SECS]                  the board's log for SECS (10)
 #   xm console LINE                send one console line, print the reply
-#   xm fps                         the UI's frame rates in motion, per scene (bench/fps.py)
+#   xm mem [--json]                memory pools and task stack headroom
+#   xm fps [--daily|--full]        everyday scenes or include temporary workloads (default)
 #   xm tap CONTROL | press X,Y[,X2,Y2,MS] | key NAME[,MS]   inject input (bench builds)
 #   xm shot OUT.png                the panel as it is (bench builds)
 #   xm heap                        the next heartbeat: internal, DMA and PSRAM free
@@ -46,7 +47,7 @@ bench_repo=.cache/xiaomuse/repo        # on the bench host, from its HOME
 bench_venv=.local/share/xiaomuse/venv
 ssh_opts=(-o BatchMode=yes -o ControlMaster=auto -o "ControlPath=$cache/ssh-%C" -o ControlPersist=60)
 
-usage() { sed -n '5,26s/^# \{0,1\}//p' "$0" >&2; exit 2; }
+usage() { sed -n '5,28s/^# \{0,1\}//p' "$0" >&2; exit 2; }
 
 mount_dir() { mounts+=(-v "$1:$1"); }
 
@@ -88,7 +89,7 @@ on_board() {
         P=$d; for l in /dev/serial/by-id/*; do [ "$(readlink -f "$l")" = "$d" ] && P=$l; done
         '"$1"
 }
-quote() { printf '%q ' "$@"; }
+quote() { if [ "$#" -eq 0 ]; then return; fi; printf '%q ' "$@"; }
 
 # The tools the bench runs, kept the same as here.
 sync_tools() {
@@ -213,7 +214,10 @@ log) console --secs "${1:-10}" ;;
 console) [ $# -eq 1 ] || usage; console "$1" ;;
 tap | press | key) [ $# -eq 1 ] || usage; console ">$cmd=$1" ;;
 heap) console --until 'hb t=' --secs 40 ;;
-fps) sync_tools; on_board 'python ../tools/xiaomuse/bench/fps.py "$P"' ;;
+fps | mem)
+    sync_tools
+    on_board "python ../tools/xiaomuse/bench/$cmd.py \"\$P\" $(quote "$@")"
+    ;;
 hil)
     sync_tools
     out=.cache/xiaomuse/hil   # on the bench host, from its HOME

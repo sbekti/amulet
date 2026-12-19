@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Frame rates of the UI's motion, on the bench host (xm fps).
-  fps.py PORT
+  fps.py PORT [--daily | --full]
 Drives each scene with bench words (press= drags, page=, app.run=) and prints the board's
 frame meter (>fps, muse_ui_fps_report) for each, one JSON line per scene. For a swipe, read
 large_fps (redraws of half the panel or more) and slow_gaps (intervals over 50 ms).
@@ -8,6 +8,7 @@ Compare the median of each direction's three flicks. first_large_ms and last_lar
 measure from press to LVGL refresh completion, excluding final DMA and panel scanout.
 Uses the local HIL builds for temporary workloads. Leave the everyday Pomodoro checkpoint alone.
 """
+import argparse
 from contextlib import ExitStack
 import json
 import re
@@ -17,7 +18,7 @@ import time
 
 import serial
 
-from fixtures import BUILD, PLAY, SWIPE_DOWN, SWIPE_RIGHT, SWIPE_UP, find, scroll_to, temporary_app
+from fixtures import BUILD, PLAY, SWIPE_DOWN, SWIPE_RIGHT, SWIPE_UP, find, inventory, scroll_to, temporary_app
 
 WORKLOADS = ("timer", "hello", "stopwatch", "chat", "dashboard", "ambient-probe", "ambient-lvgl")
 DRAG_MS = 250   # a brisk flick
@@ -30,10 +31,17 @@ def stroke(points, ms):
 
 
 def main():
-    missing = [key for key in (*WORKLOADS, "pomodoro") if not (BUILD / f"{key}.wasm").is_file()]
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("port")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--daily", action="store_true", help="use only installed apps")
+    mode.add_argument("--full", action="store_true", help="also install temporary workloads (default)")
+    args = parser.parse_args()
+    workloads = () if args.daily else (*WORKLOADS, "pomodoro")
+    missing = [key for key in workloads if not (BUILD / f"{key}.wasm").is_file()]
     if missing:
         sys.exit("Build the missing workloads with xm app before benchmarking: " + ", ".join(missing))
-    s = serial.Serial(sys.argv[1], 115200, timeout=0.05)
+    s = serial.Serial(args.port, 115200, timeout=0.05)
     attrs = termios.tcgetattr(s.fd)   # as console.py: closing mustn't reset the chip
     attrs[2] &= ~termios.HUPCL
     termios.tcsetattr(s.fd, termios.TCSANOW, attrs)
@@ -103,30 +111,46 @@ def main():
     def app(line):
         return ask(line, b"app")
 
+    before = inventory(app)
     fixtures = ExitStack()
     try:
         ask(">wake", wait=1)
         ask(">app.stop", wait=1)
         ask(">page=face", wait=1)
         scene("idle face", settle=3)
-        scene("apps list open", stroke(SWIPE_UP, 200))
-        expect_app("launcher")
-        scene("apps list close", stroke(SWIPE_DOWN, 250))
-        expect_app("idle")
-        ask(">app.launcher", wait=1)
-        expect_app("launcher")
-        x, y = scroll_to(locate, lambda: ask(stroke(SWIPE_UP, DRAG_MS), wait=1.5), "Settings")
-        scene("settings open", f">press={x},{y}")
-        expect_page("settings")
-        expect_app("idle")
-        scroll("settings")
-        scene("settings back", stroke(SWIPE_RIGHT, 250))
-        expect_page("face")
-        scene("quick open", stroke(SWIPE_DOWN, 250))
-        expect_page("quick")
-        scene("quick idle", settle=2)
-        scene("quick close", stroke(SWIPE_UP, 250))
-        expect_page("face")
+        for trial in range(3):
+            ask(">wake", wait=0.2)
+            scene("apps list open", stroke(SWIPE_UP, 200))
+            expect_app("launcher")
+            scene("apps list close", stroke(SWIPE_DOWN, 250))
+            expect_app("idle")
+            ask(">app.launcher", wait=1)
+            expect_app("launcher")
+            x, y = scroll_to(locate, lambda: ask(stroke(SWIPE_UP, DRAG_MS), wait=1.5), "Settings")
+            scene("settings open", f">press={x},{y}")
+            expect_page("settings")
+            expect_app("idle")
+            if trial == 0:
+                scroll("settings")
+            scene("settings back", stroke(SWIPE_RIGHT, 250))
+            expect_page("face")
+            scene("quick open", stroke(SWIPE_DOWN, 250))
+            expect_page("quick")
+            if trial == 0:
+                scene("quick idle", settle=2)
+            scene("quick close", stroke(SWIPE_UP, 250))
+            expect_page("face")
+            ask(">app.launcher", wait=0.6)
+            x, y = on_screen("Pomodoro")
+            scene("pomodoro open", f">press={x},{y}")
+            expect_app("running", "pomodoro")
+            scene("pomodoro back", stroke(SWIPE_RIGHT, DRAG_MS))
+            expect_app("launcher")
+            ask(">app.stop", wait=0.6)
+            expect_app("idle")
+        if args.daily:
+            return
+        print("Temporarily installing Focus and launcher workloads for the full benchmark", file=sys.stderr)
         with temporary_app(app, "bench-focus", "Focus", BUILD / "pomodoro.wasm"):
             ask(">app.run=bench-focus", wait=2)
             expect_app("running", "bench-focus")
@@ -150,7 +174,9 @@ def main():
     finally:
         with fixtures:
             ask(">app.stop", wait=1)
-            ask(">page=face")
+            ask(">page=face", wait=0.3)
+        if inventory(app) != before:
+            raise RuntimeError("app inventory changed during benchmark")
 
 
 if __name__ == "__main__":
