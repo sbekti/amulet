@@ -656,6 +656,20 @@ menu "Muse"
             Montserrat 28, or Montserrat 48 where a board's overlay turns
             LV_FONT_MONTSERRAT_48 on (about 94 KB).
 
+    config MUSE_WATCH_UI
+        bool "Settings and the apps list as a watch's lists"
+        depends on MUSE_UI_PANEL_TYPE && MUSE_BOARD_WAVESHARE_S3_216
+        default n
+        help
+            Settings and the apps list built from one set of Wear OS
+            Material 3 list elements (components/muse/muse_watch_ui.h): the
+            list and its header, the pill button, the switch, the slider with
+            - and +, and Roboto Flex at Wear's type sizes (fonts/watch, made
+            for 480 px panels). The panel type's titles, labels and Status
+            lines take those fonts too, so its Montserrat ones go: about
+            18 KB less flash, and less PSRAM with SPIRAM_RODATA. The board's
+            overlay turns it on.
+
     choice MUSE_UI_LANGUAGE
         prompt "Language of the screen's own text"
         depends on MUSE_ENABLED && !MUSE_UI_FREEINK

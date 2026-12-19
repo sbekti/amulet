@@ -60,3 +60,7 @@ CONFIG_MUSE_APPS_NAV=y
 # (components/muse/muse_ambient_core.h).
 CONFIG_MUSE_AMBIENT=y
 CONFIG_MUSE_APP_SPEAKER=y
+
+# Settings and the apps list as a watch's lists, both from Wear OS Material 3's elements
+# (components/muse/muse_watch_ui.h): one look for every list.
+CONFIG_MUSE_WATCH_UI=y

@@ -65,6 +65,9 @@
 #include "muse_voice.h"
 #include "muse_wakeword_glue.h"
 #include "muse_wifi.h"
+#if CONFIG_MUSE_WATCH_UI
+#include "muse_watch_ui.h"
+#endif
 #include "network_proxy.h"
 #if CONFIG_MUSE_APP_VIEW
 #include "muse_app_view.h"
@@ -212,13 +215,34 @@ static void scale_geometry(void)
     lv_text_get_size(&nc, "Not connected", s_font_value, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
     int room = s_list_w - 2 * s_pad - s_icon_px - s_icon_gap - vgap - bt.x;
     s_bt_onoff = s_menu_factor > 1.0 && (nc.x > room || nc.x > s_value_w);
+#if CONFIG_MUSE_WATCH_UI
+    /* Wear OS's list instead (muse_watch_ui.h): its button, spacing and type. */
+    s_row_h = muse_watch_px(MUSE_WATCH_BUTTON_H);
+    s_radius = muse_watch_px(26);
+    s_gap = muse_watch_px(4);
+    s_pad = muse_watch_px(14);
+    s_icon_px = muse_watch_px(MUSE_WATCH_ICON);
+    s_icon_gap = muse_watch_px(MUSE_WATCH_ICON_SPACING);
+    s_list_w = w - 2 * (w * 52 / 1000);
+    s_font_title = muse_watch_font(MUSE_WATCH_TITLE);
+    s_font_label = muse_watch_font(MUSE_WATCH_LABEL);
+    s_font_value = muse_watch_font(MUSE_WATCH_SECONDARY);
+#endif
 }
 
+#if CONFIG_MUSE_WATCH_UI
+#define COLOR_TEXT MUSE_WATCH_ON_SURFACE
+#define COLOR_DIM MUSE_WATCH_ON_SURFACE_VARIANT
+#define COLOR_CARD MUSE_WATCH_SURFACE
+#define COLOR_CARD_PRESSED MUSE_WATCH_SURFACE_HIGH
+#define COLOR_ACCENT MUSE_WATCH_PRIMARY
+#else
 #define COLOR_TEXT 0xf2efff
 #define COLOR_DIM 0x8b84a8
 #define COLOR_CARD 0x1a1530
 #define COLOR_CARD_PRESSED 0x2e2552
 #define COLOR_ACCENT 0xa77dff
+#endif
 #define COLOR_OK 0x6ff0bf
 #define COLOR_WARN 0xffb45c
 #define COLOR_DANGER 0xff5c5c
@@ -399,6 +423,15 @@ static const lv_font_t *lang_font(const lv_font_t *font)
         font = &lv_font_montserrat_16;   /* unscii has no accented letters */
     }
 #endif
+#if CONFIG_MUSE_WATCH_UI
+    /* Every label in Wear's type: small text as a secondary label, the rest as a label. */
+    if (font == &lv_font_montserrat_14 || font == &lv_font_montserrat_16) {
+        return muse_watch_font(MUSE_WATCH_SECONDARY);
+    }
+    if (font == &lv_font_montserrat_20 || font == &lv_font_montserrat_28) {
+        return muse_watch_font(MUSE_WATCH_LABEL);
+    }
+#endif
     return muse_lang_montserrat(font);
 }
 
@@ -447,7 +480,14 @@ static lv_obj_t *label(lv_obj_t *parent, const lv_font_t *font, uint32_t color, 
 {
     char shown[SHOWN_MAX];
     lv_obj_t *l = lv_label_create(parent);
-    lv_obj_set_style_text_font(l, lang_font(font), 0);
+    font = lang_font(font);
+    lv_obj_set_style_text_font(l, font, 0);
+#if CONFIG_MUSE_WATCH_UI
+    muse_watch_text(l, font == s_font_title   ? MUSE_WATCH_TITLE
+                       : font == s_font_value ? MUSE_WATCH_SECONDARY
+                                              : MUSE_WATCH_LABEL);
+    lv_obj_set_style_text_font(l, font, 0);   /* a symbol font stays itself */
+#endif
     muse_theme_set_style_text_color(l, lv_color_hex(color), 0);
     text = T(text);
     lv_label_set_text(l, muse_lang_showable(text) || degree_only(text) ? text : muse_text_showable(text, shown, sizeof(shown)));
@@ -512,6 +552,28 @@ static void on_back(lv_event_t *e)
  */
 static lv_obj_t *page(lv_obj_t *tile, const char *title, bool back, lv_obj_t **list_out)
 {
+#if CONFIG_MUSE_WATCH_UI
+    /* Wear's list: the time, the title as its header, then the buttons. Back is the swipe right
+     * (and a tap on the title, for the bench's "back"). */
+    lv_obj_t *wp = lv_obj_create(tile);
+    lv_obj_remove_style_all(wp);
+    lv_obj_set_size(wp, lv_pct(100), lv_pct(100));
+    lv_obj_remove_flag(wp, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(wp, LV_OBJ_FLAG_HIDDEN);
+    catch_swipes(wp);
+    lv_obj_t *wlist = muse_watch_list(wp);
+    lv_obj_t *header = muse_watch_header(wlist);
+    lv_obj_t *wt = label(header, s_font_title, MUSE_WATCH_ON_BACKGROUND, title);
+    lv_obj_set_width(wt, lv_pct(100));
+    lv_label_set_long_mode(wt, LV_LABEL_LONG_MODE_WRAP);
+    if (back) {
+        lv_obj_add_flag(header, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_add_event_cb(header, on_back, LV_EVENT_CLICKED, NULL);
+        lv_obj_set_user_data(wp, header);   /* the bench's "back" (named()) */
+    }
+    *list_out = wlist;
+    return wp;
+#endif
     /* Flat short panels, and ones too narrow for the column, get tighter rows. */
     const bool compact = !muse_board->round && (muse_board->height <= 240 || muse_board->width < 300);
     const int list_top = compact ? (back ? 48 : 36) : s_list_top;
@@ -560,6 +622,10 @@ static lv_obj_t *page(lv_obj_t *tile, const char *title, bool back, lv_obj_t **l
 
 static lv_obj_t *card(lv_obj_t *list, bool clickable)
 {
+#if CONFIG_MUSE_WATCH_UI
+    (void)clickable;
+    return muse_watch_button(list, MUSE_WATCH_ICON);
+#endif
     lv_obj_t *c = clickable ? lv_button_create(list) : lv_obj_create(list);
     lv_obj_remove_style_all(c);
     lv_obj_set_size(c, lv_pct(100), s_row_h);
@@ -611,12 +677,32 @@ static void center_row_caps(lv_obj_t *t, lv_obj_t *v, int icon_h)
  * wraps rather than ends in "...", the cards growing with it (main's look). */
 static bool stacked_rows(void)
 {
+#if CONFIG_MUSE_WATCH_UI
+    return true;   /* Wear's button: its label, the value as a secondary label under it */
+#else
     return muse_board->width < 300;
+#endif
+}
+
+/* A stacked row's label or value: Montserrat 16, or Wear's label and secondary label. */
+static const lv_font_t *stacked_font(bool value)
+{
+#if CONFIG_MUSE_WATCH_UI
+    return value ? s_font_value : s_font_label;
+#else
+    (void)value;
+    return &lv_font_montserrat_16;
+#endif
 }
 
 /* Make a card grow with what it holds (stacked panels): at least min_h. */
 static void card_grows(lv_obj_t *c, int min_h)
 {
+#if CONFIG_MUSE_WATCH_UI
+    (void)c;
+    (void)min_h;
+    return;   /* Wear's button already grows with its labels, from 52 dp */
+#endif
     lv_obj_set_height(c, LV_SIZE_CONTENT);
     lv_obj_set_style_min_height(c, min_h, 0);
     lv_obj_set_style_pad_ver(c, 6, 0);
@@ -673,7 +759,7 @@ static lv_obj_t *stacked_row(lv_obj_t *list, const char *icon, bool img, muse_ic
     lv_obj_set_height(col, LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(col, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(col, 2, 0);
-    lv_obj_t *t = label(col, &lv_font_montserrat_16, COLOR_TEXT, text);
+    lv_obj_t *t = label(col, stacked_font(false), COLOR_TEXT, text);
     wraps(t, lv_pct(100));
     /* "Other network..." too long for its line: the line breaks at its last space, not inside the "..." (a '.' is
      * a place LVGL may break). */
@@ -683,7 +769,7 @@ static lv_obj_t *stacked_row(lv_obj_t *list, const char *icon, bool img, muse_ic
     if (n > 3 && !strcmp(shown + n - 3, "...") && space && n < SHOWN_MAX) {
         int room = s_list_w - 2 * s_pad - (img ? s_icon_px + s_icon_gap : icon ? 20 + s_icon_gap : 0);
         lv_point_t sz;
-        lv_text_get_size(&sz, shown, &lv_font_montserrat_16, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        lv_text_get_size(&sz, shown, stacked_font(false), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
         if (sz.x > room) {
             char broken[SHOWN_MAX];
             memcpy(broken, shown, n + 1);
@@ -692,7 +778,7 @@ static lv_obj_t *stacked_row(lv_obj_t *list, const char *icon, bool img, muse_ic
         }
     }
     if (value_out) {
-        *value_out = label(col, &lv_font_montserrat_16, COLOR_DIM, "");
+        *value_out = label(col, stacked_font(true), COLOR_DIM, "");
         wraps(*value_out, lv_pct(100));
     }
     if (cb) {
@@ -782,10 +868,50 @@ static lv_obj_t *icon_row(lv_obj_t *list, muse_icon_t icon, const char *text, lv
     return icon_row_line(list, icon, text, value_out, cb, user);
 }
 
+/* One of a list's choices: a row with a check mark, or Wear's RadioButton. set_check() marks it. */
+static lv_obj_t *choice_row(lv_obj_t *list, const char *text, lv_obj_t **check_out, lv_event_cb_t cb, void *user)
+{
+#if CONFIG_MUSE_WATCH_UI
+    lv_obj_t *c = card(list, true);
+    lv_obj_t *t = label(c, s_font_label, COLOR_TEXT, text);
+    lv_obj_set_flex_grow(t, 1);
+    wraps(t, 1);
+    *check_out = muse_watch_radio(c);
+    lv_obj_add_event_cb(c, cb, LV_EVENT_CLICKED, user);
+    return c;
+#else
+    lv_obj_t *c = row(list, NULL, text, check_out, cb, user);
+    muse_theme_set_style_text_color(*check_out, lv_color_hex(COLOR_ACCENT), 0);
+    return c;
+#endif
+}
+
+static void set_check(lv_obj_t *check, bool on)
+{
+#if CONFIG_MUSE_WATCH_UI
+    muse_watch_radio_set(check, on);
+#else
+    set_text(check, on ? LV_SYMBOL_OK : "");
+#endif
+}
+
 static lv_obj_t *switch_row(lv_obj_t *list, const char *text, bool on, lv_event_cb_t cb)
 {
+#if CONFIG_MUSE_WATCH_UI
+    lv_obj_t *wc = card(list, true);
+    lv_obj_t *wt = label(wc, s_font_label, COLOR_TEXT, text);
+    lv_obj_set_flex_grow(wt, 1);
+    wraps(wt, 1);   /* its width: the flex grow's */
+    lv_obj_t *wsw = lv_switch_create(wc);
+    if (on) {
+        lv_obj_add_state(wsw, LV_STATE_CHECKED);
+    }
+    muse_watch_switch(wc, wsw);
+    lv_obj_add_event_cb(wsw, cb, LV_EVENT_VALUE_CHANGED, NULL);
+    return wsw;
+#endif
     lv_obj_t *c = card(list, false);
-    lv_obj_t *t = label(c, stacked_rows() ? &lv_font_montserrat_16 : s_font_label, COLOR_TEXT, text);
+    lv_obj_t *t = label(c, stacked_rows() ? stacked_font(false) : s_font_label, COLOR_TEXT, text);
     lv_obj_set_flex_grow(t, 1);
     lv_obj_t *sw = lv_switch_create(c);
     lv_obj_set_size(sw, 60, 32);
@@ -808,7 +934,7 @@ static lv_obj_t *button(lv_obj_t *list, const char *text, uint32_t color, lv_eve
     lv_obj_t *b = card(list, true);
     lv_obj_set_flex_align(b, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     /* A grown list (the millimeter minimums) sets its buttons at the label size. */
-    lv_obj_t *l = label(b, stacked_rows()      ? &lv_font_montserrat_16
+    lv_obj_t *l = label(b, stacked_rows()      ? stacked_font(false)
                            : s_menu_factor > 1.0 ? s_font_label
                                                  : &lv_font_montserrat_20,
                         color, text);
@@ -828,6 +954,25 @@ static lv_obj_t *button(lv_obj_t *list, const char *text, uint32_t color, lv_eve
 static lv_obj_t *slider(lv_obj_t *list, const char *text, int lo, int hi, int value, lv_obj_t **value_out,
                         lv_event_cb_t cb)
 {
+#if CONFIG_MUSE_WATCH_UI
+    /* The label and its value, then Wear's Slider: - and + in tenths, or each step of a short range. */
+    lv_obj_t *head = lv_obj_create(list);
+    lv_obj_remove_style_all(head);
+    lv_obj_set_size(head, lv_pct(100), LV_SIZE_CONTENT);
+    lv_obj_set_style_pad_hor(head, s_pad, 0);
+    lv_obj_set_style_pad_top(head, muse_watch_px(8), 0);
+    lv_obj_set_flex_flow(head, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(head, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
+    lv_obj_remove_flag(head, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    label(head, s_font_label, COLOR_TEXT, text);
+    *value_out = label(head, s_font_value, COLOR_DIM, "");
+    lv_obj_t *ws = muse_watch_slider(list, lo, hi, value, hi - lo <= 8 ? hi - lo : 10);
+    lv_obj_add_event_cb(ws, cb, LV_EVENT_VALUE_CHANGED, NULL);
+    lv_obj_add_event_cb(ws, cb, LV_EVENT_RELEASED, NULL);
+    lv_obj_add_event_cb(ws, cb, LV_EVENT_READY, NULL);
+    lv_obj_add_event_cb(ws, cb, LV_EVENT_PRESS_LOST, NULL);
+    return ws;
+#endif
     lv_obj_t *c = lv_obj_create(list);
     lv_obj_remove_style_all(c);
     lv_obj_set_size(c, lv_pct(100), LV_SIZE_CONTENT);
@@ -888,10 +1033,10 @@ static lv_obj_t *info_row(lv_obj_t *list, const char *text)
         lv_obj_set_flex_align(c, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
         lv_obj_set_style_pad_ver(c, 6, 0);
         lv_obj_set_style_pad_row(c, 2, 0);
-        lv_obj_t *t = label(c, &lv_font_montserrat_16, COLOR_DIM, text);
+        lv_obj_t *t = label(c, stacked_font(true), COLOR_DIM, text);
         lv_obj_set_width(t, lv_pct(100));
         lv_label_set_long_mode(t, LV_LABEL_LONG_MODE_WRAP);
-        lv_obj_t *v = label(c, &lv_font_montserrat_16, COLOR_TEXT, "");
+        lv_obj_t *v = label(c, stacked_font(false), COLOR_TEXT, "");
         lv_obj_set_width(v, lv_pct(100));
         lv_label_set_long_mode(v, LV_LABEL_LONG_MODE_WRAP);
         return v;
@@ -1918,6 +2063,12 @@ static void on_photo_sw(lv_event_t *e)
 
 /* A drag the slider lost before its release (a card came up, or the list took the touch: PRESS_LOST) saves nothing:
  * the slider goes back to the saved value, and so does what the drag changed live. */
+/* A slider's change is done: the end of a drag, or a step of the watch slider's - or +. */
+static bool slider_done(lv_event_t *e)
+{
+    return lv_event_get_code(e) == LV_EVENT_RELEASED || lv_event_get_code(e) == LV_EVENT_READY;
+}
+
 static bool drag_lost(lv_event_t *e, lv_obj_t *s, int saved)
 {
     if (lv_event_get_code(e) != LV_EVENT_PRESS_LOST) {
@@ -1929,10 +2080,10 @@ static bool drag_lost(lv_event_t *e, lv_obj_t *s, int saved)
 
 static void on_volume(lv_event_t *e)
 {
-    s_vol_live = !drag_lost(e, s_vol_sl, muse_settings_volume()) && lv_event_get_code(e) != LV_EVENT_RELEASED;
+    s_vol_live = !drag_lost(e, s_vol_sl, muse_settings_volume()) && !slider_done(e);
     int v = lv_slider_get_value(s_vol_sl);
     set_val(s_vol_val, "%d%%", v);
-    if (lv_event_get_code(e) == LV_EVENT_RELEASED) {
+    if (slider_done(e)) {
         muse_settings_set_volume(v);
         muse_voice_request_chirp();
     } else {
@@ -1943,10 +2094,10 @@ static void on_volume(lv_event_t *e)
 static void on_gain(lv_event_t *e)
 {
     bool lost = drag_lost(e, s_gain_sl, muse_settings_mic_gain() / 3);
-    s_gain_live = !lost && lv_event_get_code(e) != LV_EVENT_RELEASED;
+    s_gain_live = !lost && !slider_done(e);
     int db = lv_slider_get_value(s_gain_sl) * 3;
     set_val(s_gain_val, "%d dB", db);
-    if (lv_event_get_code(e) == LV_EVENT_RELEASED) {
+    if (slider_done(e)) {
         muse_settings_set_mic_gain(db);
     } else {
         muse_audio_set_mic_gain(lost ? muse_audio_mic_gain() : db);   /* lost: the gain in use before the drag */
@@ -1958,7 +2109,7 @@ static void on_bright(lv_event_t *e)
     bool lost = drag_lost(e, s_bright_sl, muse_settings_brightness());
     int v = lv_slider_get_value(s_bright_sl);
     set_val(s_bright_val, "%d%%", v);
-    if (lv_event_get_code(e) == LV_EVENT_RELEASED) {
+    if (slider_done(e)) {
         muse_settings_set_brightness(v);
     } else {
         muse_ui_preview_brightness(lost ? -1 : v);   /* lost: the preview ends, the screen's own level as it is */
@@ -1982,7 +2133,7 @@ static void on_text_size(lv_event_t *e)
     drag_lost(e, s_text_sl, muse_settings_text_size());
     int v = lv_slider_get_value(s_text_sl);
     set_text(s_text_val, TEXT_SIZE_NAMES[v]);
-    if (lv_event_get_code(e) == LV_EVENT_RELEASED) {
+    if (slider_done(e)) {
         muse_settings_set_text_size(v);   /* the face picks it up on its next frame */
     }
 }
@@ -2134,10 +2285,10 @@ static void tick_rotation(void)
     bool fixed = true;
 #if CONFIG_MUSE_AUTO_ROTATE
     fixed = !muse_settings_rotation_auto();
-    set_text(s_rot_auto_check, fixed ? "" : LV_SYMBOL_OK);
+    set_check(s_rot_auto_check, !(fixed));
 #endif
     for (int i = 0; i < 4; i++) {   /* the turn it runs, which a panel that refused the saved one leaves upright */
-        set_text(s_rot_checks[i], fixed && i == muse_ui_rotation() ? LV_SYMBOL_OK : "");
+        set_check(s_rot_checks[i], fixed && i == muse_ui_rotation());
     }
 }
 
@@ -2302,17 +2453,14 @@ static void build_sleep_page(lv_obj_t *tile)
     }
     note(list, "Screen timeout");
     for (int i = 0; i < SLEEP_COUNT; i++) {
-        s_sleep_rows[i] = row(list, NULL, SLEEP_NAMES[i], &s_sleep_checks[i], on_sleep_choice,
-                              (void *)(intptr_t)i);
-        muse_theme_set_style_text_color(s_sleep_checks[i], lv_color_hex(COLOR_ACCENT), 0);
+        s_sleep_rows[i] = choice_row(list, SLEEP_NAMES[i], &s_sleep_checks[i], on_sleep_choice, (void *)(intptr_t)i);
     }
     button(list, LV_SYMBOL_EYE_CLOSE "  Sleep now", COLOR_ACCENT, on_sleep_now, NULL);
     s_chg_shown = -1;
     if (muse_board->charged != MUSE_CHARGED_NONE) {
         note(list, "Sleep when charged");
         for (int i = 0; i < 2; i++) {
-            s_chg_rows[i] = row(list, NULL, CHARGED_NAMES[i], &s_chg_checks[i], on_charged_choice, (void *)(intptr_t)i);
-            muse_theme_set_style_text_color(s_chg_checks[i], lv_color_hex(COLOR_ACCENT), 0);
+            s_chg_rows[i] = choice_row(list, CHARGED_NAMES[i], &s_chg_checks[i], on_charged_choice, (void *)(intptr_t)i);
         }
         note(list, muse_board->charged == MUSE_CHARGED_DONE
                        ? "Never keeps a lit screen on from when the charger reports full until USB is unplugged."
@@ -2322,12 +2470,10 @@ static void build_sleep_page(lv_obj_t *tile)
     if (muse_board->set_rotation) {
         note(list, "Rotation");
 #if CONFIG_MUSE_AUTO_ROTATE
-        row(list, NULL, "Auto", &s_rot_auto_check, on_rotation_auto, NULL);
-        muse_theme_set_style_text_color(s_rot_auto_check, lv_color_hex(COLOR_ACCENT), 0);
+        choice_row(list, "Auto", &s_rot_auto_check, on_rotation_auto, NULL);
 #endif
         for (int i = 0; i < 4; i++) {
-            row(list, NULL, ROTATION_NAMES[i], &s_rot_checks[i], on_rotation_choice, (void *)(intptr_t)i);
-            muse_theme_set_style_text_color(s_rot_checks[i], lv_color_hex(COLOR_ACCENT), 0);
+            choice_row(list, ROTATION_NAMES[i], &s_rot_checks[i], on_rotation_choice, (void *)(intptr_t)i);
         }
         tick_rotation();
     }
@@ -2357,7 +2503,7 @@ static void tick_sleep(void)
     tick_rotation();
     int cur = muse_settings_sleep_s();
     for (int i = 0; i < SLEEP_COUNT; i++) {
-        set_text(s_sleep_checks[i], SLEEP_CHOICES[i] == cur ? LV_SYMBOL_OK : "");
+        set_check(s_sleep_checks[i], SLEEP_CHOICES[i] == cur);
         if (muse_board->epaper && cur != s_sleep_shown) {
             muse_theme_set_style_bg_color(s_sleep_rows[i],
                                       lv_color_hex(SLEEP_CHOICES[i] == cur ? COLOR_CARD_PRESSED : COLOR_CARD), 0);
@@ -2369,7 +2515,7 @@ static void tick_sleep(void)
     }
     int chg = muse_settings_sleep_when_charged() ? 0 : 1;
     for (int i = 0; i < 2; i++) {
-        set_text(s_chg_checks[i], i == chg ? LV_SYMBOL_OK : "");
+        set_check(s_chg_checks[i], i == chg);
         if (muse_board->epaper && chg != s_chg_shown) {
             lv_obj_set_style_bg_color(s_chg_rows[i], lv_color_hex(i == chg ? COLOR_CARD_PRESSED : COLOR_CARD), 0);
         }
@@ -2405,14 +2551,11 @@ static void build_face_page(lv_obj_t *tile)
 {
     lv_obj_t *list;
     s_facep = page(tile, "Watch face", true, &list);
-    s_face_rows[0] = row(list, NULL, "Pixel Muse", &s_face_checks[0], on_face_choice, (void *)(intptr_t)0);
+    s_face_rows[0] = choice_row(list, "Pixel Muse", &s_face_checks[0], on_face_choice, (void *)(intptr_t)0);
     char name[48];
     muse_link_face_label(name, sizeof(name));
-    s_face_rows[1] = row(list, NULL, name, &s_face_checks[1], on_face_choice, (void *)(intptr_t)1);
+    s_face_rows[1] = choice_row(list, name, &s_face_checks[1], on_face_choice, (void *)(intptr_t)1);
     s_face_avatar_lbl = row_label(s_face_rows[1]);
-    for (int i = 0; i < 2; i++) {
-        lv_obj_set_style_text_color(s_face_checks[i], lv_color_hex(COLOR_ACCENT), 0);
-    }
     s_face_size = row(list, NULL, "Size", &s_face_size_val, on_face_size, NULL);
 }
 
@@ -2422,8 +2565,8 @@ static void tick_face(void)
         return;
     }
     bool avatar = muse_link_face_avatar_picked();
-    set_text(s_face_checks[0], avatar ? "" : LV_SYMBOL_OK);
-    set_text(s_face_checks[1], avatar ? LV_SYMBOL_OK : "");
+    set_check(s_face_checks[0], !(avatar));
+    set_check(s_face_checks[1], avatar);
     char name[48];
     muse_link_face_label(name, sizeof(name));
     set_text(s_face_avatar_lbl, name);
@@ -2440,7 +2583,7 @@ static void tick_talk(void)
 {
     muse_talk_mode_t mode = muse_settings_talk_mode();
     for (int i = 0; i < 3; i++) {
-        set_text(s_talk_checks[i], (int)mode == i ? LV_SYMBOL_OK : "");
+        set_check(s_talk_checks[i], (int)mode == i);
     }
     if (s_haptics_sw && muse_settings_haptics() != lv_obj_has_state(s_haptics_sw, LV_STATE_CHECKED)) {
         lv_obj_set_state(s_haptics_sw, LV_STATE_CHECKED, muse_settings_haptics());
@@ -2463,8 +2606,7 @@ static void build_talk_page(lv_obj_t *tile)
     lv_obj_t *list;
     s_talk = page(tile, "Talk", true, &list);
     for (int i = 0; i < 3; i++) {
-        row(list, NULL, TALK_NAMES[i], &s_talk_checks[i], on_talk_choice, (void *)(intptr_t)i);
-        lv_obj_set_style_text_color(s_talk_checks[i], lv_color_hex(COLOR_ACCENT), 0);
+        choice_row(list, TALK_NAMES[i], &s_talk_checks[i], on_talk_choice, (void *)(intptr_t)i);
     }
     char text[128];
     snprintf(text, sizeof(text), "Hold Muse on the screen, or the %s button, to talk.", muse_board->talk_button);
@@ -2605,7 +2747,7 @@ static void tick_pass_lock(void)
 {
     muse_pass_lock_t m = muse_passcode_lock_mode();
     for (int i = 0; i < 2; i++) {
-        set_text(s_pass_lock_checks[i], (int)m == i ? LV_SYMBOL_OK : "");
+        set_check(s_pass_lock_checks[i], (int)m == i);
     }
 }
 
@@ -2621,8 +2763,7 @@ static void build_pass_lock_page(lv_obj_t *tile)
     s_pass_lockp = page(tile, "Lock", true, &list);
     static const char *const NAMES[] = { "Screen off", "After 5 min" };
     for (int i = 0; i < 2; i++) {
-        s_pass_lock_rows[i] = row(list, NULL, NAMES[i], &s_pass_lock_checks[i], on_pass_lock_choice, (void *)(intptr_t)i);
-        lv_obj_set_style_text_color(s_pass_lock_checks[i], lv_color_hex(COLOR_ACCENT), 0);
+        s_pass_lock_rows[i] = choice_row(list, NAMES[i], &s_pass_lock_checks[i], on_pass_lock_choice, (void *)(intptr_t)i);
     }
     tick_pass_lock();
 }

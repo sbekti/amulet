@@ -1,0 +1,491 @@
+#include "muse_watch_ui.h"
+
+#include <stdio.h>
+#include <string.h>
+#include <time.h>
+
+#include "muse_board.h"
+#include "muse_clock.h"
+
+#define REFERENCE_DP 240       /* the panel's short side, as a large watch */
+#define MARGIN_PERMILLE 52     /* a list's side margins: 5.2 % of the screen */
+#define TITLE_PERMILLE 73      /* a header's own margins, so its text doesn't clip: 7.3 % more */
+#define EDGE 2                 /* PaddingDefaults.edgePadding: the time's and the indicator's gap to the edge */
+#define TIME_COLOR 0xc6c6c6    /* OnBackground at luminance 80: the time, the indicator */
+#define TRACK_COLOR 0x303030   /* ... at 20: the indicator's track */
+#define INDICATOR_H 50         /* ScrollIndicator: its track, on a large screen */
+#define INDICATOR_W 6
+#define THUMB_MIN_PERCENT 30   /* the thumb's share of the track: what's on screen, within these */
+#define THUMB_MAX_PERCENT 70
+#define SWITCH_W 32            /* SwitchButton's switch: its track */
+#define SWITCH_H 22
+#define SWITCH_BORDER 2
+#define THUMB_OFF 12           /* its thumb's diameter, off and on */
+#define THUMB_ON 18
+#define CONTROL_SPACING 6      /* a switch's or radio's gap to the labels */
+#define RADIO 24               /* RadioButton's control: a 9 dp ring, 2 dp wide, a 5 dp dot */
+#define RADIO_RING 9
+#define RADIO_STROKE 2
+#define RADIO_DOT 5
+#define CONTROL_MS 150
+
+static int short_side(void)
+{
+    return muse_board->width < muse_board->height ? muse_board->width : muse_board->height;
+}
+
+int muse_watch_px(int dp)
+{
+    return (dp * short_side() + REFERENCE_DP / 2) / REFERENCE_DP;
+}
+
+/* ---- Type (TypeScaleTokens: Roboto Flex; sizes in sp, 1 sp = 1 dp) ---- */
+
+LV_FONT_DECLARE(muse_font_watch_title_480);
+LV_FONT_DECLARE(muse_font_watch_label_480);
+LV_FONT_DECLARE(muse_font_watch_secondary_480);
+LV_FONT_DECLARE(muse_font_watch_time_480);
+
+static const struct {
+    const lv_font_t *font, *symbols;
+    int line_dp;
+} TEXT[] = {
+    [MUSE_WATCH_TITLE] = { &muse_font_watch_title_480, &lv_font_montserrat_28, 18 },
+    [MUSE_WATCH_LABEL] = { &muse_font_watch_label_480, &lv_font_montserrat_28, 18 },
+    [MUSE_WATCH_SECONDARY] = { &muse_font_watch_secondary_480, &lv_font_montserrat_20, 16 },
+    [MUSE_WATCH_TIME] = { &muse_font_watch_time_480, NULL, 18 },
+};
+
+const lv_font_t *muse_watch_font(muse_watch_text_t text)
+{
+    static lv_font_t fonts[sizeof(TEXT) / sizeof(TEXT[0])];
+    if (!fonts[text].get_glyph_dsc) {
+        fonts[text] = *TEXT[text].font;
+        fonts[text].fallback = TEXT[text].symbols;
+    }
+    return &fonts[text];
+}
+
+void muse_watch_text(lv_obj_t *label, muse_watch_text_t text)
+{
+    const lv_font_t *font = muse_watch_font(text);
+    int space = muse_watch_px(TEXT[text].line_dp) - lv_font_get_line_height(font);
+    lv_obj_set_style_text_font(label, font, 0);
+    lv_obj_set_style_text_line_space(label, space > 0 ? space : 0, 0);
+    lv_obj_set_style_text_letter_space(label, 1, 0);   /* 0.4 sp */
+}
+
+/* ---- The list: TimeText above it, ScrollIndicator beside it ---- */
+
+/* The phone's time, as the home shows it; nothing until the phone has set the clock. */
+static void time_tick(lv_timer_t *t)
+{
+    lv_obj_t *label = lv_timer_get_user_data(t);
+    struct tm tm;
+    char text[8] = "";
+    if (muse_clock_local(&tm)) {
+        int h = muse_clock_24h() ? tm.tm_hour : tm.tm_hour % 12 ? tm.tm_hour % 12 : 12;
+        snprintf(text, sizeof(text), muse_clock_24h() ? "%02d:%02d" : "%d:%02d", h, tm.tm_min);
+    }
+    if (strcmp(lv_label_get_text(label), text) != 0) {
+        lv_label_set_text(label, text);
+    }
+}
+
+static void on_time_deleted(lv_event_t *e)
+{
+    lv_timer_delete(lv_event_get_user_data(e));
+}
+
+static void add_time(lv_obj_t *list)
+{
+    lv_obj_t *l = lv_label_create(list);
+    muse_watch_text(l, MUSE_WATCH_TIME);
+    lv_obj_set_style_text_color(l, lv_color_hex(TIME_COLOR), 0);
+    lv_obj_set_style_min_height(l, lv_font_get_line_height(muse_watch_font(MUSE_WATCH_TIME)), 0);
+    lv_obj_set_style_margin_top(l, muse_watch_px(EDGE), 0);
+    lv_label_set_text(l, "");
+    lv_timer_t *t = lv_timer_create(time_tick, 1000, l);
+    time_tick(t);
+    lv_obj_add_event_cb(l, on_time_deleted, LV_EVENT_DELETE, t);
+}
+
+static void on_list_scroll(lv_event_t *e)
+{
+    lv_obj_t *list = lv_event_get_current_target(e);
+    lv_obj_t *track = lv_event_get_user_data(e);
+    int top = lv_obj_get_scroll_top(list), range = top + lv_obj_get_scroll_bottom(list);
+    if (range <= 0) {
+        lv_obj_add_flag(track, LV_OBJ_FLAG_HIDDEN);
+        return;
+    }
+    int view = lv_obj_get_height(list), track_h = lv_obj_get_height(track);
+    int percent = view * 100 / (view + range);
+    percent = percent < THUMB_MIN_PERCENT ? THUMB_MIN_PERCENT : percent > THUMB_MAX_PERCENT ? THUMB_MAX_PERCENT : percent;
+    int thumb_h = track_h * percent / 100;
+    int y = (track_h - thumb_h) * (top < 0 ? 0 : top > range ? range : top) / range;
+    lv_obj_t *thumb = lv_obj_get_child(track, 0);
+    lv_obj_set_height(thumb, thumb_h);
+    lv_obj_set_y(thumb, y);
+    lv_obj_remove_flag(track, LV_OBJ_FLAG_HIDDEN);
+}
+
+static void add_indicator(lv_obj_t *parent, lv_obj_t *list)
+{
+    lv_obj_t *track = lv_obj_create(parent);
+    lv_obj_remove_style_all(track);
+    lv_obj_set_size(track, muse_watch_px(INDICATOR_W), muse_watch_px(INDICATOR_H));
+    lv_obj_align(track, LV_ALIGN_RIGHT_MID, -muse_watch_px(EDGE), 0);
+    lv_obj_set_style_radius(track, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_opa(track, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(track, lv_color_hex(TRACK_COLOR), 0);
+    lv_obj_add_flag(track, LV_OBJ_FLAG_IGNORE_LAYOUT | LV_OBJ_FLAG_HIDDEN);
+    lv_obj_remove_flag(track, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_t *thumb = lv_obj_create(track);
+    lv_obj_remove_style_all(thumb);
+    lv_obj_set_width(thumb, lv_pct(100));
+    lv_obj_set_style_radius(thumb, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_opa(thumb, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(thumb, lv_color_hex(TIME_COLOR), 0);
+    lv_obj_remove_flag(thumb, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(list, on_list_scroll, LV_EVENT_SCROLL, track);
+    lv_obj_add_event_cb(list, on_list_scroll, LV_EVENT_LAYOUT_CHANGED, track);
+}
+
+lv_obj_t *muse_watch_list(lv_obj_t *parent)
+{
+    lv_obj_t *list = lv_obj_create(parent);
+    lv_obj_remove_style_all(list);
+    lv_obj_set_size(list, lv_pct(100), lv_pct(100));
+    lv_obj_set_style_pad_hor(list, short_side() * MARGIN_PERMILLE / 1000, 0);
+    lv_obj_set_style_pad_row(list, muse_watch_px(4), 0);
+    lv_obj_set_style_pad_bottom(list, muse_board->height / 4, 0);
+    lv_obj_set_flex_flow(list, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(list, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_scroll_dir(list, LV_DIR_VER);
+    lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_OFF);
+    add_time(list);
+    add_indicator(parent, list);
+    return list;
+}
+
+lv_obj_t *muse_watch_header(lv_obj_t *list)
+{
+    lv_obj_t *h = lv_obj_create(list);
+    lv_obj_remove_style_all(h);
+    lv_obj_set_size(h, lv_pct(100), LV_SIZE_CONTENT);
+    lv_obj_set_style_min_height(h, muse_watch_px(48), 0);
+    lv_obj_set_style_pad_top(h, muse_watch_px(16), 0);
+    lv_obj_set_style_pad_bottom(h, muse_watch_px(12), 0);
+    lv_obj_set_style_pad_hor(h, short_side() * TITLE_PERMILLE / 1000, 0);
+    lv_obj_set_flex_flow(h, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(h, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_text_align(h, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_remove_flag(h, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    return h;
+}
+
+/* ---- Button, SwitchButton, RadioButton ---- */
+
+/* 52 dp, or taller when its labels wrap. LVGL tops the row of a content-sized flex row, so the
+ * height is set here, after layout, rather than left to LV_SIZE_CONTENT and a minimum. */
+static void on_button_layout(lv_event_t *e)
+{
+    lv_obj_t *b = lv_event_get_current_target(e);
+    int tallest = 0;
+    for (uint32_t i = 0; i < lv_obj_get_child_count(b); i++) {
+        int h = lv_obj_get_height(lv_obj_get_child(b, i));
+        tallest = h > tallest ? h : tallest;
+    }
+    int need = tallest + lv_obj_get_style_pad_top(b, 0) + lv_obj_get_style_pad_bottom(b, 0);
+    int h = need > muse_watch_px(MUSE_WATCH_BUTTON_H) ? need : muse_watch_px(MUSE_WATCH_BUTTON_H);
+    if (lv_obj_get_height(b) != h) {
+        lv_obj_set_height(b, h);
+    }
+}
+
+lv_obj_t *muse_watch_button(lv_obj_t *list, int icon_dp)
+{
+    lv_obj_t *b = lv_obj_create(list);
+    lv_obj_remove_style_all(b);
+    lv_obj_set_size(b, lv_pct(100), muse_watch_px(MUSE_WATCH_BUTTON_H));
+    lv_obj_add_event_cb(b, on_button_layout, LV_EVENT_LAYOUT_CHANGED, NULL);
+    lv_obj_set_style_radius(b, muse_watch_px(26), 0);   /* CornerLarge: a pill at one line */
+    lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(b, lv_color_hex(MUSE_WATCH_SURFACE), 0);
+    lv_obj_set_style_bg_color(b, lv_color_hex(MUSE_WATCH_SURFACE_HIGH), LV_STATE_PRESSED);
+    lv_obj_set_style_bg_color(b, lv_color_hex(MUSE_WATCH_PRIMARY_CONTAINER), LV_STATE_CHECKED);
+    lv_obj_set_style_pad_left(b, muse_watch_px(icon_dp >= MUSE_WATCH_ICON_LARGE ? 12 : 14), 0);
+    lv_obj_set_style_pad_right(b, muse_watch_px(14), 0);
+    lv_obj_set_style_pad_ver(b, muse_watch_px(6), 0);
+    lv_obj_set_style_pad_column(b, muse_watch_px(MUSE_WATCH_ICON_SPACING), 0);
+    lv_obj_set_flex_flow(b, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(b, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_remove_flag(b, LV_OBJ_FLAG_SCROLLABLE);
+    return b;
+}
+
+/* A switch's or radio's gap to the labels before it (the button's column gap is the icon's). */
+static void control_gap(lv_obj_t *control)
+{
+    lv_obj_set_style_margin_left(control, muse_watch_px(CONTROL_SPACING) - muse_watch_px(MUSE_WATCH_ICON_SPACING), 0);
+}
+
+static void line(lv_layer_t *layer, int x1, int y1, int x2, int y2, uint32_t color, lv_opa_t opa)
+{
+    lv_draw_line_dsc_t d;
+    lv_draw_line_dsc_init(&d);
+    d.color = lv_color_hex(color);
+    d.opa = opa;
+    d.width = muse_watch_px(2);
+    d.round_start = d.round_end = 1;
+    d.p1 = (lv_point_precise_t){ x1, y1 };
+    d.p2 = (lv_point_precise_t){ x2, y2 };
+    lv_draw_line(layer, &d);
+}
+
+/* The thumb's check mark, in the switch's Primary, while it's on. */
+static void on_switch_draw(lv_event_t *e)
+{
+    lv_obj_t *sw = lv_event_get_current_target(e);
+    if (!lv_obj_has_state(sw, LV_STATE_CHECKED)) {
+        return;
+    }
+    lv_area_t a;
+    lv_obj_get_coords(sw, &a);
+    int r = muse_watch_px(4);   /* the mark's half width, inside the 9 dp thumb */
+    int cx = a.x2 - lv_area_get_height(&a) / 2, cy = (a.y1 + a.y2) / 2;
+    line(lv_event_get_layer(e), cx - r, cy, cx - r / 3, cy + r * 2 / 3, MUSE_WATCH_PRIMARY, LV_OPA_COVER);
+    line(lv_event_get_layer(e), cx - r / 3, cy + r * 2 / 3, cx + r, cy - r * 2 / 3, MUSE_WATCH_PRIMARY, LV_OPA_COVER);
+}
+
+static void on_button_click(lv_event_t *e)
+{
+    lv_obj_t *sw = lv_event_get_user_data(e);
+    lv_obj_set_state(sw, LV_STATE_CHECKED, !lv_obj_has_state(sw, LV_STATE_CHECKED));
+    lv_obj_send_event(sw, LV_EVENT_VALUE_CHANGED, NULL);
+}
+
+/* However the switch turns (a tap, or the code setting it), its button follows. */
+static void on_switch_state(lv_event_t *e)
+{
+    lv_obj_t *sw = lv_event_get_current_target(e);
+    lv_obj_set_state(lv_event_get_user_data(e), LV_STATE_CHECKED, lv_obj_has_state(sw, LV_STATE_CHECKED));
+}
+
+void muse_watch_switch(lv_obj_t *button, lv_obj_t *sw)
+{
+    int h = muse_watch_px(SWITCH_H);
+    lv_obj_remove_style_all(sw);
+    lv_obj_set_size(sw, muse_watch_px(SWITCH_W), h);
+    control_gap(sw);
+    lv_obj_set_style_radius(sw, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_opa(sw, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(sw, lv_color_hex(MUSE_WATCH_SURFACE), 0);
+    lv_obj_set_style_bg_color(sw, lv_color_hex(MUSE_WATCH_PRIMARY), LV_STATE_CHECKED);
+    lv_obj_set_style_border_width(sw, muse_watch_px(SWITCH_BORDER), 0);
+    lv_obj_set_style_border_color(sw, lv_color_hex(MUSE_WATCH_OUTLINE), 0);
+    lv_obj_set_style_border_color(sw, lv_color_hex(MUSE_WATCH_PRIMARY), LV_STATE_CHECKED);
+    lv_obj_set_style_radius(sw, LV_RADIUS_CIRCLE, LV_PART_KNOB);
+    lv_obj_set_style_bg_opa(sw, LV_OPA_COVER, LV_PART_KNOB);
+    lv_obj_set_style_bg_color(sw, lv_color_hex(MUSE_WATCH_OUTLINE), LV_PART_KNOB);
+    lv_obj_set_style_bg_color(sw, lv_color_hex(MUSE_WATCH_PRIMARY_CONTAINER), LV_PART_KNOB | LV_STATE_CHECKED);
+    /* The knob is a square the switch's height, grown by its padding: shrunk here to the thumb. */
+    lv_obj_set_style_pad_all(sw, -(h - muse_watch_px(THUMB_OFF)) / 2, LV_PART_KNOB);
+    lv_obj_set_style_pad_all(sw, -(h - muse_watch_px(THUMB_ON)) / 2, LV_PART_KNOB | LV_STATE_CHECKED);
+    lv_obj_set_style_anim_duration(sw, CONTROL_MS, 0);
+    lv_obj_remove_flag(sw, LV_OBJ_FLAG_CLICKABLE);   /* the button is the control */
+    lv_obj_add_event_cb(sw, on_switch_draw, LV_EVENT_DRAW_MAIN_END, NULL);
+    lv_obj_add_event_cb(sw, on_switch_state, LV_EVENT_STATE_CHANGED, button);
+    lv_obj_add_event_cb(button, on_button_click, LV_EVENT_CLICKED, sw);
+    lv_obj_add_flag(button, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_state(button, LV_STATE_CHECKED, lv_obj_has_state(sw, LV_STATE_CHECKED));
+}
+
+/* The ring, and the dot while selected: Primary when selected, Outline when not. */
+static void on_radio_draw(lv_event_t *e)
+{
+    lv_obj_t *radio = lv_event_get_current_target(e);
+    bool on = lv_obj_has_state(radio, LV_STATE_CHECKED);
+    lv_area_t a;
+    lv_obj_get_coords(radio, &a);
+    int cx = (a.x1 + a.x2) / 2, cy = (a.y1 + a.y2) / 2;
+    lv_draw_arc_dsc_t ring;
+    lv_draw_arc_dsc_init(&ring);
+    ring.color = lv_color_hex(on ? MUSE_WATCH_PRIMARY : MUSE_WATCH_OUTLINE);
+    ring.width = muse_watch_px(RADIO_STROKE);
+    ring.center = (lv_point_t){ cx, cy };
+    ring.radius = muse_watch_px(RADIO_RING) + muse_watch_px(RADIO_STROKE) / 2;   /* the stroke's middle on 9 dp */
+    ring.start_angle = 0;
+    ring.end_angle = 360;
+    lv_draw_arc(lv_event_get_layer(e), &ring);
+    if (on) {
+        int r = muse_watch_px(RADIO_DOT);
+        lv_area_t dot = { cx - r, cy - r, cx + r - 1, cy + r - 1 };
+        lv_draw_rect_dsc_t d;
+        lv_draw_rect_dsc_init(&d);
+        d.bg_color = lv_color_hex(MUSE_WATCH_PRIMARY);
+        d.radius = LV_RADIUS_CIRCLE;
+        lv_draw_rect(lv_event_get_layer(e), &d, &dot);
+    }
+}
+
+lv_obj_t *muse_watch_radio(lv_obj_t *button)
+{
+    lv_obj_t *radio = lv_obj_create(button);
+    lv_obj_remove_style_all(radio);
+    lv_obj_set_size(radio, muse_watch_px(RADIO), muse_watch_px(RADIO));
+    control_gap(radio);
+    lv_obj_remove_flag(radio, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_event_cb(radio, on_radio_draw, LV_EVENT_DRAW_MAIN_END, NULL);
+    return radio;
+}
+
+void muse_watch_radio_set(lv_obj_t *radio, bool selected)
+{
+    lv_obj_set_state(radio, LV_STATE_CHECKED, selected);
+    lv_obj_set_state(lv_obj_get_parent(radio), LV_STATE_CHECKED, selected);
+    lv_obj_invalidate(radio);
+}
+
+/* ---- Slider (Wear's Slider: its control size, the bar's heights and separators) ---- */
+
+#define CONTROL 48            /* each of - and +, inside the 52 dp pill */
+#define BAR_SELECTED 12
+#define BAR_UNSELECTED 4
+#define SEPARATOR_R 2
+#define SEGMENT_PADDING 4
+#define MAX_SEGMENTS 8
+#define ICON_LENGTH 14        /* Material's remove and add: 14 dp strokes, 2 dp wide */
+
+static void fill(lv_layer_t *layer, const lv_area_t *a, uint32_t color, lv_opa_t opa)
+{
+    lv_draw_rect_dsc_t d;
+    lv_draw_rect_dsc_init(&d);
+    d.bg_color = lv_color_hex(color);
+    d.bg_opa = opa;
+    d.radius = LV_RADIUS_CIRCLE;
+    lv_draw_rect(layer, &d, a);
+}
+
+static int slider_steps(lv_obj_t *bar)
+{
+    return (int)(intptr_t)lv_obj_get_user_data(bar);
+}
+
+/* Drawn here rather than by lv_bar: the selected part is taller than the rest. */
+static void on_bar_draw(lv_event_t *e)
+{
+    lv_obj_t *bar = lv_event_get_current_target(e);
+    lv_layer_t *layer = lv_event_get_layer(e);
+    lv_area_t a;
+    lv_obj_get_coords(bar, &a);
+    int w = lv_area_get_width(&a), cy = (a.y1 + a.y2) / 2;
+    int lo = lv_slider_get_min_value(bar), hi = lv_slider_get_max_value(bar), v = lv_slider_get_value(bar);
+    float ratio = hi > lo ? (float)(v - lo) / (float)(hi - lo) : 0;
+    int segments = slider_steps(bar), r = muse_watch_px(SEPARATOR_R);
+    bool segmented = segments <= MAX_SEGMENTS;
+    int selected = segmented && ratio > 0 ? (int)((w + 2 * r) * ratio) + muse_watch_px(SEGMENT_PADDING) : (int)(w * ratio);
+    selected = selected > w ? w : selected;
+
+    int h = muse_watch_px(BAR_UNSELECTED);
+    lv_area_t rest = { a.x1 + selected, cy - h / 2, a.x2, cy - h / 2 + h - 1 };
+    if (rest.x1 <= rest.x2) {
+        fill(layer, &rest, MUSE_WATCH_BACKGROUND, LV_OPA_30);
+    }
+    h = muse_watch_px(BAR_SELECTED);
+    lv_area_t done = { a.x1, cy - h / 2, a.x1 + selected - 1, cy - h / 2 + h - 1 };
+    if (selected > 0) {
+        fill(layer, &done, MUSE_WATCH_PRIMARY, LV_OPA_COVER);
+    }
+    for (int i = 1; segmented && i < segments; i++) {
+        int x = a.x1 + i * (w + 2 * r) / segments - r;
+        bool on = (float)i / (float)segments <= ratio;
+        lv_area_t dot = { x - r, cy - r, x + r - 1, cy + r - 1 };
+        fill(layer, &dot, on ? MUSE_WATCH_PRIMARY_CONTAINER : MUSE_WATCH_PRIMARY, on ? LV_OPA_COVER : LV_OPA_50);
+    }
+}
+
+static bool is_plus(lv_obj_t *control)
+{
+    return lv_obj_get_index(control) > 0;   /* - is first, then the bar, then + */
+}
+
+/* - or +, dimmed at its end of the range (Wear's disabled content: 38 %). */
+static void on_control_draw(lv_event_t *e)
+{
+    lv_obj_t *c = lv_event_get_current_target(e);
+    lv_obj_t *bar = lv_obj_get_user_data(c);
+    int v = lv_slider_get_value(bar);
+    bool enabled = is_plus(c) ? v < lv_slider_get_max_value(bar) : v > lv_slider_get_min_value(bar);
+    lv_opa_t opa = enabled ? LV_OPA_COVER : LV_OPA_40;
+    lv_area_t a;
+    lv_obj_get_coords(c, &a);
+    int cx = (a.x1 + a.x2) / 2, cy = (a.y1 + a.y2) / 2, half = muse_watch_px(ICON_LENGTH) / 2;
+    line(lv_event_get_layer(e), cx - half, cy, cx + half, cy, MUSE_WATCH_ON_SURFACE, opa);
+    if (is_plus(c)) {
+        line(lv_event_get_layer(e), cx, cy - half, cx, cy + half, MUSE_WATCH_ON_SURFACE, opa);
+    }
+}
+
+static void on_control_click(lv_event_t *e)
+{
+    lv_obj_t *c = lv_event_get_current_target(e);
+    lv_obj_t *bar = lv_obj_get_user_data(c);
+    int lo = lv_slider_get_min_value(bar), hi = lv_slider_get_max_value(bar);
+    int step = (hi - lo) / slider_steps(bar);
+    int v = lv_slider_get_value(bar) + (is_plus(c) ? step : -step);
+    v = v < lo ? lo : v > hi ? hi : v;
+    if (v == lv_slider_get_value(bar)) {
+        return;
+    }
+    lv_slider_set_value(bar, v, LV_ANIM_OFF);
+    /* Not RELEASED: lv_slider would move the value to where this finger is. */
+    lv_obj_send_event(bar, LV_EVENT_VALUE_CHANGED, NULL);
+    lv_obj_send_event(bar, LV_EVENT_READY, NULL);
+}
+
+/* - and + dim at the ends, however the value moves. */
+static void on_bar_value(lv_event_t *e)
+{
+    lv_obj_invalidate(lv_obj_get_parent(lv_event_get_current_target(e)));
+}
+
+static lv_obj_t *control(lv_obj_t *pill, lv_obj_t *bar)
+{
+    lv_obj_t *c = lv_obj_create(pill);
+    lv_obj_remove_style_all(c);
+    lv_obj_set_size(c, muse_watch_px(CONTROL), muse_watch_px(CONTROL));
+    lv_obj_set_style_radius(c, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_color(c, lv_color_hex(MUSE_WATCH_SURFACE_HIGH), LV_STATE_PRESSED);
+    lv_obj_set_style_bg_opa(c, LV_OPA_COVER, LV_STATE_PRESSED);
+    lv_obj_remove_flag(c, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_user_data(c, bar);
+    lv_obj_add_event_cb(c, on_control_draw, LV_EVENT_DRAW_MAIN_END, NULL);
+    lv_obj_add_event_cb(c, on_control_click, LV_EVENT_CLICKED, NULL);
+    return c;
+}
+
+lv_obj_t *muse_watch_slider(lv_obj_t *list, int lo, int hi, int value, int steps)
+{
+    lv_obj_t *pill = muse_watch_button(list, 0);
+    lv_obj_remove_flag(pill, LV_OBJ_FLAG_CLICKABLE);   /* - and + are the controls */
+    lv_obj_set_style_pad_hor(pill, (muse_watch_px(MUSE_WATCH_BUTTON_H) - muse_watch_px(CONTROL)) / 2, 0);
+    lv_obj_set_style_pad_ver(pill, 0, 0);
+    lv_obj_set_style_pad_column(pill, 0, 0);
+
+    lv_obj_t *bar = lv_slider_create(pill);
+    lv_obj_remove_style_all(bar);   /* drawn in on_bar_draw */
+    lv_slider_set_range(bar, lo, hi);
+    lv_slider_set_value(bar, value, LV_ANIM_OFF);
+    lv_obj_set_user_data(bar, (void *)(intptr_t)(steps > 0 ? steps : 1));
+    lv_obj_set_height(bar, muse_watch_px(CONTROL));   /* a finger's height to drag; the bar is drawn in its middle */
+    lv_obj_set_flex_grow(bar, 1);
+    lv_obj_set_ext_click_area(bar, 0);   /* - and + keep their own taps */
+    lv_obj_add_event_cb(bar, on_bar_draw, LV_EVENT_DRAW_MAIN_END, NULL);
+    lv_obj_add_event_cb(bar, on_bar_value, LV_EVENT_VALUE_CHANGED, NULL);
+
+    lv_obj_move_to_index(control(pill, bar), 0);
+    control(pill, bar);
+    return bar;
+}

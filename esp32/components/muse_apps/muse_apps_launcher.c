@@ -48,6 +48,9 @@
 #include "muse_text.h"
 #if CONFIG_MUSE_APPS_NAV
 #include "muse_nav_core.h"
+#if CONFIG_MUSE_WATCH_UI
+#include "muse_watch_ui.h"
+#endif
 #include "muse_state.h"
 #endif
 
@@ -63,7 +66,13 @@
 #define COLOR_DIM 0x8E8E93
 #define COLOR_CHIP 0x2C2C2E    /* the selected row, Cancel, the Close row's disc */
 #define COLOR_DANGER 0xE5484D
+#if CONFIG_MUSE_WATCH_UI
+#define COLOR_PILL MUSE_WATCH_SURFACE   /* a row of the touch list (LIST_NAV): Wear's button */
+#define COLOR_PILL_PRESSED MUSE_WATCH_SURFACE_HIGH
+#else
 #define COLOR_PILL 0x1C1C1E   /* a row of the touch list (LIST_NAV) */
+#define COLOR_PILL_PRESSED COLOR_CHIP
+#endif
 #if CONFIG_MUSE_APPS_NAV
 #define LIST_NAV (L.touch)
 #define LIST_IDLE_S 30   /* as Settings' close (MENU_IDLE_CLOSE_MS) */
@@ -281,6 +290,11 @@ static void layout(void)
         L.row_h = 88;
         L.disc = 64;
     }
+#if CONFIG_MUSE_WATCH_UI
+    if (LIST_NAV) {
+        L.disc = muse_watch_px(MUSE_WATCH_ICON_LARGE);   /* each app's disc: Wear's large icon */
+    }
+#endif
 }
 
 static void look_of(const muse_apps_entry_t *app, look_t *look)
@@ -294,7 +308,8 @@ static void look_of(const muse_apps_entry_t *app, look_t *look)
     look->glyph = g >= 0 ? muse_apps_glyphs[g].strokes : NULL;
 }
 
-static lv_obj_t *add_row(int i, const char *name, const look_t *look, const char *initial)
+/* A row of the classic list, or of the touch list without the watch UI. */
+static lv_obj_t *plain_row(void)
 {
     lv_obj_t *r = lv_obj_create(s_list);
     lv_obj_remove_style_all(r);
@@ -308,14 +323,26 @@ static lv_obj_t *add_row(int i, const char *name, const look_t *look, const char
         lv_obj_set_style_radius(r, LV_RADIUS_CIRCLE, 0);
         lv_obj_set_style_bg_color(r, lv_color_hex(COLOR_PILL), 0);
         lv_obj_set_style_bg_opa(r, LV_OPA_COVER, 0);
-        lv_obj_set_style_bg_color(r, lv_color_hex(COLOR_CHIP), LV_STATE_PRESSED);
+        lv_obj_set_style_bg_color(r, lv_color_hex(COLOR_PILL_PRESSED), LV_STATE_PRESSED);
         lv_obj_set_style_pad_left(r, (L.row_h - L.disc) / 2, 0);
-        lv_obj_set_event_bubble(r, true);   /* its presses reach the list's swipe */
     } else {
         lv_obj_set_style_radius(r, L.small ? 3 : L.row_h / 4, 0);
         lv_obj_set_style_bg_color(r, lv_color_hex(COLOR_CHIP), 0);
         lv_obj_set_style_bg_opa(r, LV_OPA_TRANSP, 0);
         lv_obj_set_style_bg_opa(r, LV_OPA_COVER, LV_STATE_PRESSED);
+    }
+    return r;
+}
+
+static lv_obj_t *add_row(int i, const char *name, const look_t *look, const char *initial)
+{
+#if CONFIG_MUSE_WATCH_UI
+    lv_obj_t *r = LIST_NAV ? muse_watch_button(s_list, MUSE_WATCH_ICON_LARGE) : plain_row();
+#else
+    lv_obj_t *r = plain_row();
+#endif
+    if (LIST_NAV) {
+        lv_obj_set_event_bubble(r, true);   /* its presses reach the list's swipe */
     }
     if (L.touch) {
         lv_obj_add_flag(r, LV_OBJ_FLAG_CLICKABLE);
@@ -339,6 +366,12 @@ static lv_obj_t *add_row(int i, const char *name, const look_t *look, const char
         lv_obj_center(label(disc, L.small ? FONT_SMALL : &lv_font_montserrat_20, look->ink, initial));
     }
     lv_obj_t *n = label(r, L.font, COLOR_TEXT, name);
+#if CONFIG_MUSE_WATCH_UI
+    if (LIST_NAV) {
+        muse_watch_text(n, MUSE_WATCH_LABEL);
+        lv_obj_set_style_text_color(n, lv_color_hex(MUSE_WATCH_ON_SURFACE), 0);
+    }
+#endif
     lv_label_set_long_mode(n, LV_LABEL_LONG_MODE_DOTS);
     lv_obj_set_flex_grow(n, 1);
     return r;
@@ -374,7 +407,7 @@ static void show_selection(void)
     for (int i = 0; i <= s_count; i++) {
         if (s_rows[i]) {
             if (LIST_NAV) {
-                lv_obj_set_style_bg_color(s_rows[i], lv_color_hex(s_show_sel && i == s_sel ? COLOR_CHIP : COLOR_PILL), 0);
+                lv_obj_set_style_bg_color(s_rows[i], lv_color_hex(s_show_sel && i == s_sel ? COLOR_PILL_PRESSED : COLOR_PILL), 0);
             } else {
                 lv_obj_set_style_bg_opa(s_rows[i], s_show_sel && i == s_sel ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
             }
@@ -489,6 +522,38 @@ static void on_list_press(lv_event_t *e)
 }
 #endif
 
+/* The list under its "Apps" title (the classic list, and the touch list without the watch UI). */
+static lv_obj_t *titled_list(int hint_h)
+{
+    int title_h = L.small ? 14 : L.row_h * 3 / 4;
+    int top = L.round ? L.inset : title_h, bottom = L.round ? L.inset : hint_h;
+    const lv_font_t *font = L.small ? FONT_SMALL : &lv_font_montserrat_20;
+    lv_obj_t *title = label(s_screen, font, COLOR_DIM, "Apps");
+    int title_y = (top - lv_font_get_line_height(font)) / 2;
+    lv_obj_align(title, LV_ALIGN_TOP_MID, 0, L.round ? title_y + L.pad : LIST_NAV ? title_y : L.pad / 2);
+
+    lv_obj_t *list = lv_obj_create(s_screen);
+    lv_obj_remove_style_all(list);
+    int inset = L.round ? L.inset : LIST_NAV && L.w >= 400 ? L.w / 8 : 0;
+    lv_obj_set_size(list, L.w - 2 * inset, L.h - top - bottom);
+    lv_obj_set_pos(list, inset, top);
+    lv_obj_set_style_pad_hor(list, L.round ? 0 : L.pad, 0);
+    lv_obj_set_style_pad_row(list, LIST_NAV ? 12 : L.small ? 0 : 2, 0);
+    lv_obj_set_flex_flow(list, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_OFF);
+    lv_obj_set_scroll_dir(list, LV_DIR_VER);
+    if (!L.touch) {
+        lv_obj_remove_flag(list, LV_OBJ_FLAG_CLICKABLE);
+    }
+#if CONFIG_MUSE_APPS_NAV
+    if (LIST_NAV) {
+        lv_obj_set_ext_click_area(list, LV_MAX(top, inset));   /* swipes still start at the edges */
+        lv_obj_set_style_pad_bottom(list, L.h / 3, 0);   /* the last row can come up to the middle */
+    }
+#endif
+    return list;
+}
+
 bool muse_apps_launcher_show(void)
 {
     layout();
@@ -518,30 +583,13 @@ bool muse_apps_launcher_show(void)
         lv_obj_add_event_cb(s_screen, on_deleted, LV_EVENT_DELETE, NULL);
 
         int hint_h = L.touch ? 0 : (L.small ? 15 : 40);
-        int title_h = L.small ? 14 : L.row_h * 3 / 4;
-        int top = L.round ? L.inset : title_h, bottom = L.round ? L.inset : hint_h;
-        const lv_font_t *font = L.small ? FONT_SMALL : &lv_font_montserrat_20;
-        lv_obj_t *title = label(s_screen, font, COLOR_DIM, "Apps");
-        int title_y = (top - lv_font_get_line_height(font)) / 2;
-        lv_obj_align(title, LV_ALIGN_TOP_MID, 0, L.round ? title_y + L.pad : LIST_NAV ? title_y : L.pad / 2);
-
-        s_list = lv_obj_create(s_screen);
-        lv_obj_remove_style_all(s_list);
-        int inset = L.round ? L.inset : LIST_NAV && L.w >= 400 ? L.w / 8 : 0;
-        lv_obj_set_size(s_list, L.w - 2 * inset, L.h - top - bottom);
-        lv_obj_set_pos(s_list, inset, top);
-        lv_obj_set_style_pad_hor(s_list, L.round ? 0 : L.pad, 0);
-        lv_obj_set_style_pad_row(s_list, LIST_NAV ? 12 : L.small ? 0 : 2, 0);
-        lv_obj_set_flex_flow(s_list, LV_FLEX_FLOW_COLUMN);
-        lv_obj_set_scrollbar_mode(s_list, LV_SCROLLBAR_MODE_OFF);
-        lv_obj_set_scroll_dir(s_list, LV_DIR_VER);
-        if (!L.touch) {
-            lv_obj_remove_flag(s_list, LV_OBJ_FLAG_CLICKABLE);
-        }
+#if CONFIG_MUSE_WATCH_UI
+        s_list = LIST_NAV ? muse_watch_list(s_screen) : titled_list(hint_h);
+#else
+        s_list = titled_list(hint_h);
+#endif
 #if CONFIG_MUSE_APPS_NAV
         if (LIST_NAV) {
-            lv_obj_set_ext_click_area(s_list, LV_MAX(top, inset));   /* swipes still start at the edges */
-            lv_obj_set_style_pad_bottom(s_list, L.h / 3, 0);   /* the last row can come up to the middle */
             lv_obj_add_event_cb(s_list, on_list_press, LV_EVENT_PRESSED, NULL);
             lv_obj_add_event_cb(s_list, on_list_press, LV_EVENT_PRESSING, NULL);
         }

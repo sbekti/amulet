@@ -57,7 +57,17 @@
 #if TYPE_466
 DECLARE(466, value, small)
 #endif
-#if TYPE_480
+#if TYPE_480 && CONFIG_MUSE_WATCH_UI
+/* Its text in Wear's type (muse_watch_ui.h): titles, labels and the small text in Roboto Flex,
+ * Status's lines as labels and secondary labels. The home's time, date and digits stay. */
+extern const lv_font_t muse_font_time_480, muse_font_date_480, muse_font_digit_480, muse_font_watch_title_480,
+    muse_font_watch_label_480, muse_font_watch_secondary_480;
+static const muse_type_t TYPE_480_SET = { &muse_font_time_480,          &muse_font_date_480,
+                                          &muse_font_watch_title_480,   &muse_font_watch_label_480,
+                                          &muse_font_watch_secondary_480, &muse_font_watch_label_480,
+                                          &muse_font_watch_secondary_480, &muse_font_watch_label_480,
+                                          &muse_font_digit_480 };
+#elif TYPE_480
 DECLARE(480, row, label)   /* value at row's 22 px, small at label's 28 px */
 #endif
 #if TYPE_412
