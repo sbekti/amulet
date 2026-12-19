@@ -88,14 +88,15 @@ icon under BOOT.
   Holding KEY3 and PWR together keeps one turn going until both are released.
 - **BOOT (GPIO0):** the aux button. In an app or the apps list, held 2 s it goes home.
 - **Apps** (`CONFIG_MUSE_APPS_NAV`; xm builds with `devices/sdkconfig.muse-apps`): swipe up
-  on the home screen for the apps list; swipe down on it, or up from the bottom edge
-  (40 px), or hold BOOT 2 s to go home. Closing an app stops it: there are no background
-  apps. The list closes itself after 30 s. Run apps starts on. `xm app SRC.c` builds an
+  on Home for Apps or down for Quick. Swipe right to close either. A downward swipe at
+  the top of Apps or an upward swipe on Quick also closes it. From Apps or an app,
+  swipe up from the bottom 40 px or hold BOOT for 2 s to go Home.
+  Closing an app stops it. The list closes itself after 30 s. Run apps starts on. `xm app SRC.c` builds an
   app (the SDK's `build.py` and its pinned Zig) for the device tests.
-- **Watch UI** (`CONFIG_MUSE_WATCH_UI`): Wear OS's layout and elements. The home screen is the
-  only page; Settings is the first entry in the apps list, and a swipe right on its top
-  page closes it. What the Status page showed is in Settings (Bluetooth, Battery, Sound,
-  About).
+- **Watch UI** (`CONFIG_MUSE_WATCH_UI`): Wear OS's layout and elements. Settings is last in Apps
+  and opens at the top. Swipe right to return one level, keeping your place in the
+  parent list. At the top level this goes Home. Swipe up from the bottom 40 px to
+  go Home from any Settings page. Settings includes Bluetooth, Battery, Sound and About.
 - **Always-on dim look** (`CONFIG_MUSE_AMBIENT`): at the screen's timeout (a minute when
   it's "Never"), an app that called `sys_ambient(1)` stays visible in its own dim look at
   the lowest brightness instead of going dark; an app that only keeps the screen awake
@@ -106,7 +107,10 @@ icon under BOOT.
 - **Speaker for apps** (`CONFIG_MUSE_APP_SPEAKER`): the apps API's `speaker` device; a tone plays
   as a soft mallet note when Muse is idle (`ERR_BUSY` otherwise), at the speaker's volume.
 - **Pomodoro** (`apps/pomodoro/pomodoro.c`): `tools/xiaomuse/xm app apps/pomodoro/pomodoro.c --install`.
-  KEY3 or a tap starts and pauses, KEY3 held resets the phase, BOOT skips to the next one.
+  Tap the main button or press and release KEY3 to start, pause or resume. Tap Reset
+  or Skip twice within three seconds to confirm. Swipe right or press BOOT to leave.
+  Closing pauses the timer. Reopen to resume, even offline after a restart.
+  Only completed focus periods count toward the long break.
 - Replies from Muse are text and show as captions; there is no spoken output
   yet (see `../README.md`, "Replies from Muse are text").
 - The RTC and TF card are not integrated. The IMU serves Lift to wake and Face-down quiet

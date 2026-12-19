@@ -4,11 +4,11 @@ from pathlib import Path
 
 import pytest
 
-from test_ambient import app_logs, hand_press
-from test_apps import app_line, install, running
+from test_ambient import app_logs, hand_press, press
+from test_apps import app_line, drag, install, running
 
 WASM = Path(__file__).resolve().parent / "build" / "pomodoro.wasm"
-PRIMARY, SECONDARY, UP = 1, 2, 3
+UP = 3
 
 
 @pytest.fixture
@@ -16,11 +16,12 @@ def pomodoro(board):
     if not WASM.exists():
         pytest.skip("build it first: xm app apps/pomodoro/pomodoro.c")
     board.ask(">wake", "@wake")
-    install(board, WASM, "pomodoro", "Pomodoro")
+    install(board, WASM, "bench-focus", "Focus")
     deadline = time.monotonic() + 30   # out_of_memory just after boot: the heap settles
-    while not app_line(board, ">app.run=pomodoro").get("ok"):
+    while not app_line(board, ">app.run=bench-focus").get("ok"):
         assert time.monotonic() < deadline, "the app never started"
         time.sleep(3)
+    time.sleep(0.5)
     yield board
     app_line(board, ">app.stop")
 
@@ -28,14 +29,34 @@ def pomodoro(board):
 def test_a_focus_phase_ends_with_the_chime(pomodoro):
     board = pomodoro
     hand_press(board, UP)        # the bench's test mode: 25 s focus, 5 s breaks
-    hand_press(board, PRIMARY)   # start
+    press(board, "talk")
     time.sleep(2)
     board.shot("pomodoro-running")
     time.sleep(26)
-    hand_press(board, SECONDARY)          # skip the break
-    app_line(board, ">app.event=2,1,3")   # KEY3 held: reset
+    assert app_logs(board)[-4:] == ["start", "chime down", "Short break", "chime down"]
+    board.ask(">wake", "@wake")
+    time.sleep(0.5)
+    for x in (330, 148):   # Skip, Reset: each needs confirmation
+        board.press(x, 390)
+        board.press(x, 390)
+    assert app_logs(board)[-2:] == ["skip", "reset"]
+
+
+def test_leave_and_resume(pomodoro):
+    board = pomodoro
+    board.press(240, 282)
+    time.sleep(2)
+    assert app_logs(board)[-1] == "start"
+    drag(board, 30, 160, 360, 160)
+    assert not running(board)
+    board.send(">restart")
+    board.expect(r"rst:0x[0-9a-f]+ ", 15)
+    board.expect(r"hb t=\d+s .*ws=up raw=up", 90)
+    board.ask(">wake", "@wake")
+    assert app_line(board, ">app.run=bench-focus")["ok"]
     time.sleep(1)
-    assert running(board)
-    # The chime (the speaker device found), the break, the chime again "a minute" on (1 s in
-    # test mode), then the skip and the reset; the app logs outlive a run, so only the end counts.
-    assert app_logs(board)[-7:] == ["start", "chime down", "Short break", "chime down", "Focus", "skip", "reset"]
+    assert app_logs(board)[-1] == "restored"
+    board.shot("pomodoro-resume")
+    press(board, "second")
+    time.sleep(1)
+    assert not running(board)
