@@ -46,6 +46,7 @@ LV_FONT_DECLARE(muse_font_watch_title_480);
 LV_FONT_DECLARE(muse_font_watch_label_480);
 LV_FONT_DECLARE(muse_font_watch_secondary_480);
 LV_FONT_DECLARE(muse_font_watch_time_480);
+LV_FONT_DECLARE(muse_font_watch_subtitle_480);
 
 static const struct {
     const lv_font_t *font, *symbols;
@@ -55,6 +56,7 @@ static const struct {
     [MUSE_WATCH_LABEL] = { &muse_font_watch_label_480, &lv_font_montserrat_28, 18 },
     [MUSE_WATCH_SECONDARY] = { &muse_font_watch_secondary_480, &lv_font_montserrat_20, 16 },
     [MUSE_WATCH_TIME] = { &muse_font_watch_time_480, NULL, 18 },
+    [MUSE_WATCH_SUBTITLE] = { &muse_font_watch_subtitle_480, &lv_font_montserrat_28, 16 },
 };
 
 const lv_font_t *muse_watch_font(muse_watch_text_t text)
@@ -224,6 +226,18 @@ lv_obj_t *muse_watch_header(lv_obj_t *list)
     lv_obj_set_flex_flow(h, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(h, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_text_align(h, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_remove_flag(h, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    return h;
+}
+
+lv_obj_t *muse_watch_subheader(lv_obj_t *list)
+{
+    lv_obj_t *h = lv_obj_create(list);
+    lv_obj_remove_style_all(h);
+    lv_obj_set_size(h, lv_pct(100), LV_SIZE_CONTENT);
+    lv_obj_set_style_pad_top(h, muse_watch_px(16), 0);
+    lv_obj_set_style_pad_bottom(h, muse_watch_px(8), 0);
+    lv_obj_set_style_pad_hor(h, muse_watch_px(14), 0);
     lv_obj_remove_flag(h, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
     return h;
 }

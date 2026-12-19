@@ -80,6 +80,7 @@ typedef enum {
     MUSE_WATCH_LABEL,       /* LabelMedium: a button's label */
     MUSE_WATCH_SECONDARY,   /* LabelSmall: its secondary label */
     MUSE_WATCH_TIME,        /* ArcMedium: the time above a list (digits and ':' only) */
+    MUSE_WATCH_SUBTITLE,    /* TitleSmall: a section's header in a list */
 } muse_watch_text_t;
 
 /* dp in this panel's pixels. */
@@ -103,6 +104,8 @@ const char *muse_watch_icon_for(int muse_icon);
 lv_obj_t *muse_watch_list(lv_obj_t *parent);
 /* The list's header, its first item after the time: put its text in it. */
 lv_obj_t *muse_watch_header(lv_obj_t *list);
+/* A section's header in the list (ListSubHeader), start-aligned: put its text in it. */
+lv_obj_t *muse_watch_subheader(lv_obj_t *list);
 /* A button: the full-width pill, a row of its icon (icon_dp, 0 for none) and
  * labels, with a pressed look and an on look (LV_STATE_CHECKED). The caller
  * adds the icon, the labels and the click. */

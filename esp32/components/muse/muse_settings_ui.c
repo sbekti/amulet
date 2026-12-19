@@ -483,9 +483,10 @@ static lv_obj_t *label(lv_obj_t *parent, const lv_font_t *font, uint32_t color, 
     font = lang_font(font);
     lv_obj_set_style_text_font(l, font, 0);
 #if CONFIG_MUSE_WATCH_UI
-    muse_watch_text(l, font == s_font_title   ? MUSE_WATCH_TITLE
-                       : font == s_font_value ? MUSE_WATCH_SECONDARY
-                                              : MUSE_WATCH_LABEL);
+    muse_watch_text(l, font == s_font_title                         ? MUSE_WATCH_TITLE
+                       : font == s_font_value                       ? MUSE_WATCH_SECONDARY
+                       : font == muse_watch_font(MUSE_WATCH_SUBTITLE) ? MUSE_WATCH_SUBTITLE
+                                                                    : MUSE_WATCH_LABEL);
     lv_obj_set_style_text_font(l, font, 0);   /* a symbol font stays itself */
 #endif
     muse_theme_set_style_text_color(l, lv_color_hex(color), 0);
@@ -513,6 +514,16 @@ static lv_obj_t *note(lv_obj_t *list, const char *text)
     lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_WRAP);
     lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
     return l;
+}
+
+/* A section's title in a list: Wear's sub-header, or a note. */
+static lv_obj_t *section(lv_obj_t *list, const char *text)
+{
+#if CONFIG_MUSE_WATCH_UI
+    return label(muse_watch_subheader(list), muse_watch_font(MUSE_WATCH_SUBTITLE), COLOR_TEXT, text);
+#else
+    return note(list, text);
+#endif
 }
 
 static void go_back(void);
@@ -1730,7 +1741,7 @@ static void rebuild_saved_list(void)
     s_shown_scan_gen = UINT32_MAX;   /* re-mark the saved ones in the scan list */
     lv_obj_clean(s_wifi_saved);
     if (n) {
-        note(s_wifi_saved, "Saved networks");
+        section(s_wifi_saved, "Saved networks");
     }
     for (int i = 0; i < n; i++) {
         row(s_wifi_saved, LV_SYMBOL_WIFI, saved[i].ssid, &s_saved_vals[i], on_wifi_saved, (void *)(intptr_t)i);
@@ -2507,14 +2518,14 @@ static void build_sleep_page(lv_obj_t *tile)
         set_val(s_bright_val, "%d%%", muse_settings_brightness());
         text_size_row(list);
     }
-    note(list, "Screen timeout");
+    section(list, "Screen timeout");
     for (int i = 0; i < SLEEP_COUNT; i++) {
         s_sleep_rows[i] = choice_row(list, SLEEP_NAMES[i], &s_sleep_checks[i], on_sleep_choice, (void *)(intptr_t)i);
     }
     button(list, LV_SYMBOL_EYE_CLOSE "  Sleep now", COLOR_ACCENT, on_sleep_now, NULL);
     s_chg_shown = -1;
     if (muse_board->charged != MUSE_CHARGED_NONE) {
-        note(list, "Sleep when charged");
+        section(list, "Sleep when charged");
         for (int i = 0; i < 2; i++) {
             s_chg_rows[i] = choice_row(list, CHARGED_NAMES[i], &s_chg_checks[i], on_charged_choice, (void *)(intptr_t)i);
         }
@@ -2524,7 +2535,7 @@ static void build_sleep_page(lv_obj_t *tile)
     }
     note(list, "On USB the screen times out as on battery. Tap the screen, press a button or plug in USB to wake.");
     if (muse_board->set_rotation) {
-        note(list, "Rotation");
+        section(list, "Rotation");
 #if CONFIG_MUSE_AUTO_ROTATE
         choice_row(list, "Auto", &s_rot_auto_check, on_rotation_auto, NULL);
 #endif
@@ -3256,7 +3267,7 @@ static void build_vib_page(lv_obj_t *tile)
     snprintf(buf, sizeof(buf), "Shortest pulse %u ms", (unsigned)s_vib_caps.min_on_ms);
     label(h, s_font_value, COLOR_DIM, buf);
 
-    note(list, "Pulses");
+    section(list, "Pulses");
     for (int i = 0; i < MGHT_PULSE_COUNT; i++) {
         lv_obj_t *v;
         snprintf(buf, sizeof(buf), "%u ms", (unsigned)VIB_PULSES[i]);
@@ -3270,7 +3281,7 @@ static void build_vib_page(lv_obj_t *tile)
         }
     }
 
-    note(list, "Presets");
+    section(list, "Presets");
     for (int p = MGHT_PRESET_FIRST; p <= MGHT_PRESET_LAST; p++) {
         lv_obj_t *v;
         s_vib_preset[p] = row(list, NULL, mght_preset_name((uint8_t)p, true), &v, on_vib_preset, (void *)(intptr_t)p);
