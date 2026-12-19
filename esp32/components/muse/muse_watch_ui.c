@@ -214,6 +214,13 @@ lv_obj_t *muse_watch_list(lv_obj_t *parent)
     return list;
 }
 
+void muse_watch_list_clean(lv_obj_t *list)
+{
+    while (lv_obj_get_child_count(list) > 1) {
+        lv_obj_delete(lv_obj_get_child(list, 1));   /* child 0 is the time (add_time) */
+    }
+}
+
 lv_obj_t *muse_watch_header(lv_obj_t *list)
 {
     lv_obj_t *h = lv_obj_create(list);

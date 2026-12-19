@@ -49,8 +49,6 @@ def main():
         time.sleep(settle)   # the drag, the throw and the snap
         print(json.dumps({"scene": name, **ask(">fps", b"fps")}), flush=True)
 
-    flick_left = f">press=420,240,60,240,{DRAG_MS}"
-    flick_right = f">press=60,240,420,240,{DRAG_MS}"
     flick_up = f">press=240,400,240,80,{DRAG_MS}"
     flick_down = f">press=240,100,240,400,{DRAG_MS}"   # below a page title
     try:
@@ -58,9 +56,6 @@ def main():
         ask(">app.stop", wait=1)
         ask(">page=face", wait=1)
         scene("idle face", settle=3)
-        scene("home left", flick_left)
-        scene("home right", flick_right)
-        ask(">page=face", wait=1)
         scene("apps list open", ">press=240,300,240,60,200")
         expect_app("launcher")
         scene("apps list close", ">press=240,120,240,380,250")

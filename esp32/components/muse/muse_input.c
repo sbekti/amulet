@@ -2197,6 +2197,17 @@ static void x25519_selftest_task(void *arg)
     vTaskDelete(NULL);
 }
 
+#if CONFIG_MUSE_BENCH_IMAGE
+static void print_page(const char *arg)
+{
+    (void)arg;
+    char page[48];
+    muse_ui_page_name(page, sizeof(page));
+    printf("@page %s\n", page);
+    fflush(stdout);
+}
+#endif
+
 static bool console_command(char *line, bool whole)
 {
 #if CONFIG_MUSE_VOICE_SESSION
@@ -2398,6 +2409,10 @@ static bool console_command(char *line, bool whole)
 #if CONFIG_MUSE_BENCH_IMAGE
     if (!strcmp(line, "fps")) {
         muse_ui_fps_report();   /* since the last fps, then starts over */
+        return true;
+    }
+    if (!strcmp(line, "page?")) {
+        muse_ui_run_in_lvgl(print_page, "");   /* @page face|settings|settings/<page>|status|menu */
         return true;
     }
 #endif

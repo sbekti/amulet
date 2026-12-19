@@ -48,6 +48,7 @@
 #include "muse_text.h"
 #if CONFIG_MUSE_APPS_NAV
 #include "muse_nav_core.h"
+#include "muse_ui.h"
 #include "muse_watch_ui.h"
 #include "muse_state.h"
 #endif
@@ -356,10 +357,48 @@ static lv_obj_t *add_row(int i, const char *name, const look_t *look, const char
     return r;
 }
 
+#if CONFIG_MUSE_APPS_NAV
+static void on_settings(lv_event_t *e)
+{
+    (void)e;
+    muse_apps_launcher_close();
+    muse_ui_open_settings();
+}
+
+/* Settings first in the list, as Wear's apps list has it: a gear on a grey disc. */
+static void add_settings_row(void)
+{
+    lv_obj_t *r = muse_watch_button(s_list, MUSE_WATCH_ICON_LARGE);
+    lv_obj_set_event_bubble(r, true);   /* its presses reach the list's swipe */
+    lv_obj_add_event_cb(r, on_settings, LV_EVENT_SHORT_CLICKED, NULL);
+    lv_obj_t *disc = lv_obj_create(r);
+    lv_obj_remove_style_all(disc);
+    lv_obj_set_size(disc, L.disc, L.disc);
+    lv_obj_set_style_radius(disc, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_color(disc, lv_color_hex(MUSE_WATCH_SURFACE_HIGH), 0);
+    lv_obj_set_style_bg_opa(disc, LV_OPA_COVER, 0);
+    lv_obj_remove_flag(disc, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_center(muse_watch_icon(disc, MUSE_WATCH_ICON_SETTINGS, MUSE_WATCH_ON_SURFACE));
+    lv_obj_t *n = lv_label_create(r);
+    muse_watch_text(n, MUSE_WATCH_LABEL);
+    lv_obj_set_style_text_color(n, lv_color_hex(MUSE_WATCH_ON_SURFACE), 0);
+    lv_label_set_text(n, "Settings");
+    lv_obj_set_flex_grow(n, 1);
+}
+#endif
+
 static void build_rows(void)
 {
-    lv_obj_clean(s_list);
     memset(s_rows, 0, sizeof(s_rows));
+#if CONFIG_MUSE_APPS_NAV
+    if (LIST_NAV) {
+        muse_watch_list_clean(s_list);
+        add_settings_row();
+    } else
+#endif
+    {
+        lv_obj_clean(s_list);
+    }
     if (!s_count) {
         lv_obj_t *empty = label(s_list, L.font, COLOR_DIM, "No apps yet.\nAsk Muse to make you one.");
         lv_obj_set_width(empty, lv_pct(100));

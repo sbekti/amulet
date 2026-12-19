@@ -119,9 +119,21 @@ def test_swipe_down_closes_list(apps):
 def test_tapping_a_row_opens_its_app(apps):
     drag(apps, 240, 360, 240, 200)
     assert launcher_open(apps)
-    apps.press(240, 110)   # the first row's middle, under the "Apps" title
+    apps.press(240, 210)   # the first app's row, under the time and Settings
     time.sleep(RENDER_S)
     assert running(apps)
+
+
+def test_settings_opens_from_the_list_and_swipes_back(apps):
+    drag(apps, 240, 360, 240, 200)
+    assert launcher_open(apps)
+    apps.press(240, 97)   # Settings, the list's first row
+    time.sleep(RENDER_S)
+    assert apps.ask(">page?", r"@page (\S+)").group(1) == "settings"
+    assert not launcher_open(apps)
+    drag(apps, 60, 240, 420, 240)   # swipe right: back, out of Settings
+    time.sleep(RENDER_S)
+    assert apps.ask(">page?", r"@page (\S+)").group(1) == "face"
 
 
 def test_swipe_up_over_a_card_does_nothing(apps):

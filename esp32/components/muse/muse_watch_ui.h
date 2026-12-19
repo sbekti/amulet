@@ -102,6 +102,8 @@ const char *muse_watch_icon_for(int muse_icon);
  * room below the last; and on parent, the scroll indicator at the right edge
  * while the list is longer than the screen. */
 lv_obj_t *muse_watch_list(lv_obj_t *parent);
+/* Deletes the list's items, keeping its time. */
+void muse_watch_list_clean(lv_obj_t *list);
 /* The list's header, its first item after the time: put its text in it. */
 lv_obj_t *muse_watch_header(lv_obj_t *list);
 /* A section's header in the list (ListSubHeader), start-aligned: put its text in it. */

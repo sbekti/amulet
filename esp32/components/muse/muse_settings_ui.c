@@ -1300,6 +1300,11 @@ static void go_back(void)
     } else if (s_current != s_home) {
         show(s_home);
     }
+#if CONFIG_MUSE_WATCH_UI
+    else {
+        muse_ui_show_face();   /* back from Settings' own list: it closes, as an app does */
+    }
+#endif
 }
 
 static void on_nav(lv_event_t *e)

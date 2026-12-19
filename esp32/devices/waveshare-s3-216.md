@@ -92,6 +92,10 @@ icon under BOOT.
   (40 px), or hold BOOT 2 s to go home. Closing an app stops it: there are no background
   apps. The list closes itself after 30 s. Run apps starts on. `xm app SRC.c` builds an
   app (the SDK's `build.py` and its pinned Zig) for the device tests.
+- **Watch UI** (`CONFIG_MUSE_WATCH_UI`): Wear OS's layout and elements. The home screen is the
+  only page; Settings is the first entry in the apps list, and a swipe right on its top
+  page closes it. What the Status page showed is in Settings (Bluetooth, Battery, Sound,
+  About).
 - **Always-on dim look** (`CONFIG_MUSE_AMBIENT`): at the screen's timeout (a minute when
   it's "Never"), an app that called `sys_ambient(1)` stays visible in its own dim look at
   the lowest brightness instead of going dark; an app that only keeps the screen awake

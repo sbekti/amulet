@@ -49,12 +49,14 @@ screenshot as base64 lines). Read `esp32/components/muse/muse_input.c` for the r
 - `>ambient`: the dim state, `@ambient {"screen":"lit|dim|dark","look":"none|app|clock|home","walk":[dx,dy],
   "brightness":N,"min":N}`; not input, so a dim screen stays dim. `>press=` works on a dim screen (its first
   touch only wakes); `>app.event=2,B,1` hands the app a button press without waking a dim screen.
+- `>page?` (bench builds): `@page face|settings|settings/<page>|menu`, what's on screen. With the watch UI the
+  face is the only page: Settings is an app (first in the apps list, or `>page=settings`) and there's no Status.
 - `>fps` (bench builds): the frame meter since the last `>fps`, then it starts over: `@fps {"frames","fps",
   "worst_gap_ms","frame_ms","max_ms","wait_ms","kpx","large_fps","large_gap_ms","last_large_ms"}` (fps and worst
   gap while things moved, gaps over 100 ms left out; per frame: refresh to last band handed over, the wait for the
   panel in it, thousands of pixels sent; for redraws of half the panel or more after a press, their rate and
   longest gap within a gesture, and press to the last one). For a swipe, read `large_fps` and `last_large_ms`.
-  `xm fps` drives the scenes (`tools/xiaomuse/bench/fps.py`: idle face, home left and right, apps list open and
+  `xm fps` drives the scenes (`tools/xiaomuse/bench/fps.py`: idle face, apps list open and
   close, apps up and down, Settings up and down, Pomodoro, Timer) and prints one line each; Pomodoro is the
   installed app (`xm app apps/pomodoro/pomodoro.c --install`).
 - The heartbeat `hb t=…` comes every 5 s (every 60 s while unpaired): link state, then
