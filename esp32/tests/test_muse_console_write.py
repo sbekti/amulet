@@ -127,6 +127,7 @@ static lv_draw_buf_t buffer={{150,2,300},pixels};
 static void *lv_screen_active(void) {return NULL;}
 static lv_draw_buf_t *lv_snapshot_take(void *s,int f) {(void)s;(void)f;return &buffer;}
 static void lv_draw_buf_destroy(lv_draw_buf_t *b) {(void)b;destroyed++;}
+static void blend_top_layer(lv_draw_buf_t *b) {(void)b;}   /* the top layer over it: not what's tested here */
 static int mbedtls_base64_encode(unsigned char *b,size_t cap,size_t *out,const unsigned char *p,size_t n) {
     (void)p;(void)n;(void)cap;*out=4;memcpy(b,"AAAA",4);return 0;
 }

@@ -215,7 +215,7 @@ class SpeakerReportsTest(unittest.TestCase):
             function(call, "static void volume_set_quiet(int pct, const char *why, bool show)\n{"),
         ])
         slider = branch(home, "static void on_slider(lv_event_t *e)\n{",
-                        "if (lv_event_get_code(e) == LV_EVENT_RELEASED) {")
+                        "if (lv_event_get_code(e) == LV_EVENT_RELEASED || lv_event_get_code(e) == LV_EVENT_READY) {")
         src = HARNESS.replace("@GLUE@", glue_code).replace("@CALL@", call_code).replace("@SLIDER@", slider)
         import tempfile
         with tempfile.TemporaryDirectory(prefix="mg-spk-") as tmp:
