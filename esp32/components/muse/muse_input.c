@@ -97,6 +97,9 @@
 #endif
 #include "muse_state.h"
 #include "muse_ui.h"
+#if CONFIG_MUSE_WATCH_UI && CONFIG_MUSE_BENCH_IMAGE
+#include "muse_quick_ui.h"
+#endif
 #if CONFIG_MUSE_LATEST_REPLY
 #include "muse_latest_reply.h"
 #endif
@@ -2100,6 +2103,10 @@ static void bench_tap_lvgl(const char *what)
         found = muse_home_bench_point(what + 5, &g);
     } else if (!strncmp(what, "set.", 4)) {
         found = muse_settings_ui_bench_point(what + 4, &g);
+#if CONFIG_MUSE_WATCH_UI && CONFIG_MUSE_BENCH_IMAGE
+    } else if (!strncmp(what, "quick.", 6)) {
+        found = muse_quick_ui_bench_point(what + 6, &g);
+#endif
     } else if (!strncmp(what, "pass.swipe.", 11)) {
         /* One stroke through the keys (the keypad's three-key swipe on
          * hardware): down on the first, through the others at a finger's
@@ -2204,6 +2211,17 @@ static void print_page(const char *arg)
     char page[48];
     muse_ui_page_name(page, sizeof(page));
     printf("@page %s\n", page);
+    fflush(stdout);
+}
+
+static void print_find(const char *text)
+{
+    int x, y;
+    if (muse_ui_find(text, &x, &y)) {
+        printf("@find {\"x\":%d,\"y\":%d}\n", x, y);
+    } else {
+        printf("@find {}\n");
+    }
     fflush(stdout);
 }
 #endif
@@ -2413,6 +2431,10 @@ static bool console_command(char *line, bool whole)
     }
     if (!strcmp(line, "page?")) {
         muse_ui_run_in_lvgl(print_page, "");   /* @page face|settings|settings/<page>|status|menu */
+        return true;
+    }
+    if (!strncmp(line, "find=", 5)) {
+        muse_ui_run_in_lvgl(print_find, line + 5);   /* @find {"x":X,"y":Y}, or {} when TEXT isn't on the screen */
         return true;
     }
 #endif

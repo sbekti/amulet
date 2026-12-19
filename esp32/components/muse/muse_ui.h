@@ -31,6 +31,11 @@ esp_err_t muse_ui_start(void);
 /* What's on screen, for the bench: "face", "settings", "settings/sleep",
  * "menu", "image". Under the display lock. */
 void muse_ui_page_name(char *buf, size_t n);
+#if CONFIG_MUSE_BENCH_IMAGE
+/* Bench (find=TEXT): the centre of the visible part of the row or button showing TEXT, in the screen's
+ * coordinates as press= takes them; false when none is on the screen. On the LVGL task. */
+bool muse_ui_find(const char *text, int *x, int *y);
+#endif
 
 /* From any task: the screen has gone dark for sleep (and not yet woken). */
 bool muse_ui_dark(void);

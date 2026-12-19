@@ -4935,6 +4935,53 @@ void muse_ui_request_snapshot(void)
 /* A legacy custom C renderer can keep its original four-function API. */
 __attribute__((weak)) void muse_pixel_set_background(uint32_t rgb) {(void)rgb;}
 
+#if CONFIG_MUSE_BENCH_IMAGE
+/* The on-screen part of the tappable object showing `text`: the label's nearest clickable ancestor (a row, a
+ * button), cut to every ancestor's box (a scrolled list's), searched topmost first. */
+static bool find_text(lv_obj_t *obj, const char *text, lv_area_t *out)
+{
+    if (lv_obj_has_flag(obj, LV_OBJ_FLAG_HIDDEN)) {
+        return false;
+    }
+    for (int32_t i = (int32_t)lv_obj_get_child_count(obj) - 1; i >= 0; i--) {
+        if (find_text(lv_obj_get_child(obj, i), text, out)) {
+            return true;
+        }
+    }
+    if (!lv_obj_check_type(obj, &lv_label_class) || strcmp(lv_label_get_text(obj), text)) {
+        return false;
+    }
+    lv_obj_t *target = obj;
+    while (lv_obj_get_parent(target) && !lv_obj_has_flag(target, LV_OBJ_FLAG_CLICKABLE)) {
+        target = lv_obj_get_parent(target);
+    }
+    lv_obj_get_coords(target, out);
+    for (lv_obj_t *p = lv_obj_get_parent(target); p; p = lv_obj_get_parent(p)) {
+        lv_area_t box;
+        lv_obj_get_coords(p, &box);
+        if (!lv_area_intersect(out, out, &box)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool muse_ui_find(const char *text, int *x, int *y)
+{
+    lv_display_t *d = lv_display_get_default();
+    lv_obj_t *const layers[] = { lv_display_get_layer_sys(d), lv_display_get_layer_top(d), lv_display_get_screen_active(d) };
+    for (size_t i = 0; i < sizeof(layers) / sizeof(layers[0]); i++) {
+        lv_area_t a;
+        if (layers[i] && find_text(layers[i], text, &a)) {
+            *x = (a.x1 + a.x2) / 2;
+            *y = (a.y1 + a.y2) / 2;
+            return true;
+        }
+    }
+    return false;
+}
+#endif
+
 void muse_ui_page_name(char *buf, size_t n)
 {
     const char *pass = muse_passcode_ui_page_name();   /* the passcode screens: "keypad", "wait", "forgot", "locked" */

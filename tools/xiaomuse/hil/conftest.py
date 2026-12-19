@@ -19,6 +19,8 @@ import pytest
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "esp32" / "tools" / "muse"))
 sys.path.insert(0, str(ROOT / "tools/xiaomuse/bench"))
+
+from fixtures import find as find_on_screen  # noqa: E402 (from the bench folder above)
 from snap import decode_snapshot  # noqa: E402
 
 HEARTBEAT = (r"hb t=\d+s .*?wifi=(\w+) ws=(\w+) raw=(\w+) .*?"
@@ -75,6 +77,16 @@ class Board:
         outcome = self.ask(f">tap={control}", rf"tap {re.escape(what)}: (.+?)\r?\n").group(1)
         assert outcome.startswith("pressed"), f"tap {control}: {outcome}"
         time.sleep(PRESS_S)
+
+    def find(self, text: str):
+        """The centre of the row or button showing TEXT, or None when it isn't on the screen."""
+        return find_on_screen(lambda line: json.loads(self.ask(line, r"@find (\{.*\})\r?\n").group(1)), text)
+
+    def press_text(self, text: str):
+        """A finger on the row or button showing TEXT: fails unless it's on the screen."""
+        at = self.find(text)
+        assert at, f"{text!r} isn't on the screen"
+        self.press(*at)
 
     def press(self, x: int, y: int):
         outcome = self.ask(f">press={x},{y}", r"press \d+ ms: (.+?)\r?\n").group(1)

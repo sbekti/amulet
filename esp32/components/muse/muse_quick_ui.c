@@ -183,3 +183,17 @@ void muse_quick_ui_build(lv_obj_t *panel)
     hint(NULL);   /* an empty line, held: the buttons don't move when it says something */
     muse_quick_ui_refresh();
 }
+
+#if CONFIG_MUSE_BENCH_IMAGE
+bool muse_quick_ui_bench_point(const char *button, muse_touch_gesture_t *g)
+{
+    static const char *const NAMES[BUTTONS] = { "wifi", "bluetooth", "speaker", "brightness",
+                                                "sleep", "lock", "settings", "power" };
+    for (int i = 0; i < BUTTONS; i++) {
+        if (!strcmp(button, NAMES[i])) {
+            return s_buttons[i] && lv_obj_is_visible(s_buttons[i]) && muse_touch_tap_obj(s_buttons[i], MUSE_TOUCH_TAP_MS, g);
+        }
+    }
+    return false;
+}
+#endif

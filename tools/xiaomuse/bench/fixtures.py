@@ -6,6 +6,14 @@ from pathlib import Path
 
 BUILD = Path(__file__).resolve().parents[1] / "hil" / "build"
 
+# Strokes on the 480 x 480 screen, (x1, y1, x2, y2), named for the gesture: tests and benchmarks use these and find=,
+# never a layout's coordinates.
+SWIPE_UP = (240, 360, 240, 120)      # the face: the apps list; a list: scroll on; Quick Settings: close
+SWIPE_DOWN = (240, 120, 240, 360)    # the face: Quick Settings; the apps list at its top: close
+SWIPE_RIGHT = (30, 160, 400, 160)    # back, from the left edge
+EDGE_UP = (240, 470, 240, 300)       # up from the bottom edge: home
+CENTRE = (240, 240)                  # a tap on a full-screen target
+
 
 def inventory(command):
     reply = command(">app.list")
@@ -42,6 +50,18 @@ def temporary_app(command, app_id, name, wasm):
             send(">app.remove=" + app_id)
 
 
-def settings_position(count):
-    """Settings follows the installed apps. At the end of a long list it sits above 120 px of padding."""
-    return min(118 + 112 * count, 308)
+def find(command, text):
+    """The centre of the row or button showing TEXT (find= in muse_input.c), or None when it isn't on the screen.
+    command sends a console line and returns its @find reply as JSON."""
+    at = command(f">find={text}")
+    return (at["x"], at["y"]) if at else None
+
+
+def scroll_to(find_text, drag, text, tries=8):
+    """Calls drag (one swipe up the list) until find_text(TEXT) finds it on the screen; returns its centre."""
+    for _ in range(tries):
+        at = find_text(text)
+        if at:
+            return at
+        drag()
+    raise AssertionError(f"{text!r} never came on the screen")

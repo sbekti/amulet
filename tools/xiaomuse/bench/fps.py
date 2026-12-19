@@ -17,10 +17,16 @@ import time
 
 import serial
 
-from fixtures import BUILD, inventory, settings_position, temporary_app
+from fixtures import BUILD, SWIPE_DOWN, SWIPE_RIGHT, SWIPE_UP, find, scroll_to, temporary_app
 
 WORKLOADS = ("timer", "hello", "stopwatch", "chat", "dashboard", "ambient-probe", "ambient-lvgl")
 DRAG_MS = 250   # a brisk flick
+TIMER_PICKER = (240, 268, 240, 190)   # a drag on the Timer example's minutes wheel: a time to count down
+
+
+def stroke(points, ms):
+    """A press= line for a stroke (x1, y1, x2, y2) taking ms."""
+    return ">press={},{},{},{},{}".format(*points, ms)
 
 
 def main():
@@ -56,6 +62,15 @@ def main():
         if st["state"] != state or (app and st.get("id") != app):
             raise RuntimeError(f"expected {state} {app or ''}, got {st}")
 
+    def locate(text):
+        return find(lambda line: ask(line, b"find"), text)
+
+    def on_screen(text):
+        at = locate(text)
+        if not at:
+            raise RuntimeError(f"{text!r} isn't on the screen")
+        return at
+
     def expect_page(name):
         page = ask(">page?", b"page")
         if page != name:
@@ -76,8 +91,8 @@ def main():
 
     def scroll(name):
         for _ in range(3):
-            for direction, start, end in (("up", 400, 100), ("down", 100, 400)):
-                report = scene(f"{name} {direction}", f">press=240,{start},240,{end},{DRAG_MS}", settle=3)
+            for direction, points in (("up", SWIPE_UP), ("down", SWIPE_DOWN)):
+                report = scene(f"{name} {direction}", stroke(points, DRAG_MS), settle=3)
                 if name == "apps":
                     expect_app("launcher")
                 else:
@@ -94,30 +109,29 @@ def main():
         ask(">app.stop", wait=1)
         ask(">page=face", wait=1)
         scene("idle face", settle=3)
-        scene("apps list open", ">press=240,300,240,60,200")
+        scene("apps list open", stroke(SWIPE_UP, 200))
         expect_app("launcher")
-        scene("apps list close", ">press=240,120,240,380,250")
+        scene("apps list close", stroke(SWIPE_DOWN, 250))
         expect_app("idle")
         ask(">app.launcher", wait=1)
         expect_app("launcher")
-        count = len(inventory(app))
-        for _ in range(max(0, count - 1)):
-            ask(f">press=240,400,240,100,{DRAG_MS}", wait=1.5)
-        scene("settings open", f">press=240,{settings_position(count)}")
+        x, y = scroll_to(locate, lambda: ask(stroke(SWIPE_UP, DRAG_MS), wait=1.5), "Settings")
+        scene("settings open", f">press={x},{y}")
         expect_page("settings")
         expect_app("idle")
         scroll("settings")
-        scene("settings back", ">press=60,240,420,240,250")
+        scene("settings back", stroke(SWIPE_RIGHT, 250))
         expect_page("face")
-        scene("quick open", ">press=240,120,240,320,250")
+        scene("quick open", stroke(SWIPE_DOWN, 250))
         expect_page("quick")
         scene("quick idle", settle=2)
-        scene("quick close", ">press=240,400,240,200,250")
+        scene("quick close", stroke(SWIPE_UP, 250))
         expect_page("face")
         with temporary_app(app, "bench-focus", "Focus", BUILD / "pomodoro.wasm"):
             ask(">app.run=bench-focus", wait=2)
             expect_app("running", "bench-focus")
-            ask(">press=240,282", wait=0.5)
+            x, y = on_screen("Start")
+            ask(f">press={x},{y}", wait=0.5)
             scene("pomodoro", settle=3)
             ask(">app.stop", wait=1)
         for key in WORKLOADS:
@@ -129,8 +143,9 @@ def main():
         ask(">app.stop", wait=1)
         ask(">app.run=timer", wait=1)
         expect_app("running", "timer")
-        ask(">press=240,268,240,190,300", wait=1)   # a drag on its time picker
-        ask(">press=240,374", wait=0.7)             # its start button, as the earlier script did
+        ask(stroke(TIMER_PICKER, 300), wait=1)
+        x, y = on_screen("Start")
+        ask(f">press={x},{y}", wait=0.7)
         scene("timer", settle=2)
     finally:
         with fixtures:

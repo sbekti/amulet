@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+from fixtures import SWIPE_RIGHT
 from test_ambient import app_logs, hand_press, press
 from test_apps import app_line, drag, install, running
 
@@ -36,21 +37,21 @@ def test_a_focus_phase_ends_with_the_chime(pomodoro):
     assert app_logs(board)[-4:] == ["start", "chime down", "Short break", "chime down"]
     board.ask(">wake", "@wake")
     time.sleep(0.5)
-    for x in (330, 148):   # Skip, Reset: each needs confirmation
-        board.press(x, 390)
-        board.press(330, 288)
+    for action in ("Skip", "Reset"):   # each asks first; the confirming button takes the action's name
+        board.press_text(action)
+        board.press_text(action)
     assert app_logs(board)[-2:] == ["skip", "reset"]
 
 
 def test_leave_and_resume(pomodoro):
     board = pomodoro
-    board.press(148, 390)
+    board.press_text("Reset")
     board.shot("pomodoro-confirm")
-    board.press(148, 288)   # Cancel
-    board.press(240, 282)
+    board.press_text("Cancel")
+    board.press_text("Start")
     time.sleep(2)
     assert app_logs(board)[-1] == "start"
-    drag(board, 30, 160, 360, 160)
+    drag(board, *SWIPE_RIGHT)
     assert not running(board)
     board.send(">restart")
     board.expect(r"rst:0x[0-9a-f]+ ", 15)

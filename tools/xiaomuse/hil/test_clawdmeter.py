@@ -3,7 +3,7 @@ import time
 
 import pytest
 
-from fixtures import BUILD, temporary_app
+from fixtures import BUILD, SWIPE_RIGHT, temporary_app
 from test_apps import app_line, drag, running
 
 
@@ -16,11 +16,14 @@ def test_meter_switches_provider(board):
         assert app_line(board, ">app.run=bench-meter")["ok"]
         try:
             time.sleep(1)
-            first = board.shot("meter-claude")
-            board.press(390, 50)
+            shown = "Claude" if board.find("Claude") else "Codex"   # the provider it remembers
+            other = "Codex" if shown == "Claude" else "Claude"
+            board.shot(f"meter-{shown.lower()}")
+            board.press_text(shown)
             time.sleep(0.5)
-            assert board.shot("meter-codex") != first
-            drag(board, 40, 165, 390, 165)
+            assert board.find(other), f"still on {shown}"
+            board.shot(f"meter-{other.lower()}")
+            drag(board, *SWIPE_RIGHT)
             assert not running(board)
         finally:
             app_line(board, ">app.stop")

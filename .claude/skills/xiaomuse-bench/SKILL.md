@@ -52,7 +52,11 @@ screenshot as base64 lines). Read `esp32/components/muse/muse_input.c` for the r
 - `>options.demo` (bench builds): a sample question in Muse's options picker, to see it; `>options.demo=0` clears it.
   Never select one: the choice goes nowhere.
 - `>page?` (bench builds): `@page face|settings|settings/<page>|menu`, what's on screen. With the watch UI the
-  face is the only page: Settings is an app (first in the apps list, or `>page=settings`) and there's no Status.
+  face is the only page: Settings is an app (last in the apps list, or `>page=settings`) and there's no Status.
+- `>find=TEXT` (bench builds): `@find {"x":X,"y":Y}`, the centre of the visible part of the row or button showing
+  TEXT (an app's widgets too), or `@find {}` when it isn't on the screen. Tests tap by name with it
+  (`board.press_text("Sound")`, `fixtures.scroll_to`), never by a layout's coordinates. Icon-only buttons have
+  names instead: `>tap=quick.<wifi|bluetooth|speaker|brightness|sleep|lock|settings|power>` while Quick Settings shows.
 - `>fps` (bench builds): the frame meter since the last `>fps`, then it starts over: `@fps {"frames","fps",
   "worst_gap_ms","frame_ms","max_ms","wait_ms","kpx","large_fps","large_gap_ms","last_large_ms"}` (fps and worst
   gap while things moved, gaps over 100 ms left out; per frame: refresh to last band handed over, the wait for the
@@ -73,9 +77,8 @@ screenshot as base64 lines). Read `esp32/components/muse/muse_input.c` for the r
 - Only one reader on the port at a time: two split the stream between them.
 - A press or tap on a sleeping screen is refused: `>wake` first.
 - Settings closes 30 s after the last input; the screen sleeps after Settings > Display's timeout.
-- Screenshots are LVGL's active screen. They don't show its top layer (the passcode keypad,
-  the wait screen, toasts), the panel's own rotation (MADCTL), a flash on the glass, or
-  anything heard. For those, ask the user.
+- Screenshots are LVGL's active screen with its top layer (the passcode keypad, toasts) blended in. They
+  don't show the panel's own rotation (MADCTL), a flash on the glass, or anything heard. For those, ask the user.
 - The firmware is the Gadgets profile. A board set up from Wi-Fi-only firmware loses its
   pairing and settings on a gadget build's first boot (no proof key: main/app.c), so warn
   the user before flashing such a board; they re-pair with the Muse app.

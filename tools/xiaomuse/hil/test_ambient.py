@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from fixtures import CENTRE
 from test_apps import app_line, install, running
 
 PROBE = Path(__file__).resolve().parent / "build" / "ambient-probe.wasm"
@@ -92,11 +93,11 @@ def test_waking_touch_presses_nothing(probe):
     time.sleep(PAST_TIMEOUT_S)
     assert ambient(probe)["screen"] == "dim"
     before = clicks(probe)
-    probe.press(240, 240)   # on the probe's full-screen button
+    probe.press(*CENTRE)   # on the probe's full-screen button
     time.sleep(RENDER_S)
     assert ambient(probe)["screen"] == "lit"
     assert clicks(probe) == before, "the waking touch pressed the app's button"
-    probe.press(240, 240)   # lit now: this one does reach it (the check above can fail)
+    probe.press(*CENTRE)   # lit now: this one does reach it (the check above can fail)
     time.sleep(RENDER_S)
     assert clicks(probe) != before
 

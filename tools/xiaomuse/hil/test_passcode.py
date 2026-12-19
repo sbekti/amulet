@@ -8,6 +8,8 @@ import time
 
 import pytest
 
+from fixtures import CENTRE
+
 CODE = "1234"
 WRONG = "9999"
 FREE_TRIES = 5        # MUSE_PASS_FREE_TRIES: wrong codes in a row before the first wait
@@ -30,7 +32,7 @@ def open_keypad(board):
     board.ask(">wake", "@wake")
     time.sleep(RENDER_S)
     assert pass_state(board).startswith("on locked")   # so the press lands on the locked face
-    board.press(240, 240)
+    board.press(*CENTRE)
     time.sleep(RENDER_S)
 
 

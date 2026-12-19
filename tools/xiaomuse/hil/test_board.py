@@ -75,6 +75,7 @@ def test_sleep_then_a_key_wakes(board):
 
 
 def test_network_pages(board):
+    from fixtures import SWIPE_RIGHT
     from test_apps import drag, page
 
     board.ask(">wake", "@wake")
@@ -85,13 +86,13 @@ def test_network_pages(board):
         time.sleep(RENDER_S)
         assert page(board) == "settings/add"
         board.shot("wifi-add")
-        drag(board, 30, 180, 380, 180)
+        drag(board, *SWIPE_RIGHT)
         assert page(board) == "settings/wifi"
         board.tap("set.wifi.saved")
         time.sleep(RENDER_S)
         assert page(board) == "settings/saved"
         board.shot("wifi-saved")
-        board.press(240, 215)
+        board.press_text(board.status()["device"]["wifi"]["ssid"])   # the network it's on
         time.sleep(RENDER_S)
         assert page(board) == "settings/network"
         board.shot("wifi-details")
@@ -102,7 +103,7 @@ def test_network_pages(board):
             assert page(board) == ("settings/proxy" if name == "proxy" else "settings/confirm")
             if name == "forget":
                 board.shot("wifi-forget")
-            drag(board, 30, 160, 380, 160)
+            drag(board, *SWIPE_RIGHT)
             assert page(board) == "settings/network"
     finally:
         board.go("face")

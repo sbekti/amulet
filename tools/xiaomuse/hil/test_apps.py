@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from fixtures import inventory, settings_position, temporary_app
+from fixtures import EDGE_UP, SWIPE_DOWN, SWIPE_RIGHT, SWIPE_UP, scroll_to, temporary_app
 
 
 HELLO = Path(__file__).resolve().parent / "build" / "hello.wasm"
@@ -77,7 +77,7 @@ def test_boot_hold_closes_app_to_home(apps):
 
 def test_swipe_up_opens_list(apps):
     volume = apps.user_settings()["volume"]
-    drag(apps, 240, 360, 240, 200)
+    drag(apps, *SWIPE_UP)
     assert launcher_open(apps)
     assert apps.user_settings()["volume"] == volume
 
@@ -86,7 +86,7 @@ def test_edge_swipe_closes_app_to_home(apps):
     app_line(apps, ">app.run=hello")
     time.sleep(RENDER_S)
     assert running(apps)
-    drag(apps, 240, 470, 240, 330)
+    drag(apps, *EDGE_UP)
     assert not running(apps)
     assert not launcher_open(apps)
 
@@ -101,38 +101,38 @@ def test_key3_hold_keeps_the_app(apps):
 
 
 def test_swipe_down_closes_list(apps):
-    drag(apps, 240, 360, 240, 200)
+    drag(apps, *SWIPE_UP)
     assert launcher_open(apps)
-    drag(apps, 240, 120, 240, 300)
+    drag(apps, *SWIPE_DOWN)
     assert not launcher_open(apps)
 
 
 def test_tapping_a_row_opens_its_app(apps):
-    drag(apps, 240, 360, 240, 200)
+    drag(apps, *SWIPE_UP)
     assert launcher_open(apps)
-    apps.press(240, 118)   # first app
+    apps.press_text("Hello")
     time.sleep(RENDER_S)
     assert running(apps)
 
 
 def test_settings_opens_from_the_list_and_swipes_back(apps):
-    drag(apps, 240, 360, 240, 200)
+    drag(apps, *SWIPE_UP)
     assert launcher_open(apps)
-    count = len(inventory(lambda line: app_line(apps, line)))
-    for _ in range(max(0, count - 1)):
-        drag(apps, 240, 400, 240, 100)
-    apps.press(240, settings_position(count))
+    apps.press(*scroll_to(apps.find, lambda: drag(apps, *SWIPE_UP), "Settings"))
     time.sleep(RENDER_S)
     assert page(apps) == "settings"
     assert not launcher_open(apps)
-    drag(apps, 60, 240, 420, 240)   # swipe right: back, out of Settings
+    drag(apps, *SWIPE_RIGHT)   # back, out of Settings
     time.sleep(RENDER_S)
     assert page(apps) == "face"
 
 
+OVER_THE_CARD = (240, 200, 240, 60)   # a swipe up on the volume card's backdrop, above the card and its slider
+
+
 def test_swipe_up_over_a_card_does_nothing(apps):
     apps.tap("home.speaker")   # the volume card, on the top layer over the whole screen
-    drag(apps, 240, 200, 240, 60)   # on its backdrop, above the card and its slider
+    drag(apps, *OVER_THE_CARD)
     assert not launcher_open(apps)
     time.sleep(3.5)   # the card closes itself
 
@@ -142,35 +142,35 @@ def page(board) -> str:
 
 
 def test_quick_settings_swipes_down_and_mutes(apps):
-    drag(apps, 240, 120, 240, 320)   # swipe down on the face
+    drag(apps, *SWIPE_DOWN)   # on the face
     assert page(apps) == "quick"
     assert apps.user_settings()["speaker"]
-    apps.press(352, 130)   # the speaker button, the first row's third
+    apps.tap("quick.speaker")
     time.sleep(RENDER_S)
     assert not apps.user_settings()["speaker"]
-    apps.press(352, 130)
+    apps.tap("quick.speaker")
     time.sleep(RENDER_S)
     assert apps.user_settings()["speaker"]
-    drag(apps, 240, 400, 240, 200)   # swipe up: closed
+    drag(apps, *SWIPE_UP)   # closes it
     assert page(apps) == "face"
 
 
 def test_right_closes_list_and_quick_settings(apps):
-    for start, end in ((360, 200), (120, 320)):
-        drag(apps, 240, start, 240, end)
-        assert launcher_open(apps) if start == 360 else page(apps) == "quick"
-        drag(apps, 30, 220, 350, 220)
+    for opening in (SWIPE_UP, SWIPE_DOWN):   # the apps list, then Quick Settings
+        drag(apps, *opening)
+        assert launcher_open(apps) if opening == SWIPE_UP else page(apps) == "quick"
+        drag(apps, *SWIPE_RIGHT)
         assert not launcher_open(apps) and page(apps) == "face"
 
 
 def test_settings_reopens_at_top(apps):
     apps.go("settings")
-    drag(apps, 240, 400, 240, 100)
-    drag(apps, 240, 470, 240, 290)
+    drag(apps, *SWIPE_UP)
+    drag(apps, *EDGE_UP)
     assert page(apps) == "face"
     apps.go("settings")
-    apps.press(240, 222)   # Sound, the first row
+    apps.press_text("Sound")   # Settings' first row: there only if Settings opened at its top
     time.sleep(RENDER_S)
     assert page(apps) == "settings/sound"
-    drag(apps, 20, 220, 360, 220)
+    drag(apps, *SWIPE_RIGHT)
     assert page(apps) == "settings"
