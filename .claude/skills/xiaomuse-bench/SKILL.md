@@ -49,6 +49,11 @@ screenshot as base64 lines). Read `esp32/components/muse/muse_input.c` for the r
 - `>ambient`: the dim state, `@ambient {"screen":"lit|dim|dark","look":"none|app|clock|home","walk":[dx,dy],
   "brightness":N,"min":N}`; not input, so a dim screen stays dim. `>press=` works on a dim screen (its first
   touch only wakes); `>app.event=2,B,1` hands the app a button press without waking a dim screen.
+- `>fps`: the frame meter since the last `>fps`, then it starts over: `@fps {"frames","fps","worst_gap_ms","frame_ms",
+  "max_ms","wait_ms","kpx"}` (fps and worst gap while things moved, gaps over 100 ms left out; per frame: refresh
+  to last band handed over, the wait for the panel in it, thousands of pixels sent). `xm fps` drives the scenes
+  (`tools/xiaomuse/bench/fps.py`: idle face, home swipe, apps list open and scroll, Settings scroll, Pomodoro) and
+  prints one line each.
 - The heartbeat `hb t=…` comes every 5 s (every 60 s while unpaired): link state, then
   `int=free/largest min=… dma=free/largest`.
 

@@ -37,6 +37,13 @@ bool muse_ui_dark(void);
 /* What the screen shows, for apps (EV_SCREEN's values): dark, lit, or the always-on dim state. */
 enum { MUSE_UI_SCREEN_DARK = 0, MUSE_UI_SCREEN_LIT = 1, MUSE_UI_SCREEN_DIM = 2 };
 int muse_ui_screen(void);
+
+/* Bench: frames drawn since the last call, as @fps {"frames","fps","worst_gap_ms","frame_ms","max_ms",
+ * "wait_ms","kpx"}: the rate and the longest gap between frames while things moved (gaps over 100 ms
+ * are stillness, left out); each frame's average and longest time from refresh start to its last band
+ * handed to the panel, the average part of it LVGL waited for the panel, and the average thousands of
+ * pixels it sent. Then starts over. */
+void muse_ui_fps_report(void);
 #if CONFIG_MUSE_AMBIENT
 /* Bench (console "ambient"): @ambient {"screen":"lit|dim|dark","look":"none|app|clock|home",
  * "walk":[dx,dy],"brightness":N,"min":N}. */

@@ -28,7 +28,7 @@ class NavTests(unittest.TestCase):
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
             for line in ("the home swipe needs the edge, the distance and the angle", "edge tap stays the app's",
                          "mid-screen drag up is nothing", "the list closes only from its top, downward",
-                         "the face opens on a swipe up, not sideways", "rows shrink and fade at the edges"):
+                         "the face opens on a swipe up, not sideways", "rows fade at the edges"):
                 self.assertIn(line, run.stdout)
 
 

@@ -3048,10 +3048,62 @@ bool muse_ui_touch_swiped(void)
     return s_swipe.swiped || (s_indev && s_swipe.down && lv_indev_get_scroll_obj(s_indev));
 }
 
-/* Before a click, short click or long press reaches the control under a
- * touch's start: none for a swipe (LVGL stops its own once a page or list
- * scrolls; this covers a drag nothing scrolls with, as a vertical one on the
- * home). LVGL task. */
+/* ---- The frame meter (muse_ui_fps_report), on the UI task ---- */
+
+#define MOTION_GAP_US 100000   /* frames further apart than this: the screen was still between them */
+
+static struct {
+    int64_t refr_start, wait_start, prev_start;   /* this refresh's, and the last drawn one's start */
+    bool drawn;                                   /* this refresh drew something */
+    int64_t wait_us;                              /* this refresh's wait for the panel */
+    uint32_t frames, gaps;                        /* drawn frames; gaps between them in motion */
+    int64_t total_us, max_us, total_wait_us, gap_us, max_gap_us, px;
+} s_frames;
+
+static void on_frame_event(lv_event_t *e)
+{
+    int64_t now = esp_timer_get_time();
+    switch (lv_event_get_code(e)) {
+    case LV_EVENT_REFR_START:
+        s_frames.refr_start = now;
+        s_frames.drawn = false;
+        s_frames.wait_us = 0;
+        break;
+    case LV_EVENT_RENDER_START: s_frames.drawn = true; break;
+    case LV_EVENT_FLUSH_START: s_frames.px += lv_area_get_size(lv_event_get_param(e)); break;
+    case LV_EVENT_FLUSH_WAIT_START: s_frames.wait_start = now; break;
+    case LV_EVENT_FLUSH_WAIT_FINISH: s_frames.wait_us += now - s_frames.wait_start; break;
+    case LV_EVENT_REFR_READY:
+        if (s_frames.drawn) {
+            int64_t us = now - s_frames.refr_start, gap = s_frames.refr_start - s_frames.prev_start;
+            if (s_frames.frames++ && gap < MOTION_GAP_US) {
+                s_frames.gaps++;
+                s_frames.gap_us += gap;
+                if (gap > s_frames.max_gap_us) s_frames.max_gap_us = gap;
+            }
+            s_frames.prev_start = s_frames.refr_start;
+            s_frames.total_us += us;
+            s_frames.total_wait_us += s_frames.wait_us;
+            if (us > s_frames.max_us) s_frames.max_us = us;
+        }
+        break;
+    default: break;
+    }
+}
+
+void muse_ui_fps_report(void)
+{
+    muse_board->display_lock(-1);   /* the meter is the UI task's */
+    uint32_t n = s_frames.frames;
+    printf("@fps {\"frames\":%lu,\"fps\":%.1f,\"worst_gap_ms\":%.1f,\"frame_ms\":%.1f,\"max_ms\":%.1f,"
+           "\"wait_ms\":%.1f,\"kpx\":%.0f}\n",
+           (unsigned long)n, s_frames.gaps ? s_frames.gaps * 1e6f / (float)s_frames.gap_us : 0,
+           s_frames.max_gap_us / 1000.0f, n ? s_frames.total_us / 1000.0f / n : 0, s_frames.max_us / 1000.0f,
+           n ? s_frames.total_wait_us / 1000.0f / n : 0, n ? s_frames.px / 1000.0f / n : 0);
+    memset(&s_frames, 0, sizeof(s_frames));
+    muse_board->display_unlock();
+}
+
 #if CONFIG_MUSE_APP_SPEAKER
 /* Whether a tap on obj does something: a switch or checkbox, or an object (or one its
  * events bubble to) with a handler for clicks or value changes. Not a backdrop, a
@@ -3082,6 +3134,10 @@ static void on_tap_sound(lv_event_t *e)
 }
 #endif
 
+/* Before a click, short click or long press reaches the control under a
+ * touch's start: none for a swipe (LVGL stops its own once a page or list
+ * scrolls; this covers a drag nothing scrolls with, as a vertical one on the
+ * home). LVGL task. */
 static void on_swipe_click(lv_event_t *e)
 {
     if (!muse_ui_touch_swiped()) {
@@ -3495,9 +3551,17 @@ static void build_overlays(void)
 #endif
     }
 
+    lv_display_t *disp = lv_display_get_default();
+    lv_display_add_event_cb(disp, on_frame_event, LV_EVENT_REFR_START, NULL);
+    lv_display_add_event_cb(disp, on_frame_event, LV_EVENT_RENDER_START, NULL);
+    lv_display_add_event_cb(disp, on_frame_event, LV_EVENT_FLUSH_START, NULL);
+    lv_display_add_event_cb(disp, on_frame_event, LV_EVENT_FLUSH_WAIT_START, NULL);
+    lv_display_add_event_cb(disp, on_frame_event, LV_EVENT_FLUSH_WAIT_FINISH, NULL);
+    lv_display_add_event_cb(disp, on_frame_event, LV_EVENT_REFR_READY, NULL);
+
     /* The mic ring (muse_mic_ring.h): painted into every area on its way to
      * the panel, over everything LVGL draws (on_flush_start). */
-    lv_display_add_event_cb(lv_display_get_default(), on_flush_start, LV_EVENT_FLUSH_START, NULL);
+    lv_display_add_event_cb(disp, on_flush_start, LV_EVENT_FLUSH_START, NULL);
     s_mic_ring_ready = true;
 #if CONFIG_MUSE_GADGET_BLE_LIVE_CALL
     muse_subs_ui_init();   /* Live call subtitles: their band, below the ring */

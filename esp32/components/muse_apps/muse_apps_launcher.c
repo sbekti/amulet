@@ -478,7 +478,8 @@ static void build_ask(void)
 static muse_nav_touch_t s_list_swipe;
 static bool s_dismissing;
 
-/* Each row's size and fade from where its middle is on the screen (the list's slide aside). */
+/* Each row's fade from where its middle is on the screen (the list's slide aside). A plain
+ * opacity, drawn as it goes: a transform or opa_layered would draw each row offscreen first. */
 static void apply_row_look(void)
 {
     lv_obj_update_layout(s_list);
@@ -488,10 +489,7 @@ static void apply_row_look(void)
         if (!s_rows[i]) continue;
         lv_area_t a;
         lv_obj_get_coords(s_rows[i], &a);
-        int scale, opa;
-        muse_nav_row_look((a.y1 + a.y2) / 2 - screen.y1, L.h, &scale, &opa);
-        lv_obj_set_style_transform_scale(s_rows[i], scale, 0);
-        lv_obj_set_style_opa(s_rows[i], (lv_opa_t)opa, 0);
+        lv_obj_set_style_opa(s_rows[i], (lv_opa_t)muse_nav_row_opa((a.y1 + a.y2) / 2 - screen.y1, L.h), 0);
     }
 }
 

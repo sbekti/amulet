@@ -2395,6 +2395,10 @@ static bool console_command(char *line, bool whole)
      * A dim screen (CONFIG_MUSE_AMBIENT) takes it: its first touch only wakes.
      * What reads LVGL's objects (home.*, set.*, page=) runs on the LVGL task
      * (muse_ui_run_in_lvgl); nothing here waits for the display lock. */
+    if (!strcmp(line, "fps")) {
+        muse_ui_fps_report();   /* since the last fps, then starts over */
+        return true;
+    }
     if (!strncmp(line, "press=", 6)) {
         int v[5] = { 0, 0, -1, -1, MUSE_TOUCH_TAP_MS };
         int n = sscanf(line + 6, "%d,%d,%d,%d,%d", &v[0], &v[1], &v[2], &v[3], &v[4]);

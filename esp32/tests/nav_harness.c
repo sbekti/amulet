@@ -8,7 +8,6 @@
 int main(void)
 {
     muse_nav_touch_t t;
-    int s, o;
 
     muse_nav_down(&t, MUSE_NAV_APP, 240, 470, H, false);
     assert(muse_nav_move(&t, 240, 400) == MUSE_NAV_NONE);   /* 70 px */
@@ -52,16 +51,12 @@ int main(void)
     assert(muse_nav_move(&t, 240, 400) == MUSE_NAV_NONE);   /* down */
     printf("the face opens on a swipe up, not sideways\n");
 
-    muse_nav_row_look(240, H, &s, &o);
-    assert(s == 256 && o == 255);
-    muse_nav_row_look(0, H, &s, &o);
-    assert(s == 205 && o == 90);
-    muse_nav_row_look(48, H, &s, &o);
-    assert(s > 205 && s < 256 && o > 90 && o < 255);
-    muse_nav_row_look(H, H, &s, &o);
-    assert(s == 205 && o == 90);
-    muse_nav_row_look(-40, H, &s, &o);   /* scrolled past the edge */
-    assert(s == 205 && o == 90);
-    printf("rows shrink and fade at the edges\n");
+    assert(muse_nav_row_opa(240, H) == 255);
+    assert(muse_nav_row_opa(0, H) == 90);
+    int o = muse_nav_row_opa(48, H);
+    assert(o > 90 && o < 255);
+    assert(muse_nav_row_opa(H, H) == 90);
+    assert(muse_nav_row_opa(-40, H) == 90);   /* scrolled past the edge */
+    printf("rows fade at the edges\n");
     return 0;
 }
