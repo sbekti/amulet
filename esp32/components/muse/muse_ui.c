@@ -50,6 +50,9 @@
 #include "src/image/lv_image_decoder_private.h"  /* custom decoder */
 #include "src/misc/lv_area_private.h"            /* lv_area_intersect, for the ring */
 #include "src/misc/lv_event_private.h"           /* an event handler's filter, for Tap sound */
+#if CONFIG_MUSE_BENCH_IMAGE
+#include "src/widgets/buttonmatrix/lv_buttonmatrix_private.h"   /* where a key is, for find= */
+#endif
 
 #include "muse_ble.h"
 #include "muse_audio.h"
@@ -4936,8 +4939,34 @@ void muse_ui_request_snapshot(void)
 __attribute__((weak)) void muse_pixel_set_background(uint32_t rgb) {(void)rgb;}
 
 #if CONFIG_MUSE_BENCH_IMAGE
-/* The on-screen part of the tappable object showing `text`: the label's nearest clickable ancestor (a row, a
- * button), cut to every ancestor's box (a scrolled list's), searched topmost first. */
+/* Where `obj` itself shows `text`: a keyboard's key, or a label's nearest clickable ancestor (a row, a button). */
+static lv_obj_t *shows_text(lv_obj_t *obj, const char *text, lv_area_t *out)
+{
+    if (lv_obj_has_class(obj, &lv_buttonmatrix_class)) {
+        const lv_buttonmatrix_t *keys = (const lv_buttonmatrix_t *)obj;
+        for (uint32_t i = 0; i < keys->btn_cnt; i++) {
+            if (!lv_buttonmatrix_has_button_ctrl(obj, i, LV_BUTTONMATRIX_CTRL_HIDDEN) &&
+                !strcmp(lv_buttonmatrix_get_button_text(obj, i), text)) {
+                lv_area_t at;
+                lv_obj_get_coords(obj, &at);
+                *out = keys->button_areas[i];
+                lv_area_move(out, at.x1, at.y1);
+                return obj;
+            }
+        }
+        return NULL;
+    }
+    if (!lv_obj_check_type(obj, &lv_label_class) || strcmp(lv_label_get_text(obj), text)) {
+        return NULL;
+    }
+    while (lv_obj_get_parent(obj) && !lv_obj_has_flag(obj, LV_OBJ_FLAG_CLICKABLE)) {
+        obj = lv_obj_get_parent(obj);
+    }
+    lv_obj_get_coords(obj, out);
+    return obj;
+}
+
+/* The on-screen part of what shows `text`, cut to every ancestor's box (a scrolled list's), searched topmost first. */
 static bool find_text(lv_obj_t *obj, const char *text, lv_area_t *out)
 {
     if (lv_obj_has_flag(obj, LV_OBJ_FLAG_HIDDEN)) {
@@ -4948,14 +4977,10 @@ static bool find_text(lv_obj_t *obj, const char *text, lv_area_t *out)
             return true;
         }
     }
-    if (!lv_obj_check_type(obj, &lv_label_class) || strcmp(lv_label_get_text(obj), text)) {
+    lv_obj_t *target = shows_text(obj, text, out);
+    if (!target) {
         return false;
     }
-    lv_obj_t *target = obj;
-    while (lv_obj_get_parent(target) && !lv_obj_has_flag(target, LV_OBJ_FLAG_CLICKABLE)) {
-        target = lv_obj_get_parent(target);
-    }
-    lv_obj_get_coords(target, out);
     for (lv_obj_t *p = lv_obj_get_parent(target); p; p = lv_obj_get_parent(p)) {
         lv_area_t box;
         lv_obj_get_coords(p, &box);

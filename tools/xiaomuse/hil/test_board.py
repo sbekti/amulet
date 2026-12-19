@@ -75,7 +75,7 @@ def test_sleep_then_a_key_wakes(board):
 
 
 def test_network_pages(board):
-    from fixtures import SWIPE_RIGHT
+    from fixtures import CLOSE, SWIPE_RIGHT
     from test_apps import drag, page
 
     board.ask(">wake", "@wake")
@@ -96,6 +96,12 @@ def test_network_pages(board):
         time.sleep(RENDER_S)
         assert page(board) == "settings/network"
         board.shot("wifi-details")
+        board.press_text("Change password")
+        time.sleep(RENDER_S)
+        assert page(board) == "settings/text"
+        board.shot("text-password")
+        board.press_text(CLOSE)
+        time.sleep(RENDER_S)
         for name in ("proxy", "forget"):
             board.ask(">wake", "@wake")
             board.tap(f"set.wifi.{name}")
@@ -105,5 +111,30 @@ def test_network_pages(board):
                 board.shot("wifi-forget")
             drag(board, *SWIPE_RIGHT)
             assert page(board) == "settings/network"
+    finally:
+        board.go("face")
+
+
+def test_text_entry(board):
+    from fixtures import CLOSE
+    from test_apps import page
+
+    board.ask(">wake", "@wake")
+    time.sleep(RENDER_S)
+    board.go("settings/wifi")
+    try:
+        board.tap("set.wifi.add")
+        time.sleep(RENDER_S)
+        board.press_text("Other network...")
+        time.sleep(RENDER_S)
+        assert page(board) == "settings/text"
+        board.shot("text-empty")
+        for key in ("q", "1#", "~", "abc", "ABC", "Q"):   # each page, by its keys' text
+            board.press_text(key)
+        board.shot("text-typed")
+        assert board.find("q~Q"), "the field doesn't show what was typed"
+        board.press_text(CLOSE)   # back, with nothing saved
+        time.sleep(RENDER_S)
+        assert page(board) == "settings/add"
     finally:
         board.go("face")

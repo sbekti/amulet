@@ -64,6 +64,9 @@
 #define MUSE_WATCH_ICON_PHONE_IPHONE "\xEE\x8C\xA5"
 #define MUSE_WATCH_ICON_TIMER "\xEE\x90\xA5"
 #define MUSE_WATCH_ICON_SCREEN_ROTATION "\xEE\x87\x81"
+#define MUSE_WATCH_ICON_VISIBILITY "\xEE\xA3\xB4"
+#define MUSE_WATCH_ICON_VISIBILITY_OFF "\xEE\xA3\xB5"
+#define MUSE_WATCH_ICON_KEYBOARD_CAPSLOCK "\xEE\x8C\x98"
 
 typedef enum {
     MUSE_WATCH_TITLE,       /* TitleMedium: a list's header */
@@ -82,6 +85,8 @@ const lv_font_t *muse_watch_font(muse_watch_text_t text);
  * caller sets its colour. */
 void muse_watch_text(lv_obj_t *label, muse_watch_text_t text);
 
+/* The icons' font (MUSE_WATCH_ICON_*), 24 dp: an app's FONT_ICON. */
+const lv_font_t *muse_watch_icon_font(void);
 /* An icon (MUSE_WATCH_ICON_*) in its 24 dp box, in color. */
 lv_obj_t *muse_watch_icon(lv_obj_t *parent, const char *icon, uint32_t color);
 /* An icon toggle button (IconToggleButton, small: 48 dp, its icon 24 dp): CLICKABLE, its icon child 0. */
@@ -118,3 +123,6 @@ void muse_watch_radio_set(lv_obj_t *radio, bool selected);
  * sends it VALUE_CHANGED then READY; a drag sends VALUE_CHANGED as it moves,
  * then RELEASED. */
 lv_obj_t *muse_watch_slider(lv_obj_t *list, int lo, int hi, int value, int steps);
+/* An lv_keyboard with a phone's layout (muse_watch_keys.h) in Wear's tonal keys, done in Primary. Wear has no
+ * keyboard element of its own. The caller sizes it; every key grows with it. */
+lv_obj_t *muse_watch_keyboard(lv_obj_t *parent);

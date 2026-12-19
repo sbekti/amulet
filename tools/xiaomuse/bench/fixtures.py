@@ -14,6 +14,9 @@ SWIPE_RIGHT = (30, 160, 400, 160)    # back, from the left edge
 EDGE_UP = (240, 470, 240, 300)       # up from the bottom edge: home
 CENTRE = (240, 240)                  # a tap on a full-screen target
 
+# Icon buttons, Pomodoro's and the text page's: the text find= matches is the Material icon.
+PLAY, PAUSE, SKIP, RESET, CHECK, CLOSE = "\ue037", "\ue034", "\ue044", "\uf053", "\ue5ca", "\ue5cd"
+
 
 def inventory(command):
     reply = command(">app.list")

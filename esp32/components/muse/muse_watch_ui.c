@@ -8,6 +8,7 @@
 #include "muse_clock.h"
 #include "muse_icons.h"
 #include "muse_type.h"
+#include "muse_watch_keys.h"
 
 #define REFERENCE_DP 240       /* the panel's short side, as a large watch */
 #define TITLE_PERMILLE 73      /* a header's own margins, so its text doesn't clip: 7.3 % more */
@@ -85,6 +86,11 @@ void muse_watch_text(lv_obj_t *label, muse_watch_text_t text)
 
 LV_FONT_DECLARE(muse_font_watch_icons_480);
 LV_FONT_DECLARE(muse_font_watch_icons_button_480);
+
+const lv_font_t *muse_watch_icon_font(void)
+{
+    return &muse_font_watch_icons_480;
+}
 
 lv_obj_t *muse_watch_icon(lv_obj_t *parent, const char *icon, uint32_t color)
 {
@@ -604,4 +610,80 @@ lv_obj_t *muse_watch_slider(lv_obj_t *list, int lo, int hi, int value, int steps
     lv_obj_move_to_index(control(pill, bar), 0);
     control(pill, bar);
     return bar;
+}
+
+/* ---- Keyboard ---- */
+
+/* The Material icon a key shows, in place of the text LVGL's keyboard knows it by, or NULL for its text. */
+static const char *key_icon(lv_obj_t *kb, const char *key)
+{
+    if (!strcmp(key, LV_SYMBOL_OK)) {
+        return MUSE_WATCH_ICON_CHECK;
+    }
+    if (!strcmp(key, LV_SYMBOL_BACKSPACE)) {
+        return MUSE_WATCH_ICON_BACKSPACE;
+    }
+    bool caps = !strcmp(key, "ABC") || (!strcmp(key, "abc") && lv_keyboard_get_mode(kb) == LV_KEYBOARD_MODE_TEXT_UPPER);
+    return caps ? MUSE_WATCH_ICON_KEYBOARD_CAPSLOCK : NULL;
+}
+
+/* Draws those icons; done is in Primary, and caps lock while it's on. */
+static void on_key_draw(lv_event_t *e)
+{
+    lv_obj_t *kb = lv_event_get_current_target(e);
+    lv_draw_task_t *task = lv_event_get_draw_task(e);
+    const lv_draw_dsc_base_t *base = lv_draw_task_get_draw_dsc(task);
+    if (base->part != LV_PART_ITEMS) {
+        return;
+    }
+    const char *key = lv_buttonmatrix_get_button_text(kb, base->id1);
+    const char *glyph = key_icon(kb, key);
+    if (!glyph) {
+        return;
+    }
+    lv_draw_label_dsc_t *text = lv_draw_task_get_label_dsc(task);
+    if (text) {
+        text->opa = LV_OPA_TRANSP;
+        return;
+    }
+    lv_draw_fill_dsc_t *fill = lv_draw_task_get_fill_dsc(task);
+    if (!fill) {
+        return;
+    }
+    bool pressed = lv_color_eq(fill->color, lv_color_hex(MUSE_WATCH_PRIMARY));
+    bool on = !strcmp(key, LV_SYMBOL_OK) || !strcmp(key, "abc");
+    if (on) {
+        fill->color = lv_color_hex(pressed ? MUSE_WATCH_PRIMARY_DIM : MUSE_WATCH_PRIMARY);
+    }
+    lv_draw_label_dsc_t icon;
+    lv_draw_label_dsc_init(&icon);
+    icon.font = &muse_font_watch_icons_480;
+    icon.text = glyph;
+    icon.color = lv_color_hex(on || pressed ? MUSE_WATCH_ON_PRIMARY : MUSE_WATCH_ON_SURFACE);
+    icon.align = LV_TEXT_ALIGN_CENTER;
+    lv_area_t a;
+    lv_draw_task_get_area(task, &a);
+    a.y1 += (lv_area_get_height(&a) - lv_font_get_line_height(icon.font)) / 2;
+    lv_draw_label(base->layer, &icon, &a);
+}
+
+lv_obj_t *muse_watch_keyboard(lv_obj_t *parent)
+{
+    lv_obj_t *kb = lv_keyboard_create(parent);
+    lv_keyboard_set_map(kb, LV_KEYBOARD_MODE_TEXT_LOWER, MUSE_WATCH_KEYS_LOWER, MUSE_WATCH_KEYS_LETTERS_CTRL);
+    lv_keyboard_set_map(kb, LV_KEYBOARD_MODE_TEXT_UPPER, MUSE_WATCH_KEYS_UPPER, MUSE_WATCH_KEYS_LETTERS_CTRL);
+    lv_keyboard_set_map(kb, LV_KEYBOARD_MODE_SPECIAL, MUSE_WATCH_KEYS_SYMBOLS, MUSE_WATCH_KEYS_SYMBOLS_CTRL);
+    lv_obj_remove_style_all(kb);
+    lv_obj_set_style_pad_gap(kb, muse_watch_px(2), 0);
+    lv_obj_set_style_text_font(kb, muse_watch_font(MUSE_WATCH_LABEL), LV_PART_ITEMS);
+    lv_obj_set_style_text_color(kb, lv_color_hex(MUSE_WATCH_ON_SURFACE), LV_PART_ITEMS);
+    lv_obj_set_style_text_color(kb, lv_color_hex(MUSE_WATCH_ON_PRIMARY), LV_PART_ITEMS | LV_STATE_PRESSED);
+    lv_obj_set_style_radius(kb, muse_watch_px(8), LV_PART_ITEMS);   /* CornerSmall */
+    lv_obj_set_style_bg_opa(kb, LV_OPA_COVER, LV_PART_ITEMS);
+    lv_obj_set_style_bg_color(kb, lv_color_hex(MUSE_WATCH_SURFACE), LV_PART_ITEMS);
+    lv_obj_set_style_bg_color(kb, lv_color_hex(MUSE_WATCH_SURFACE_HIGH), LV_PART_ITEMS | LV_STATE_CHECKED);
+    lv_obj_set_style_bg_color(kb, lv_color_hex(MUSE_WATCH_PRIMARY), LV_PART_ITEMS | LV_STATE_PRESSED);
+    lv_obj_add_flag(kb, LV_OBJ_FLAG_SEND_DRAW_TASK_EVENTS);
+    lv_obj_add_event_cb(kb, on_key_draw, LV_EVENT_DRAW_TASK_ADDED, NULL);
+    return kb;
 }

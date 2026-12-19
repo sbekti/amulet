@@ -237,16 +237,17 @@ static void scale_geometry(void)
 #define COLOR_CARD MUSE_WATCH_SURFACE
 #define COLOR_CARD_PRESSED MUSE_WATCH_SURFACE_HIGH
 #define COLOR_ACCENT MUSE_WATCH_PRIMARY
+#define COLOR_DANGER MUSE_WATCH_ERROR
 #else
 #define COLOR_TEXT 0xf2efff
 #define COLOR_DIM 0x8b84a8
 #define COLOR_CARD 0x1a1530
 #define COLOR_CARD_PRESSED 0x2e2552
 #define COLOR_ACCENT 0xa77dff
+#define COLOR_DANGER 0xff5c5c
 #endif
 #define COLOR_OK 0x6ff0bf
 #define COLOR_WARN 0xffb45c
-#define COLOR_DANGER 0xff5c5c
 
 typedef void (*text_done_cb_t)(const char *text);
 
@@ -523,6 +524,16 @@ static lv_obj_t *note(lv_obj_t *list, const char *text)
     lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_WRAP);
     lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
     return l;
+}
+
+/* A line under a page's title, as a Wear dialog's: in its header, 4 dp below. Else the list's first note. */
+static lv_obj_t *subtitle(lv_obj_t *list, const char *text)
+{
+#if CONFIG_MUSE_WATCH_UI
+    list = lv_obj_get_child(list, 0);
+    lv_obj_set_style_pad_row(list, muse_watch_px(4), 0);
+#endif
+    return note(list, text);
 }
 
 /* A section's title in a list: Wear's sub-header, or a note. */
@@ -1020,6 +1031,9 @@ static lv_obj_t *button(lv_obj_t *list, const char *text, uint32_t color, lv_eve
     lv_obj_t *wl = label(wb, s_font_label, color == COLOR_ACCENT ? COLOR_TEXT : color, text);
     lv_obj_set_flex_grow(wl, 1);
     wraps(wl, 1);
+    if (!icon) {
+        lv_obj_set_style_text_align(wl, LV_TEXT_ALIGN_CENTER, 0);   /* Wear's Button: a label alone is centred */
+    }
     lv_obj_add_event_cb(wb, cb, LV_EVENT_CLICKED, NULL);
     if (label_out) {
         *label_out = wl;
@@ -1360,9 +1374,12 @@ static void confirm_action(const char *title, const char *detail, const char *ac
     lv_obj_t *list;
     s_confirm_parent = s_current;
     s_confirm = page(s_tile, title, true, &list);
-    if (detail) note(list, detail);
-    button(list, "Cancel", COLOR_CARD, on_back, NULL);
+    if (detail) subtitle(list, detail);
+#if CONFIG_MUSE_WATCH_UI
+    lv_obj_set_style_pad_bottom(list, muse_watch_px(12), 0);   /* a dialog fits its screen: nothing to scroll */
+#endif
     button(list, action, COLOR_DANGER, accept, NULL);
+    button(list, "Cancel", COLOR_TEXT, on_back, NULL);   /* last, as people expect it in a stack */
     show(s_confirm);
 }
 
@@ -1429,33 +1446,106 @@ static void on_text_ready(lv_event_t *e)
     }
 }
 
-static void on_text_cancel(lv_event_t *e)
-{
-    (void)e;
-    close_text();
-}
+#if CONFIG_MUSE_WATCH_UI
+/* The watch's text page, in dp (watch_text_page()). */
+#define TEXT_TITLE_Y 10
+#define TEXT_FIELD_Y 34
+#define TEXT_FIELD_H 28
+#define TEXT_KEYS_Y 68
+#define TEXT_EDGE 5   /* the keys' margin at the screen's sides and bottom */
+#define TEXT_SHOW_W 36   /* the show button, inside the field's end */
+#define TEXT_CLOSE_W 36  /* the close button, in the top left corner */
+/* The show button's label while the password is masked, and while it shows. */
+#define SHOW_LABEL(masked) ((masked) ? MUSE_WATCH_ICON_VISIBILITY : MUSE_WATCH_ICON_VISIBILITY_OFF)
+#else
+#define SHOW_LABEL(masked) T((masked) ? "Show" : "Hide")
+#endif
 
 static void on_text_show(lv_event_t *e)
 {
     (void)e;
     bool pw = !lv_textarea_get_password_mode(s_text_ta);
     lv_textarea_set_password_mode(s_text_ta, pw);
-    lv_label_set_text(lv_obj_get_child(s_text_show, 0), T(pw ? "Show" : "Hide"));
+    lv_label_set_text(lv_obj_get_child(s_text_show, 0), SHOW_LABEL(pw));
 }
 
 /* Beside the keyboard's field, a button to show a password. */
 static void fit_show_button(bool password)
 {
+#if CONFIG_MUSE_WATCH_UI
+    /* Inside the field, at its end. */
+    lv_obj_set_style_pad_right(s_text_ta, muse_watch_px(password ? TEXT_SHOW_W : 14), 0);
+    lv_label_set_text(lv_obj_get_child(s_text_show, 0), SHOW_LABEL(true));
+    lv_obj_set_flag(s_text_show, LV_OBJ_FLAG_HIDDEN, !password);
+    return;
+#endif
     int w = text_field_w(), y = text_field_y(), show_w = 70, gap = 8;
     lv_obj_set_width(s_text_ta, password ? w - show_w - gap : w);
     lv_obj_align(s_text_ta, LV_ALIGN_TOP_MID, password ? -(show_w + gap) / 2 : 0, y);
     lv_obj_align(s_text_show, LV_ALIGN_TOP_MID, (w - show_w) / 2, y);
-    lv_label_set_text(lv_obj_get_child(s_text_show, 0), T("Show"));
+    lv_label_set_text(lv_obj_get_child(s_text_show, 0), SHOW_LABEL(true));
     if (password) {
         lv_obj_remove_flag(s_text_show, LV_OBJ_FLAG_HIDDEN);
     } else {
         lv_obj_add_flag(s_text_show, LV_OBJ_FLAG_HIDDEN);
     }
+}
+
+#if CONFIG_MUSE_WATCH_UI
+/* Wear has no text field: the page in its parts. The title as a screen's, on one line; the field a pill as wide as a
+ * list's buttons; the keyboard over the rest. The close button cancels, as a swipe right above the keys does (one on
+ * the keys mustn't lose the text), and a tap in the field moves the cursor. */
+static void watch_text_page(void)
+{
+    muse_watch_text(s_text_title, MUSE_WATCH_TITLE);
+    lv_obj_set_style_text_color(s_text_title, lv_color_hex(MUSE_WATCH_ON_BACKGROUND), 0);
+    single_line(s_text_title, muse_watch_list_width());
+    lv_obj_align(s_text_title, LV_ALIGN_TOP_MID, 0, muse_watch_px(TEXT_TITLE_Y));
+    lv_obj_t *close = lv_button_create(s_text);
+    lv_obj_remove_style_all(close);
+    lv_obj_set_size(close, muse_watch_px(TEXT_CLOSE_W), muse_watch_px(TEXT_FIELD_Y));
+    lv_obj_set_ext_click_area(close, muse_watch_px(6));
+    lv_obj_align(close, LV_ALIGN_TOP_LEFT, 0, muse_watch_px(2));
+    lv_obj_center(muse_watch_icon(close, MUSE_WATCH_ICON_CLOSE, COLOR_DIM));
+    lv_obj_add_event_cb(close, on_back, LV_EVENT_CLICKED, NULL);
+
+    /* The text and the hint in one font, their capitals centred in the pill. */
+    const lv_font_t *font = muse_watch_font(MUSE_WATCH_SECONDARY);
+    int field_h = muse_watch_px(TEXT_FIELD_H), inner = field_h - 2 * lv_obj_get_style_border_width(s_text_ta, 0);
+    int line = lv_font_get_line_height(font), ink_top = muse_type_ink_top(font, 'H');
+    int caps = line - font->base_line - ink_top;
+    int pad_top = (inner - caps) / 2 - ink_top;
+    lv_obj_set_size(s_text_ta, muse_watch_list_width(), field_h);
+    lv_obj_align(s_text_ta, LV_ALIGN_TOP_MID, 0, muse_watch_px(TEXT_FIELD_Y));
+    lv_obj_set_style_text_font(s_text_ta, font, 0);
+    lv_obj_set_style_text_font(s_text_ta, font, LV_PART_TEXTAREA_PLACEHOLDER);
+    lv_obj_set_style_pad_top(s_text_ta, pad_top, 0);
+    lv_obj_set_style_pad_bottom(s_text_ta, inner - pad_top - line, 0);
+    lv_obj_set_style_pad_left(s_text_ta, muse_watch_px(14), 0);
+    lv_obj_set_style_radius(s_text_ta, LV_RADIUS_CIRCLE, 0);
+
+    s_text_show = lv_button_create(s_text);
+    lv_obj_remove_style_all(s_text_show);
+    lv_obj_set_size(s_text_show, muse_watch_px(TEXT_SHOW_W), field_h);
+    lv_obj_set_ext_click_area(s_text_show, muse_watch_px(6));
+    lv_obj_align(s_text_show, LV_ALIGN_TOP_RIGHT, -(muse_board->width - muse_watch_list_width()) / 2,
+                 muse_watch_px(TEXT_FIELD_Y));
+    lv_obj_center(muse_watch_icon(s_text_show, SHOW_LABEL(true), COLOR_DIM));
+    lv_obj_add_event_cb(s_text_show, on_text_show, LV_EVENT_CLICKED, NULL);
+
+    s_text_kb = muse_watch_keyboard(s_text);
+    lv_obj_set_size(s_text_kb, muse_board->width - 2 * muse_watch_px(TEXT_EDGE),
+                    muse_board->height - muse_watch_px(TEXT_KEYS_Y + TEXT_EDGE));
+    lv_obj_align(s_text_kb, LV_ALIGN_TOP_MID, 0, muse_watch_px(TEXT_KEYS_Y));
+    lv_obj_remove_flag(s_text_kb, LV_OBJ_FLAG_GESTURE_BUBBLE);   /* a sloppy swipe mustn't lose the text */
+    lv_keyboard_set_textarea(s_text_kb, s_text_ta);
+    lv_obj_add_event_cb(s_text_kb, on_text_ready, LV_EVENT_READY, NULL);
+}
+#else
+static void on_text_cancel(lv_event_t *e)
+{
+    (void)e;
+    close_text();
 }
 
 static void build_keyboard(void)
@@ -1492,37 +1582,6 @@ static void build_keyboard(void)
     lv_keyboard_set_textarea(s_text_kb, s_text_ta);
     lv_obj_add_event_cb(s_text_kb, on_text_ready, LV_EVENT_READY, NULL);
     lv_obj_add_event_cb(s_text_kb, on_text_cancel, LV_EVENT_CANCEL, NULL);
-}
-
-#if CONFIG_MUSE_WATCH_UI
-/* Wear has no text field: the page in its parts. The title as a screen's, on one line; the field a pill;
- * the keys tonal, the control keys a step lighter; a swipe right above the keys is back, as everywhere
- * (no arrow), and the keyboard's own key cancels. */
-static void watch_text_page(lv_obj_t *back)
-{
-    lv_obj_add_flag(back, LV_OBJ_FLAG_HIDDEN);
-    muse_watch_text(s_text_title, MUSE_WATCH_TITLE);
-    lv_obj_set_style_text_color(s_text_title, lv_color_hex(MUSE_WATCH_ON_BACKGROUND), 0);
-    single_line(s_text_title, text_field_w());
-    lv_obj_align(s_text_title, LV_ALIGN_TOP_MID, 0, muse_watch_px(12));
-
-    const lv_font_t *font = muse_watch_font(MUSE_WATCH_LABEL);
-    int pad = (text_field_h() - 2 * lv_obj_get_style_border_width(s_text_ta, 0) - lv_font_get_line_height(font)) / 2;
-    lv_obj_set_style_text_font(s_text_ta, font, 0);
-    lv_obj_set_style_pad_ver(s_text_ta, pad > 0 ? pad : 0, 0);
-    lv_obj_set_style_pad_hor(s_text_ta, muse_watch_px(14), 0);
-    lv_obj_set_style_radius(s_text_ta, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_style_text_font(s_text_ta, muse_watch_font(MUSE_WATCH_SECONDARY), LV_PART_TEXTAREA_PLACEHOLDER);
-
-    lv_obj_set_style_radius(s_text_show, LV_RADIUS_CIRCLE, 0);
-    muse_watch_text(lv_obj_get_child(s_text_show, 0), MUSE_WATCH_LABEL);
-
-    lv_obj_set_style_text_font(s_text_kb, muse_watch_font(MUSE_WATCH_SECONDARY), LV_PART_ITEMS);   /* narrow keys */
-    lv_obj_set_style_radius(s_text_kb, muse_watch_px(6), LV_PART_ITEMS);
-    lv_obj_set_style_bg_color(s_text_kb, lv_color_hex(MUSE_WATCH_SURFACE_HIGH), LV_PART_ITEMS | LV_STATE_CHECKED);
-    lv_obj_set_style_text_color(s_text_kb, lv_color_hex(MUSE_WATCH_ON_SURFACE), LV_PART_ITEMS | LV_STATE_CHECKED);
-    lv_obj_set_style_bg_color(s_text_kb, lv_color_hex(MUSE_WATCH_PRIMARY), LV_PART_ITEMS | LV_STATE_PRESSED);
-    lv_obj_set_style_text_color(s_text_kb, lv_color_hex(MUSE_WATCH_ON_PRIMARY), LV_PART_ITEMS | LV_STATE_PRESSED);
 }
 #endif
 
@@ -1599,9 +1658,11 @@ static void build_text_page(lv_obj_t *tile)
 
     /* A full keyboard's keys are too small to hit on a screen under 2", or a narrow one. */
     if (muse_board->diagonal_in >= 2.0f && !narrow_panel()) {
-        build_keyboard();
 #if CONFIG_MUSE_WATCH_UI
-        watch_text_page(back);
+        lv_obj_add_flag(back, LV_OBJ_FLAG_HIDDEN);
+        watch_text_page();
+#else
+        build_keyboard();
 #endif
         return;
     }
@@ -1935,7 +1996,7 @@ static void build_network(lv_obj_t *tile)
 {
     lv_obj_t *list;
     s_network = page(tile, "Network", true, &list);
-    note(list, s_network_ssid);
+    subtitle(list, s_network_ssid);
     muse_wifi_status_t w;
     muse_wifi_status(&w);
     if (w.state == MUSE_WIFI_CONNECTED && !strcmp(w.ssid, s_network_ssid)) {
@@ -2051,7 +2112,7 @@ static void on_muse_sdk_token_done(const char *text)
 static void on_muse_sdk_token(lv_event_t *e)
 {
     (void)e;
-    open_text("SDK token", "", true, 48 /* mgst_ and 43 more */, "Empty keeps the current one; a new one restarts",
+    open_text("SDK token", "", true, 48 /* mgst_ and 43 more */, WATCH_OR("Empty keeps it", "Empty keeps the current one; a new one restarts"),
               on_muse_sdk_token_done, s_account);
 }
 
@@ -2074,7 +2135,7 @@ static void on_muse_vm(lv_event_t *e)
 static void on_muse_token(lv_event_t *e)
 {
     (void)e;
-    open_text("Device token", "", true, MUSE_TOKEN_MAX, "Empty keeps the current one", on_muse_token_done, s_account);
+    open_text("Device token", "", true, MUSE_TOKEN_MAX, WATCH_OR("Empty keeps it", "Empty keeps the current one"), on_muse_token_done, s_account);
 }
 
 static void on_muse_test(lv_event_t *e)
