@@ -171,11 +171,22 @@ bool muse_ble_setup_window_open(void)
     return until > 0 && esp_timer_get_time() < until;
 }
 
+/* In the setup window, a connected phone that hasn't paired is asked to: iOS and Android then show their own
+ * pairing prompt for the code on the screen, with no app touching the Muse service. */
+static void ask_to_pair(uint16_t conn)
+{
+    if (conn != BLE_HS_CONN_HANDLE_NONE && !s_secure && muse_ble_setup_window_open()) {
+        int rc = ble_gap_security_initiate(conn);
+        ESP_LOGI(TAG, "pairing: asked the phone (rc=%d)", rc);
+    }
+}
+
 void muse_ble_phone_setup(bool on)
 {
     muse_settings_set_ble_on(on);   /* off closes the window (muse_ble_apply) */
     if (on) {
         muse_ble_open_setup_window();   /* the user's own action */
+        ask_to_pair(s_conn);
     }
 }
 
@@ -656,8 +667,9 @@ void muse_ble_set_name(const char *name)
 
 /*
  * Link's connection is shared with the Muse app, which doesn't pair, so this
- * never asks for security itself: a phone that touches the Muse service gets
- * "insufficient authentication" and pairs, and then the passkey shows up.
+ * asks for security only in the setup window (ask_to_pair). Otherwise a phone
+ * that touches the Muse service gets "insufficient authentication" and pairs,
+ * and then the passkey shows up.
  */
 int muse_ble_gap_event(struct ble_gap_event *ev)
 {
@@ -675,6 +687,7 @@ int muse_ble_gap_event(struct ble_gap_event *ev)
             s_secure = false;
             s_write_lost = false;
             atomic_fetch_add(&s_conn_gen, 1);   /* this connection's writes: from 1 */
+            ask_to_pair(s_conn);
         }
         break;
     case BLE_GAP_EVENT_DISCONNECT:
@@ -717,8 +730,8 @@ int muse_ble_gap_event(struct ble_gap_event *ev)
         if (ev->enc_change.status == 0 && ble_gap_conn_find(ev->enc_change.conn_handle, &d) == 0) {
             s_secure = d.sec_state.encrypted && d.sec_state.authenticated;
         }
-        ESP_LOGI(TAG, "encryption %s (%s)", ev->enc_change.status == 0 ? "on" : "failed",
-                 s_secure ? "authenticated" : "not authenticated");
+        ESP_LOGI(TAG, "encryption %s (%s, status 0x%x)", ev->enc_change.status == 0 ? "on" : "failed",
+                 s_secure ? "authenticated" : "not authenticated", ev->enc_change.status);
         break;
     }
     case BLE_GAP_EVENT_REPEAT_PAIRING: {
