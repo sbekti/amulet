@@ -31,6 +31,7 @@ static muse_pose_t rendered;
 static bool in_call = true, reply_waiting;
 static struct { void *data; } s_image_dsc;
 static void *s_tv, *s_face;
+static bool s_face_active = true;
 static void send_snapshot(void) {}
 static void image_sync(void) {}
 static void face_bg_sync(void) {}

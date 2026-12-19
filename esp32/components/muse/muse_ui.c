@@ -3570,6 +3570,9 @@ static void build_overlays(void)
 
     build_volume_hint();
 
+#if CONFIG_MUSE_WATCH_UI
+    s_ndots = 0;   /* one page: nothing to show where you are */
+#else
     /* Page dots: Status, home, Settings on the v1.0 home; else face, Settings;
      * the latest reply's first (CONFIG_MUSE_LATEST_REPLY). Sized and placed
      * 8 px on a 20 px pitch at 466. */
@@ -3578,11 +3581,7 @@ static void build_overlays(void)
 #else
     const int latest = 0;
 #endif
-#if CONFIG_MUSE_WATCH_UI
-    s_ndots = 0;   /* one page: nothing to show where you are */
-#else
     s_ndots = s_tv ? latest + (s_home ? 3 : 2) : 0;
-#endif
     muse_home_geom_t dg;
     muse_home_geom(s_w, s_h, muse_board->round, muse_board->corner_px, &dg);
     for (int i = 0; i < s_ndots; i++) {
@@ -3597,6 +3596,7 @@ static void build_overlays(void)
         lv_obj_set_pos(d, s_w / 2 + dx - dg.dot_d / 2, dg.dot_cy - dg.dot_d / 2);
         s_dots[i] = d;
     }
+#endif
 
     /* A downloaded image: over everything on the screen (and in snapshots),
      * under the pairing code and sleep cover on the top layer. */
