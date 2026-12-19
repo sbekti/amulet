@@ -6,8 +6,9 @@ frame meter (>fps, muse_ui_fps_report) for each, one JSON line per scene. For a 
 large_fps (redraws of half the panel or more) and slow_gaps (intervals over 50 ms).
 Compare the median of each direction's three flicks. first_large_ms and last_large_ms
 measure from press to LVGL refresh completion, excluding final DMA and panel scanout.
-Pomodoro is the installed app: xm app apps/pomodoro/pomodoro.c --install.
+Uses the local HIL builds for temporary workloads. Leave the everyday Pomodoro checkpoint alone.
 """
+from contextlib import ExitStack
 import json
 import re
 import sys
@@ -16,10 +17,16 @@ import time
 
 import serial
 
+from fixtures import BUILD, inventory, settings_position, temporary_app
+
+WORKLOADS = ("timer", "hello", "stopwatch", "chat", "dashboard", "ambient-probe", "ambient-lvgl")
 DRAG_MS = 250   # a brisk flick
 
 
 def main():
+    missing = [key for key in (*WORKLOADS, "pomodoro") if not (BUILD / f"{key}.wasm").is_file()]
+    if missing:
+        sys.exit("Build the missing workloads with xm app before benchmarking: " + ", ".join(missing))
     s = serial.Serial(sys.argv[1], 115200, timeout=0.05)
     attrs = termios.tcgetattr(s.fd)   # as console.py: closing mustn't reset the chip
     attrs[2] &= ~termios.HUPCL
@@ -78,6 +85,10 @@ def main():
                 if report["large_frames"] < 2 or report["last_large_ms"] >= 2900:
                     raise RuntimeError(f"{name} {direction}: missing or incomplete scroll")
 
+    def app(line):
+        return ask(line, b"app")
+
+    fixtures = ExitStack()
     try:
         ask(">wake", wait=1)
         ask(">app.stop", wait=1)
@@ -89,11 +100,10 @@ def main():
         expect_app("idle")
         ask(">app.launcher", wait=1)
         expect_app("launcher")
-        scroll("apps")
-        ask(">app.stop", wait=1)
-        ask(">app.launcher", wait=1)   # tap Settings from a known scroll position
-        expect_app("launcher")
-        scene("settings open", ">press=240,97")
+        count = len(inventory(app))
+        for _ in range(max(0, count - 1)):
+            ask(f">press=240,400,240,100,{DRAG_MS}", wait=1.5)
+        scene("settings open", f">press=240,{settings_position(count)}")
         expect_page("settings")
         expect_app("idle")
         scroll("settings")
@@ -104,10 +114,18 @@ def main():
         scene("quick idle", settle=2)
         scene("quick close", ">press=240,400,240,200,250")
         expect_page("face")
-        ask(">app.run=pomodoro", wait=2)
-        expect_app("running", "pomodoro")
-        ask(">app.event=2,1,1", wait=0.5)   # start
-        scene("pomodoro", settle=3)
+        with temporary_app(app, "bench-focus", "Focus", BUILD / "pomodoro.wasm"):
+            ask(">app.run=bench-focus", wait=2)
+            expect_app("running", "bench-focus")
+            ask(">press=240,282", wait=0.5)
+            scene("pomodoro", settle=3)
+            ask(">app.stop", wait=1)
+        for key in WORKLOADS:
+            fixtures.enter_context(temporary_app(app, key, key.title(), BUILD / f"{key}.wasm"))
+        ask(">wake", wait=1)
+        ask(">app.launcher", wait=1)
+        expect_app("launcher")
+        scroll("apps")
         ask(">app.stop", wait=1)
         ask(">app.run=timer", wait=1)
         expect_app("running", "timer")
@@ -115,8 +133,9 @@ def main():
         ask(">press=240,374", wait=0.7)             # its start button, as the earlier script did
         scene("timer", settle=2)
     finally:
-        ask(">app.stop", wait=1)
-        ask(">page=face")
+        with fixtures:
+            ask(">app.stop", wait=1)
+            ask(">page=face")
 
 
 if __name__ == "__main__":
