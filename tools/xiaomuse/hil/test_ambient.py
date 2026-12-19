@@ -17,7 +17,6 @@ LVGL_PROBE = Path(__file__).resolve().parent / "build" / "ambient-lvgl.wasm"
 SLEEP_S = 10
 PAST_TIMEOUT_S = SLEEP_S + 3   # the input task checks the timeout about once a second
 RENDER_S = 1.0
-_installed = False
 
 
 def ambient(board) -> dict:
@@ -52,10 +51,7 @@ def probe(board):
     """The probe running with the screen's timeout at SLEEP_S, put back after."""
     assert PROBE.exists(), f"no {PROBE}: xm app tools/xiaomuse/hil/apps/ambient-probe.c"
     before = board.user_settings()["sleep"]
-    global _installed
-    if not _installed:   # this build's probe, once a session
-        install(board, PROBE, "ambient-probe", "Probe")
-        _installed = True
+    install(board, PROBE, "ambient-probe", "Probe")
     board.ask(f">sleep={SLEEP_S}", rf"cmd sleep={SLEEP_S} -> ok")
     board.ask(">wake", "@wake")
     deadline = time.monotonic() + 30   # just after a boot, PSRAM is short of an app's budget for a while

@@ -4,6 +4,7 @@ The tests drive the bench console of a dev build (MUSE_BENCH=1): '>word' lines
 and single-key hooks, as esp32/components/muse/muse_input.c reads them.
 pytest-embedded owns the port; Board wraps its Dut with the board's words.
 """
+from contextlib import ExitStack
 import json
 import re
 import struct
@@ -17,6 +18,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "esp32" / "tools" / "muse"))
+sys.path.insert(0, str(ROOT / "tools/xiaomuse/bench"))
 from snap import decode_snapshot  # noqa: E402
 
 HEARTBEAT = (r"hb t=\d+s .*?wifi=(\w+) ws=(\w+) raw=(\w+) .*?"
@@ -118,5 +120,6 @@ def board(dut, request):
     out.mkdir(parents=True, exist_ok=True)
     b = Board(dut, out)
     before = b.user_settings()
-    yield b
+    with ExitStack() as b.fixtures:
+        yield b
     assert b.user_settings() == before, "the test changed the user's settings"

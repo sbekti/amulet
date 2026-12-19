@@ -2,16 +2,16 @@
 
 Needs tools/xiaomuse/hil/build/hello.wasm: xm app esp32/components/muse_apps/sdk/examples/hello.c
 """
-import base64
 import json
 import time
 from pathlib import Path
 
 import pytest
 
+from fixtures import temporary_app
+
 
 HELLO = Path(__file__).resolve().parent / "build" / "hello.wasm"
-PIECE = 768   # base64 characters per console line, as tools/muse/app.py sends them
 RENDER_S = 1.0
 
 
@@ -35,12 +35,7 @@ def running(board) -> bool:
 
 
 def install(board, wasm: Path, app_id: str, name: str):
-    """As tools/muse/app.py --install-file: the file in base64 pieces, then the install line."""
-    text = base64.b64encode(wasm.read_bytes()).decode()
-    assert app_line(board, ">app.begin").get("ok")
-    for i in range(0, len(text), PIECE):
-        assert app_line(board, ">app+=" + text[i:i + PIECE]).get("ok")
-    assert app_line(board, f">app.install.upload={app_id} {name}", 30).get("ok")
+    board.fixtures.enter_context(temporary_app(lambda line: app_line(board, line, 30), app_id, name, wasm))
 
 
 def drag(board, x1: int, y1: int, x2: int, y2: int, ms: int = 300):
@@ -54,11 +49,7 @@ def drag(board, x1: int, y1: int, x2: int, y2: int, ms: int = 300):
 def apps(board):
     """The board with Hello installed, the screen awake on the home screen and no app or list showing."""
     assert HELLO.exists(), f"no {HELLO}: xm app esp32/components/muse_apps/sdk/examples/hello.c"
-    listed = app_line(board, ">app.list")
-    assert listed.get("ok"), f"apps are off: {listed}"
-    ids = [a.get("id") for a in listed.get("payload", listed).get("apps", [])]
-    if "hello" not in ids:
-        install(board, HELLO, "hello", "Hello")
+    install(board, HELLO, "hello", "Hello")
     app_line(board, ">app.stop")
     board.ask(">wake", "@wake")
     board.go("face")
