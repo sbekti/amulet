@@ -49,6 +49,8 @@ screenshot as base64 lines). Read `esp32/components/muse/muse_input.c` for the r
 - `>ambient`: the dim state, `@ambient {"screen":"lit|dim|dark","look":"none|app|clock|home","walk":[dx,dy],
   "brightness":N,"min":N}`; not input, so a dim screen stays dim. `>press=` works on a dim screen (its first
   touch only wakes); `>app.event=2,B,1` hands the app a button press without waking a dim screen.
+- `>options.demo` (bench builds): a sample question in Muse's options picker, to see it; `>options.demo=0` clears it.
+  Never select one: the choice goes nowhere.
 - `>page?` (bench builds): `@page face|settings|settings/<page>|menu`, what's on screen. With the watch UI the
   face is the only page: Settings is an app (first in the apps list, or `>page=settings`) and there's no Status.
 - `>fps` (bench builds): the frame meter since the last `>fps`, then it starts over: `@fps {"frames","fps",

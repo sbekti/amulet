@@ -17,6 +17,9 @@
 #include "muse_theme_lvgl.h"
 #include "muse_options_ui.h"
 #include "muse_options.h"
+#if CONFIG_MUSE_WATCH_UI
+#include "muse_watch_ui.h"
+#endif
 #include "muse_state.h"
 #include <stdint.h>
 #include <math.h>
@@ -94,6 +97,84 @@ static lv_obj_t *label(lv_obj_t *parent, const char *text)
     return obj;
 }
 
+/* Under the choices: what became of the answer, or nothing while it's open. */
+static const char *status_text(void)
+{
+    if (s_view->detail[0]) return s_view->detail;
+    return s_view->status == MUSE_OPTIONS_SELECTED ? "Answer selected"
+           : s_view->status == MUSE_OPTIONS_QUEUED || s_view->status == MUSE_OPTIONS_SENDING ? "Sending answer..."
+           : s_view->status == MUSE_OPTIONS_READY ? "" : "Continue in the Muse app";
+}
+
+#if CONFIG_MUSE_WATCH_UI
+/* Wear's back: a swipe right folds the picker to its Options control. */
+static void on_overlay_gesture(lv_event_t *e)
+{
+    (void)e;
+    if (lv_indev_get_gesture_dir(lv_indev_active()) == LV_DIR_RIGHT) {
+        lv_indev_wait_release(lv_indev_active());
+        s_expanded = false;
+        muse_state_poke();
+    }
+}
+
+/* The picker as a Wear screen: the time, the question as the list's header, a button for each choice
+ * (PrimaryContainer for the one chosen), the status under them. */
+static void fill(bool have)
+{
+    muse_watch_list_clean(s_panel);
+    if (!have) return;
+    lv_obj_t *question = lv_label_create(muse_watch_header(s_panel));
+    muse_watch_text(question, MUSE_WATCH_TITLE);
+    lv_obj_set_style_text_color(question, lv_color_hex(MUSE_WATCH_ON_BACKGROUND), 0);
+    lv_obj_set_width(question, lv_pct(100));
+    lv_label_set_long_mode(question, LV_LABEL_LONG_MODE_WRAP);
+    lv_label_set_text(question, s_view->question[0] ? s_view->question : "Choose an option");
+    for (int i = 0; i < s_view->count; ++i) {
+        lv_obj_t *button = muse_watch_button(s_panel, 0);
+        lv_obj_set_state(button, LV_STATE_CHECKED, i == s_view->selected);
+        lv_obj_t *l = lv_label_create(button);
+        muse_watch_text(l, MUSE_WATCH_LABEL);
+        lv_obj_set_style_text_color(l, lv_color_hex(MUSE_WATCH_ON_SURFACE), 0);
+        lv_obj_set_flex_grow(l, 1);
+        lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_WRAP);
+        lv_label_set_text(l, s_view->labels[i]);
+        lv_obj_add_event_cb(button, select_option, LV_EVENT_ALL, (void *)(intptr_t)i);
+        if (s_view->status != MUSE_OPTIONS_READY) {
+            lv_obj_add_state(button, LV_STATE_DISABLED);
+            lv_obj_set_style_opa(button, LV_OPA_60, 0);
+        }
+    }
+    const char *status = status_text();
+    if (status[0]) {
+        lv_obj_t *l = label(s_panel, status);
+        muse_watch_text(l, MUSE_WATCH_SECONDARY);
+        lv_obj_set_style_text_color(l, lv_color_hex(MUSE_WATCH_ON_SURFACE_VARIANT), 0);
+        lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+    }
+}
+#else
+static void fill(bool have)
+{
+    lv_obj_clean(s_panel);
+    if (!have) return;
+    lv_obj_t *question = label(s_panel, s_view->question[0] ? s_view->question : "Choose an option");
+    lv_obj_set_style_text_line_space(question, 4, 0);
+    for (int i = 0; i < s_view->count; ++i) {
+        lv_obj_t *button = lv_button_create(s_panel);
+        lv_obj_set_width(button, lv_pct(100));
+        lv_obj_set_height(button, LV_SIZE_CONTENT);
+        lv_obj_set_style_min_height(button, 44, 0);
+        muse_theme_set_style_bg_color(button, lv_color_hex(i == s_view->selected ? 0x67508e : 0x302642), 0);
+        label(button, s_view->labels[i]);
+        lv_obj_add_event_cb(button, select_option, LV_EVENT_ALL, (void *)(intptr_t)i);
+        if (s_view->status != MUSE_OPTIONS_READY) lv_obj_add_state(button, LV_STATE_DISABLED);
+    }
+    const char *status = status_text();
+    if (status[0]) label(s_panel, status);
+}
+#endif
+
 void muse_options_ui_start(int width, int height, bool round, const lv_font_t *font)
 {
     s_view = lv_malloc_zeroed(sizeof(*s_view));
@@ -111,6 +192,18 @@ void muse_options_ui_start(int width, int height, bool round, const lv_font_t *f
     lv_obj_t *open_label = label(s_open, "Options");
     lv_obj_set_width(open_label, LV_SIZE_CONTENT);
     lv_obj_add_flag(s_open, LV_OBJ_FLAG_HIDDEN);
+#if CONFIG_MUSE_WATCH_UI
+    /* Wear's compact button: a tonal pill, at the bottom edge rather than over the time. */
+    lv_obj_set_height(s_open, muse_watch_px(32));
+    lv_obj_align(s_open, LV_ALIGN_BOTTOM_MID, 0, -muse_watch_px(6));
+    lv_obj_set_style_pad_hor(s_open, muse_watch_px(12), 0);
+    lv_obj_set_style_radius(s_open, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_opa(s_open, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(s_open, lv_color_hex(MUSE_WATCH_SURFACE), 0);
+    muse_watch_text(open_label, MUSE_WATCH_LABEL);
+    lv_obj_set_style_text_color(open_label, lv_color_hex(MUSE_WATCH_ON_SURFACE), 0);
+    lv_obj_center(open_label);
+#endif
 
     /* A separate top-layer object owns touches; its gestures never bubble to
      * the face's volume, avatar, microphone or tile handlers. Sleep is above it. */
@@ -123,6 +216,13 @@ void muse_options_ui_start(int width, int height, bool round, const lv_font_t *f
     lv_obj_add_event_cb(s_overlay, outside_touch, LV_EVENT_PRESSED, NULL);
     lv_obj_add_event_cb(s_overlay, outside_touch, LV_EVENT_CLICKED, NULL);
     lv_obj_remove_flag(s_overlay, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_GESTURE_BUBBLE);
+#if CONFIG_MUSE_WATCH_UI
+    (void)round;
+    lv_obj_set_style_bg_opa(s_overlay, LV_OPA_COVER, 0);   /* a screen of its own, as Wear's dialogs are */
+    lv_obj_add_event_cb(s_overlay, on_overlay_gesture, LV_EVENT_GESTURE, NULL);
+    s_panel = muse_watch_list(s_overlay);
+    return;
+#endif
     s_panel = lv_obj_create(s_overlay);
     int panel_w = width * 78 / 100, panel_h = height * 72 / 100;
     if (round) {
@@ -163,29 +263,8 @@ void muse_options_ui_tick(bool available)
     if (!have) s_expanded = false;
     if (s_view->revision != s_seen_revision) {
         s_seen_revision = s_view->revision;
-        lv_obj_clean(s_panel);
-        if (have) {
-            lv_obj_t *question = label(s_panel, s_view->question[0] ? s_view->question : "Choose an option");
-            lv_obj_set_style_text_line_space(question, 4, 0);
-            for (int i = 0; i < s_view->count; ++i) {
-                lv_obj_t *button = lv_button_create(s_panel);
-                lv_obj_set_width(button, lv_pct(100));
-                lv_obj_set_height(button, LV_SIZE_CONTENT);
-                lv_obj_set_style_min_height(button, 44, 0);
-                muse_theme_set_style_bg_color(button, lv_color_hex(i == s_view->selected ? 0x67508e : 0x302642), 0);
-                label(button, s_view->labels[i]);
-                lv_obj_add_event_cb(button, select_option, LV_EVENT_ALL, (void *)(intptr_t)i);
-                if (s_view->status != MUSE_OPTIONS_READY) lv_obj_add_state(button, LV_STATE_DISABLED);
-            }
-            const char *status = s_view->detail;
-            if (!status[0]) {
-                status = s_view->status == MUSE_OPTIONS_SELECTED ? "Answer selected"
-                         : s_view->status == MUSE_OPTIONS_QUEUED || s_view->status == MUSE_OPTIONS_SENDING ? "Sending answer..."
-                         : s_view->status == MUSE_OPTIONS_READY ? "" : "Continue in the Muse app";
-            }
-            if (status[0]) label(s_panel, status);
-            lv_obj_scroll_to_y(s_panel, 0, LV_ANIM_OFF);
-        }
+        fill(have);
+        lv_obj_scroll_to_y(s_panel, 0, LV_ANIM_OFF);
     }
     bool unanswered = have && s_view->status == MUSE_OPTIONS_READY;
     if (!unanswered) s_expanded = false;
