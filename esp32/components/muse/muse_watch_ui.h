@@ -104,15 +104,11 @@ lv_obj_t *muse_watch_button_icon(lv_obj_t *parent, const char *icon, uint32_t co
 /* The Material icon for one of the standard icons (muse_icons.h). */
 const char *muse_watch_icon_for(int muse_icon);
 
-/* A screen's scrolling column, filling parent: the time at its top (it
- * scrolls away with the list), its side margins, the 4 dp between items and
- * room below the last; and on parent, the scroll indicator at the right edge
- * while the list is longer than the screen. */
+int muse_watch_list_width(void);
+/* A scrolling column below the fixed time, with a scroll indicator on the right. */
 lv_obj_t *muse_watch_list(lv_obj_t *parent);
 /* The time at the top of a screen (TimeText), kept current. */
 lv_obj_t *muse_watch_time(lv_obj_t *parent);
-/* Deletes the list's items, keeping its time. */
-void muse_watch_list_clean(lv_obj_t *list);
 /* The list's header, its first item after the time: put its text in it. */
 lv_obj_t *muse_watch_header(lv_obj_t *list);
 /* A section's header in the list (ListSubHeader), start-aligned: put its text in it. */

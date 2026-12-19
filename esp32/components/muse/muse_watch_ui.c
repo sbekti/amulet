@@ -9,7 +9,6 @@
 #include "muse_icons.h"
 
 #define REFERENCE_DP 240       /* the panel's short side, as a large watch */
-#define MARGIN_PERMILLE 52     /* a list's side margins: 5.2 % of the screen */
 #define TITLE_PERMILLE 73      /* a header's own margins, so its text doesn't clip: 7.3 % more */
 #define EDGE 2                 /* PaddingDefaults.edgePadding: the time's and the indicator's gap to the edge */
 #define TIME_COLOR 0xc6c6c6    /* OnBackground at luminance 80: the time, the indicator */
@@ -209,28 +208,33 @@ static void add_indicator(lv_obj_t *parent, lv_obj_t *list)
     lv_obj_add_event_cb(list, on_list_scroll, LV_EVENT_LAYOUT_CHANGED, track);
 }
 
+int muse_watch_list_width(void)
+{
+    /* The scrolling column fits three draw bands on the 480 px panel. */
+    return muse_watch_px(180);
+}
+
 lv_obj_t *muse_watch_list(lv_obj_t *parent)
 {
     lv_obj_t *list = lv_obj_create(parent);
     lv_obj_remove_style_all(list);
-    lv_obj_set_size(list, lv_pct(100), lv_pct(100));
-    lv_obj_set_style_pad_hor(list, short_side() * MARGIN_PERMILLE / 1000, 0);
-    lv_obj_set_style_pad_row(list, muse_watch_px(4), 0);
+    int gap = muse_watch_px(4);
+    int top = muse_watch_px(33);
+    int width = muse_watch_list_width();
+    int margin = (muse_board->width - width) / 2;
+    lv_obj_set_size(list, width, muse_board->height - top);
+    lv_obj_align(list, LV_ALIGN_BOTTOM_MID, 0, 0);
+    lv_obj_set_ext_click_area(list, margin > top ? margin : top);   /* drags can start outside the column */
+    lv_obj_set_style_pad_row(list, gap, 0);
     lv_obj_set_style_pad_bottom(list, muse_board->height / 4, 0);
     lv_obj_set_flex_flow(list, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(list, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_scroll_dir(list, LV_DIR_VER);
     lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_OFF);
-    muse_watch_time(list);
+    lv_obj_align(muse_watch_time(parent), LV_ALIGN_TOP_MID, 0,
+                 (top - lv_font_get_line_height(muse_watch_font(MUSE_WATCH_TIME))) / 2);
     add_indicator(parent, list);
     return list;
-}
-
-void muse_watch_list_clean(lv_obj_t *list)
-{
-    while (lv_obj_get_child_count(list) > 1) {
-        lv_obj_delete(lv_obj_get_child(list, 1));   /* child 0 is the time (muse_watch_time) */
-    }
 }
 
 lv_obj_t *muse_watch_header(lv_obj_t *list)
@@ -283,7 +287,11 @@ void muse_watch_icon_toggle_set(lv_obj_t *button, const char *icon, bool on)
     if (strcmp(lv_label_get_text(l), icon)) {
         lv_label_set_text(l, icon);
     }
-    lv_obj_set_style_bg_color(button, lv_color_hex(on ? MUSE_WATCH_PRIMARY : MUSE_WATCH_SURFACE), 0);
+    lv_color_t bg = lv_color_hex(on ? MUSE_WATCH_PRIMARY : MUSE_WATCH_SURFACE);
+    if (lv_color_eq(lv_obj_get_style_bg_color(button, 0), bg)) {
+        return;
+    }
+    lv_obj_set_style_bg_color(button, bg, 0);
     lv_obj_set_style_text_color(l, lv_color_hex(on ? MUSE_WATCH_ON_PRIMARY : MUSE_WATCH_ON_SURFACE_VARIANT), 0);
 }
 

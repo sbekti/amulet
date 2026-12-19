@@ -390,15 +390,12 @@ static void add_settings_row(void)
 static void build_rows(void)
 {
     memset(s_rows, 0, sizeof(s_rows));
+    lv_obj_clean(s_list);
 #if CONFIG_MUSE_APPS_NAV
     if (LIST_NAV) {
-        muse_watch_list_clean(s_list);
         add_settings_row();
-    } else
-#endif
-    {
-        lv_obj_clean(s_list);
     }
+#endif
     if (!s_count) {
         lv_obj_t *empty = label(s_list, L.font, COLOR_DIM, "No apps yet.\nAsk Muse to make you one.");
         lv_obj_set_width(empty, lv_pct(100));

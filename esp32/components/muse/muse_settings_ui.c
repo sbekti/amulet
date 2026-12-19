@@ -223,7 +223,7 @@ static void scale_geometry(void)
     s_pad = muse_watch_px(14);
     s_icon_px = muse_watch_px(MUSE_WATCH_ICON);
     s_icon_gap = muse_watch_px(MUSE_WATCH_ICON_SPACING);
-    s_list_w = w - 2 * (w * 52 / 1000);
+    s_list_w = muse_watch_list_width();
     s_font_title = muse_watch_font(MUSE_WATCH_TITLE);
     s_font_label = muse_watch_font(MUSE_WATCH_LABEL);
     s_font_value = muse_watch_font(MUSE_WATCH_SECONDARY);

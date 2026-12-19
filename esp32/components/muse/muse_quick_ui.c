@@ -114,14 +114,21 @@ void muse_quick_ui_refresh(void)
                                ble);
     muse_watch_icon_toggle_set(s_buttons[SPEAKER], speaker ? MUSE_WATCH_ICON_VOLUME_UP : MUSE_WATCH_ICON_VOLUME_OFF,
                                speaker);
-    lv_obj_set_style_opa(s_buttons[LOCK], muse_passcode_on() ? LV_OPA_COVER : LV_OPA_40, 0);
+    lv_opa_t opacity = muse_passcode_on() ? LV_OPA_COVER : LV_OPA_40;
+    if (lv_obj_get_style_opa(s_buttons[LOCK], 0) != opacity) {
+        lv_obj_set_style_opa(s_buttons[LOCK], opacity, 0);
+    }
     if (s_buttons[POWER]) {
         bool armed = s_power_armed_us && esp_timer_get_time() - s_power_armed_us < CONFIRM_US;
         if (!armed && s_power_armed_us) {
             s_power_armed_us = 0;
             hint(NULL);
         }
-        lv_obj_set_style_bg_color(s_buttons[POWER], lv_color_hex(armed ? MUSE_WATCH_ERROR : MUSE_WATCH_SURFACE), 0);
+        lv_color_t bg = lv_color_hex(armed ? MUSE_WATCH_ERROR : MUSE_WATCH_SURFACE);
+        if (lv_color_eq(lv_obj_get_style_bg_color(s_buttons[POWER], 0), bg)) {
+            return;
+        }
+        lv_obj_set_style_bg_color(s_buttons[POWER], bg, 0);
         lv_obj_set_style_text_color(lv_obj_get_child(s_buttons[POWER], 0),
                                     lv_color_hex(armed ? MUSE_WATCH_ON_PRIMARY : MUSE_WATCH_ON_SURFACE_VARIANT), 0);
     }

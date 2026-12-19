@@ -5130,9 +5130,8 @@ static void frame_tick_body(void)
     if (s_image_dsc.data && !image_held_off()) {
         return;   /* the image covers the face */
     }
-    if (s_tv && lv_obj_get_scroll_x(s_tv) != lv_obj_get_x(s_face)) {
-        /* Off screen, or sliding to or from settings: hold still so the
-         * slide gets the whole frame time. */
+    if (s_tv && (!s_face_active || lv_obj_get_scroll_x(s_tv) != lv_obj_get_x(s_face))) {
+        /* A watch panel covers the face without moving the tile. */
         return;
     }
 

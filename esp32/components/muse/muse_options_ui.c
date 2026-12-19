@@ -122,7 +122,7 @@ static void on_overlay_gesture(lv_event_t *e)
  * (PrimaryContainer for the one chosen), the status under them. */
 static void fill(bool have)
 {
-    muse_watch_list_clean(s_panel);
+    lv_obj_clean(s_panel);
     if (!have) return;
     lv_obj_t *question = lv_label_create(muse_watch_header(s_panel));
     muse_watch_text(question, MUSE_WATCH_TITLE);
