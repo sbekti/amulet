@@ -2106,8 +2106,13 @@ static void build_muse_page(lv_obj_t *tile)
 {
     lv_obj_t *list;
     s_muse = page(tile, "Muse", true, &list);
+#if CONFIG_MUSE_WATCH_UI
+    s_link_status = info_row(list, "Muse app");
+    s_muse_status = info_row(list, "Server");
+#else
     s_link_status = note(list, "");
     s_muse_status = note(list, "");
+#endif
     button(list, "Test connection", COLOR_ACCENT, on_muse_test, NULL);
     row(list, NULL, "Advanced", NULL, on_nav, (void *)&ACCOUNT);
 }
@@ -2115,10 +2120,17 @@ static void build_muse_page(lv_obj_t *tile)
 static void tick_muse(void)
 {
     char link[96];
+#if CONFIG_MUSE_WATCH_UI
+    /* Paired: the link's state; else what to do. */
+    strlcpy(link, T(!muse_link_vm_linked()            ? "Not paired"
+                    : muse_link_sdk_token_changed() ? "Pair again: the SDK token changed"
+                                                    : muse_link_state_name(muse_link_state())), sizeof(link));
+#else
     const char *paired = !muse_link_vm_linked()    ? "not paired"
                          : muse_link_sdk_token_changed() ? "paired with another SDK token, pair again to use this one"
                                                          : "paired";
     snprintf(link, sizeof(link), T("Muse app: %s\n%s"), T(paired), T(muse_link_state_name(muse_link_state())));
+#endif
     set_text(s_link_status, link);
     muse_chat_status_t h;
     muse_chat_status(&h);
@@ -2196,7 +2208,11 @@ static void build_ble_page(lv_obj_t *tile)
     lv_obj_t *list;
     s_ble = page(tile, "Bluetooth", true, &list);
     s_ble_sw = switch_row(list, "Phone setup", muse_settings_ble_on(), on_ble_sw);
+#if CONFIG_MUSE_WATCH_UI
+    s_ble_status = info_row(list, "Phone");
+#else
     s_ble_status = note(list, "");
+#endif
     section(list, "Pairing");
     button(list, "Reset pairing", COLOR_DANGER, on_link_reset, &s_link_reset_lbl);
     button(list, "Forget paired phones", COLOR_DANGER, ask_forget_phones, NULL);
@@ -2210,14 +2226,22 @@ static void tick_ble(void)
     char buf[96];
     switch (b.state) {
     case MUSE_BLE_OFF:
+        #if CONFIG_MUSE_WATCH_UI
+        strlcpy(buf, T("Not connected"), sizeof(buf));
+#else
         strlcpy(buf, T("Off"), sizeof(buf));
+#endif
         break;
     case MUSE_BLE_ADVERTISING:
         snprintf(buf, sizeof(buf), T("Visible as %s"), b.name);
         break;
     case MUSE_BLE_CONNECTED:
     default:
+#if CONFIG_MUSE_WATCH_UI
+        strlcpy(buf, T(b.secure ? "Connected, paired" : "Connected, not paired"), sizeof(buf));
+#else
         snprintf(buf, sizeof(buf), T("Phone connected\n%s"), T(b.secure ? "Paired" : "Waiting for pairing"));
+#endif
         break;
     }
     set_text(s_ble_status, buf);
@@ -2678,6 +2702,42 @@ static void build_rotation(lv_obj_t *tile)
 
 static const page_t ROTATION = { &s_rotation, build_rotation, &SLEEP };
 
+#if CONFIG_MUSE_MOTION_GESTURES && CONFIG_MUSE_BOARD_WAVESHARE_S3_216
+static const page_t GESTURES;
+static lv_obj_t *s_calibration_status;
+
+static void calibrate(lv_event_t *e)
+{
+    (void)e;
+    muse_motion_calibrate(false);
+}
+
+static void clear_level(lv_event_t *e)
+{
+    (void)e;
+    go_back();
+    muse_motion_calibrate(true);
+}
+
+static void ask_clear_level(lv_event_t *e)
+{
+    (void)e;
+    confirm_action("Clear offsets?", NULL, "Clear", clear_level);
+}
+
+static void build_calibration(lv_obj_t *tile)
+{
+    lv_obj_t *list;
+    s_calibration = page(tile, "Motion", true, &list);
+    note(list, "Lay the screen face up on a level surface. Keep it still for one second.");
+    button(list, "Calibrate", COLOR_ACCENT, calibrate, NULL);
+    s_calibration_status = note(list, "");
+    button(list, "Clear offsets", COLOR_DANGER, ask_clear_level, NULL);
+}
+
+static const page_t CALIBRATION = { &s_calibration, build_calibration, &GESTURES };
+#endif
+
 static void build_gestures(lv_obj_t *tile)
 {
     lv_obj_t *list;
@@ -2685,6 +2745,9 @@ static void build_gestures(lv_obj_t *tile)
 #if CONFIG_MUSE_MOTION_GESTURES
     switch_row(list, "Lift to wake", muse_settings_lift_wake(), on_lift_sw);
     switch_row(list, "Face-down quiet", muse_settings_face_down_quiet(), on_face_quiet_sw);
+#if CONFIG_MUSE_BOARD_WAVESHARE_S3_216
+    row(list, NULL, "Calibrate motion", NULL, on_nav, (void *)&CALIBRATION);
+#endif
     note(list, "Lift to wake: lift and tilt the screen toward you. "
                "Face-down quiet silences playback until you turn it back. "
                "Motion controls use extra battery and cannot wake a powered-off device.");
@@ -3024,7 +3087,7 @@ static void build_pass_lock_page(lv_obj_t *tile)
 static lv_obj_t *s_about_fw, *s_about_id, *s_about_model, *s_about_note;
 static const char *about_hint(void)
 {
-    return muse_settings_developer() ? "Muse Gadgets. Developer mode is on." : "Muse Gadgets. Tap FW five times for developer mode.";
+    return muse_settings_developer() ? "Muse Gadgets. Developer mode is on." : "Muse Gadgets. Tap Firmware five times for developer mode.";
 }
 
 static void on_about_fw(lv_event_t *e);
@@ -3034,7 +3097,7 @@ static void build_about_page(lv_obj_t *tile)
     lv_obj_t *list;
     s_aboutp = page(tile, "About", true, &list);
     s_about_model = info_row(list, "Model");
-    s_about_fw = info_row(list, "FW");
+    s_about_fw = info_row(list, "Firmware");
     lv_obj_add_flag(lv_obj_get_parent(s_about_fw), LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(lv_obj_get_parent(s_about_fw), on_about_fw, LV_EVENT_CLICKED, NULL);
     s_about_id = info_row(list, "ID");
@@ -3262,50 +3325,12 @@ static void on_dev_sw(lv_event_t *e)
     }
 }
 
-#if CONFIG_MUSE_MOTION_GESTURES && CONFIG_MUSE_BOARD_WAVESHARE_S3_216
-static lv_obj_t *s_calibration_status;
-
-static void calibrate(lv_event_t *e)
-{
-    (void)e;
-    muse_motion_calibrate(false);
-}
-
-static void clear_level(lv_event_t *e)
-{
-    (void)e;
-    go_back();
-    muse_motion_calibrate(true);
-}
-
-static void ask_clear_level(lv_event_t *e)
-{
-    (void)e;
-    confirm_action("Clear offsets?", NULL, "Clear", clear_level);
-}
-
-static void build_calibration(lv_obj_t *tile)
-{
-    lv_obj_t *list;
-    s_calibration = page(tile, "Motion", true, &list);
-    note(list, "Lay the screen face up on a level surface. Keep it still for one second.");
-    button(list, "Calibrate", COLOR_ACCENT, calibrate, NULL);
-    s_calibration_status = note(list, "");
-    button(list, "Clear offsets", COLOR_DANGER, ask_clear_level, NULL);
-}
-
-static const page_t CALIBRATION = { &s_calibration, build_calibration, &DEV };
-#endif
-
 static void build_dev_page(lv_obj_t *tile)
 {
     lv_obj_t *list;
     s_dev = page(tile, "Developer", true, &list);
     s_dev_tests = NULL;
     s_dev_sw = switch_row(list, "Developer mode", muse_settings_developer(), on_dev_sw);
-#if CONFIG_MUSE_MOTION_GESTURES && CONFIG_MUSE_BOARD_WAVESHARE_S3_216
-    row(list, NULL, "Calibrate motion", NULL, on_nav, (void *)&CALIBRATION);
-#endif
     s_dev_heap = dev_row(list, "Free memory");
     s_dev_up = dev_row(list, "Up");
     /* Tests: only when the gadget has one (Vibration with an actuator, Ask
@@ -4114,7 +4139,7 @@ static void on_camera(lv_event_t *e)
 }
 #endif
 
-#if CONFIG_MUSE_GADGET_BLE_LIVE_CALL
+#if CONFIG_MUSE_GADGET_BLE_LIVE_CALL && !CONFIG_MUSE_WATCH_UI
 /* Live call: starts one (back to the face, which shows it) or ends it. */
 static void on_call(lv_event_t *e)
 {
@@ -4166,7 +4191,7 @@ static void build_home(lv_obj_t *tile)
     row(list, LV_SYMBOL_EYE_OPEN, "Weather", &s_home_weather, on_nav, (void *)&WEATHER);
     row(list, LV_SYMBOL_POWER, "WeatherXM", &s_home_weatherxm, on_nav, (void *)&WEATHERXM);
 #endif
-#if CONFIG_MUSE_GADGET_BLE_LIVE_CALL
+#if CONFIG_MUSE_GADGET_BLE_LIVE_CALL && !CONFIG_MUSE_WATCH_UI   /* the watch face's call button */
     if (muse_call_supported()) {
         icon_row(list, MUSE_ICON_CALL, "Live call", &s_home_call, on_call, NULL);
     }

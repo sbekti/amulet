@@ -169,7 +169,7 @@ def test_settings_reopens_at_top(apps):
     drag(apps, 240, 470, 240, 290)
     assert page(apps) == "face"
     apps.go("settings")
-    apps.press(240, 330)   # Sound
+    apps.press(240, 222)   # Sound, the first row
     time.sleep(RENDER_S)
     assert page(apps) == "settings/sound"
     drag(apps, 20, 220, 360, 220)
