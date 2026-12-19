@@ -55,12 +55,16 @@ static _Atomic(muse_app_view_nav_fn) s_nav;  /* the app's keypad navigation, if 
 
 void muse_app_view_lock(void)
 {
-    muse_board->display_lock(-1);
+    if (muse_board && muse_board->display_lock) {
+        muse_board->display_lock(-1);
+    }
 }
 
 void muse_app_view_unlock(void)
 {
-    muse_board->display_unlock();
+    if (muse_board && muse_board->display_lock) {
+        muse_board->display_unlock();
+    }
 }
 
 lv_obj_t *muse_app_view_root(void)
@@ -323,9 +327,21 @@ void muse_app_view_close(void)
     muse_app_view_lock();
     remove_close();
     if (s_root) {
+        bool shown = !lv_obj_has_flag(s_root, LV_OBJ_FLAG_HIDDEN);
         lv_obj_delete(s_root);   /* and every object the app made */
         s_root = NULL;
-        lv_obj_invalidate(lv_screen_active());
+        if (shown) {
+            lv_obj_invalidate(lv_screen_active());
+        }
+    }
+    muse_app_view_unlock();
+}
+
+void muse_app_view_hide(void)
+{
+    muse_app_view_lock();
+    if (s_root) {
+        lv_obj_add_flag(s_root, LV_OBJ_FLAG_HIDDEN);
     }
     muse_app_view_unlock();
 }

@@ -847,6 +847,7 @@ static void crashed(const char *where);
 
 void muse_apps_launcher_close(void)
 {
+    muse_app_view_hide();   /* the screen it goes to shows now, not when the app task gets to it */
     on_view_exit(GADGET_STOP_USER);   /* as the power key */
 }
 
@@ -998,12 +999,18 @@ static void show_launcher(const char *note)
         return;
     }
 #endif
-    if (!muse_app_view_open(&cbs)) {
-        return;
+    /* Under one hold of LVGL's lock, so no frame shows the empty root before the list. */
+    muse_app_view_lock();
+    bool shown = muse_app_view_open(&cbs);
+    if (shown) {
+        xQueueReset(s_inputs);
+        shown = muse_apps_launcher_show();
+        if (!shown) {
+            muse_app_view_close();
+        }
     }
-    xQueueReset(s_inputs);
-    if (!muse_apps_launcher_show()) {
-        muse_app_view_close();
+    muse_app_view_unlock();
+    if (!shown) {
         return;
     }
     s_launcher = true;

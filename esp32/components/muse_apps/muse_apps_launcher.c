@@ -357,6 +357,8 @@ static lv_obj_t *add_row(int i, const char *name, const look_t *look, const char
         lv_obj_set_style_text_color(n, lv_color_hex(MUSE_WATCH_ON_SURFACE), 0);
     }
 #endif
+    /* One line ending in dots: DOTS wraps an auto-height label, and flex sizes it only after measuring it. */
+    lv_obj_set_height(n, lv_font_get_line_height(lv_obj_get_style_text_font(n, 0)));
     lv_label_set_long_mode(n, LV_LABEL_LONG_MODE_DOTS);
     lv_obj_set_flex_grow(n, 1);
     return r;
