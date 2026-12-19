@@ -223,3 +223,9 @@ int32_t muse_apps_canvas_resize(lv_obj_t *obj, void **ext, int32_t w, int32_t h)
 int32_t muse_apps_canvas_get_size(void *ext, bool width);
 /* The canvas object is being deleted: frees its buffer. */
 void muse_apps_canvas_free(void *ext);
+
+#if CONFIG_MUSE_WATCH_UI
+/* Makes the display's theme give the widgets apps make Wear's styles (muse_apps_watch_theme.c). Once; under
+ * the app view's lock. */
+void muse_apps_watch_theme_install(void);
+#endif

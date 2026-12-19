@@ -3343,6 +3343,9 @@ void muse_apps_ui_start(void)
 {
     ui_t *ui = muse_apps_calloc(1, sizeof(ui_t));
     muse_app_view_lock();
+#if CONFIG_MUSE_WATCH_UI
+    muse_apps_watch_theme_install();   /* once: the widgets the app makes come out in Wear's styles */
+#endif
     s_session++;
     s_ui = ui;
     lv_obj_t *root = muse_app_view_root();
