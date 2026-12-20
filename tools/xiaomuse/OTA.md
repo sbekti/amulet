@@ -32,4 +32,13 @@ On a compatible dual-slot watch with rollback enabled, write the **signed** appl
 
 **Previous Version** in Software Update requires a verified previous image. It keeps current user data. Keep data formats backward compatible. To enter recovery, hold the right KEY3 while powering on, then release it. BOOT moves up, KEY3 moves down and PWR selects. USB Recovery needs a computer. If the app cannot reach recovery, use the board's ROM download strap.
 
+### Check recovery without changing firmware
+
+1. On a confirmed build, open **Settings → System → Restart**. Confirm **Restart** and immediately hold KEY3 (top right) through startup.
+2. Release KEY3 when **RECOVERY MENU** appears. Use the buttons here. Touch is disabled.
+3. Press KEY3 twice to highlight **Device Info**, then press PWR. Check the running slot and battery. Press PWR again for **Back**.
+4. With **Boot Current Firmware** highlighted, press PWR. The watch should restart into the same version.
+
+### Reset options
+
 **Reset Preferences** keeps accounts, networks, apps, files, calibration and the passcode. **Factory Reset** requires official firmware and a three-second hold. It erases user data, the SDK token and the other firmware slot. Keep power connected until the watch restarts. Provision the token again before pairing.

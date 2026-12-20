@@ -126,6 +126,21 @@ class LinkOtaTest(unittest.TestCase):
                 ("static void ota_verify_task(", "static void start_ota_verifier(")))
             self.compile_and_run([ROOT / "tests/watch_trial_harness.c"], tmp)
 
+    def test_watch_recovery_buttons(self) -> None:
+        recovery = (ROOT / "main/recovery.c").read_text()
+        board = (ROOT / "components/muse/muse_board.h").read_text()
+        with tempfile.TemporaryDirectory() as name:
+            tmp = Path(name)
+            (tmp / "buttons.inc").write_text("\n".join(line for line in board.splitlines()
+                if line.startswith("#define MUSE_BTN_")))
+            (tmp / "recovery.inc").write_text("\n".join(function_source(recovery, signature) for signature in
+                ("static unsigned buttons(", "static int menu(", "static void info(", "static bool confirm(",
+                 "static void reset_options(", "void watch_recovery(")))
+            for bench in (0, 1):
+                with self.subTest(bench=bench):
+                    (tmp / "sdkconfig.h").write_text(f"#define CONFIG_MUSE_BENCH_IMAGE {bench}\n")
+                    self.compile_and_run([ROOT / "tests/watch_recovery_harness.c"], tmp)
+
     def test_ota_disabled_and_enabled(self) -> None:
         for enabled, dev, mosaico in (
             (False, True, ""), (True, True, ""), (True, False, ""),
