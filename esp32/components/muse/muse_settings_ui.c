@@ -2065,7 +2065,7 @@ static void signal_set(lv_obj_t *box, int rssi)
 }
 
 /* A network's signal at its row's end. */
-static lv_obj_t *signal(lv_obj_t *row, int rssi)
+static lv_obj_t *wifi_signal_icon(lv_obj_t *row, int rssi)
 {
     lv_obj_t *box = lv_obj_create(row);
     lv_obj_remove_style_all(box);
@@ -2105,7 +2105,7 @@ static bool rebuild_scan_list(void)
         saved_seen |= saved;
 #if CONFIG_MUSE_CHARM_UI
         set_text(v, saved ? "Saved" : s_aps[i].secure ? "Secured" : "Open");
-        signal(r, s_aps[i].rssi);   /* the signal as bars at the row's end */
+        wifi_signal_icon(r, s_aps[i].rssi);   /* the signal as bars at the row's end */
 #else
         (void)r;
         const char *kind = saved ? "saved" : s_aps[i].secure ? "secured" : "open";
@@ -2206,7 +2206,7 @@ static void build_wifi_page(lv_obj_t *tile)
     s_wifi_sw = switch_row(list, "Wi-Fi", muse_settings_wifi_on(), on_wifi_sw);
 #if CONFIG_MUSE_CHARM_UI
     s_signal_dbm = false;
-    s_wifi_signal = signal(row(list, NULL, "Connection", &s_wifi_status, on_connected, NULL), 0);
+    s_wifi_signal = wifi_signal_icon(row(list, NULL, "Connection", &s_wifi_status, on_connected, NULL), 0);
 #else
     row(list, LV_SYMBOL_WIFI, "Connection", &s_wifi_status, on_connected, NULL);
 #endif
