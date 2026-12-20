@@ -5080,9 +5080,9 @@ static void confirm_previous(lv_event_t *e)
     watch_status(&status);
     if (!*status.previous || watch_busy()) return;
     char detail[140];
-    snprintf(detail, sizeof(detail), "Boot %s? Keeps current data.%s", status.previous,
-             status.previous_bench ? " Enables developer tools and USB commands." : "");
-    confirm_action("Previous Firmware", detail, "Restart", boot_previous);
+    snprintf(detail, sizeof(detail), "%s\nKeeps your data.%s", status.previous,
+             status.previous_bench ? "\nEnables developer tools and USB commands." : "");
+    confirm_action("Boot Previous?", detail, "Restart", boot_previous);
 }
 
 static void build_update(lv_obj_t *tile)
