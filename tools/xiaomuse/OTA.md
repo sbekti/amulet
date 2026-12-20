@@ -2,9 +2,9 @@
 
 This flow targets the Waveshare S3 AMOLED 2.16 with the 16 MiB Muse partition table. Open **Settings → System → Software Update** on Wi-Fi. Check first, then choose **Download & Install**. Connect USB or charge to 30% before installing.
 
-Checks read the image description and close the connection. Installation checks the version, size, board and ELF identity again. ESP-IDF verifies the signature in the inactive slot before activation. A failed download can cost the previous slot. The running image stays bootable.
+Checks read the image description and close the connection. Installation checks the version, size, board and ELF identity again. ESP-IDF verifies the signature in the inactive slot before activation. A failed download can erase the previous version, but the running version stays bootable.
 
-On first boot, settings, input and a display flush must succeed. A reset before confirmation lets the bootloader revert the trial. The check works offline. After confirmation, disconnection and later restarts leave the firmware selected.
+A new version starts as a trial. It confirms itself once settings load, input starts and the first frame reaches the display, with no network needed. If the watch resets before that, the bootloader returns to the previous version. A confirmed version stays selected across restarts.
 
 ## Publish
 
@@ -34,11 +34,11 @@ On a compatible dual-slot watch with rollback enabled, write the **signed** appl
 
 ### Check recovery without changing firmware
 
-1. On a confirmed build, open **Settings → System → Restart**. Confirm **Restart** and immediately hold the top right button through startup.
-2. Release it when **RECOVERY MENU** appears. Use the buttons here. Touch is disabled.
+1. On a confirmed build, open **Settings → System → Restart**. Confirm **Restart** and immediately hold the right button through startup.
+2. Release it when **Recovery Menu** appears. Use the buttons here. Touch is disabled.
 3. Press right twice to highlight **Device Info**, then press middle. Check the running slot and battery. Press middle again for **Back**.
-4. With **Boot Current Firmware** highlighted, press middle. The watch should restart into the same version.
+4. With **Boot Current Version** highlighted, press middle. The watch should restart into the same version.
 
 ### Reset options
 
-**Reset Preferences** keeps accounts, networks, apps, files, calibration and the passcode. **Factory Reset** requires official firmware and a three-second hold. It erases user data, the SDK token and the other firmware slot. Keep power connected until the watch restarts. Provision the token again before pairing.
+**Reset Preferences** returns settings to their defaults. It keeps accounts, Wi-Fi networks, apps, files, calibration and the passcode. **Factory Reset** requires official firmware and a three-second hold of the right button in recovery, or of **Hold to Erase** in Settings. It erases user data, the SDK token and the previous version. Keep power connected until the watch restarts. Provision the token again before pairing.

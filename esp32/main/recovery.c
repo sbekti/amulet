@@ -71,13 +71,13 @@ static int menu(const char *title, const char *detail, const char *const items[]
 static void info(const char *detail)
 {
     const char *items[] = {"Back"};
-    menu("RECOVERY", detail, items, 1);
+    menu("Recovery", detail, items, 1);
 }
 
-static bool confirm(const char *text, const char *action)
+static bool confirm(const char *question, const char *text, const char *action)
 {
     const char *items[] = {"Cancel", action};
-    return menu("CONFIRM", text, items, 2) == 1;
+    return menu(question, text, items, 2) == 1;
 }
 
 static void device_info(void)
@@ -97,31 +97,32 @@ static void device_info(void)
              (state == ESP_OTA_IMG_ABORTED || state == ESP_OTA_IMG_INVALID) ? "rolled back" :
              other && esp_ota_get_partition_description(other, &desc) == ESP_OK ? "occupied" : "empty");
     const char *items[] = {"Back"};
-    menu("DEVICE INFO", text, items, 1);
+    menu("Device Info", text, items, 1);
 }
 
 static void reset_options(void)
 {
     const char *items[] = {"Back", "Reset Preferences", "Factory Reset"};
-    int choice = menu("RESET OPTIONS", "Factory reset erases\nall personal data.", items, 3);
+    int choice = menu("Reset Options", "Factory reset erases\nall personal data.", items, 3);
     if (!choice) return;
     if (choice == 1) {
-        if (!confirm("Keeps accounts, passcode,\napps, files and networks.", "Reset Preferences")) return;
-        if (!watch_request_reset(WATCH_RESET_PREFS)) info("Reset failed.");
+        if (!confirm("Reset Preferences?", "Resets settings to defaults.\nKeeps accounts, passcode,\nWi-Fi, apps and files.",
+                     "Reset")) return;
+        if (!watch_request_reset(WATCH_RESET_PREFS)) info("Couldn't start the reset.");
         return;
     }
 #if CONFIG_MUSE_BENCH_IMAGE
-    info("Install or boot official\nfirmware before erasing.");
+    info("Switch to official firmware\nto erase this watch.");
 #else
-    if (!confirm("Deletes your data, SDK\ntoken and previous\nfirmware.", "Continue")) return;
-    paint("ERASE THIS WATCH?", "Hold Right for 3 seconds.\nMiddle cancels.", NULL, 0, -1);
+    paint("Erase This Watch?", "Deletes your data, SDK token\nand previous version.\n\nHold Right for 3 seconds.\nMiddle cancels.",
+          NULL, 0, -1);
     int64_t start = 0;
     for (;;) {
         unsigned edges = buttons();
         if (edges & (MUSE_BTN_POWER_RELEASE | MUSE_BTN_AUX_PRESS | MUSE_BTN_TALK_RELEASE)) return;
         if (edges & MUSE_BTN_TALK_PRESS) start = esp_timer_get_time();
         if (start && esp_timer_get_time() - start >= 3000000) {
-            if (!watch_request_reset(WATCH_ERASE)) info("Reset failed.");
+            if (!watch_request_reset(WATCH_ERASE)) info("Couldn't start the reset.");
             return;
         }
     }
@@ -141,23 +142,23 @@ void watch_recovery(void)
     char detail[120];
     snprintf(detail, sizeof(detail), "Current  %s\nPrevious  %s", esp_app_get_description()->version,
              *status.previous ? status.previous : "unavailable");
-    const char *items[] = {"Boot Current Firmware", "Boot Previous Firmware", "Device Info",
+    const char *items[] = {"Boot Current Version", "Boot Previous Version", "Device Info",
                            "Reset Options", "USB Recovery", "Power Off"};
-    paint("RECOVERY MENU", detail, items, 6, 0);
+    paint("Recovery Menu", detail, items, 6, 0);
     /* Drain the power-on press and the KEY3 hold that opened recovery. */
     do {
         for (int i = 0; i < 15; i++) buttons();
     } while (board->safe_key());
     for (;;) {
-        switch (menu("RECOVERY MENU", detail, items, 6)) {
+        switch (menu("Recovery Menu", detail, items, 6)) {
         case 0:
             muse_restart(MUSE_RESTART_OTHER);
             break;
         case 1:
-            if (!*status.previous) info("No previous firmware.");
-            else if (confirm(status.previous_bench ? "Enables developer tools\nand USB commands.\nKeeps your data." :
-                             "Keeps your data.", "Boot Previous Firmware") && !watch_select_previous())
-                info("Firmware check failed.");
+            if (!*status.previous) info("No previous version.");
+            else if (confirm("Switch Version?", status.previous_bench ? "Keeps your data.\nDeveloper build with USB commands." :
+                             "Keeps your data.", "Restart") && !watch_select_previous())
+                info("Previous version unavailable.");
             break;
         case 2:
             device_info();
@@ -166,11 +167,11 @@ void watch_recovery(void)
             reset_options();
             break;
         case 4:
-            if (confirm("Connect a computer to\ninstall firmware by USB.", "Enter USB Recovery") &&
-                !muse_bootguard_usb_recovery()) info("No USB host detected.\nCheck the cable.");
+            if (confirm("Enter USB Recovery?", "Connect a computer to\ninstall firmware by USB.", "Enter") &&
+                !muse_bootguard_usb_recovery()) info("No computer found.\nCheck the cable.");
             break;
         case 5:
-            if (board->power_off() != ESP_OK) info("Power off failed.");
+            if (board->power_off() != ESP_OK) info("Couldn't power off.");
             break;
         }
     }

@@ -96,11 +96,11 @@ int main(void) {
     RUN(FACTORY, ENTER);
     assert(!erase);
 #if !CONFIG_MUSE_BENCH_IMAGE
-    RUN(FACTORY, DOWN, ENTER, DOWN, MUSE_BTN_TALK_RELEASE);
-    RUN(FACTORY, DOWN, ENTER, DOWN, ENTER);
+    RUN(FACTORY, DOWN, MUSE_BTN_TALK_RELEASE);
+    RUN(FACTORY, DOWN, ENTER);
     assert(!erase);
     // Hold through the full deadline, then exit the menu.
-    const unsigned hold[] = {FACTORY, DOWN, ENTER, DOWN};
+    const unsigned hold[] = {FACTORY, DOWN};
     unsigned keys[15 + sizeof(hold) / sizeof(*hold) + 300 + 2] = {0};
     memcpy(keys + 15, hold, sizeof(hold));
     size_t count = sizeof(keys) / sizeof(*keys);

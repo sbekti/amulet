@@ -215,9 +215,9 @@ static void worker(void *arg)
         if (watch_trial()) {
             watch_result(false, "The watch is still starting.");
         } else if (action == WATCH_PREVIOUS) {
-            if (!watch_select_previous()) watch_result(false, "Previous firmware unavailable.");
+            if (!watch_select_previous()) watch_result(false, "Previous version unavailable.");
         } else if (action == WATCH_ERASE || action == WATCH_RESET_PREFS) {
-            if (!watch_request_reset(action)) watch_result(false, "Could not start reset.");
+            if (!watch_request_reset(action)) watch_result(false, "Couldn't start the reset.");
         } else if (!wifi_mgr_is_connected()) {
             watch_result(false, "Connect to Wi-Fi to update.");
         } else if (action == WATCH_INSTALL && !power.usb && power.battery_pct < 30) {

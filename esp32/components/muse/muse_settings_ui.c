@@ -4191,7 +4191,7 @@ static void custom_server(lv_event_t *e)
     bool on = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED);
     if (!watch_set_server(on, watch_server())) {
         lv_obj_set_state(s_custom_switch, LV_STATE_CHECKED, watch_server_enabled());
-        set_text(s_server_note, watch_busy() ? "Update in progress." : "Could not save server.");
+        set_text(s_server_note, watch_busy() ? "Update in progress." : "Couldn't save the server.");
     }
     lv_obj_set_hidden(s_address_row, !watch_server_enabled());
     lv_obj_set_hidden(s_server_note, !watch_server_enabled() && !on);
@@ -5193,8 +5193,9 @@ static void reset_preferences(lv_event_t *e)
 static void confirm_preferences(lv_event_t *e)
 {
     (void)e;
-    if (!watch_busy()) confirm_action("Reset Preferences?", "Keeps your accounts, passcode, Wi-Fi, apps and files.",
-                                      "Reset", reset_preferences);
+    if (!watch_busy())
+        confirm_action("Reset Preferences?", "Resets settings to defaults. Keeps accounts, passcode, Wi-Fi, apps and files.",
+                       "Reset", reset_preferences);
 }
 
 #if !CONFIG_MUSE_BENCH_IMAGE
@@ -5240,7 +5241,7 @@ static void confirm_erase(lv_event_t *e)
     lv_obj_t *list, *label;
     s_confirm_parent = s_current;
     s_confirm = page(s_tile, "Erase This Watch?", true, &list);
-    note(list, "Deletes your data, SDK token and previous firmware.");
+    note(list, "Deletes your data, SDK token and previous version.");
     button(list, "Cancel", COLOR_TEXT, on_back, NULL);
     lv_obj_t *hold = button(list, "Hold to Erase (3 s)", COLOR_DANGER, NULL, &label);
     lv_obj_add_event_cb(hold, hold_erase, LV_EVENT_ALL, label);
