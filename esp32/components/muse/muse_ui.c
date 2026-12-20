@@ -5152,7 +5152,7 @@ static void power_choice(lv_obj_t *card, bool off)
     lv_obj_t *b = muse_charm_button(card, MUSE_CHARM_ICON);
     lv_obj_set_flex_align(b, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     uint32_t color = off ? MUSE_CHARM_ERROR : MUSE_CHARM_PRIMARY;
-    muse_charm_button_icon(b, off ? MUSE_CHARM_ICON_POWER_SETTINGS_NEW : MUSE_CHARM_ICON_RESTART_ALT, color);
+    muse_charm_icon(b, off ? MUSE_CHARM_ICON_POWER_SETTINGS_NEW : MUSE_CHARM_ICON_RESTART_ALT, color);
     lv_obj_t *text = lv_label_create(b);
     muse_charm_text(text, MUSE_CHARM_LABEL);
     lv_obj_set_style_text_color(text, lv_color_hex(color), 0);

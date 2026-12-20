@@ -502,6 +502,7 @@ static bool safe_key(void)
 static muse_board_t s_board = {
     .name = "Waveshare ESP32-S3-Touch-AMOLED-2.16",
     .width = BSP_LCD_H_RES, .height = BSP_LCD_V_RES, .round = false, .touch = true, .diagonal_in = 2.16f,
+    .corner_px = 70,  /* visible AMOLED radius on the 480 px panel */
 #if CONFIG_MUSE_CHARM_UI
     .power_button = "PWR",
 #endif
