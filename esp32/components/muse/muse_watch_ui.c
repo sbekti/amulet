@@ -12,7 +12,6 @@
 
 #define REFERENCE_DP 240       /* the panel's short side, as a large watch */
 #define TITLE_PERMILLE 73      /* a header's own margins, so its text doesn't clip: 7.3 % more */
-#define EDGE 2                 /* PaddingDefaults.edgePadding: the time's and the indicator's gap to the edge */
 #define TIME_COLOR 0xc6c6c6    /* OnBackground at luminance 80: the time, the indicator */
 #define TRACK_COLOR 0x303030   /* ... at 20: the indicator's track */
 #define INDICATOR_H 50         /* ScrollIndicator: its track, on a large screen */
@@ -169,7 +168,7 @@ lv_obj_t *muse_watch_time(lv_obj_t *parent)
     muse_watch_text(l, MUSE_WATCH_TIME);
     lv_obj_set_style_text_color(l, lv_color_hex(TIME_COLOR), 0);
     lv_obj_set_style_min_height(l, lv_font_get_line_height(muse_watch_font(MUSE_WATCH_TIME)), 0);
-    lv_obj_set_style_margin_top(l, muse_watch_px(EDGE), 0);
+    lv_obj_set_style_margin_top(l, muse_watch_px(MUSE_WATCH_EDGE), 0);
     lv_label_set_text(l, "");
     lv_timer_t *t = lv_timer_create(time_tick, 1000, l);
     time_tick(t);
@@ -202,7 +201,7 @@ static void add_indicator(lv_obj_t *parent, lv_obj_t *list)
     lv_obj_t *track = lv_obj_create(parent);
     lv_obj_remove_style_all(track);
     lv_obj_set_size(track, muse_watch_px(INDICATOR_W), muse_watch_px(INDICATOR_H));
-    lv_obj_align(track, LV_ALIGN_RIGHT_MID, -muse_watch_px(EDGE), 0);
+    lv_obj_align(track, LV_ALIGN_RIGHT_MID, -muse_watch_px(MUSE_WATCH_EDGE), 0);
     lv_obj_set_style_radius(track, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_bg_opa(track, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(track, lv_color_hex(TRACK_COLOR), 0);
@@ -281,7 +280,7 @@ lv_obj_t *muse_watch_icon_toggle(lv_obj_t *parent, const char *icon)
 {
     lv_obj_t *b = lv_obj_create(parent);
     lv_obj_remove_style_all(b);
-    lv_obj_set_size(b, muse_watch_px(48), muse_watch_px(48));
+    lv_obj_set_size(b, muse_watch_px(MUSE_WATCH_ICON_TOGGLE), muse_watch_px(MUSE_WATCH_ICON_TOGGLE));
     lv_obj_set_style_radius(b, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
     lv_obj_remove_flag(b, LV_OBJ_FLAG_SCROLLABLE);

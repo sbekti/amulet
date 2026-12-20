@@ -22,6 +22,8 @@
 #define MUSE_WATCH_ICON 24         /* a button's icon */
 #define MUSE_WATCH_ICON_LARGE 32   /* an app's */
 #define MUSE_WATCH_ICON_SPACING 6
+#define MUSE_WATCH_ICON_TOGGLE 48   /* IconToggleButton: its diameter */
+#define MUSE_WATCH_EDGE 2           /* the gap of the time and the scroll indicator to the screen's edge */
 
 /* Icons: Material Icons' codepoints in the watch icon font (fonts/watch). */
 #define MUSE_WATCH_ICON_CALL "\xEE\x82\xB0"

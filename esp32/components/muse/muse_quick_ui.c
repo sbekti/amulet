@@ -142,7 +142,7 @@ void muse_quick_ui_build(lv_obj_t *panel)
         [SLEEP] = MUSE_WATCH_ICON_BEDTIME,     [LOCK] = MUSE_WATCH_ICON_LOCK,
         [SETTINGS] = MUSE_WATCH_ICON_SETTINGS, [POWER] = MUSE_WATCH_ICON_POWER_SETTINGS_NEW,
     };
-    lv_obj_align(muse_watch_time(panel), LV_ALIGN_TOP_MID, 0, muse_watch_px(2));   /* its edge gap, as in a list */
+    lv_obj_align(muse_watch_time(panel), LV_ALIGN_TOP_MID, 0, muse_watch_px(MUSE_WATCH_EDGE));   /* as in a list */
 
     int gap = muse_watch_px(8);
     lv_obj_t *column = lv_obj_create(panel);
@@ -162,7 +162,7 @@ void muse_quick_ui_build(lv_obj_t *panel)
 
     lv_obj_t *grid = lv_obj_create(column);
     lv_obj_remove_style_all(grid);
-    lv_obj_set_size(grid, 3 * muse_watch_px(48) + 2 * gap, LV_SIZE_CONTENT);
+    lv_obj_set_size(grid, 3 * muse_watch_px(MUSE_WATCH_ICON_TOGGLE) + 2 * gap, LV_SIZE_CONTENT);   /* 3 a row */
     lv_obj_set_flex_flow(grid, LV_FLEX_FLOW_ROW_WRAP);
     lv_obj_set_flex_align(grid, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_row(grid, gap, 0);
