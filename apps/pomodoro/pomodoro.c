@@ -1,5 +1,5 @@
 /* Focus for 25 minutes, then take a break. Each phase starts on request. */
-#include "../../esp32/components/muse_apps/sdk/watch.h"
+#include "../../esp32/components/muse_apps/sdk/charm.h"
 
 GADGET_MANIFEST("{\"api\":\"1.7\",\"name\":\"pomodoro\",\"title\":\"Pomodoro\",\"icon\":\"timer\",\"color\":\"red\","
                 "\"uses\":[\"speaker\"]}");
@@ -21,7 +21,7 @@ static int running, dim, test_mode, confirm, load_op, dirty;
 static uint32_t last_ms, chime_ms;
 static int reminder;
 static int phase_label, time_label, count_label, ring, marks[4];
-static watch_action_t primary, reset, skip;
+static charm_action_t primary, reset, skip;
 static int32_t speaker = -1, tone = -1;
 
 static int duration(int phase)
@@ -98,25 +98,25 @@ static void draw(void)
     if (confirm == SKIP) title = session.phase == FOCUS ? "Go to Break?" : "Go to Focus?";
     ui_set_text(phase_label, P_TEXT, title);
     ui_set(phase_label, P_TEXT_COLOR, color);
-    ui_set(time_label, P_TEXT_COLOR, dim ? 0x6e6a80 : MUSE_WATCH_ON_SURFACE);
+    ui_set(time_label, P_TEXT_COLOR, dim ? 0x6e6a80 : MUSE_CHARM_ON_SURFACE);
     ui_set(count_label, P_HIDDEN, !dim);
     ui_set(phase_label, P_HIDDEN, dim);
     ui_set(ring, P_HIDDEN, dim);
     ui_style(ring, PART_INDICATOR, P_ARC_COLOR, color);
     for (int i = 0; i < 4; i++) {
         ui_set(marks[i], P_HIDDEN, dim);
-        ui_set(marks[i], P_BG_COLOR, i < session.completed ? colors[FOCUS] : MUSE_WATCH_SURFACE_HIGH);
+        ui_set(marks[i], P_BG_COLOR, i < session.completed ? colors[FOCUS] : MUSE_CHARM_SURFACE_HIGH);
     }
     ui_set(primary.button, P_HIDDEN, dim || confirm);
     ui_set(primary.button, P_BG_COLOR, color);
-    ui_set_text(primary.label, P_TEXT, running ? WATCH_ICON_PAUSE : WATCH_ICON_PLAY);
+    ui_set_text(primary.label, P_TEXT, running ? CHARM_ICON_PAUSE : CHARM_ICON_PLAY);
     ui_set(reset.button, P_HIDDEN, dim);
     ui_set(skip.button, P_HIDDEN, dim);
     /* The question takes the buttons' places: cancel where reset is, the answer where skip is. */
-    ui_set_text(reset.label, P_TEXT, confirm ? WATCH_ICON_CLOSE : WATCH_ICON_RESET);
-    ui_set_text(skip.label, P_TEXT, confirm ? WATCH_ICON_CHECK : WATCH_ICON_SKIP);
-    ui_set(skip.button, P_BG_COLOR, confirm ? color : MUSE_WATCH_SURFACE);
-    ui_set(skip.label, P_TEXT_COLOR, confirm ? MUSE_WATCH_ON_PRIMARY : MUSE_WATCH_ON_SURFACE);
+    ui_set_text(reset.label, P_TEXT, confirm ? CHARM_ICON_CLOSE : CHARM_ICON_RESET);
+    ui_set_text(skip.label, P_TEXT, confirm ? CHARM_ICON_CHECK : CHARM_ICON_SKIP);
+    ui_set(skip.button, P_BG_COLOR, confirm ? color : MUSE_CHARM_SURFACE);
+    ui_set(skip.label, P_TEXT_COLOR, confirm ? MUSE_CHARM_ON_PRIMARY : MUSE_CHARM_ON_SURFACE);
     countdown(1);
 }
 
@@ -200,25 +200,25 @@ static void action(int button)
 
 GADGET_EXPORT(on_start) void on_start(void)
 {
-    ui_set(UI_ROOT, P_BG_COLOR, MUSE_WATCH_BACKGROUND);
-    ring = watch_ring(RING);
-    phase_label = watch_label(UI_ROOT, FONT_BODY, -66);
-    count_label = watch_label(UI_ROOT, FONT_BODY, -6);
+    ui_set(UI_ROOT, P_BG_COLOR, MUSE_CHARM_BACKGROUND);
+    ring = charm_ring(RING);
+    phase_label = charm_label(UI_ROOT, FONT_BODY, -66);
+    count_label = charm_label(UI_ROOT, FONT_BODY, -6);
     ui_set_text(count_label, P_TEXT, "min");
     ui_set(count_label, P_TEXT_COLOR, 0x6e6a80);
-    time_label = watch_label(UI_ROOT, FONT_DISPLAY, -36);
+    time_label = charm_label(UI_ROOT, FONT_DISPLAY, -36);
     for (int i = 0; i < 4; i++) {
         marks[i] = ui_create(W_OBJ, UI_ROOT);
-        ui_set(marks[i], P_WIDTH, watch_px(7));
-        ui_set(marks[i], P_HEIGHT, watch_px(7));
+        ui_set(marks[i], P_WIDTH, charm_px(7));
+        ui_set(marks[i], P_HEIGHT, charm_px(7));
         ui_set(marks[i], P_RADIUS, RADIUS_CIRCLE);
         ui_set(marks[i], P_BG_OPA, 255);
         ui_set(marks[i], P_BORDER_WIDTH, 0);
-        ui_align(marks[i], ALIGN_CENTER, watch_px(14 * i - 21), watch_px(-8));
+        ui_align(marks[i], ALIGN_CENTER, charm_px(14 * i - 21), charm_px(-8));
     }
-    primary = watch_icon_action(0, 44, 60, 1);
-    reset = watch_icon_action(-62, 44, 48, 0);
-    skip = watch_icon_action(62, 44, 48, 0);
+    primary = charm_icon_action(0, 44, 60, 1);
+    reset = charm_icon_action(-62, 44, 48, 0);
+    skip = charm_icon_action(62, 44, 48, 0);
     speaker = dev_find(DEV_SPEAKER);
     if (speaker >= 0) tone = dev_action(speaker, "tone");
     load_op = state_local_load(&saved, sizeof(saved));

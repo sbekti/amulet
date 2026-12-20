@@ -9,7 +9,7 @@
 #include "muse_settings_ui.h"
 #include "muse_state.h"
 #include "muse_ui.h"
-#include "muse_watch_ui.h"
+#include "muse_charm_ui.h"
 
 #define CONFIRM_US 3000000   /* power off: the second tap within 3 s, as Settings has it */
 
@@ -24,7 +24,7 @@ static int64_t s_power_armed_us;
 static void hint(const char *text)
 {
     lv_label_set_text(s_title, text ? text : TITLE);
-    lv_obj_set_style_text_color(s_title, lv_color_hex(text ? MUSE_WATCH_ON_SURFACE_VARIANT : MUSE_WATCH_ON_BACKGROUND), 0);
+    lv_obj_set_style_text_color(s_title, lv_color_hex(text ? MUSE_CHARM_ON_SURFACE_VARIANT : MUSE_CHARM_ON_BACKGROUND), 0);
 }
 
 static void on_button(lv_event_t *e)
@@ -95,14 +95,14 @@ void muse_quick_ui_refresh(void)
     muse_ble_status_t link;
     muse_ble_status(&link);
     bool wifi = muse_settings_wifi_on(), ble = link.state == MUSE_BLE_CONNECTED, speaker = muse_settings_speaker_on();
-    muse_watch_icon_toggle_set(s_buttons[WIFI], wifi ? MUSE_WATCH_ICON_WIFI : MUSE_WATCH_ICON_WIFI_OFF, wifi);
-    muse_watch_icon_toggle_set(s_buttons[BLUETOOTH], ble ? MUSE_WATCH_ICON_BLUETOOTH : MUSE_WATCH_ICON_BLUETOOTH_DISABLED,
+    muse_charm_icon_toggle_set(s_buttons[WIFI], wifi ? MUSE_CHARM_ICON_WIFI : MUSE_CHARM_ICON_WIFI_OFF, wifi);
+    muse_charm_icon_toggle_set(s_buttons[BLUETOOTH], ble ? MUSE_CHARM_ICON_BLUETOOTH : MUSE_CHARM_ICON_BLUETOOTH_DISABLED,
                                ble);
-    muse_watch_icon_toggle_set(s_buttons[SPEAKER], speaker ? MUSE_WATCH_ICON_VOLUME_UP : MUSE_WATCH_ICON_VOLUME_OFF,
+    muse_charm_icon_toggle_set(s_buttons[SPEAKER], speaker ? MUSE_CHARM_ICON_VOLUME_UP : MUSE_CHARM_ICON_VOLUME_OFF,
                                speaker);
-    /* The phone keeping the watch unlocked (Keep Unlocked Near iPhone): its lock shows the phone's link. */
-    muse_watch_icon_toggle_set(s_buttons[LOCK], muse_passcode_trusted() ? MUSE_WATCH_ICON_PHONELINK_LOCK
-                                                                         : MUSE_WATCH_ICON_LOCK, false);
+    /* The phone keeping the charm unlocked (Keep Unlocked Near iPhone): its lock shows the phone's link. */
+    muse_charm_icon_toggle_set(s_buttons[LOCK], muse_passcode_trusted() ? MUSE_CHARM_ICON_PHONELINK_LOCK
+                                                                         : MUSE_CHARM_ICON_LOCK, false);
     lv_opa_t opacity = muse_passcode_on() ? LV_OPA_COVER : LV_OPA_40;
     if (lv_obj_get_style_opa(s_buttons[LOCK], 0) != opacity) {
         lv_obj_set_style_opa(s_buttons[LOCK], opacity, 0);
@@ -113,23 +113,23 @@ void muse_quick_ui_refresh(void)
             s_power_armed_us = 0;
             hint(NULL);
         }
-        lv_color_t bg = lv_color_hex(armed ? MUSE_WATCH_ERROR : MUSE_WATCH_SURFACE);
+        lv_color_t bg = lv_color_hex(armed ? MUSE_CHARM_ERROR : MUSE_CHARM_SURFACE);
         if (lv_color_eq(lv_obj_get_style_bg_color(s_buttons[POWER], 0), bg)) {
             return;
         }
         lv_obj_set_style_bg_color(s_buttons[POWER], bg, 0);
         lv_obj_set_style_text_color(lv_obj_get_child(s_buttons[POWER], 0),
-                                    lv_color_hex(armed ? MUSE_WATCH_ON_PRIMARY : MUSE_WATCH_ON_SURFACE_VARIANT), 0);
+                                    lv_color_hex(armed ? MUSE_CHARM_ON_PRIMARY : MUSE_CHARM_ON_SURFACE_VARIANT), 0);
     }
 }
 
 void muse_quick_ui_build(lv_obj_t *panel)
 {
     static const char *const ICONS[BUTTONS] = {
-        [WIFI] = MUSE_WATCH_ICON_WIFI,         [BLUETOOTH] = MUSE_WATCH_ICON_BLUETOOTH,
-        [SPEAKER] = MUSE_WATCH_ICON_VOLUME_UP, [BRIGHTNESS] = MUSE_WATCH_ICON_BRIGHTNESS_6,
-        [SLEEP] = MUSE_WATCH_ICON_BEDTIME,     [LOCK] = MUSE_WATCH_ICON_LOCK,
-        [SETTINGS] = MUSE_WATCH_ICON_SETTINGS, [POWER] = MUSE_WATCH_ICON_POWER_SETTINGS_NEW,
+        [WIFI] = MUSE_CHARM_ICON_WIFI,         [BLUETOOTH] = MUSE_CHARM_ICON_BLUETOOTH,
+        [SPEAKER] = MUSE_CHARM_ICON_VOLUME_UP, [BRIGHTNESS] = MUSE_CHARM_ICON_BRIGHTNESS_6,
+        [SLEEP] = MUSE_CHARM_ICON_BEDTIME,     [LOCK] = MUSE_CHARM_ICON_LOCK,
+        [SETTINGS] = MUSE_CHARM_ICON_SETTINGS, [POWER] = MUSE_CHARM_ICON_POWER_SETTINGS_NEW,
     };
     /* The icon buttons' names, as tests and the bench find them (>ui?name=quick.wifi). */
     static const char *const NAMES[BUTTONS] = {
@@ -137,24 +137,24 @@ void muse_quick_ui_build(lv_obj_t *panel)
         [BRIGHTNESS] = "quick.brightness", [SLEEP] = "quick.sleep",     [LOCK] = "quick.lock",
         [SETTINGS] = "quick.settings", [POWER] = "quick.power",
     };
-    muse_watch_top_bar(panel);   /* the battery is the status bar's */
-    s_title = muse_watch_title(panel, TITLE);
+    muse_charm_top_bar(panel);   /* the battery is the status bar's */
+    s_title = muse_charm_title(panel, TITLE);
 
-    int gap = muse_watch_px(8);
+    int gap = muse_charm_px(8);
     lv_obj_t *grid = lv_obj_create(panel);
     lv_obj_remove_style_all(grid);
-    lv_obj_set_size(grid, 3 * muse_watch_px(MUSE_WATCH_ICON_TOGGLE) + 2 * gap, LV_SIZE_CONTENT);   /* 3 a row */
+    lv_obj_set_size(grid, 3 * muse_charm_px(MUSE_CHARM_ICON_TOGGLE) + 2 * gap, LV_SIZE_CONTENT);   /* 3 a row */
     lv_obj_set_flex_flow(grid, LV_FLEX_FLOW_ROW_WRAP);
     lv_obj_set_flex_align(grid, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_row(grid, gap, 0);
     lv_obj_set_style_pad_column(grid, gap, 0);
     lv_obj_remove_flag(grid, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_align(grid, LV_ALIGN_TOP_MID, 0, muse_watch_content_top());   /* where a list's first row is */
+    lv_obj_align(grid, LV_ALIGN_TOP_MID, 0, muse_charm_content_top());   /* where a list's first row is */
     for (int i = 0; i < BUTTONS; i++) {
         if (i == POWER && !muse_board->power_off) {
             continue;   /* a board that can't cut its own power */
         }
-        s_buttons[i] = muse_watch_icon_toggle(grid, ICONS[i]);
+        s_buttons[i] = muse_charm_icon_toggle(grid, ICONS[i]);
         lv_obj_set_name_static(s_buttons[i], NAMES[i]);
         lv_obj_add_event_cb(s_buttons[i], on_button, LV_EVENT_CLICKED, (void *)(intptr_t)i);
     }

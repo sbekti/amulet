@@ -1,7 +1,7 @@
 #pragma once
 
 /*
- * Quick Settings (CONFIG_MUSE_WATCH_UI): Wear OS's panel a swipe down from the face. The top bar over icon
+ * Quick Settings (CONFIG_MUSE_CHARM_UI): Wear OS's panel a swipe down from the face. The top bar over icon
  * toggle buttons: Wi-Fi, the phone's link, the speaker, brightness, sleep, lock,
  * Settings and power. muse_ui.c shows and hides it (a swipe up closes it). LVGL task.
  */

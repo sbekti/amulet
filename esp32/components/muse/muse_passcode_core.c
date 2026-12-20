@@ -88,7 +88,7 @@ bool muse_pass_trusted(const muse_pass_t *p, int64_t now_ms)
            (p->phone || now_ms - p->phone_lost_ms < MUSE_PASS_TRUST_GRACE_MS);
 }
 
-/* A lock that's due: applied, or held while the phone keeps the watch unlocked. True if this locked it. */
+/* A lock that's due: applied, or held while the phone keeps the charm unlocked. True if this locked it. */
 static bool lock_due(muse_pass_t *p, int64_t now_ms)
 {
     p->held = muse_pass_trusted(p, now_ms);

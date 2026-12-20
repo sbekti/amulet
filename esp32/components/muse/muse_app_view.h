@@ -72,7 +72,7 @@ void muse_app_view_close(void);
 /* Takes the apps list off the screen now (any task), ahead of a close from the
  * app's task: what shows next draws once, and the close then redraws nothing. */
 void muse_app_view_hide(void);
-/* An app has drawn its screen: it slides in (muse_watch_slide_in). */
+/* An app has drawn its screen: it slides in (muse_charm_slide_in). */
 void muse_app_view_enter(void);
 bool muse_app_view_is_open(void);
 

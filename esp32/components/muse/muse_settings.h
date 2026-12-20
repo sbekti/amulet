@@ -169,7 +169,7 @@ void muse_settings_set_photo_notes(bool on);
 void muse_settings_wifi(char ssid[MUSE_SSID_MAX + 1], char pass[MUSE_PASS_MAX + 1]);
 void muse_settings_server_host(char out[MUSE_HOST_MAX + 1]);
 void muse_settings_vm_id(char out[MUSE_VM_MAX + 1]);
-/* The watch's name on a paired phone; "" for its advertised one. */
+/* The charm's name on a paired phone; "" for its advertised one. */
 void muse_settings_device_name(char out[MUSE_DEVICE_NAME_MAX + 1]);
 void muse_settings_device_token(char out[MUSE_TOKEN_MAX + 1]);
 size_t muse_settings_device_token_len(void);

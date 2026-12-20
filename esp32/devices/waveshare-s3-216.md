@@ -88,13 +88,13 @@ icon under BOOT.
   quick press while the screen is off is ignored, so use KEY3 to wake it.
   Holding KEY3 and PWR together keeps one turn going until both are released.
 - **BOOT (GPIO0):** the aux button. In an app or the apps list, held 2 s it goes home.
-- **Apps** (`CONFIG_MUSE_APPS_NAV`; xm builds with `devices/sdkconfig.muse-apps`): swipe up
+- **Apps** (`CONFIG_MUSE_APPS_NAV`; amulet builds with `devices/sdkconfig.muse-apps`): swipe up
   on Home for Apps or down for Quick. Swipe right to close either. A downward swipe at
   the top of Apps or an upward swipe on Quick also closes it. From Apps or an app,
   swipe up from the bottom 40 px or hold BOOT for 2 s to go Home.
-  Closing an app stops it. The list closes itself after 30 s. Run apps starts on. `xm app SRC.c` builds an
+  Closing an app stops it. The list closes itself after 30 s. Run apps starts on. `amulet app SRC.c` builds an
   app (the SDK's `build.py` and its pinned Zig) for the device tests.
-- **Watch UI** (`CONFIG_MUSE_WATCH_UI`): Wear OS's layout and elements. Settings is last in Apps
+- **Charm UI** (`CONFIG_MUSE_CHARM_UI`): Wear OS's layout and elements. Settings is last in Apps
   and opens at the top. Swipe right to return one level, keeping your place in the
   parent list. At the top level this goes Home. Swipe up from the bottom 40 px to
   go Home from any Settings page. Settings includes Bluetooth, Battery, Sound and About.
@@ -107,7 +107,7 @@ icon under BOOT.
   counts as off for the passcode lock.
 - **Speaker for apps** (`CONFIG_MUSE_APP_SPEAKER`): the apps API's `speaker` device; a tone plays
   as a soft mallet note when Muse is idle (`ERR_BUSY` otherwise), at the speaker's volume.
-- **Pomodoro** (`apps/pomodoro/pomodoro.c`): `tools/xiaomuse/xm app apps/pomodoro/pomodoro.c --install`.
+- **Pomodoro** (`apps/pomodoro/pomodoro.c`): `tools/amulet/amulet app apps/pomodoro/pomodoro.c --install`.
   Tap the main button or press and release KEY3 to start, pause or resume. Pause to
   reveal Reset and Skip, then confirm or cancel. The dial shows time remaining. Swipe right
   or press BOOT to go back.

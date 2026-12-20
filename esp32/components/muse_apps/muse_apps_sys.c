@@ -48,13 +48,13 @@ int32_t gadget_sys_millis(wasm_exec_env_t env)
 }
 
 /* Device-key builds run SNTP from boot (noise_device_key_time.c); elsewhere
- * the first app that asks for the time starts it, except on the watch, whose
+ * the first app that asks for the time starts it, except on the charm, whose
  * Settings decide (muse_clock.c). Until it has synced (or
  * something else set the clock), the answer is 0. */
 int64_t gadget_sys_time(wasm_exec_env_t env)
 {
     (void)env;
-#if !CONFIG_MUSE_WATCH_UI
+#if !CONFIG_MUSE_CHARM_UI
     static bool sntp_started;
     if (!sntp_started) {
         sntp_started = true;

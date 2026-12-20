@@ -26,7 +26,7 @@
 #include "config_store.h"
 #include "esp_log.h"
 #include "esp_partition.h"
-#if CONFIG_MUSE_WATCH_OTA
+#if CONFIG_MUSE_CHARM_OTA
 #include "esp_ota_ops.h"
 #endif
 #include "freertos/FreeRTOS.h"
@@ -237,7 +237,7 @@ enum { EARLY, LATE, LATE_BONDS, WIFI_ONLY, PREFS, FACTORY };   /* before the pai
  * stack's bonds are ble_server.c's, but for a late part with no phone to keep, whose mark stays until they're gone. */
 static bool swept(const char *ns, const char *key, int phase, bool forget_wifi)
 {
-#if CONFIG_MUSE_WATCH_OTA
+#if CONFIG_MUSE_CHARM_OTA
     if (phase == PREFS) {
         static const owner_key_t keep[] = {
             {MUSE_SETTINGS_NS, MUSE_SETTINGS_KEY_PASSCODE}, {MUSE_SETTINGS_NS, MUSE_SETTINGS_KEY_PASSCODE_SET},
@@ -268,7 +268,7 @@ static bool erase_entry(const char *ns, const char *key, bool purge)
 {
     nvs_handle_t h;
     int mode = NVS_READWRITE;
-#if CONFIG_MUSE_WATCH_OTA
+#if CONFIG_MUSE_CHARM_OTA
     if (purge) mode = NVS_READWRITE_PURGE;
 #else
     (void)purge;
@@ -362,8 +362,8 @@ static bool erase(const esp_partition_t *p, unsigned *erased, uint32_t *buf)
     return ok;
 }
 
-#if CONFIG_MUSE_WATCH_OTA
-bool owner_data_watch_reset(bool factory)
+#if CONFIG_MUSE_CHARM_OTA
+bool owner_data_charm_reset(bool factory)
 {
     if (!factory) return sweep(PREFS, false);
     if (!sweep(FACTORY, true)) return false;

@@ -1,0 +1,79 @@
+import hashlib
+import http.client
+from pathlib import Path
+import subprocess
+import tempfile
+import threading
+import unittest
+from http.server import ThreadingHTTPServer
+
+from firmware import ASSET, ESP, check_tag, validate
+from serve import FirmwareHandler
+
+
+class FirmwareTest(unittest.TestCase):
+    def test_charm_upgrade_policy(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            binary = Path(tmp) / "versions"
+            subprocess.run(["cc", "-std=c11", "-Wall", "-Werror", "-I", ESP / "main",
+                            "-x", "c", "-", "-o", binary], text=True, check=True, input=r"""
+#include "charm_version.h"
+#include <assert.h>
+int main(void) {
+    assert(charm_upgrade("1.9.0", "1.10.0", false));
+    assert(!charm_upgrade("1.0.0", "1.0.0", false));
+    assert(!charm_upgrade("2.0.0", "1.99.99", false));
+    assert(charm_upgrade("2.0.0+g0123abcd.dirty", "1.0.0", false));
+    assert(charm_upgrade("2.0.0", "1.0.0+g0123abcd", true));
+    assert(!charm_upgrade("1.0.0", "2.0.0+g0123abcd", false));
+    assert(!charm_upgrade("1.0.0", "2.0.0", true));
+    assert(!charm_upgrade("1.0.0", "2.0.0+g0123abc", true));
+    assert(!charm_upgrade("1.0.0", "2.0.0-rc1", false));
+    assert(!charm_upgrade("1.0.0", "2.0.01", false));
+    assert(!charm_upgrade("1.0.0", "4294967296.0.0", false));
+}
+""")
+            subprocess.run([binary], check=True)
+
+    def test_release_tag(self):
+        check_tag("v1.10.0", "1.10.0", ["v1.9.9", "other"])
+        for tag, releases in [("v1.10.0-beta", []), ("v1.9.9", []),
+                              ("v1.10.0", ["v1.10.0"]), ("v1.10.0", ["v2.0.0"])]:
+            with self.assertRaises(SystemExit):
+                check_tag(tag, "1.10.0", releases)
+
+    def test_publish_checks(self):
+        image = bytearray(4096)
+        image[0], image[12] = 0xe9, 9
+        image[48:53] = b"1.2.3"
+        image[288:294] = b"MGBD\1\x0f"
+        image[312:328] = b"waveshare_s3_216"
+        image[344:352] = hashlib.sha256(b"muse-gadget-waveshare-s3-216").digest()[:8]
+        validate(image, "1.2.3")
+        for offset in (0, 12, 48, 288, 293, 312, 344):
+            wrong = image.copy()
+            wrong[offset] ^= 1
+            with self.assertRaises(SystemExit):
+                validate(wrong, "1.2.3")
+        with self.assertRaises(SystemExit):
+            validate(image + b"mgst_" + b"x" * 43, "1.2.3")
+        with self.assertRaises(SystemExit):
+            validate(image + bytes(4194304), "1.2.3")
+
+    def test_serve_only_app(self):
+        with ThreadingHTTPServer(("127.0.0.1", 0), FirmwareHandler) as server:
+            server.image = b"firmware"
+            thread = threading.Thread(target=server.serve_forever)
+            thread.start()
+            try:
+                for path, status in [("/" + ASSET, 200), ("/", 404), ("/../sdkconfig", 404)]:
+                    client = http.client.HTTPConnection(*server.server_address, timeout=2)
+                    client.request("GET", path)
+                    response = client.getresponse()
+                    self.assertEqual(response.status, status)
+                    if status == 200:
+                        self.assertEqual(response.read(), server.image)
+                    client.close()
+            finally:
+                server.shutdown()
+                thread.join()

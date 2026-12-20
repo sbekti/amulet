@@ -1,52 +1,52 @@
 # AGENTS.md
 
-How to build, install, drive and test xiaomuse, this fork of Meta's Muse Gadget SDK, on its one board: the Waveshare
-ESP32-S3-Touch-AMOLED-2.16 watch. `esp32/AGENTS.md` covers the SDK in general (other boards, the gadget protocol);
-this file covers operating this watch. Read it before touching the board.
+How to build, install, drive and test amulet, this fork of Meta's Muse Gadget SDK, on its one board: the Waveshare
+ESP32-S3-Touch-AMOLED-2.16 charm. `esp32/AGENTS.md` covers the SDK in general (other boards, the gadget protocol);
+this file covers operating this charm. Read it before touching the board.
 
 ## Machines
 
 - This machine builds everything in Docker (`.devcontainer/Dockerfile`: ESP-IDF v6.0.3) and runs the tests.
-- The bench host owns the board's USB: `XM_BENCH`, default `sbekti@10.20.100.148`, over SSH with keys. The board is
+- The bench host owns the board's USB: `AMULET_BENCH`, default `sbekti@10.20.100.148`, over SSH with keys. The board is
   `/dev/serial/by-id/usb-Espressif_USB_JTAG_serial_debug_unit_C4:9E:7E:1D:94:90-if00` there. Its only port is the
   ESP32-S3's USB-Serial-JTAG, so flashing has to run on the bench host.
-- `xm` needs `rsync`, and `gh` lives in Linuxbrew: `export PATH="$PATH:/home/linuxbrew/.linuxbrew/bin"`.
-- First time, and after changing `tools/xiaomuse/bench/requirements.txt`: `tools/xiaomuse/xm setup` (Python
-  environments here and on the bench host), then `xm doctor`.
+- `amulet` needs `rsync`, and `gh` lives in Linuxbrew: `export PATH="$PATH:/home/linuxbrew/.linuxbrew/bin"`.
+- First time, and after changing `tools/amulet/bench/requirements.txt`: `tools/amulet/amulet setup` (Python
+  environments here and on the bench host), then `amulet doctor`.
 
 ## The bench link
 
-`tools/xiaomuse/bench/benchd.py` runs on the bench host and is the only process that opens the board's port. `xm`
-starts it on demand and forwards it to `127.0.0.1:4555` here (`XM_LINK_PORT`). Every client gets every byte the
+`tools/amulet/bench/benchd.py` runs on the bench host and is the only process that opens the board's port. `amulet`
+starts it on demand and forwards it to `127.0.0.1:4555` here (`AMULET_LINK_PORT`). Every client gets every byte the
 board sends, so the console, a log, screenshots and a test run can all be open at once. Nothing toggles DTR or RTS,
-so connecting never resets the board. A command takes about 0.6 s. The server's log is `~/.cache/xiaomuse/benchd.log`
+so connecting never resets the board. A command takes about 0.6 s. The server's log is `~/.cache/amulet/benchd.log`
 on the bench host.
 
 ## Commands
 
-Run from the repository root as `tools/xiaomuse/xm COMMAND`.
+Run from the repository root as `tools/amulet/amulet COMMAND`.
 
 | Command | What it does |
 |---|---|
 | `build [--release]` | Builds and signs the app (`firmware.py` bench or release profile) without device credentials |
-| `flash [--release]` | Builds, then installs over USB into the slot the watch isn't running, and waits for the boot (14 s for a small change) |
-| `ota [--release]` | Builds, then serves the image on port 8080 for the watch's Software Update (production path; see `tools/xiaomuse/OTA.md`) |
+| `flash [--release]` | Builds, then installs over USB into the slot the charm isn't running, and waits for the boot (14 s for a small change) |
+| `ota [--release]` | Builds, then serves the image on port 8080 for the charm's Software Update (production path; see `tools/amulet/OTA.md`) |
 | `console LINE` | Sends one console line and prints the reply |
 | `log [SECS]`, `heap` | The board's log for a while; the next heartbeat |
 | `shot OUT.png` | The screen as LVGL drew it (bench builds) |
 | `tap`, `press`, `key` | Input through the bench console (bench builds) |
-| `hil [PYTEST ARGS]` | The device tests; report, logs and screenshots in `~/.cache/xiaomuse/hil` |
+| `hil [PYTEST ARGS]` | The device tests; report, logs and screenshots in `~/.cache/amulet/hil` |
 | `fps [--daily\|--full]` | Frame rates of each motion scene, one JSON line each |
 | `mem [--json]` | Memory pools and task stack headroom |
-| `app SRC.c [--install]` | A WebAssembly app into `tools/xiaomuse/hil/build/`, and onto the board |
+| `app SRC.c [--install]` | A WebAssembly app into `tools/amulet/hil/build/`, and onto the board |
 | `test PATTERN` | Host tests in `esp32/tests` (`test_*.py`: all, about an hour) |
 | `backup` | The whole flash, kept privately on both machines |
 
-Profiles: bench builds (`build-xiaomuse-bench`) have the bench console, automation and USB commands; release builds
-(`build-xiaomuse-release`) don't. Both are signed with `~/.config/xiaomuse/signing.pem`. Install only the signed
-`xiaomuse-s3-216.bin`, never the unsigned app that `flash_args` lists.
+Profiles: bench builds (`build-amulet-bench`) have the bench console, automation and USB commands; release builds
+(`build-amulet-release`) don't. Both are signed with `~/.config/amulet/signing.pem`. Install only the signed
+`amulet-s3-216.bin`, never the unsigned app that `flash_args` lists.
 
-`xm flash` writes the other app slot and selects it as confirmed (as `otatool.py` and a finished update would), so the running version
+`amulet flash` writes the other app slot and selects it as confirmed (as `otatool.py` and a finished update would), so the running version
 becomes the previous version and NVS and user data stay. It rewrites only the 4 KB sectors that changed since the
 last image written there. Builds are incremental unless an overlay or Kconfig file changed. Building bench and
 release in turn rewrites `esp32/managed_components/` and makes the next build of the other profile a full one.
@@ -81,7 +81,7 @@ Give a new icon-only control a name with `lv_obj_set_name_static()`.
 
 ## Driving the UI and writing tests
 
-Tests and scripts use `tools/xiaomuse/bench/watch.py`, never a layout's coordinates or a fixed sleep:
+Tests and scripts use `tools/amulet/bench/charm.py`, never a layout's coordinates or a fixed sleep:
 
 ```python
 board.ui(text="Sound").tap()
@@ -95,12 +95,12 @@ Every action waits for `>ui.idle`. Keep a `time.sleep` only when its length is t
 hold, a keypad's lockout), and name the constant. Reads that change nothing retry once, because a log line can cut
 into a reply on the console.
 
-Device tests live in `tools/xiaomuse/hil` (pytest-embedded, over the bench link). The `board` fixture fails any test
+Device tests live in `tools/amulet/hil` (pytest-embedded, over the bench link). The `board` fixture fails any test
 that changes the user's settings. `test_screens.py` captures every screen with its layout into the contact sheet
-`~/.cache/xiaomuse/hil/shots/index.html`; use it to review layout changes. `xm hil -k NAME` runs a subset.
+`~/.cache/amulet/hil/shots/index.html`; use it to review layout changes. `amulet hil -k NAME` runs a subset.
 
-Host tests: `xm test PATTERN`. To run many quickly, run the modules six at a time in one container:
-`xm shell -c 'idf.py -B build-host-tests -DSDKCONFIG=build-host-tests/sdkconfig -DIDF_TARGET=esp32c5 reconfigure;
+Host tests: `amulet test PATTERN`. To run many quickly, run the modules six at a time in one container:
+`amulet shell -c 'idf.py -B build-host-tests -DSDKCONFIG=build-host-tests/sdkconfig -DIDF_TARGET=esp32c5 reconfigure;
 echo test_a.py test_b.py | tr " " "\n" | xargs -P6 -I{} python -m unittest discover -s tests -p {}'`.
 Never run host tests during a firmware build: both rewrite `esp32/managed_components/`.
 
@@ -110,20 +110,20 @@ Never run host tests during a firmware build: both rewrite `esp32/managed_compon
 - Volume and brightness are the owner's: read them with `>status` before a test and put them back.
 - A face-down `>motion.accel` mutes the speaker (Flip to Mute) until a face-up reading.
 - Settings closes 30 s after the last input. A tap on a sleeping screen is refused: `>wake` first.
-- Ask the owner not to touch the watch during `xm hil`: a real touch fails the settings check.
+- Ask the owner not to touch the charm during `amulet hil`: a real touch fails the settings check.
 
 ## Ask the owner first
 
-- Factory Reset, Reset Preferences, erasing flash, or `xm backup` (backups hold credentials; keep them private).
-- Pushing, tagging or releasing (`v*` tags publish to every watch through GitHub's latest release).
-- Anything with `~/.config/xiaomuse/signing.pem` beyond signing a build.
-- Flashing a watch that was set up from other firmware: the first gadget build can wipe its pairing.
+- Factory Reset, Reset Preferences, erasing flash, or `amulet backup` (backups hold credentials; keep them private).
+- Pushing, tagging or releasing (`v*` tags publish to every charm through GitHub's latest release).
+- Anything with `~/.config/amulet/signing.pem` beyond signing a build.
+- Flashing a charm that was set up from other firmware: the first gadget build can wipe its pairing.
 
 ## Where things are
 
-- Firmware: `esp32/main` (watch updates `watch.c`, recovery `recovery.c`), `esp32/components/muse` (UI; watch
-  elements `muse_watch_ui.c`), overlays `esp32/devices/sdkconfig.xiaomuse*`, board notes
+- Firmware: `esp32/main` (charm updates `charm.c`, recovery `recovery.c`), `esp32/components/muse` (UI; charm
+  elements `muse_charm_ui.c`), overlays `esp32/devices/sdkconfig.amulet*`, board notes
   `esp32/devices/waveshare-s3-216.md`.
-- Updates, recovery and releases: `tools/xiaomuse/OTA.md`.
+- Updates, recovery and releases: `tools/amulet/OTA.md`.
 - Design decisions: `docs/superpowers/specs/`.
 - Apps: `apps/` (Pomodoro, Clawdmeter); SDK in `esp32/components/muse_apps/sdk`.

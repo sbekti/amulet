@@ -40,8 +40,8 @@
 #include "muse_apps_ui_priv.h"
 #include "muse_link.h"
 #include "muse_type.h"
-#if CONFIG_MUSE_WATCH_UI
-#include "muse_watch_ui.h"
+#if CONFIG_MUSE_CHARM_UI
+#include "muse_charm_ui.h"
 #endif
 #include "src/core/lv_obj_private.h"         /* an object's style list, for STYLES_PER_OBJECT */
 #include "src/core/lv_obj_style_private.h"
@@ -298,8 +298,8 @@ const lv_font_t *muse_apps_ui_font(int32_t id)
         const muse_type_t *type = muse_type(w < h ? w : h);
         return id == GADGET_FONT_DISPLAY ? type->time : id == GADGET_FONT_HEADLINE ? type->date : type->label;
     }
-#if CONFIG_MUSE_WATCH_UI
-    case GADGET_FONT_ICON: return muse_watch_icon_font();
+#if CONFIG_MUSE_CHARM_UI
+    case GADGET_FONT_ICON: return muse_charm_icon_font();
 #endif
     default: return NULL;
     }
@@ -3349,8 +3349,8 @@ void muse_apps_ui_start(void)
 {
     ui_t *ui = muse_apps_calloc(1, sizeof(ui_t));
     muse_app_view_lock();
-#if CONFIG_MUSE_WATCH_UI
-    muse_apps_watch_theme_install();   /* once: the widgets the app makes come out in Wear's styles */
+#if CONFIG_MUSE_CHARM_UI
+    muse_apps_charm_theme_install();   /* once: the widgets the app makes come out in Wear's styles */
 #endif
     s_session++;
     s_ui = ui;

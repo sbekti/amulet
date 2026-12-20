@@ -54,8 +54,8 @@
 
 /* Palette. */
 #define COLOR_TEXT 0xf2efff
-#if CONFIG_MUSE_WATCH_UI
-#define COLOR_DIM MUSE_WATCH_ON_SURFACE_VARIANT
+#if CONFIG_MUSE_CHARM_UI
+#define COLOR_DIM MUSE_CHARM_ON_SURFACE_VARIANT
 #else
 #define COLOR_DIM 0x8b84a8
 #endif
@@ -70,9 +70,9 @@
 #define COLOR_BATTERY 0xc8c8c8
 #define COLOR_BATTERY_LOW 0xe53935
 #define COLOR_ACCENT 0xa77dff
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
 #include "muse_status_bar.h"
-#include "muse_watch_ui.h"
+#include "muse_charm_ui.h"
 #endif
 
 #define CALL_HOLD_MS 600        /* a long press starts (or ends) a Live call */
@@ -86,7 +86,7 @@ static int s_w, s_h;
 static const char *TAG = "muse_home";
 
 static lv_obj_t *s_root;        /* everything here, to hide under a reply's page */
-#if !CONFIG_MUSE_WATCH_UI
+#if !CONFIG_MUSE_CHARM_UI
 static lv_obj_t *s_batt, *s_batt_fill, *s_batt_nub;
 static lv_obj_t *s_bolt;   /* the charging bolt while external power is connected */
 #endif
@@ -186,8 +186,8 @@ void muse_home_geom(int w, int h, bool round, int corner_px, muse_home_geom_t *g
     g->muse_px = 64 * cell;
     g->hold_d = pr(216.0 / 466.0 * s);
     g->button_d = clampi((int)ceil(92 * k), 44, 1000);
-#if CONFIG_MUSE_WATCH_UI
-    g->button_d = muse_watch_px(52);   /* Wear's icon button */
+#if CONFIG_MUSE_CHARM_UI
+    g->button_d = muse_charm_px(52);   /* Wear's icon button */
 #endif
     g->call_ring_d = g->button_d + 2 * clampi((int)lroundf(4 * (float)k * 466 / 360), 3, 6) + 4;
     g->dot_d = clampi(pr(8 * k), 4, 100);
@@ -236,8 +236,8 @@ bool muse_home_wifi_build(void)
     return s_wifi_build;
 }
 
-/* ---- the top row: Wi-Fi, Bluetooth, battery (the watch UI's: muse_status_bar.c) ---- */
-#if !CONFIG_MUSE_WATCH_UI
+/* ---- the top row: Wi-Fi, Bluetooth, battery (the charm UI's: muse_status_bar.c) ---- */
+#if !CONFIG_MUSE_CHARM_UI
 
 typedef enum { TOP_OFF, TOP_FLASH, TOP_ON } top_state_t;
 
@@ -646,11 +646,11 @@ void muse_home_touch_lost(void)
 
 /* ---- Speaker: tap = volume slider, long press = mute --------------- */
 
-/* A home button's icon: a Material glyph in the watch UI (an icon button's 26 dp), or the icon set's mask. */
+/* A home button's icon: a Material glyph in the charm UI (an icon button's 26 dp), or the icon set's mask. */
 static lv_obj_t *button_icon(lv_obj_t *b, muse_icon_t icon, uint32_t color)
 {
-#if CONFIG_MUSE_WATCH_UI
-    return muse_watch_button_icon(b, muse_watch_icon_for(icon), color);
+#if CONFIG_MUSE_CHARM_UI
+    return muse_charm_button_icon(b, muse_charm_icon_for(icon), color);
 #else
     return muse_icon_create(b, icon, muse_icon_button_glyph(s_g.button_d), color);
 #endif
@@ -658,8 +658,8 @@ static lv_obj_t *button_icon(lv_obj_t *b, muse_icon_t icon, uint32_t color)
 
 static void button_icon_set(lv_obj_t *l, muse_icon_t icon, uint32_t color)
 {
-#if CONFIG_MUSE_WATCH_UI
-    lv_label_set_text(l, muse_watch_icon_for(icon));
+#if CONFIG_MUSE_CHARM_UI
+    lv_label_set_text(l, muse_charm_icon_for(icon));
     lv_obj_set_style_text_color(l, lv_color_hex(color), 0);
 #else
     muse_icon_set(l, icon, muse_icon_button_glyph(s_g.button_d), color);
@@ -669,10 +669,10 @@ static void button_icon_set(lv_obj_t *l, muse_icon_t icon, uint32_t color)
 static void show_speaker(void)
 {
     bool on = muse_settings_speaker_on();
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
     /* Wear's tonal icon button; muted, its icon dims. */
     button_icon_set(s_spk_icon, on ? MUSE_ICON_VOLUME_UP : MUSE_ICON_VOLUME_OFF,
-                    on ? MUSE_WATCH_PRIMARY : MUSE_WATCH_ON_SURFACE_VARIANT);
+                    on ? MUSE_CHARM_PRIMARY : MUSE_CHARM_ON_SURFACE_VARIANT);
 #else
     lv_obj_set_style_bg_color(s_spk, lv_color_hex(on ? COLOR_SPEAKER : COLOR_MUTED), 0);
     button_icon_set(s_spk_icon, on ? MUSE_ICON_VOLUME_UP : MUSE_ICON_VOLUME_OFF, 0xffffff);
@@ -693,7 +693,7 @@ static void on_slider(lv_event_t *e)
     snprintf(buf, sizeof(buf), "%d%%", v);
     lv_label_set_text(s_slider_val, buf);
     s_slider_touched = lv_tick_get();
-    /* Done: the end of a drag, or the watch slider's - or + (READY). */
+    /* Done: the end of a drag, or the charm slider's - or + (READY). */
     if (lv_event_get_code(e) == LV_EVENT_RELEASED || lv_event_get_code(e) == LV_EVENT_READY) {
         muse_settings_set_volume(v);
         if (v > 0 && !muse_settings_speaker_on()) muse_settings_set_speaker_on(true);
@@ -716,7 +716,7 @@ static void build_slider(void)
     lv_obj_add_flag(s_slider_box, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_HIDDEN);
     lv_obj_remove_flag(s_slider_box, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_event_cb(s_slider_box, on_slider_backdrop, LV_EVENT_CLICKED, NULL);
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
     /* Wear's: the level over its slider, on a dark scrim over the face. */
     lv_obj_set_style_bg_color(s_slider_box, lv_color_black(), 0);
     lv_obj_set_style_bg_opa(s_slider_box, LV_OPA_80, 0);
@@ -726,18 +726,18 @@ static void build_slider(void)
     lv_obj_set_size(wc, s_w - 2 * (s_w * 52 / 1000), LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(wc, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(wc, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_row(wc, muse_watch_px(8), 0);
+    lv_obj_set_style_pad_row(wc, muse_charm_px(8), 0);
     lv_obj_remove_flag(wc, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_center(wc);
     s_slider_val = lv_label_create(wc);
-    muse_watch_text(s_slider_val, MUSE_WATCH_TITLE);
-    lv_obj_set_style_text_color(s_slider_val, lv_color_hex(MUSE_WATCH_ON_BACKGROUND), 0);
+    muse_charm_text(s_slider_val, MUSE_CHARM_TITLE);
+    lv_obj_set_style_text_color(s_slider_val, lv_color_hex(MUSE_CHARM_ON_BACKGROUND), 0);
     s_slider_by = lv_label_create(wc);
-    muse_watch_text(s_slider_by, MUSE_WATCH_SECONDARY);
-    lv_obj_set_style_text_color(s_slider_by, lv_color_hex(MUSE_WATCH_ON_SURFACE_VARIANT), 0);
+    muse_charm_text(s_slider_by, MUSE_CHARM_SECONDARY);
+    lv_obj_set_style_text_color(s_slider_by, lv_color_hex(MUSE_CHARM_ON_SURFACE_VARIANT), 0);
     lv_label_set_text(s_slider_by, "");
     lv_obj_add_flag(s_slider_by, LV_OBJ_FLAG_HIDDEN);
-    s_slider = muse_watch_slider(wc, 0, 100, 0, 10);
+    s_slider = muse_charm_slider(wc, 0, 100, 0, 10);
     lv_obj_add_event_cb(s_slider, on_slider, LV_EVENT_VALUE_CHANGED, NULL);
     lv_obj_add_event_cb(s_slider, on_slider, LV_EVENT_RELEASED, NULL);
     lv_obj_add_event_cb(s_slider, on_slider, LV_EVENT_READY, NULL);
@@ -794,8 +794,8 @@ static void slider_open_by(const char *by)
         lv_label_set_text(s_slider_by, by);
     }
     lv_obj_set_flag(s_slider_by, LV_OBJ_FLAG_HIDDEN, !by);
-#if !CONFIG_MUSE_WATCH_UI
-    /* The card grows by "Set by phone"'s line (the watch UI's is a column that does). */
+#if !CONFIG_MUSE_CHARM_UI
+    /* The card grows by "Set by phone"'s line (the charm UI's is a column that does). */
     float k = s_g.short_side / 466.0f;
     int base_h = (int)lroundf(96 * k);
     lv_obj_set_height(s_slider_card, by ? base_h + lv_font_get_line_height(&lv_font_montserrat_14) + 4 : base_h);
@@ -988,15 +988,15 @@ void muse_home_build(lv_obj_t *face, const muse_home_geom_t *g)
     lv_obj_add_event_cb(s_root, on_home_tap, LV_EVENT_SHORT_CLICKED, NULL);
 
     /* The time and the date placed by their ink: the digits' top at time_top,
-     * the capitals' at date_top, in the panel's type set. The watch UI: iOS's
+     * the capitals' at date_top, in the panel's type set. The charm UI: iOS's
      * layout, both left-aligned and moved up into the top row's band, the
      * status bar at their right. */
     const muse_type_t *type = muse_type(g->short_side);
-#if CONFIG_MUSE_WATCH_UI
-    int inset = muse_watch_px(MUSE_WATCH_INSET_TOP), side = muse_watch_px(MUSE_WATCH_INSET_SIDE);
+#if CONFIG_MUSE_CHARM_UI
+    int inset = muse_charm_px(MUSE_CHARM_INSET_TOP), side = muse_charm_px(MUSE_CHARM_INSET_SIDE);
     int lift = g->time_top - inset;
     lv_align_t align = LV_ALIGN_TOP_LEFT;
-    muse_status_bar_create(s_root, muse_watch_top_bar_mid());   /* where every screen has it */
+    muse_status_bar_create(s_root, muse_charm_top_bar_mid());   /* where every screen has it */
 #else
     int lift = 0, side = 0;
     lv_align_t align = LV_ALIGN_TOP_MID;
@@ -1013,7 +1013,7 @@ void muse_home_build(lv_obj_t *face, const muse_home_geom_t *g)
     s_line_color = UINT32_MAX;
     lv_obj_set_style_text_font(s_line, type->date, 0);
     lv_obj_set_style_text_color(s_line, lv_color_hex(COLOR_DIM), 0);
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
     lv_obj_set_style_text_align(s_line, LV_TEXT_ALIGN_LEFT, 0);
     lv_obj_set_width(s_line, s_w - 2 * side);
 #else
@@ -1088,8 +1088,8 @@ void muse_home_build(lv_obj_t *face, const muse_home_geom_t *g)
     }
 
     if (muse_board->audio_init) {
-#if CONFIG_MUSE_WATCH_UI
-        s_spk = button_disc(s_root, -g->button_x, g->button_y, g->button_d, MUSE_WATCH_SURFACE);
+#if CONFIG_MUSE_CHARM_UI
+        s_spk = button_disc(s_root, -g->button_x, g->button_y, g->button_d, MUSE_CHARM_SURFACE);
 #else
         s_spk = button_disc(s_root, -g->button_x, g->button_y, g->button_d, COLOR_SPEAKER);
 #endif
@@ -1304,7 +1304,7 @@ static void fit_label(lv_obj_t *l, const char *text, int caps_top)
     if (lv_obj_get_style_text_font(l, 0) != f) {
         lv_obj_set_style_text_font(l, f, 0);
         lv_obj_set_height(l, lv_font_get_line_height(f));
-        /* its own alignment and x kept: centred, or the watch UI's left */
+        /* its own alignment and x kept: centred, or the charm UI's left */
         lv_obj_align(l, lv_obj_get_style_align(l, 0), lv_obj_get_style_x(l, 0), caps_top - muse_type_ink_top(f, 'H'));
     }
     set_label(l, text);
@@ -1321,7 +1321,7 @@ void muse_home_tick(const muse_home_state_t *st)
     if (s_press.down && !s_talks) {
         hold_release();
     }
-#if !CONFIG_MUSE_WATCH_UI   /* the status bar keeps itself up to date */
+#if !CONFIG_MUSE_CHARM_UI   /* the status bar keeps itself up to date */
     tick_battery();
     top_tick();
 #endif

@@ -1,6 +1,6 @@
 # Apps menu and navigation: design
 
-Part 1 of 3 for the Waveshare ESP32-S3-Touch-AMOLED-2.16 profile (`sdkconfig.xiaomuse`):
+Part 1 of 3 for the Waveshare ESP32-S3-Touch-AMOLED-2.16 profile (`sdkconfig.amulet`):
 
 1. Apps on, the apps menu and navigation (this document).
 2. Always-on display: a dim look for apps that ask for it, with burn-in protection. It replaces the
@@ -72,7 +72,7 @@ The work has failed, even if it runs, if:
    launcher on the app view, which slides up into place. The app view, which hosts both the launcher and
    every app, handles the bottom-edge swipe home in one place. The launcher is restyled as the list. The
    menu doesn't follow the finger pixel by pixel; it slides in once the swipe is recognized.
-2. **The menu as a tileview page below the home screen.** It would follow the finger, as on a watch, but
+2. **The menu as a tileview page below the home screen.** It would follow the finger, as on a charm, but
    the launcher would have to leave the app view while apps stay on it, splitting one SDK piece in two
    for the drag feel alone.
 
@@ -142,14 +142,14 @@ As in the mock-up the owner picked (list option B):
 
 ### Turning apps on
 
-- `sdkconfig.xiaomuse` takes the settings of `devices/sdkconfig.muse-apps` (copied in, or layered the
-  way `xm build` layers the overlays: the builder's call), so `xm build` makes the apps build.
+- `sdkconfig.amulet` takes the settings of `devices/sdkconfig.muse-apps` (copied in, or layered the
+  way `amulet build` layers the overlays: the builder's call), so `amulet build` makes the apps build.
 - Check after the change, with Wi-Fi and the control session up: the gadget registers (`ws=up raw=up`),
   a voice turn works, and the heartbeat's free DMA heap stays at 24 KB or more (the 16 KB Noise send
   reserve plus room). Before the change the heartbeat reads about `int=43K min=23K dma=40K`. Record the
   numbers before and after in the worklog.
 - **Gate.** A new option, `CONFIG_MUSE_APPS_NAV` ("Apps menu gestures"), depends on
-  `MUSE_WASM_APPS`, a touch board and the v1.0 home, and is on in `sdkconfig.xiaomuse` only. Off, every
+  `MUSE_WASM_APPS`, a touch board and the v1.0 home, and is on in `sdkconfig.amulet` only. Off, every
   board behaves as today.
 
 ### The idle-face work already on the bench
@@ -169,18 +169,18 @@ for part 2 to reuse), so this part builds on the committed tree.
 
 - **Host tests** for the pure parts: the bottom-edge rule (start band, distance, a tap in the band, a
   sideways move, a move that starts above the band) and the row scale and fade against position.
-- **Device tests (`xm hil`):**
+- **Device tests (`amulet hil`):**
   - Swipe up on the home screen opens the menu, and swipe down closes it. Neither changes the volume.
   - An app installed over USB opens from the menu. The edge swipe closes it and ends on the home screen,
     and `app.status` says it stopped.
   - Holding BOOT 2 s does the same. Holding KEY3 2 s inside the app doesn't close it.
   - Swipe up on the locked face does nothing.
   - Boot is clean with apps on: registration, Wi-Fi, the control session and the heap line.
-- The full `xm hil` suite passes twice.
+- The full `amulet hil` suite passes twice.
 
 ## Left to the builder
 
-- How `sdkconfig.xiaomuse` takes the apps settings.
+- How `sdkconfig.amulet` takes the apps settings.
 - How the bottom-edge rule hooks into the app view's input path, and how the swipe up on the home
   screen reaches the launcher (through the swipe classifier or the tileview's events).
 - The exact animation curves, and the fade's exact range.

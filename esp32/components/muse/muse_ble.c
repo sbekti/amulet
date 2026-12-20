@@ -656,7 +656,7 @@ void muse_ble_configure_host(void)
         s_writes_lock = xSemaphoreCreateMutex();
     }
     ble_hs_cfg.store_status_cb = ble_store_util_status_rr;
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
     ble_hs_cfg.sm_io_cap = BLE_SM_IO_CAP_DISP_YES_NO;   /* with a phone's screen: numeric comparison */
 #else
     ble_hs_cfg.sm_io_cap = BLE_SM_IO_CAP_DISP_ONLY;
@@ -674,13 +674,16 @@ void muse_ble_set_name(const char *name)
     strlcpy(s_name, name, sizeof(s_name));
 }
 
-/* The Device Name a phone reads after it connects: the user's own, else the advertised one. Advertising keeps
- * "MuseGadget-XXXXXX", which the Muse app looks for. */
+/* The Muse app discovers MuseGadget-XXXXXX. Only change the connected name. */
 static void apply_device_name(void)
 {
     char name[MUSE_DEVICE_NAME_MAX + 1];
     muse_settings_device_name(name);
+#if CONFIG_MUSE_CHARM_UI
+    ble_svc_gap_device_name_set(name[0] ? name : "Amulet");
+#else
     ble_svc_gap_device_name_set(name[0] ? name : s_name);
+#endif
 }
 
 static void set_passkey(uint32_t passkey, bool compare)
@@ -783,7 +786,7 @@ int muse_ble_gap_event(struct ble_gap_event *ev)
         } else if (ev->passkey.params.action == BLE_SM_IOACT_NUMCMP) {
             uint32_t passkey = ev->passkey.params.numcmp;
             if (!passkey || muse_passcode_locked()) {
-                /* 0 is "none" everywhere here: one pairing in a million starts over. A locked watch pairs nobody. */
+                /* 0 is "none" everywhere here: one pairing in a million starts over. A locked charm pairs nobody. */
                 answer_compare(ev->passkey.conn_handle, false);
                 break;
             }
@@ -908,7 +911,7 @@ static void forget_addr_records(void)
 
 void muse_ble_forget_all(void)
 {
-    muse_passcode_trust_end();   /* the phone that kept the watch unlocked is gone */
+    muse_passcode_trust_end();   /* the phone that kept the charm unlocked is gone */
     if (muse_link_ble_started()) {
         /* The store from RAM, its address records, then its namespace: NimBLE
          * drops a bond from RAM before its NVS delete. RAM is empty now, so the

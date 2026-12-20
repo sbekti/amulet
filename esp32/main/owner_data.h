@@ -81,9 +81,9 @@ bool owner_data_late_owed(void);
  * last run left marked starts again. */
 void owner_data_resume(void);
 
-#if CONFIG_MUSE_WATCH_OTA
+#if CONFIG_MUSE_CHARM_OTA
 /* At boot only, before any partition is mounted. */
-bool owner_data_watch_reset(bool factory);
+bool owner_data_charm_reset(bool factory);
 #endif
 
 /* True when the last forget failed only because NVS had no room for a mark: erasing more of the last owner's

@@ -39,7 +39,7 @@
  *   STATUS (read/notify) JSON snapshot; notifies a short result after each CMD
  *
  * Both require an encrypted, MITM-protected link: the phone pairs with the
- * 6-digit passkey Muse shows on screen (with the watch UI, both screens show
+ * 6-digit passkey Muse shows on screen (with the charm UI, both screens show
  * it and both ask whether it's the same). See tools/muse/ble_setup.html.
  */
 
@@ -64,7 +64,7 @@ struct ble_gap_event;
 
 /* Hooks for Link's BLE server (ble_server_set_companion), set before it starts. */
 const struct ble_gatt_svc_def *muse_ble_services(void);
-/* Security manager config: passkey pairing with bonding, compared on both screens with the watch UI, else shown here
+/* Security manager config: passkey pairing with bonding, compared on both screens with the charm UI, else shown here
  * and typed on the phone. */
 void muse_ble_configure_host(void);
 /* Sees every GAP event on Link's connection; returns the event's result code. */

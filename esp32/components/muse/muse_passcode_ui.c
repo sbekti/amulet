@@ -49,17 +49,17 @@
 static const char *TAG = "muse_pass";
 
 /* The passcode screens' colors. */
-#if CONFIG_MUSE_WATCH_UI
-#include "muse_watch_ui.h"
-/* Wear's roles (muse_watch_ui.h): tonal keys, Primary for what's entered and the key under the finger. */
-#define COLOR_TEXT MUSE_WATCH_ON_SURFACE
-#define COLOR_DIM MUSE_WATCH_ON_SURFACE_VARIANT
-#define COLOR_CARD MUSE_WATCH_SURFACE
-#define COLOR_FOCUS MUSE_WATCH_SURFACE_HIGH
-#define COLOR_ACCENT MUSE_WATCH_PRIMARY
-#define COLOR_DANGER MUSE_WATCH_ERROR
-#define COLOR_KEY_TEXT_ON MUSE_WATCH_ON_PRIMARY
-#define COLOR_ACTION MUSE_WATCH_PRIMARY   /* Cancel, a text button */
+#if CONFIG_MUSE_CHARM_UI
+#include "muse_charm_ui.h"
+/* Wear's roles (muse_charm_ui.h): tonal keys, Primary for what's entered and the key under the finger. */
+#define COLOR_TEXT MUSE_CHARM_ON_SURFACE
+#define COLOR_DIM MUSE_CHARM_ON_SURFACE_VARIANT
+#define COLOR_CARD MUSE_CHARM_SURFACE
+#define COLOR_FOCUS MUSE_CHARM_SURFACE_HIGH
+#define COLOR_ACCENT MUSE_CHARM_PRIMARY
+#define COLOR_DANGER MUSE_CHARM_ERROR
+#define COLOR_KEY_TEXT_ON MUSE_CHARM_ON_PRIMARY
+#define COLOR_ACTION MUSE_CHARM_PRIMARY   /* Cancel, a text button */
 #else
 #define COLOR_TEXT 0xf2efff
 #define COLOR_DIM 0x8b84a8
@@ -456,7 +456,7 @@ static void build_keypad(void)
         } else {
             int w = (int)lround(s_g.key_w), h = (int)lround(s_g.key_h);
             lv_obj_set_size(key, w, h);
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
             lv_obj_set_style_radius(key, LV_RADIUS_CIRCLE, 0);   /* Wear's buttons are pills */
 #else
             lv_obj_set_style_radius(key, s_g.key_r, 0);

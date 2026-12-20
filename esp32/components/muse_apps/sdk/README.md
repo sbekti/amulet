@@ -206,11 +206,11 @@ After changing `gadget.h` (through `api/api.json` and `api/gen_api.py`),
 `build.py` or `hello.c`, run `python3 components/muse_apps/sdk/muse_brief.py` to update their
 copies in `MUSE.md`, and send Muse the new guide.
 
-### Watch apps
+### Charm apps
 
-For a touch watch, include `watch.h` in place of `gadget.h`. Use
-`watch_label(UI_ROOT, FONT_DISPLAY, -40)` for a centred readout and
-`watch_action(0, 30, 180, 1)` for a primary pill. Set its label with
+For a touch charm, include `charm.h` in place of `gadget.h`. Use
+`charm_label(UI_ROOT, FONT_DISPLAY, -40)` for a centred readout and
+`charm_action(0, 30, 180, 1)` for a primary pill. Set its label with
 `ui_set_text(action.label, P_TEXT, "Start")`. Handle `UI_CLICKED` on
 `action.button`. Positions use dp from the centre. The progress bar's
 maximum is its pixel width, so update it only when a pixel changes.

@@ -19,7 +19,7 @@
  * touch, ES8311 speaker + ES7210 dual mic, AXP2101 PMU, PCF85063 RTC.
  * KEY3 (GPIO18, active low, board pull-up) is talk; BOOT (GPIO0) is aux.
  * PWR reaches only the PMU, so its key edges are latched over I2C and mapped
- * to power on the watch and talk on the standard profile. Schematic-checked: the PMU IRQ line is not wired to the
+ * to power on the charm and talk on the standard profile. Schematic-checked: the PMU IRQ line is not wired to the
  * ESP32 (I2C polling still works), DCDC1=VCC3V3, ALDO1=A3V3 (codecs).
  */
 
@@ -96,8 +96,8 @@ static esp_err_t init(void)
         return ESP_OK;
     }
     (void)muse_pmu_poll_key();
-#if CONFIG_MUSE_WATCH_UI
-    ESP_RETURN_ON_ERROR(muse_pmu_watch_power_key(), TAG, "power key");
+#if CONFIG_MUSE_CHARM_UI
+    ESP_RETURN_ON_ERROR(muse_pmu_charm_power_key(), TAG, "power key");
 #else
     /* PWR talks: the 10 s hold-off back on, whatever a reset in a held talk
      * left (a 16 s shutdown cleared then stays off, the datasheet default). */
@@ -438,7 +438,7 @@ static void set_mic_gain(esp_codec_dev_handle_t mic, int db)
 static unsigned poll_buttons(void)
 {
     static unsigned tick;
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
     unsigned edges = muse_gpio_button_poll(&s_key) | (muse_gpio_button_poll(&s_boot) << 2);
     if (tick++ % PMU_KEY_EVERY == 0) {
         unsigned pmu = muse_pmu_poll_key();
@@ -502,7 +502,7 @@ static bool safe_key(void)
 static muse_board_t s_board = {
     .name = "Waveshare ESP32-S3-Touch-AMOLED-2.16",
     .width = BSP_LCD_H_RES, .height = BSP_LCD_V_RES, .round = false, .touch = true, .diagonal_in = 2.16f,
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
     .power_button = "PWR",
 #endif
     .talk_button = "key", .aux_button = "boot",

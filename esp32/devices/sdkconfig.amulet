@@ -1,0 +1,84 @@
+# amulet: this fork's own settings for the Waveshare ESP32-S3-Touch-AMOLED-2.16.
+# Loaded after the board's overlays by tools/amulet/firmware.py (amulet build).
+#
+# Keep CONFIG_MUSE_DEVICE_MODEL_ID and CONFIG_HOMEHUB_BLE_NAME_PREFIX as the
+# board's: the Muse app finds and pairs gadgets by them.
+
+# The bench overlay's two profilers, off: their static buffers take about
+# 10 KB of internal RAM (muse_lv_profiler 5.4 KB, muse_perf's task 4.3 KB),
+# and without it DMA-capable RAM fell to 5 KB, too little for the tunnel's
+# link.register (16 KB). Turn CONFIG_MUSE_PERF back on for a timing session.
+CONFIG_LV_USE_PROFILER=n
+CONFIG_MUSE_PERF=n
+
+# The avatar's and audio's static buffers (about 17 KB) in PSRAM, as the 1.75C
+# and the Watcher do: only the CPU touches them. Without it, DMA-capable RAM
+# stayed 17 bytes short of link.register's 16 KB even with the profilers off.
+CONFIG_MUSE_STATIC_BUFFERS_IN_PSRAM=y
+
+# The Muse Gadgets profile, as the 1.75C's (devices/sdkconfig.muse-waveshare-s3-175c-gadget),
+# less its product names (the board's stay, as above) and its optional Opus and avatar face.
+# musegadgets BLE audio, and with it the Gadgets UI: the v1.0 home, its icons and the
+# passcode lock (components/muse/muse_home_ui.h).
+CONFIG_MUSE_GADGET_BLE_AUDIO=y
+# The app tasks' stacks in PSRAM, for Wi-Fi, BLE audio and the Muse session together
+# (the static buffers already are, above).
+CONFIG_MUSE_STACKS_IN_PSRAM=y
+# Both watchdogs and the boot guard (a crash loop ends in SAFE mode), as on every BLE
+# gadget profile.
+CONFIG_ESP_INT_WDT=y
+CONFIG_ESP_INT_WDT_TIMEOUT_MS=1500
+CONFIG_ESP_INT_WDT_CHECK_CPU1=y
+CONFIG_ESP_TASK_WDT_EN=y
+CONFIG_ESP_TASK_WDT_INIT=y
+CONFIG_ESP_TASK_WDT_PANIC=y
+CONFIG_ESP_TASK_WDT_TIMEOUT_S=15
+CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU0=y
+CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU1=y
+CONFIG_MUSE_BOOTGUARD=y
+# ATT MTU 247: a full 244-byte write is one link-layer packet.
+CONFIG_BT_NIMBLE_ATT_PREFERRED_MTU=247
+
+# The Gadgets UI's type made for a 480 px panel (components/muse/fonts/type), as the
+# ESP-Mosaico's: the home's large time, Settings and the passcode in their reference
+# sizes instead of LVGL's built-in Montserrat. About 134 KB of flash.
+CONFIG_MUSE_UI_PANEL_TYPE=y
+
+# The QMI8658 accelerometer: Settings > Display gains Lift to Wake and Face-Down Quiet
+# (off until chosen) and Rotation > Auto (on by default), which turns the screen to the
+# edge held down, at once (components/muse/muse_orient_core.h).
+CONFIG_MUSE_MOTION_GESTURES=y
+CONFIG_MUSE_AUTO_ROTATE=y
+
+# WebAssembly apps (amulet builds with devices/sdkconfig.muse-apps too) reached like a charm's:
+# swipe up on the home screen for the apps list, swipe up from the bottom edge or hold
+# BOOT 2 s to go home; Run apps starts on.
+CONFIG_MUSE_APPS_NAV=y
+
+# Always-on dim look for apps that ask for it, and for a home screen held lit
+# (components/muse/muse_ambient_core.h).
+CONFIG_MUSE_AMBIENT=y
+CONFIG_MUSE_APP_SPEAKER=y
+
+# Settings and the apps list as a charm's lists, both from Wear OS Material 3's elements
+# (components/muse/muse_charm_ui.h): one look for every list.
+CONFIG_MUSE_CHARM_UI=y
+
+# Both software draw workers use about 2 KiB each during navigation.
+CONFIG_LV_DRAW_THREAD_STACK_SIZE=5120
+
+# Code and constants are copied to PSRAM. Optimize for size outside Muse and LVGL.
+CONFIG_COMPILER_OPTIMIZATION_PERF=n
+CONFIG_COMPILER_OPTIMIZATION_SIZE=y
+
+# Prefer PSRAM above 512 bytes to leave internal memory for DMA and connections.
+CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=512
+
+# A phone bonds and reconnects over the same link the Muse app uses. Storing its keys and subscriptions runs on the
+# NimBLE host task: 764 bytes of the default 4 KB were left while an iPhone paired during setup. Sizes as
+# devices/sdkconfig.muse-hid's, whose phone bonds too: room for every bond's subscriptions.
+CONFIG_BT_NIMBLE_HOST_TASK_STACK_SIZE=8192
+CONFIG_BT_NIMBLE_MAX_CCCDS=40
+
+# A silent radio alone is not a crash. Keep the crash-loop guard and SAFE mode.
+CONFIG_MUSE_BOOTGUARD_BLE_REACHABLE=n

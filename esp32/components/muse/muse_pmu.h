@@ -51,7 +51,7 @@ esp_err_t muse_pmu_keep_rails(uint8_t dcdc, uint16_t ldo);
  * Others leave it as the PMU has it. ESP_ERR_INVALID_STATE without a PMU. */
 esp_err_t muse_pmu_set_key_shutdown(bool on);
 
-esp_err_t muse_pmu_watch_power_key(void);
+esp_err_t muse_pmu_charm_power_key(void);
 
 /* Returns and clears latched MUSE_PMU_KEY_* events. */
 unsigned muse_pmu_poll_key(void);

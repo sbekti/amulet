@@ -104,11 +104,11 @@ extern uint16_t muse_pixel_cell_rgb565(int x, int y) __attribute__((weak));
 #endif
 #include "muse_settings.h"
 #include "muse_settings_ui.h"
-#include "muse_watch_ui.h"
-#if CONFIG_MUSE_WATCH_UI
-LV_FONT_DECLARE(muse_font_watch_face_date_480);
+#include "muse_charm_ui.h"
+#if CONFIG_MUSE_CHARM_UI
+LV_FONT_DECLARE(muse_font_charm_face_date_480);
 #endif
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
 #include "muse_quick_ui.h"
 #endif
 #include "muse_vol_show.h"
@@ -280,15 +280,15 @@ static lv_obj_t *s_status;     /* the Status page, one swipe right of the home *
 static lv_obj_t *s_dots[PAGE_DOTS];
 static int s_ndots;
 
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
 static lv_obj_t *s_quick;   /* Quick Settings (muse_quick_ui.h) */
 #endif
 
-/* Settings is on screen: its tile, or with the watch UI its own screen over the face (Wear's
+/* Settings is on screen: its tile, or with the charm UI its own screen over the face (Wear's
  * Settings app, opened from the apps list). */
 static bool settings_shown(void)
 {
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
     return s_settings && !lv_obj_has_flag(s_settings, LV_OBJ_FLAG_HIDDEN);
 #else
     return s_tv && lv_tileview_get_tile_active(s_tv) == s_settings;
@@ -297,7 +297,7 @@ static bool settings_shown(void)
 
 static bool quick_shown(void)
 {
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
     return s_quick && !lv_obj_has_flag(s_quick, LV_OBJ_FLAG_HIDDEN);
 #else
     return false;
@@ -313,14 +313,14 @@ static bool panel_shown(void)
 void muse_ui_uncovered(bool list)
 {
     if (s_face && !panel_shown()) {
-        muse_watch_slide_in(s_face, list ? LV_DIR_TOP : LV_DIR_LEFT);
+        muse_charm_slide_in(s_face, list ? LV_DIR_TOP : LV_DIR_LEFT);
     }
 }
 
-/* Settings, Quick Settings (the watch UI's), or NULL: the face. */
+/* Settings, Quick Settings (the charm UI's), or NULL: the face. */
 static void show_panel(lv_obj_t *panel)
 {
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
     lv_obj_t *was = settings_shown() ? s_settings : quick_shown() ? s_quick : NULL;
     lv_tileview_set_tile(s_tv, s_face, LV_ANIM_OFF);
     lv_obj_set_flag(s_settings, LV_OBJ_FLAG_HIDDEN, panel != s_settings);
@@ -335,9 +335,9 @@ static void show_panel(lv_obj_t *panel)
     if (panel == s_settings) {
         muse_settings_ui_enter();
     } else if (panel == s_quick) {
-        muse_watch_slide_in(s_quick, LV_DIR_TOP);
+        muse_charm_slide_in(s_quick, LV_DIR_TOP);
     } else {
-        muse_watch_slide_in(s_face, was == s_quick ? LV_DIR_BOTTOM : LV_DIR_LEFT);
+        muse_charm_slide_in(s_face, was == s_quick ? LV_DIR_BOTTOM : LV_DIR_LEFT);
     }
 #else
     lv_tileview_set_tile(s_tv, panel ? panel : s_face, LV_ANIM_OFF);
@@ -519,7 +519,7 @@ typedef enum {
     PAIR_OK_NONE = 0,
     PAIR_OK_SETUP,    /* a re-setup's Confirm (on_pair_ok) */
     PAIR_OK_UPDATE,   /* the update's Confirm (on_pair_ok; on_any_press passes it only a real touch) */
-    PAIR_OK_COMPARE,  /* a phone's pairing code: the same, or not (on_compare; the watch UI's) */
+    PAIR_OK_COMPARE,  /* a phone's pairing code: the same, or not (on_compare; the charm UI's) */
 } pair_ok_t;
 static pair_ok_t s_pair_ok;
 
@@ -624,7 +624,7 @@ static void on_pair_ok(lv_event_t *e)
     }
 }
 
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
 static lv_obj_t *s_pair_compare;      /* the cross and the tick under a pairing code */
 static uint32_t s_pair_compare_code;  /* the code over them */
 
@@ -650,15 +650,15 @@ static void build_compare(void)
     lv_obj_remove_style_all(s_pair_compare);
     lv_obj_set_size(s_pair_compare, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(s_pair_compare, LV_FLEX_FLOW_ROW);
-    lv_obj_set_style_pad_column(s_pair_compare, muse_watch_px(16), 0);
-    lv_obj_set_style_pad_top(s_pair_compare, muse_watch_px(8), 0);
+    lv_obj_set_style_pad_column(s_pair_compare, muse_charm_px(16), 0);
+    lv_obj_set_style_pad_top(s_pair_compare, muse_charm_px(8), 0);
     lv_obj_remove_flag(s_pair_compare, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_flag(s_pair_compare, LV_OBJ_FLAG_HIDDEN);
     for (int same = 0; same < 2; same++) {   /* AlertDialog's dismiss and confirm */
-        const char *icon = same ? MUSE_WATCH_ICON_CHECK : MUSE_WATCH_ICON_CLOSE;
-        lv_obj_t *b = muse_watch_icon_toggle(s_pair_compare, icon);
-        lv_obj_set_size(b, muse_watch_px(60), muse_watch_px(60));
-        muse_watch_icon_toggle_set(b, icon, same);
+        const char *icon = same ? MUSE_CHARM_ICON_CHECK : MUSE_CHARM_ICON_CLOSE;
+        lv_obj_t *b = muse_charm_icon_toggle(s_pair_compare, icon);
+        lv_obj_set_size(b, muse_charm_px(60), muse_charm_px(60));
+        muse_charm_icon_toggle_set(b, icon, same);
         lv_obj_add_event_cb(b, on_compare, LV_EVENT_PRESSED, (void *)(intptr_t)same);
         lv_obj_add_event_cb(b, on_compare, LV_EVENT_CLICKED, (void *)(intptr_t)same);
     }
@@ -671,7 +671,7 @@ static void set_pair_ok(pair_ok_t card)
         return;
     }
     s_pair_ok = card;
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
     lv_obj_set_flag(s_pair_compare, LV_OBJ_FLAG_HIDDEN, card != PAIR_OK_COMPARE);
 #endif
     bool on = card == PAIR_OK_SETUP || card == PAIR_OK_UPDATE;
@@ -783,10 +783,10 @@ static atomic_uint s_image_hide_ms;
 static lv_area_t s_image_area;
 static bool s_image_dirty;
 static bool s_ready;
-#if CONFIG_MUSE_WATCH_OTA
+#if CONFIG_MUSE_CHARM_OTA
 static atomic_bool s_flushed;
 
-static void watch_flushed(lv_event_t *e)
+static void charm_flushed(lv_event_t *e)
 {
     (void)e;
     atomic_store(&s_flushed, true);
@@ -2489,22 +2489,22 @@ static lv_obj_t *s_listen_icon;   /* status line: "Hey Muse" listening is on */
 static int s_shown_listen = -1;   /* 0 hidden, 1 on but paused, 2 listening */
 #endif
 
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
 /* A card over the face (the pairing code) as Wear's Card: SurfaceContainer, its large
  * corners, no outline, Wear's type. */
-static void watch_dialog(lv_obj_t *card, lv_obj_t *title, lv_obj_t *footnote)
+static void charm_dialog(lv_obj_t *card, lv_obj_t *title, lv_obj_t *footnote)
 {
     lv_obj_set_size(card, lv_pct(100), lv_pct(100));
-    lv_obj_set_style_bg_color(card, lv_color_hex(MUSE_WATCH_BACKGROUND), 0);
+    lv_obj_set_style_bg_color(card, lv_color_hex(MUSE_CHARM_BACKGROUND), 0);
     lv_obj_set_style_border_width(card, 0, 0);
     lv_obj_set_style_radius(card, 0, 0);
-    lv_obj_set_style_pad_all(card, muse_watch_px(30), 0);
-    lv_obj_set_style_pad_row(card, muse_watch_px(8), 0);
-    muse_watch_text(title, MUSE_WATCH_TITLE);
-    lv_obj_set_style_text_color(title, lv_color_hex(MUSE_WATCH_ON_SURFACE), 0);
+    lv_obj_set_style_pad_all(card, muse_charm_px(30), 0);
+    lv_obj_set_style_pad_row(card, muse_charm_px(8), 0);
+    muse_charm_text(title, MUSE_CHARM_TITLE);
+    lv_obj_set_style_text_color(title, lv_color_hex(MUSE_CHARM_ON_SURFACE), 0);
     lv_obj_set_style_text_align(title, LV_TEXT_ALIGN_CENTER, 0);
-    muse_watch_text(footnote, MUSE_WATCH_SECONDARY);
-    lv_obj_set_style_text_color(footnote, lv_color_hex(MUSE_WATCH_ON_SURFACE_VARIANT), 0);
+    muse_charm_text(footnote, MUSE_CHARM_SECONDARY);
+    lv_obj_set_style_text_color(footnote, lv_color_hex(MUSE_CHARM_ON_SURFACE_VARIANT), 0);
     lv_obj_set_style_text_align(footnote, LV_TEXT_ALIGN_CENTER, 0);
 }
 
@@ -2549,7 +2549,7 @@ static void build_screen(void)
             s_status = lv_tileview_add_tile(s_tv, 1, 0, LV_DIR_HOR);
         }
         s_face = lv_tileview_add_tile(s_tv, s_home ? 2 : 1, 0, LV_DIR_HOR);
-#elif CONFIG_MUSE_WATCH_UI
+#elif CONFIG_MUSE_CHARM_UI
         /* Wear's: the face alone. Settings is an app in the apps list, and what Status showed is
          * in Settings (Bluetooth, Battery, Sound, About). */
         left_pages = false;
@@ -2568,7 +2568,7 @@ static void build_screen(void)
         }
         /* It never shows a scrollbar, but LVGL would size its scrollbars from all its
          * children every time it draws any part of it, and the theme would fade them,
-         * redrawing all of it, as it slides in (muse_watch_slide_in). */
+         * redrawing all of it, as it slides in (muse_charm_slide_in). */
         lv_obj_set_scrollbar_mode(s_face, LV_SCROLLBAR_MODE_OFF);
         lv_obj_remove_style(s_face, NULL, LV_PART_SCROLLBAR | LV_STATE_ANY);
         /* Match the avatar's black canvas; the tile's theme background otherwise
@@ -2577,7 +2577,7 @@ static void build_screen(void)
         lv_obj_set_style_bg_opa(s_face, LV_OPA_COVER, 0);
 #if CONFIG_MUSE_LATEST_REPLY
         s_settings = lv_tileview_add_tile(s_tv, s_home ? 3 : 2, 0, LV_DIR_LEFT);
-#elif CONFIG_MUSE_WATCH_UI
+#elif CONFIG_MUSE_CHARM_UI
         s_settings = panel_create(scr);
         s_quick = panel_create(scr);
 #else
@@ -3600,7 +3600,7 @@ static void build_overlays(void)
 
     build_volume_hint();
 
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
     s_ndots = 0;   /* one page: nothing to show where you are */
 #else
     /* Page dots: Status, home, Settings on the v1.0 home; else face, Settings;
@@ -3759,12 +3759,12 @@ static void build_overlays(void)
     /* Wraps: "bottom right button" is wider than the AIPI's card. */
     lv_obj_set_width(s_pair_hint, lv_pct(100));
     lv_label_set_long_mode(s_pair_hint, LV_LABEL_LONG_MODE_WRAP);
-#if CONFIG_MUSE_WATCH_UI
-    watch_dialog(s_pair, s_pair_title, s_pair_hint);
+#if CONFIG_MUSE_CHARM_UI
+    charm_dialog(s_pair, s_pair_title, s_pair_hint);
     build_compare();
-    lv_obj_set_style_text_font(s_pair_code, &muse_font_watch_face_date_480, 0);
-    lv_obj_set_style_text_color(s_pair_code, lv_color_hex(MUSE_WATCH_PRIMARY), 0);
-    lv_obj_set_style_text_letter_space(s_pair_code, muse_watch_px(2), 0);
+    lv_obj_set_style_text_font(s_pair_code, &muse_font_charm_face_date_480, 0);
+    lv_obj_set_style_text_color(s_pair_code, lv_color_hex(MUSE_CHARM_PRIMARY), 0);
+    lv_obj_set_style_text_letter_space(s_pair_code, muse_charm_px(2), 0);
 #endif
 
 #if CONFIG_MUSE_REPLY_NOTIFY
@@ -4084,7 +4084,7 @@ static bool update_sleep(void)
                 target = s_preview_brightness;
             }
         }
-#if CONFIG_MUSE_WATCH_UI && CONFIG_MUSE_AMBIENT
+#if CONFIG_MUSE_CHARM_UI && CONFIG_MUSE_AMBIENT
         target = muse_idle_brightness(target, muse_settings_brightness_min(),
                                       muse_input_idle_timeout_s(), muse_state_idle_secs());
 #endif
@@ -4138,7 +4138,7 @@ static void update_chrome(float now)
     if (s_tv) {
         lv_obj_t *active = lv_tileview_get_tile_active(s_tv);
         int page = settings_shown();
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
         if (quick_shown()) {
             muse_quick_ui_refresh();
         }
@@ -4166,7 +4166,7 @@ static void update_chrome(float now)
             }
             s_shown_page = shown;
         }
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
         muse_settings_ui_tick(page);
 #else
         int face_x = lv_obj_get_x(s_face), scroll_x = lv_obj_get_scroll_x(s_tv);
@@ -4431,7 +4431,7 @@ static void update_chrome(float now)
             strlcpy(hint, b.compare ? "Same code on your phone?" : s_small ? "Enter on phone" : "Enter it on your phone",
                     sizeof(hint));
         }
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
         if (s_pair_compare_code != b.passkey) {
             s_pair_compare_code = b.passkey;
             s_ok_down = false;   /* a tap that began on another code answers nothing */
@@ -5084,7 +5084,7 @@ static bool image_held_off(void)
  * volume card with the source under the level; on the compact and keys-only
  * faces (no volume card), the caption line, as their speaker key's "Speaker
  * on" / "Speaker off". muse_app.c wakes a dark panel for it. LVGL task. */
-static muse_vol_watch_t s_vol_watch;
+static muse_vol_charm_t s_vol_watch;
 
 static void volume_watch(void)
 {
@@ -5118,18 +5118,18 @@ static void volume_watch(void)
     }
 }
 
-#if CONFIG_MUSE_WATCH_UI && CONFIG_MUSE_BOARD_WAVESHARE_S3_216
+#if CONFIG_MUSE_CHARM_UI && CONFIG_MUSE_BOARD_WAVESHARE_S3_216
 /* The input task posts the long-press time. Only LVGL owns the overlay. */
-#if CONFIG_MUSE_WATCH_OTA
-#include "muse_watch_update.h"
+#if CONFIG_MUSE_CHARM_OTA
+#include "muse_charm_update.h"
 #endif
 static atomic_bool s_power_menu, s_power_held;
 static lv_obj_t *s_power_overlay, *s_power_hint;
 
 void muse_ui_power_menu_hold(bool held)
 {
-#if CONFIG_MUSE_WATCH_OTA
-    if (held && watch_busy()) return;
+#if CONFIG_MUSE_CHARM_OTA
+    if (held && charm_busy()) return;
 #endif
     atomic_store(&s_power_held, held);
     if (held) atomic_store(&s_power_menu, true);
@@ -5149,12 +5149,12 @@ static void power_action(lv_event_t *e)
 
 static void power_choice(lv_obj_t *card, bool off)
 {
-    lv_obj_t *b = muse_watch_button(card, MUSE_WATCH_ICON);
+    lv_obj_t *b = muse_charm_button(card, MUSE_CHARM_ICON);
     lv_obj_set_flex_align(b, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    uint32_t color = off ? MUSE_WATCH_ERROR : MUSE_WATCH_PRIMARY;
-    muse_watch_button_icon(b, off ? MUSE_WATCH_ICON_POWER_SETTINGS_NEW : MUSE_WATCH_ICON_RESTART_ALT, color);
+    uint32_t color = off ? MUSE_CHARM_ERROR : MUSE_CHARM_PRIMARY;
+    muse_charm_button_icon(b, off ? MUSE_CHARM_ICON_POWER_SETTINGS_NEW : MUSE_CHARM_ICON_RESTART_ALT, color);
     lv_obj_t *text = lv_label_create(b);
-    muse_watch_text(text, MUSE_WATCH_LABEL);
+    muse_charm_text(text, MUSE_CHARM_LABEL);
     lv_obj_set_style_text_color(text, lv_color_hex(color), 0);
     lv_label_set_text(text, off ? "Power Off" : "Restart");
     lv_obj_add_event_cb(b, power_action, LV_EVENT_CLICKED, (void *)(uintptr_t)off);
@@ -5182,14 +5182,14 @@ static void power_menu_tick(void)
         lv_obj_set_size(card, lv_pct(90), LV_SIZE_CONTENT);
         lv_obj_set_scrollable(card, false);
         lv_obj_set_flex_flow(card, LV_FLEX_FLOW_COLUMN);
-        lv_obj_set_style_pad_row(card, muse_watch_px(8), 0);
+        lv_obj_set_style_pad_row(card, muse_charm_px(8), 0);
         lv_obj_center(card);
         power_choice(card, false);
         power_choice(card, true);
         s_power_hint = lv_label_create(s_power_overlay);
-        muse_watch_text(s_power_hint, MUSE_WATCH_SECONDARY);
-        lv_obj_set_style_text_color(s_power_hint, lv_color_hex(MUSE_WATCH_ON_BACKGROUND), 0);
-        lv_obj_align(s_power_hint, LV_ALIGN_BOTTOM_MID, 0, -muse_watch_px(24));
+        muse_charm_text(s_power_hint, MUSE_CHARM_SECONDARY);
+        lv_obj_set_style_text_color(s_power_hint, lv_color_hex(MUSE_CHARM_ON_BACKGROUND), 0);
+        lv_obj_align(s_power_hint, LV_ALIGN_BOTTOM_MID, 0, -muse_charm_px(24));
     }
     uint32_t elapsed = lv_tick_elaps(opened);
     if (atomic_load(&s_power_held)) {
@@ -5268,7 +5268,7 @@ static void frame_tick_body(void)
         s_last_mode = mode;
     }
     passcode_rules_tick();
-#if CONFIG_MUSE_WATCH_UI && CONFIG_MUSE_BOARD_WAVESHARE_S3_216
+#if CONFIG_MUSE_CHARM_UI && CONFIG_MUSE_BOARD_WAVESHARE_S3_216
     power_menu_tick();
 #endif
     update_card_wake();
@@ -5320,7 +5320,7 @@ static void frame_tick_body(void)
     }
     if (s_tv && (!s_face_active || lv_obj_get_scroll_x(s_tv) != lv_obj_get_x(s_face) ||
                  lv_obj_get_scroll_x(s_face) || lv_obj_get_scroll_y(s_face))) {
-        /* A watch panel covers the face without moving the tile; the face slides in on its own (show_panel). */
+        /* A charm panel covers the face without moving the tile; the face slides in on its own (show_panel). */
         return;
     }
 
@@ -5601,7 +5601,7 @@ esp_err_t muse_ui_start(void)
     }
     if (s_settings) {
         muse_settings_ui_build(s_settings);
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
         muse_quick_ui_build(s_quick);
 #endif
     } else {
@@ -5615,8 +5615,8 @@ esp_err_t muse_ui_start(void)
     lv_indev_t *mirror_pointer = muse_mirror_start(disp);
     if (mirror_pointer) lv_indev_add_event_cb(mirror_pointer, on_any_press, LV_EVENT_PRESSED, mirror_pointer);
 #endif
-#if CONFIG_MUSE_WATCH_OTA
-    lv_display_add_event_cb(disp, watch_flushed, LV_EVENT_FLUSH_FINISH, NULL);
+#if CONFIG_MUSE_CHARM_OTA
+    lv_display_add_event_cb(disp, charm_flushed, LV_EVENT_FLUSH_FINISH, NULL);
 #endif
     s_ready = true;
     muse_board->display_unlock();
@@ -5634,7 +5634,7 @@ void muse_ui_goto(const char *page)
     if (!strcmp(page, "status") && s_status) {
         show_panel(NULL);
         lv_tileview_set_tile(s_tv, s_status, LV_ANIM_OFF);
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
     } else if (!strcmp(page, "quick")) {
         show_panel(s_quick);
 #endif
@@ -5663,7 +5663,7 @@ void muse_ui_show_face(void)
     }
     s_swipe_enabled = true;
     update_tileview_swipe();   /* still locked while the screen mic is held */
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
     if (panel_shown()) {
         show_panel(NULL);
         return;
@@ -5672,7 +5672,7 @@ void muse_ui_show_face(void)
     lv_tileview_set_tile(s_tv, s_face, muse_board->epaper ? LV_ANIM_OFF : LV_ANIM_ON);
 }
 
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
 void muse_ui_open_settings(void)
 {
     if (s_tv && s_settings) {

@@ -32,9 +32,9 @@
 #include "muse_link.h"
 #include "muse_owner_keys.h"
 #include "muse_server_hosts.h"
-#if CONFIG_MUSE_WATCH_OTA
-#include "muse_watch_update.h"
-static char s_server[WATCH_SERVER_CAP];
+#if CONFIG_MUSE_CHARM_OTA
+#include "muse_charm_update.h"
+static char s_server[CHARM_SERVER_CAP];
 static bool s_custom;
 #endif
 
@@ -263,7 +263,7 @@ esp_err_t muse_settings_init(void)
     if (nvs_get_u8(s_nvs, MUSE_SETTINGS_KEY_DEVELOPER, &b) == ESP_OK) {
         s.developer = b != 0;
     }
-#if CONFIG_MUSE_WATCH_OTA
+#if CONFIG_MUSE_CHARM_OTA
     load_str("ota_server", s_server, sizeof(s_server));
     s_custom = s.developer && nvs_get_u8(s_nvs, "ota_custom", &b) == ESP_OK && b;
 #endif
@@ -431,13 +431,13 @@ void muse_settings_set_haptics(bool on)
 }
 bool muse_settings_developer(void) { return s.developer; }
 
-#if CONFIG_MUSE_WATCH_OTA
-bool watch_server_enabled(void) { return s.developer && s_custom; }
-const char *watch_server(void) { return s_server; }
+#if CONFIG_MUSE_CHARM_OTA
+bool charm_server_enabled(void) { return s.developer && s_custom; }
+const char *charm_server(void) { return s_server; }
 
-bool watch_set_server(bool enabled, const char *address)
+bool charm_set_server(bool enabled, const char *address)
 {
-    if (watch_busy() || !s.developer || strlen(address) >= sizeof(s_server)) return false;
+    if (charm_busy() || !s.developer || strlen(address) >= sizeof(s_server)) return false;
     if (*address) {
         const char *host = !strncmp(address, "https://", 8) ? address + 8 :
                            !strncmp(address, "http://", 7) ? address + 7 : NULL;
@@ -449,7 +449,7 @@ bool watch_set_server(bool enabled, const char *address)
     }
     if (nvs_set_u8(s_nvs, "ota_custom", enabled) != ESP_OK || nvs_commit(s_nvs) != ESP_OK) return false;
     s_custom = enabled;
-    watch_forget_offer();
+    charm_forget_offer();
     return true;
 }
 #endif
@@ -463,9 +463,9 @@ void muse_settings_set_developer(bool on)
     if (on) {
         save_u8(MUSE_SETTINGS_KEY_DEVELOPER, 1);
     } else {
-#if CONFIG_MUSE_WATCH_OTA
+#if CONFIG_MUSE_CHARM_OTA
         s_custom = false;
-        watch_forget_offer();
+        charm_forget_offer();
         erase_key("ota_custom");
 #endif
         erase_key(MUSE_SETTINGS_KEY_DEVELOPER);   /* off is the default: no key, as after an owner change */
@@ -540,7 +540,7 @@ void muse_settings_set_voice_notes(bool on)
 bool muse_settings_apps_on(void)
 {
 #if CONFIG_MUSE_APPS_NAV
-    return true;   /* the apps list is part of the watch's navigation: always on */
+    return true;   /* the apps list is part of the charm's navigation: always on */
 #else
     return s_apps_on;
 #endif

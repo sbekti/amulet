@@ -1,0 +1,229 @@
+#!/usr/bin/env bash
+# amulet: build, test and simulate amulet in the development container
+# (.devcontainer/Dockerfile), and flash and drive the board on the bench host.
+#
+#   amulet build [--release]           the signed app (firmware.py bench or release profile)
+#   amulet flash [--release]           build, then install it over USB into the other app slot (bench/flash.py)
+#   amulet ota [--release]             build, then serve it to the charm's Software Update over HTTP
+#   amulet test PATTERN                esp32 host tests matching PATTERN (test_*.py: all, ~1 h)
+#   amulet sim SCENARIO OUT.png [BOARD]  one UI simulator screenshot
+#                                  (esp32/simulator/README.md: scenario keys, boards)
+#   amulet idf ARGS...                 idf.py in esp32/
+#   amulet app SRC.c [--install]       a WebAssembly app (the SDK's build.py), to
+#                                  tools/amulet/hil/build/; --install puts it on the board
+#   amulet shell [ARGS...]             a shell (bash ARGS) in the container
+#
+#   amulet setup                       the Python environments, here and on the bench host
+#   amulet doctor                      checks Docker, the bench link, the board and the environments
+#   amulet backup                      the board's whole flash, to the bench host and here
+#   amulet log [SECS]                  the board's log for SECS (10)
+#   amulet console LINE                send one console line, print the reply
+#   amulet mem [--json]                memory pools and task stack headroom
+#   amulet fps [--daily|--full]        everyday scenes or include temporary workloads (default)
+#   amulet tap CONTROL | press X,Y[,X2,Y2,MS] | key NAME[,MS]   inject input (bench builds)
+#   amulet shot OUT.png                the panel as it is (bench builds)
+#   amulet heap                        the next heartbeat: internal, DMA and PSRAM free
+#   amulet hil [PYTEST ARGS...]        the device tests (tools/amulet/hil) on a bench build;
+#                                  report, logs and shots in ~/.cache/amulet/hil
+#
+# The container runs as you (user amulet), with the repository at its own path and
+# HOME in ~/.cache/amulet/home (ccache, component cache).
+#
+# The bench host (AMULET_BENCH, default sbekti@10.20.100.148) owns the board's USB. There
+# bench/benchd.py holds the port and shares it on a TCP port, forwarded here over the
+# SSH connection, so the console, screenshots and tests run here. Flashing and backups
+# run there, from a copy of the tools in ~/.cache/amulet/repo.
+# shellcheck disable=SC2029,SC2016  # bench commands: constants expand here, the rest there
+set -euo pipefail
+
+root=$(cd "$(dirname "$0")/../.." && pwd)
+image=amulet-dev
+cache=${XDG_CACHE_HOME:-$HOME/.cache}/amulet
+home=$cache/home
+mounts=()
+bench_host=${AMULET_BENCH:-sbekti@10.20.100.148}
+bench_repo=.cache/amulet/repo        # on the bench host, from its HOME
+bench_venv=.local/share/amulet/venv
+venv=$HOME/$bench_venv                 # here, the same requirements
+link_port=${AMULET_LINK_PORT:-4555}
+ssh_opts=(-o BatchMode=yes -o ControlMaster=auto -o "ControlPath=$cache/ssh-%C" -o ControlPersist=30m)
+
+usage() { sed -n '5,28s/^# \{0,1\}//p' "$0" >&2; exit 2; }
+
+mount_dir() { mounts+=(-v "$1:$1"); }
+
+run() {
+    mkdir -p "$home"
+    # A name for your uid, which ESP-IDF's export.sh and other tools look up.
+    printf 'root:x:0:0::/root:/bin/bash\nxm:x:%s:%s::/home/amulet:/bin/bash\n' "$(id -u)" "$(id -g)" > "$home.passwd"
+    mounts+=(-v "$home.passwd:/etc/passwd:ro")
+    docker build -q -t "$image" "$root/.devcontainer" > /dev/null
+    local tty=()
+    [ -t 0 ] && [ -t 1 ] && tty=(-it)
+    docker run --rm "${tty[@]}" -u "$(id -u):$(id -g)" -e HOME=/home/amulet -v "$home:/home/amulet" \
+        -v "$root:$root" "${mounts[@]}" -w "$root/esp32" "$image" "$@"
+}
+
+key=${AMULET_SIGNING_KEY_FILE:-$HOME/.config/amulet/signing.pem}
+profile=bench
+profile() {
+    case $# in 0) ;; 1) [ "$1" = --release ] || usage; profile=release ;; *) usage ;; esac
+}
+
+# The signed app of the chosen profile: built without device credentials, signed in a
+# container with no network, as the release workflow does.
+build() {
+    local b=$root/esp32/build-amulet-$profile
+    [[ -r $key ]] || { echo "Missing $key" >&2; exit 1; }
+    run python ../tools/amulet/firmware.py "$profile" >&2
+    docker run --rm --network none -u "$(id -u):$(id -g)" -e HOME=/tmp \
+        -v "$key:/signing.pem:ro" -v "$root/tools/amulet/sign.sh:/sign.sh:ro" \
+        -v "$b:/build" "$image" bash /sign.sh /signing.pem /build/muse-gadget.bin /build/amulet-s3-216.bin >&2
+    echo "$b/amulet-s3-216.bin"
+}
+
+# A shell command on the bench host, in its esp32/ copy with the venv first on PATH.
+on_bench() {
+    mkdir -p "$cache"
+    ssh "${ssh_opts[@]}" "$bench_host" "cd $bench_repo/esp32 && PATH=\$HOME/$bench_venv/bin:\$PATH && $1"
+}
+
+# The same, with $P the board's port: its /dev/serial/by-id link, which follows
+# the board when a reset re-enumerates it as another ttyACM. Stops, with
+# ports.py's reason, when the board isn't on USB.
+on_board() {
+    on_bench 'd=$(python tools/muse/ports.py s3-216) || exit 1
+        P=$d; for l in /dev/serial/by-id/*; do [ "$(readlink -f "$l")" = "$d" ] && P=$l; done
+        '"$1"
+}
+
+# The tools the bench runs, copied there when one changed.
+sync_tools() {
+    local stamp=$cache/synced-$bench_host
+    mkdir -p "$cache"
+    [ -f "$stamp" ] && [ -z "$(cd "$root" && find esp32/tools tools/amulet/bench -newer "$stamp" -print -quit)" ] && return
+    touch "$stamp.new"
+    (cd "$root" && rsync -a --delete --relative --mkpath --exclude __pycache__ -e "ssh ${ssh_opts[*]}" \
+        esp32/tools tools/amulet/bench "$bench_host:$bench_repo/")
+    mv "$stamp.new" "$stamp"
+}
+
+# The bench server running on the board's port, and forwarded to localhost:$link_port.
+link() {
+    sync_tools
+    on_board "python ../tools/amulet/bench/benchd.py --start \"\$P\" $link_port"
+    ssh "${ssh_opts[@]}" -O forward -L "127.0.0.1:$link_port:127.0.0.1:$link_port" "$bench_host" 2> /dev/null || true
+}
+
+console() {
+    local rc=0
+    python3 "$root/tools/amulet/bench/link.py" "$link_port" "$@" || rc=$?
+    [ $rc = 75 ] || return $rc   # link.py's NO_LINK: start the server and try once more
+    link
+    python3 "$root/tools/amulet/bench/link.py" "$link_port" "$@"
+}
+
+check() { if eval "$2" > /dev/null 2>&1; then echo "ok    $1"; else echo "FAIL  $1"; fail=1; fi; }
+
+cmd=${1:-}
+[ $# -gt 0 ] && shift
+case $cmd in
+build) profile "$@"; build ;;
+flash)
+    profile "$@"
+    image=$(build)
+    sync_tools
+    rsync -a -e "ssh ${ssh_opts[*]}" "$image" "$bench_host:.cache/amulet/amulet-s3-216.bin"
+    on_board "python ../tools/amulet/bench/benchd.py --stop &&
+        python ../tools/amulet/bench/flash.py \"\$P\" ~/.cache/amulet/amulet-s3-216.bin"
+    link   # the bench server again, for whatever comes next
+    ;;
+ota)
+    profile "$@"
+    exec python3 "$root/tools/amulet/serve.py" "$(build)"
+    ;;
+test)
+    [ $# -eq 1 ] || usage
+    # As upstream CI (.github/workflows/esp32.yml): cJSON comes from a
+    # host-tests configure, and each module runs under the freeze watchdog.
+    run bash -c 'idf.py -B build-host-tests -DSDKCONFIG=build-host-tests/sdkconfig -DIDF_TARGET=esp32c5 reconfigure > /dev/null &&
+        python tools/stuck_watch.py --cap 900 -- python -m unittest discover -s tests -p "$1" -v' _ "$1"
+    ;;
+sim)
+    [ $# -ge 2 ] || usage
+    scenario=$(realpath "$1"); out=$(realpath "$2")
+    mount_dir "$(dirname "$scenario")"; mount_dir "$(dirname "$out")"
+    run bash -c 'cmake -S simulator -B simulator/build -G Ninja -DCMAKE_BUILD_TYPE=Debug > /dev/null &&
+        cmake --build simulator/build --parallel > /dev/null &&
+        MUSE_SIM_BOARD=$3 SDL_VIDEODRIVER=dummy simulator/build/muse_simulator --headless --scenario "$1" --screenshot "$2.ppm" > /dev/null &&
+        python -c "import sys; from PIL import Image; Image.open(sys.argv[1]).save(sys.argv[2])" "$2.ppm" "$2" && rm "$2.ppm"' \
+        _ "$scenario" "$out" "${3:-mosaico}"
+    echo "$out"
+    ;;
+idf) run idf.py "$@" ;;
+app)
+    [ $# -eq 1 ] || { [ $# -eq 2 ] && [ "$2" = --install ]; } || usage
+    src=$(realpath "$1")
+    out=$root/tools/amulet/hil/build
+    mkdir -p "$out"
+    # The SDK's pinned Zig (sdk/zig.txt), in a venv in the container's HOME.
+    run bash -c 'v=$HOME/sdk-venv
+        [ -x "$v/bin/python" ] || { python3 -m venv "$v" &&
+            "$v/bin/pip" install -q --require-hashes -r components/muse_apps/sdk/zig.txt; } &&
+        "$v/bin/python" components/muse_apps/sdk/build.py "$1" -o "$2"' _ "$src" "$out/$(basename "${src%.c}").wasm"
+    if [ "${2:-}" = --install ]; then
+        id=$(basename "${src%.c}")
+        console install "$out/$id.wasm" "$id" "${id^}"
+    fi
+    ;;
+shell) run bash "$@" ;;
+setup)
+    python3 -m venv "$venv" &&
+        "$venv/bin/pip" install -q --disable-pip-version-check -r "$root/tools/amulet/bench/requirements.txt"
+    sync_tools
+    ssh "${ssh_opts[@]}" "$bench_host" "python3 -m venv ~/$bench_venv &&
+        ~/$bench_venv/bin/pip install -q --disable-pip-version-check -r ~/$bench_repo/tools/amulet/bench/requirements.txt"
+    ;;
+doctor)
+    fail=0
+    check "docker image $image builds" "docker build -q -t $image '$root/.devcontainer'"
+    check "signing key" "[ -r '$key' ]"
+    check "local venv (amulet setup)" "'$venv/bin/python' -m pytest --version"
+    check "ssh $bench_host" "ssh ${ssh_opts[*]} $bench_host true"
+    check "bench user in dialout" "ssh ${ssh_opts[*]} $bench_host 'id -nG | grep -qw dialout'"
+    check "bench venv (amulet setup)" "ssh ${ssh_opts[*]} $bench_host '~/$bench_venv/bin/python -m esptool version'"
+    check "board shared by the bench server" "console console '>status' --until @status"
+    exit $fail
+    ;;
+backup)
+    sync_tools
+    # The SDK's backup (devices/waveshare-s3-216.md), left booted: on the S3's
+    # USB Serial/JTAG a hard reset stays in the ROM loader, a watchdog reset boots.
+    # esptool 5.3.1's default stub stalls reading some sectors over USB
+    # Serial/JTAG (this board's factory image at 0x596000, every time); its
+    # legacy stub, ESPTOOL_STUB_VERSION=1, reads them.
+    path=$(on_board "python ../tools/amulet/bench/benchd.py --stop &&
+        ESPTOOL_STUB_VERSION=1 python tools/flash_backup.py waveshare-s3-216 --chip esp32s3 -p \"\$P\" -b 921600 --after watchdog-reset")
+    dest=$HOME/.local/share/muse-gadgets/backups
+    mkdir -p "$dest" && chmod 700 "$dest"
+    scp -q "${ssh_opts[@]}" -p "$bench_host:$path" "$dest/"
+    echo "$dest/$(basename "$path")"
+    ;;
+log) console log "${1:-10}" ;;
+console) [ $# -eq 1 ] || usage; console console "$1" ;;
+tap | press | key) [ $# -eq 1 ] || usage; console console ">$cmd=$1" ;;
+heap) console console '>wake?' --until 'hb t=' --secs 40 ;;
+fps | mem)
+    link
+    "$venv/bin/python" "$root/tools/amulet/bench/$cmd.py" "bench://127.0.0.1:$link_port" "$@"
+    ;;
+hil)
+    link
+    out=$cache/hil
+    rm -rf "$out"
+    exec "$venv/bin/python" -m pytest "$root/tools/amulet/hil" --port "bench://127.0.0.1:$link_port" \
+        --out "$out/shots" --root-logdir "$out/logs" --junitxml "$out/report.xml" -q "$@"
+    ;;
+shot) [ $# -eq 1 ] || usage; console shot "$1" ;;
+*) usage ;;
+esac

@@ -1132,7 +1132,7 @@ static int run_table(int argc, char **argv) {
     return 0;
 }
 
-#if CONFIG_MUSE_WATCH_OTA
+#if CONFIG_MUSE_CHARM_OTA
 esp_err_t nvs_purge_all(nvs_handle_t h) { (void)h; return ESP_OK; }
 const esp_partition_t *esp_ota_get_running_partition(void) { return &part("ota_0")->p; }
 const esp_partition_t *esp_ota_get_next_update_partition(const esp_partition_t *start) {
@@ -1145,7 +1145,7 @@ const esp_partition_t *esp_partition_find_first(esp_partition_type_t type, esp_p
     return &part(label)->p;
 }
 
-static void watch_resets(void) {
+static void charm_resets(void) {
     owned();
     put_u8("owner_data", "watch_reset", 1);
     put_u8("muse", "level_xy", 1);
@@ -1156,15 +1156,15 @@ static void watch_resets(void) {
     put_str("muse", "pass", "wifi");
     put_str("homehub", "sdk_token", "credential");
     put_str("nimble_bond", "phone", "bond");
-    assert(owner_data_watch_reset(false));
+    assert(owner_data_charm_reset(false));
     assert(!find("muse", "bright") && !find("muse", "developer") && !find("muse", "ota_server"));
     assert(find("muse", "passcode") && find("muse", "pass") && find("homehub", "sdk_token"));
     assert(find("nimble_bond", "phone") && kept("apps") && kept("files") && kept("mg_queue"));
     put_u8("owner_data", "watch_reset", 2);
     s_fail_label = "files";
-    assert(!owner_data_watch_reset(true) && find("owner_data", "watch_reset"));
+    assert(!owner_data_charm_reset(true) && find("owner_data", "watch_reset"));
     s_fail_label = NULL;
-    assert(owner_data_watch_reset(true));
+    assert(owner_data_charm_reset(true));
     assert(used() == 2 && find("owner_data", "watch_reset") && find("muse", "level_xy"));
     assert(blank("apps") && blank("files") && blank("mg_queue") && blank("ota_1"));
     assert(kept("ota_0") && kept("otadata") && kept("prod_data") && kept("phy_init"));
@@ -1174,8 +1174,8 @@ static void watch_resets(void) {
 int main(int argc, char **argv) {
     if (argc > 1 && !strcmp(argv[1], "table")) return run_table(argc, argv);
     while (NPARTS < MAXPARTS && s_parts[NPARTS].p.label[0]) NPARTS++;
-#if CONFIG_MUSE_WATCH_OTA
-    if (argc == 1) watch_resets();
+#if CONFIG_MUSE_CHARM_OTA
+    if (argc == 1) charm_resets();
 #endif
     if (argc > 1 && !strcmp(argv[1], "lookup")) {   /* its own run: the queue's mark stays set where its owner has it */
         a_failed_lookup_is_not_an_absent_partition();

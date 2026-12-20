@@ -51,7 +51,7 @@
 #include "muse_ui.h"
 #include "muse_state.h"
 #endif
-#include "muse_watch_ui.h"
+#include "muse_charm_ui.h"
 
 #define NOTE_MS 3500
 #define GLYPH 0.56f   /* of the disc */
@@ -280,7 +280,7 @@ static void layout(void)
     L.pad = L.small ? 2 : side >= 400 ? 12 : 8;
 #if CONFIG_MUSE_APPS_NAV
     if (LIST_NAV) {
-        L.disc = muse_watch_px(MUSE_WATCH_ICON_LARGE);   /* each app's disc: Wear's large icon */
+        L.disc = muse_charm_px(MUSE_CHARM_ICON_LARGE);   /* each app's disc: Wear's large icon */
     }
 #endif
 }
@@ -317,7 +317,7 @@ static lv_obj_t *plain_row(void)
 static lv_obj_t *add_row(int i, const char *name, const look_t *look, const char *initial)
 {
 #if CONFIG_MUSE_APPS_NAV
-    lv_obj_t *r = LIST_NAV ? muse_watch_button(s_list, MUSE_WATCH_ICON_LARGE) : plain_row();
+    lv_obj_t *r = LIST_NAV ? muse_charm_button(s_list, MUSE_CHARM_ICON_LARGE) : plain_row();
 #else
     lv_obj_t *r = plain_row();
 #endif
@@ -342,7 +342,7 @@ static lv_obj_t *add_row(int i, const char *name, const look_t *look, const char
     lv_obj_remove_flag(disc, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
 #if CONFIG_MUSE_APPS_NAV
     if (LIST_NAV && i == s_count) {
-        lv_obj_center(muse_watch_icon(disc, MUSE_WATCH_ICON_SETTINGS, MUSE_WATCH_ON_SURFACE));
+        lv_obj_center(muse_charm_icon(disc, MUSE_CHARM_ICON_SETTINGS, MUSE_CHARM_ON_SURFACE));
     } else
 #endif
     if (look->glyph) {
@@ -353,8 +353,8 @@ static lv_obj_t *add_row(int i, const char *name, const look_t *look, const char
     lv_obj_t *n = label(r, L.font, COLOR_TEXT, name);
 #if CONFIG_MUSE_APPS_NAV
     if (LIST_NAV) {
-        muse_watch_text(n, MUSE_WATCH_LABEL);
-        lv_obj_set_style_text_color(n, lv_color_hex(MUSE_WATCH_ON_SURFACE), 0);
+        muse_charm_text(n, MUSE_CHARM_LABEL);
+        lv_obj_set_style_text_color(n, lv_color_hex(MUSE_CHARM_ON_SURFACE), 0);
     }
 #endif
     /* One line ending in dots: DOTS wraps an auto-height label, and flex sizes it only after measuring it. */
@@ -370,9 +370,9 @@ static void build_rows(void)
     lv_obj_clean(s_list);
 #if CONFIG_MUSE_APPS_NAV
     if (LIST_NAV) {   /* Settings' header, so every list screen opens the same way */
-        lv_obj_t *title = lv_label_create(muse_watch_header(s_list));
-        muse_watch_text(title, MUSE_WATCH_TITLE);
-        lv_obj_set_style_text_color(title, lv_color_hex(MUSE_WATCH_ON_BACKGROUND), 0);
+        lv_obj_t *title = lv_label_create(muse_charm_header(s_list));
+        muse_charm_text(title, MUSE_CHARM_TITLE);
+        lv_obj_set_style_text_color(title, lv_color_hex(MUSE_CHARM_ON_BACKGROUND), 0);
         lv_label_set_text(title, "Apps");
     }
 #endif
@@ -392,7 +392,7 @@ static void build_rows(void)
     }
 #if CONFIG_MUSE_APPS_NAV
     if (LIST_NAV) {
-        s_looks[s_count] = (look_t){.disc = MUSE_WATCH_SURFACE_HIGH};
+        s_looks[s_count] = (look_t){.disc = MUSE_CHARM_SURFACE_HIGH};
         s_rows[s_count] = add_row(s_count, "Settings", &s_looks[s_count], NULL);
         return;
     }
@@ -408,7 +408,7 @@ static void show_selection(void)
 #if CONFIG_MUSE_APPS_NAV
             if (LIST_NAV) {
                 lv_obj_set_style_bg_color(s_rows[i],
-                                          lv_color_hex(s_show_sel && i == s_sel ? MUSE_WATCH_SURFACE_HIGH : MUSE_WATCH_SURFACE), 0);
+                                          lv_color_hex(s_show_sel && i == s_sel ? MUSE_CHARM_SURFACE_HIGH : MUSE_CHARM_SURFACE), 0);
                 continue;
             }
 #endif
@@ -580,7 +580,7 @@ bool muse_apps_launcher_show(bool back)
 
         int hint_h = L.touch ? 0 : (L.small ? 15 : 40);
 #if CONFIG_MUSE_APPS_NAV
-        s_list = LIST_NAV ? muse_watch_list(s_screen) : titled_list(hint_h);
+        s_list = LIST_NAV ? muse_charm_list(s_screen) : titled_list(hint_h);
 #else
         s_list = titled_list(hint_h);
 #endif
@@ -619,7 +619,7 @@ bool muse_apps_launcher_show(bool back)
         lv_obj_add_flag(s_note, LV_OBJ_FLAG_HIDDEN);
 
         show_selection();
-        muse_watch_slide_in(s_screen, back ? LV_DIR_LEFT : LV_DIR_BOTTOM);
+        muse_charm_slide_in(s_screen, back ? LV_DIR_LEFT : LV_DIR_BOTTOM);
     }
     muse_app_view_unlock();
     return s_screen != NULL;

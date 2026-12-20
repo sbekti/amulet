@@ -1,0 +1,79 @@
+name: Amulet firmware
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: amulet-release
+  cancel-in-progress: false
+
+env:
+  IDF: espressif/idf:v6.0.3@sha256:54278f2c01e6e759502e2f04c9103589c17528923426f4d63193490c7a08f555
+
+jobs:
+  build:
+    if: github.event.created && github.repository == 'sbekti/amulet'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require a stable tag on main
+        run: |
+          git merge-base --is-ancestor HEAD origin/main
+          python3 tools/amulet/firmware.py check-tag
+          python3 -m unittest discover -s tools/amulet -p test_firmware.py
+      - name: Build without credentials
+        run: |
+          docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/repo" -w /repo/esp32 "$IDF" \
+            python ../tools/amulet/firmware.py release
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned
+          path: esp32/build-amulet-release/muse-gadget.bin
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: firmware-release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unsigned
+          path: image
+      - name: Refuse to supersede a newer stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases" \
+            --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name' \
+            > "$RUNNER_TEMP/releases"
+          python3 tools/amulet/firmware.py check-tag < "$RUNNER_TEMP/releases"
+      - name: Sign and verify
+        env:
+          SIGNING_KEY: ${{ secrets.AMULET_SIGNING_KEY }}
+        run: |
+          key=$(mktemp)
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$SIGNING_KEY" > "$key"
+          unset SIGNING_KEY
+          docker run --rm --network none -v "$key:/key:ro" -v "$PWD/image:/image" \
+            -v "$PWD/tools/amulet/sign.sh:/sign.sh:ro" "$IDF" bash /sign.sh \
+            /key /image/muse-gadget.bin /image/amulet-s3-216.bin
+          sudo chmod 644 image/amulet-s3-216.bin
+      - name: Publish the signed app
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" image/amulet-s3-216.bin --verify-tag --generate-notes --latest

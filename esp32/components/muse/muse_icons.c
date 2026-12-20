@@ -62,8 +62,8 @@ typedef struct {
 #define MUSE_ICON_INK(h) ((h) == 18)
 #elif CONFIG_MUSE_BOARD_ESP_MOSAICO || CONFIG_MUSE_BOARD_WAVESHARE_S3_216   /* 480: buttons 95 -> 48, bolt 24, ink 18; menu 35; passcode 30/53/33, phone 38 */
 #define MUSE_ICON_PX(px) ((px) == 48 || ((px) == 28 && MUSE_ICON_CALLS) || (px) == 24 || (px) == 30 || (px) == 53 || (px) == 33 || (px) == 38)
-#if CONFIG_MUSE_WATCH_UI
-#define MUSE_ICON_MENU(px) 0   /* Settings' icons are the watch UI's font (muse_watch_ui.h) */
+#if CONFIG_MUSE_CHARM_UI
+#define MUSE_ICON_MENU(px) 0   /* Settings' icons are the charm UI's font (muse_charm_ui.h) */
 #else
 #define MUSE_ICON_MENU(px) ((px) == 35)
 #endif

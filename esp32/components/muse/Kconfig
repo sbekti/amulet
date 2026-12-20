@@ -656,25 +656,25 @@ menu "Muse"
             Montserrat 28, or Montserrat 48 where a board's overlay turns
             LV_FONT_MONTSERRAT_48 on (about 94 KB).
 
-    config MUSE_WATCH_UI
-        bool "Settings and the apps list as a watch's lists"
+    config MUSE_CHARM_UI
+        bool "Settings and the apps list as a charm's lists"
         depends on MUSE_UI_PANEL_TYPE && MUSE_BOARD_WAVESHARE_S3_216
         default n
         select LV_USE_OBJ_NAME   # icon-only controls carry names (Quick Settings' quick.*)
         help
             Settings and the apps list built from one set of Wear OS
-            Material 3 list elements (components/muse/muse_watch_ui.h): the
+            Material 3 list elements (components/muse/muse_charm_ui.h): the
             list and its header, the pill button, the switch, the slider with
-            - and +, and Roboto Flex at Wear's type sizes (fonts/watch, made
+            - and +, and Roboto Flex at Wear's type sizes (fonts/charm, made
             for 480 px panels). The panel type's titles, labels and Status
             lines take those fonts too, so its Montserrat ones go: about
             18 KB less flash, and less PSRAM with SPIRAM_RODATA. The board's
             overlay turns it on.
 
-    config MUSE_WATCH_OTA
-        bool "Watch software updates and recovery"
+    config MUSE_CHARM_OTA
+        bool "Charm software updates and recovery"
         depends on MUSE_BOARD_WAVESHARE_S3_216 && MUSE_BOOTGUARD
-        depends on MUSE_WATCH_UI && HOMEHUB_OTA_ENABLED && BOOTLOADER_APP_ROLLBACK_ENABLE
+        depends on MUSE_CHARM_UI && HOMEHUB_OTA_ENABLED && BOOTLOADER_APP_ROLLBACK_ENABLE
         depends on SECURE_SIGNED_ON_UPDATE_NO_SECURE_BOOT && MUSE_GADGET_BLE_SMP
         default n
 

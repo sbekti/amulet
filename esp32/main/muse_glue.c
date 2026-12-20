@@ -705,7 +705,7 @@ static void save_proxy(int64_t *next_try) {
 static void keeper_task(void *arg) {
     (void)arg;
     xEventGroupWaitBits(s_ready, BIT_LINK | BIT_MUSE, pdFALSE, pdTRUE, portMAX_DELAY);
-#if CONFIG_MUSE_WATCH_UI && !CONFIG_HOMEHUB_DEVICE_KEY_AUTH   // device-key auth runs SNTP itself
+#if CONFIG_MUSE_CHARM_UI && !CONFIG_HOMEHUB_DEVICE_KEY_AUTH   // device-key auth runs SNTP itself
     muse_clock_start_ntp();
 #endif
     load_creds();
@@ -1235,8 +1235,8 @@ const char *muse_chat_node_id(void) {
     return identity_node_id();
 }
 
-#if CONFIG_MUSE_WATCH_OTA
-bool muse_glue_watch_ready(void)
+#if CONFIG_MUSE_CHARM_OTA
+bool muse_glue_charm_ready(void)
 {
     return s_ready && (xEventGroupGetBits(s_ready) & BIT_MUSE) && muse_ui_has_drawn();
 }

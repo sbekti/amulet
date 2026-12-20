@@ -1,4 +1,4 @@
-# Dev tooling for the xiaomuse watch
+# Dev tooling for the amulet charm
 
 How agents and people build, flash, drive and test the Waveshare ESP32-S3-Touch-AMOLED-2.16. The goal is fast,
 reliable operations with one way to do each thing.
@@ -7,10 +7,10 @@ reliable operations with one way to do each thing.
 
 | Operation | Today | Why |
 |---|---|---|
-| `xm console '>status'` | 1.6–2.4 s | rsync of the tools, an SSH command, a Python start and a port open for every call |
-| `xm shot` | 3.0 s | the same, plus a 480×480 RGB565 frame as base64 lines |
-| Full `xm hil` | about 10 min | 82 fixed sleeps (`RENDER_S` 1 s after each page switch, `PRESS_S` after each tap), port reopened for every test |
-| Two firmware paths | `xm build/flash/deploy` (board.sh profile, its own build directories and key) and `xm ota` (signed OTA profile) | an agent can flash the wrong profile or key |
+| `amulet console '>status'` | 1.6–2.4 s | rsync of the tools, an SSH command, a Python start and a port open for every call |
+| `amulet shot` | 3.0 s | the same, plus a 480×480 RGB565 frame as base64 lines |
+| Full `amulet hil` | about 10 min | 82 fixed sleeps (`RENDER_S` 1 s after each page switch, `PRESS_S` after each tap), port reopened for every test |
+| Two firmware paths | `amulet build/flash/deploy` (board.sh profile, its own build directories and key) and `amulet ota` (signed OTA profile) | an agent can flash the wrong profile or key |
 
 Console replies also arrive mixed with log lines (a heartbeat can land where a reply is expected), so callers retry.
 
@@ -41,15 +41,15 @@ Console replies also arrive mixed with log lines (a heartbeat can land where a r
 `/dev/serial/by-id` link through USB re-enumeration, never touches DTR or RTS, and serves the raw byte stream on
 `127.0.0.1:BENCH_PORT`. Every connected client receives every byte the board sends, and any client can write.
 
-`xm` starts `benchd` on demand over the existing SSH ControlMaster connection and forwards the port to this machine
+`amulet` starts `benchd` on demand over the existing SSH ControlMaster connection and forwards the port to this machine
 (`ssh -O forward -L`). Everything else then runs here, with no rsync and no SSH command per call:
 
-- `xm console`, `log`, `heap`, `shot`, `ui`, `tap`, `swipe` use one small client module.
-- `xm hil` runs pytest-embedded here with `--port bench://127.0.0.1:PORT`. `bench://` is a pyserial URL handler
+- `amulet console`, `log`, `heap`, `shot`, `ui`, `tap`, `swipe` use one small client module.
+- `amulet hil` runs pytest-embedded here with `--port bench://127.0.0.1:PORT`. `bench://` is a pyserial URL handler
   (`serial.protocol_handler_packages`) that is `socket://` with a real `in_waiting`: pyserial's own reports at most
   one byte, and pytest-embedded's `read_all()` every 50 ms would then read 20 bytes a second. The termios
   workaround in `conftest.py` goes, since the port stays open in `benchd`.
-- Measured: `xm console` 0.6 s, down from 1.6–2.4 s.
+- Measured: `amulet console` 0.6 s, down from 1.6–2.4 s.
 
 This follows adb's client/server split ([Android Debug Bridge](https://developer.android.com/tools/adb)): one server
 owns the device and many clients share it. Considered and rejected:
@@ -59,19 +59,19 @@ owns the device and many clients share it. Considered and rejected:
 
 ### 2. One firmware path
 
-- Profiles: `tools/xiaomuse/firmware.py bench|release`, signed by `sign.sh`. These are the images users get.
-- Wi-Fi: `xm ota` serves the signed image, and the watch installs it through Settings (production path).
-- USB: `xm flash [--release]` builds, signs, copies the image to the bench host, stops `benchd`, writes the
+- Profiles: `tools/amulet/firmware.py bench|release`, signed by `sign.sh`. These are the images users get.
+- Wi-Fi: `amulet ota` serves the signed image, and the charm installs it through Settings (production path).
+- USB: `amulet flash [--release]` builds, signs, copies the image to the bench host, stops `benchd`, writes the
   **inactive** slot with `write-flash --diff-with` against the copy last written there, and selects it in otadata
   the way ESP-IDF's `otatool.py switch_ota_partition` does (a new sequence number in the other sector), marked VALID
   as `esp_ota_mark_app_valid_cancel_rollback()` would. A NEW state would stay unconfirmed in builds with Bluetooth SMP
   updates and roll back at the next reset, and otatool's undefined state reads as an unconfirmed trial to
-  `watch_trial()`, which blocks Software Update and the resets. The trial is for Wi-Fi updates, which `xm ota`
+  `charm_trial()`, which blocks Software Update and the resets. The trial is for Wi-Fi updates, which `amulet ota`
   exercises. One esptool call reads otadata and one writes both, then `flash.py` waits for the boot banner's
   version. The running version stays as the previous version, and NVS and user partitions are untouched.
   Measured: 14 s for a one-sector change, 21 s to write a full 3.4 MB slot.
-- Retired: `xm build`, `xm deploy` and the board.sh profile path in `xm`, its `build-muse-waveshare-s3-216-*`
-  directories, and its signing key. The upstream `board.sh` file stays, since other boards use it. `xm backup` stays.
+- Retired: `amulet build`, `amulet deploy` and the board.sh profile path in `amulet`, its `build-muse-waveshare-s3-216-*`
+  directories, and its signing key. The upstream `board.sh` file stays, since other boards use it. `amulet backup` stays.
 
 ### 3. UI queries (bench builds)
 
@@ -110,12 +110,12 @@ Every action waits for `ui.idle` afterwards. Queries poll with a timeout instead
 
 ### 5. Host-first UI tests with goldens
 
-A headless 480×480 build of the watch UI on this machine, from the simulator's existing host adapters and LVGL's
+A headless 480×480 build of the charm UI on this machine, from the simulator's existing host adapters and LVGL's
 test display. It speaks the same console protocol on stdin and stdout, so the same tests run against it with
 `--target host`. The renderer is the same LVGL 9.6 software renderer with the same fonts, so its frames match the
 device's.
 
-- Goldens: PNGs under `tools/xiaomuse/hil/goldens/`, compared pixel by pixel. `--update-goldens` re-records them,
+- Goldens: PNGs under `tools/amulet/hil/goldens/`, compared pixel by pixel. `--update-goldens` re-records them,
   as Paparazzi's record and verify tasks do ([Paparazzi](https://github.com/cashapp/paparazzi)). The diff images go
   to the output folder.
 - Layout, copy and navigation tests run on the host in seconds. Device tests keep what needs the board: touch,
@@ -123,16 +123,16 @@ device's.
 
 ## What this retires
 
-- `tools/xiaomuse/bench/console.py`, `sync_tools` for everything except flashing, per-call `ports.py` lookups, and
+- `tools/amulet/bench/console.py`, `sync_tools` for everything except flashing, per-call `ports.py` lookups, and
   the termios workaround.
 - `>find=`, `muse_ui_find()`, `tap=quick.*` and `muse_quick_ui_bench_point()`.
 - `fixtures.find`, `fixtures.scroll_to`, and the `SWIPE_*`, `PICKER_UP`, `EDGE_UP`, `CENTRE`, `OVER_THE_CARD` and
   `TIMER_PICKER` coordinates.
 - The 82 fixed sleeps, `RENDER_S` and `PRESS_S`.
-- The board.sh profile in `xm` (`build`, `flash`, `deploy`), its build directories and its key.
+- The board.sh profile in `amulet` (`build`, `flash`, `deploy`), its build directories and its key.
 
 ## Rollout
 
-1. M3b: `benchd`, the local client, local `xm hil`, and the one `xm flash`. Time the old and new paths.
+1. M3b: `benchd`, the local client, local `amulet hil`, and the one `amulet flash`. Time the old and new paths.
 2. M3c: `>ui?`, `>ui.tap`, `>ui.idle`, names, the Python API, and migration of every test and `fps.py`.
 3. M3d: the host target, `--target host`, goldens, and moving layout tests to the host.

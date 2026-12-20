@@ -144,7 +144,7 @@ void muse_pass_lock_now(muse_pass_t *p);
 void muse_pass_trust(muse_pass_t *p, bool on, bool phone, int64_t now_ms);
 /* The phone was forgotten: it keeps nothing unlocked until the next entry. */
 void muse_pass_trust_end(muse_pass_t *p);
-/* The phone keeps the watch unlocked now (a lock is due and waiting on it, or would be). */
+/* The phone keeps the charm unlocked now (a lock is due and waiting on it, or would be). */
 bool muse_pass_trusted(const muse_pass_t *p, int64_t now_ms);
 
 /* Checks 4 digits ('0'-'9'). A right code unlocks and clears the count; a

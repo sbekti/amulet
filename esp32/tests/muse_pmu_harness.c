@@ -97,7 +97,7 @@ static void init_sets_hold_off_only(void)
     assert(s_regs[COMMON_CFG] == 0x34 && s_writes[COMMON_CFG] == 0);
     assert(muse_pmu_init(&s_bus, false) == ESP_OK);
     assert(s_writes[PWROFF_EN] == 0 && s_writes[COMMON_CFG] == 0);
-    assert(muse_pmu_watch_power_key() == ESP_OK);
+    assert(muse_pmu_charm_power_key() == ESP_OK);
     assert(s_regs[IRQ_LEVEL] == 0x25);
     assert(s_regs[PWROFF_EN] == 0x06);
 }

@@ -276,11 +276,11 @@ int main(void) {
 }
 ''')
 
-    def test_watch_power_key_is_independent_of_talk(self):
+    def test_charm_power_key_is_independent_of_talk(self):
         source = self.board("board_waveshare_s3_216.c")
         (poll,) = functions(source, "poll_buttons")
-        self.build_and_run("watch", defines(source, "PMU_KEY_EVERY") + r'''
-#define CONFIG_MUSE_WATCH_UI 1
+        self.build_and_run("charm", defines(source, "PMU_KEY_EVERY") + r'''
+#define CONFIG_MUSE_CHARM_UI 1
 static muse_gpio_button_t s_key, s_boot;
 ''' + poll + r'''
 int main(void) {

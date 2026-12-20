@@ -47,7 +47,7 @@ whose immediate-mode canvas and raw VM requests are gone.
 1.4 added `sys_ambient` and `EV_SCREEN` 2 (dim): the always-on dim look, on
 gadgets built with `CONFIG_MUSE_AMBIENT`.
 
-1.7 added `FONT_ICON`: the Material icons Settings draws, on gadgets built with `CONFIG_MUSE_WATCH_UI`.
+1.7 added `FONT_ICON`: the Material icons Settings draws, on gadgets built with `CONFIG_MUSE_CHARM_UI`.
 
 1.6 adds state_local_save and state_local_load for installed apps on boards with persistent app storage.
 

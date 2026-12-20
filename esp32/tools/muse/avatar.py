@@ -530,7 +530,7 @@ def copy_tree(dest):
 PROFILE_ENV = (("MUSE_VIDEO", "-video"), ("MUSE_CAMERA", "-camera"), ("MUSE_WAKEWORD", "-wakeword"),
                ("MUSE_HID", "-hid"), ("MUSE_APPS", "-apps"), ("MUSE_CJK", "-cjk"), ("MUSE_MIRROR", "-mirror"),
                ("MUSE_BENCH", "-bench"), ("MUSE_POWER_TEST", "-power-test"),
-               ("MUSE_XIAOMUSE", "-xiaomuse"))
+               ("MUSE_AMULET", "-amulet"))
 
 
 def profile_on(var):

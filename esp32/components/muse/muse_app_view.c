@@ -29,7 +29,7 @@
 #include "muse_state.h"
 #include "muse_ui.h"
 #include "muse_voice.h"
-#include "muse_watch_ui.h"
+#include "muse_charm_ui.h"
 #if CONFIG_MUSE_APPS_NAV
 #include "muse_nav_core.h"
 #endif
@@ -355,7 +355,7 @@ void muse_app_view_enter(void)
     muse_app_view_lock();
     /* An app that has scrolled its screen already keeps it where it put it. */
     if (s_root && !lv_obj_get_scroll_x(s_root) && !lv_obj_get_scroll_y(s_root)) {
-        muse_watch_slide_in(s_root, LV_DIR_RIGHT);
+        muse_charm_slide_in(s_root, LV_DIR_RIGHT);
     }
     muse_app_view_unlock();
 }

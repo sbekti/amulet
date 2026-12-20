@@ -95,7 +95,7 @@ class LinkOtaTest(unittest.TestCase):
                    "#define CONFIG_HOMEHUB_BLE_PRODUCT_CODE \"W175\"\n"
                    "#define CONFIG_MUSE_BOARD_ID \"waveshare_s3_175c\"\n" if gadget else "")
                 + ("#define CONFIG_MUSE_GADGET_WIFI_OTA_SAME_BOARD 1\n" if gadget == "same-board" else "")
-                + ("#define CONFIG_MUSE_WATCH_OTA 1\n" if gadget == "watch" else "")
+                + ("#define CONFIG_MUSE_CHARM_OTA 1\n" if gadget == "charm" else "")
                 + ("" if gadget else "#define CONFIG_IDF_FIRMWARE_CHIP_ID 9\n")
                 + (f"#define LINK_MODEL_TEST 1\n#define MUSE_DEVICE_MODEL_HASH {model_hash(model)}\n"
                    if model else "")
@@ -107,26 +107,26 @@ class LinkOtaTest(unittest.TestCase):
                 "#define ESP_LOGW ESP_LOGI\n#define ESP_LOGE ESP_LOGI\n"
             )
             sources = [ROOT / "main/ota.c", ROOT / "tests/link_ota_harness.c"]
-            if gadget == "watch":
-                watch = (ROOT / "main/watch.c").read_text()
-                (tmp / "offer.inc").write_text("\n".join(function_source(watch, name) for name in
-                    ("static bool watch_image(", "bool watch_offer(", "void watch_progress(")))
-            if gadget in ("same-board", "watch") or (enabled and not gadget):
+            if gadget == "charm":
+                charm = (ROOT / "main/charm.c").read_text()
+                (tmp / "offer.inc").write_text("\n".join(function_source(charm, name) for name in
+                    ("static bool charm_image(", "bool charm_offer(", "void charm_progress(")))
+            if gadget in ("same-board", "charm") or (enabled and not gadget):
                 sources.append(ROOT / "components/muse_image_id/muse_image_id.c")
             return self.compile_and_run(sources, tmp)
 
-    def test_watch_check_and_install(self) -> None:
-        self.assertIn("OTA harness passed", self.harness(True, gadget="watch"))
+    def test_charm_check_and_install(self) -> None:
+        self.assertIn("OTA harness passed", self.harness(True, gadget="charm"))
 
-    def test_watch_trial_boot(self) -> None:
+    def test_charm_trial_boot(self) -> None:
         app = (ROOT / "main/app.c").read_text()
         with tempfile.TemporaryDirectory() as name:
             tmp = Path(name)
             (tmp / "verify.inc").write_text("\n".join(function_source(app, signature) for signature in
                 ("static void ota_verify_task(", "static void start_ota_verifier(")))
-            self.compile_and_run([ROOT / "tests/watch_trial_harness.c"], tmp)
+            self.compile_and_run([ROOT / "tests/charm_trial_harness.c"], tmp)
 
-    def test_watch_recovery_buttons(self) -> None:
+    def test_charm_recovery_buttons(self) -> None:
         recovery = (ROOT / "main/recovery.c").read_text()
         board = (ROOT / "components/muse/muse_board.h").read_text()
         with tempfile.TemporaryDirectory() as name:
@@ -135,11 +135,11 @@ class LinkOtaTest(unittest.TestCase):
                 if line.startswith("#define MUSE_BTN_")))
             (tmp / "recovery.inc").write_text("\n".join(function_source(recovery, signature) for signature in
                 ("static unsigned buttons(", "static int menu(", "static void info(", "static bool confirm(",
-                 "static void reset_options(", "void watch_recovery(")))
+                 "static void reset_options(", "void charm_recovery(")))
             for bench in (0, 1):
                 with self.subTest(bench=bench):
                     (tmp / "sdkconfig.h").write_text(f"#define CONFIG_MUSE_BENCH_IMAGE {bench}\n")
-                    self.compile_and_run([ROOT / "tests/watch_recovery_harness.c"], tmp)
+                    self.compile_and_run([ROOT / "tests/charm_recovery_harness.c"], tmp)
 
     def test_ota_disabled_and_enabled(self) -> None:
         for enabled, dev, mosaico in (

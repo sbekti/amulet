@@ -72,7 +72,7 @@ const muse_board_desc_t muse_board_desc BOARD_DESC_SECTION = {
     .magic = MUSE_BOARD_DESC_MAGIC,
     .layout = MUSE_BOARD_DESC_LAYOUT,
     .flags = FLAG_GADGET | FLAG_BLE_SMP | FLAG_MODEL
-#if CONFIG_MUSE_WATCH_OTA
+#if CONFIG_MUSE_CHARM_OTA
              | MUSE_BOARD_DESC_F_WATCH
 #if CONFIG_MUSE_BENCH_IMAGE
              | MUSE_BOARD_DESC_F_BENCH

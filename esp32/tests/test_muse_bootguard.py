@@ -430,7 +430,7 @@ class WiringTest(unittest.TestCase):
             self.assertNotIn("# CONFIG_MUSE_BOOTGUARD is not set", text, o.name)
 
     def test_download_mode_only_with_a_usb_host(self) -> None:
-        # Both the boot guard and the watch recovery menu use one USB-host check.
+        # Both the boot guard and the charm recovery menu use one USB-host check.
         src = (ROOT / "components" / "muse_restart" / "muse_bootguard.c").read_text()
         begin = src[src.index("muse_boot_mode_t muse_bootguard_begin(void)\n{"):]
         begin = begin[:begin.index("\n}\n")]

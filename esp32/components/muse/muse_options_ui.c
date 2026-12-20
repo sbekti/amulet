@@ -17,8 +17,8 @@
 #include "muse_theme_lvgl.h"
 #include "muse_options_ui.h"
 #include "muse_options.h"
-#if CONFIG_MUSE_WATCH_UI
-#include "muse_watch_ui.h"
+#if CONFIG_MUSE_CHARM_UI
+#include "muse_charm_ui.h"
 #endif
 #include "muse_state.h"
 #include <stdint.h>
@@ -106,7 +106,7 @@ static const char *status_text(void)
            : s_view->status == MUSE_OPTIONS_READY ? "" : "Continue in the Muse app";
 }
 
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
 /* Wear's back: a swipe right folds the picker to its Options control. */
 static void on_overlay_gesture(lv_event_t *e)
 {
@@ -124,18 +124,18 @@ static void fill(bool have)
 {
     lv_obj_clean(s_panel);
     if (!have) return;
-    lv_obj_t *question = lv_label_create(muse_watch_header(s_panel));
-    muse_watch_text(question, MUSE_WATCH_TITLE);
-    lv_obj_set_style_text_color(question, lv_color_hex(MUSE_WATCH_ON_BACKGROUND), 0);
+    lv_obj_t *question = lv_label_create(muse_charm_header(s_panel));
+    muse_charm_text(question, MUSE_CHARM_TITLE);
+    lv_obj_set_style_text_color(question, lv_color_hex(MUSE_CHARM_ON_BACKGROUND), 0);
     lv_obj_set_width(question, lv_pct(100));
     lv_label_set_long_mode(question, LV_LABEL_LONG_MODE_WRAP);
     lv_label_set_text(question, s_view->question[0] ? s_view->question : "Choose an option");
     for (int i = 0; i < s_view->count; ++i) {
-        lv_obj_t *button = muse_watch_button(s_panel, 0);
+        lv_obj_t *button = muse_charm_button(s_panel, 0);
         lv_obj_set_state(button, LV_STATE_CHECKED, i == s_view->selected);
         lv_obj_t *l = lv_label_create(button);
-        muse_watch_text(l, MUSE_WATCH_LABEL);
-        lv_obj_set_style_text_color(l, lv_color_hex(MUSE_WATCH_ON_SURFACE), 0);
+        muse_charm_text(l, MUSE_CHARM_LABEL);
+        lv_obj_set_style_text_color(l, lv_color_hex(MUSE_CHARM_ON_SURFACE), 0);
         lv_obj_set_flex_grow(l, 1);
         lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_WRAP);
         lv_label_set_text(l, s_view->labels[i]);
@@ -148,8 +148,8 @@ static void fill(bool have)
     const char *status = status_text();
     if (status[0]) {
         lv_obj_t *l = label(s_panel, status);
-        muse_watch_text(l, MUSE_WATCH_SECONDARY);
-        lv_obj_set_style_text_color(l, lv_color_hex(MUSE_WATCH_ON_SURFACE_VARIANT), 0);
+        muse_charm_text(l, MUSE_CHARM_SECONDARY);
+        lv_obj_set_style_text_color(l, lv_color_hex(MUSE_CHARM_ON_SURFACE_VARIANT), 0);
         lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
     }
 }
@@ -192,16 +192,16 @@ void muse_options_ui_start(int width, int height, bool round, const lv_font_t *f
     lv_obj_t *open_label = label(s_open, "Options");
     lv_obj_set_width(open_label, LV_SIZE_CONTENT);
     lv_obj_add_flag(s_open, LV_OBJ_FLAG_HIDDEN);
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
     /* Wear's compact button: a tonal pill, at the bottom edge rather than over the time. */
-    lv_obj_set_height(s_open, muse_watch_px(32));
-    lv_obj_align(s_open, LV_ALIGN_BOTTOM_MID, 0, -muse_watch_px(6));
-    lv_obj_set_style_pad_hor(s_open, muse_watch_px(12), 0);
+    lv_obj_set_height(s_open, muse_charm_px(32));
+    lv_obj_align(s_open, LV_ALIGN_BOTTOM_MID, 0, -muse_charm_px(6));
+    lv_obj_set_style_pad_hor(s_open, muse_charm_px(12), 0);
     lv_obj_set_style_radius(s_open, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_bg_opa(s_open, LV_OPA_COVER, 0);
-    lv_obj_set_style_bg_color(s_open, lv_color_hex(MUSE_WATCH_SURFACE), 0);
-    muse_watch_text(open_label, MUSE_WATCH_LABEL);
-    lv_obj_set_style_text_color(open_label, lv_color_hex(MUSE_WATCH_ON_SURFACE), 0);
+    lv_obj_set_style_bg_color(s_open, lv_color_hex(MUSE_CHARM_SURFACE), 0);
+    muse_charm_text(open_label, MUSE_CHARM_LABEL);
+    lv_obj_set_style_text_color(open_label, lv_color_hex(MUSE_CHARM_ON_SURFACE), 0);
     lv_obj_center(open_label);
 #endif
 
@@ -216,11 +216,11 @@ void muse_options_ui_start(int width, int height, bool round, const lv_font_t *f
     lv_obj_add_event_cb(s_overlay, outside_touch, LV_EVENT_PRESSED, NULL);
     lv_obj_add_event_cb(s_overlay, outside_touch, LV_EVENT_CLICKED, NULL);
     lv_obj_remove_flag(s_overlay, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_GESTURE_BUBBLE);
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
     (void)round;
     lv_obj_set_style_bg_opa(s_overlay, LV_OPA_COVER, 0);   /* a screen of its own, as Wear's dialogs are */
     lv_obj_add_event_cb(s_overlay, on_overlay_gesture, LV_EVENT_GESTURE, NULL);
-    s_panel = muse_watch_list(s_overlay);
+    s_panel = muse_charm_list(s_overlay);
     return;
 #endif
     s_panel = lv_obj_create(s_overlay);

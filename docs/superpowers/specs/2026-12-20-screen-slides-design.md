@@ -1,7 +1,7 @@
 # Screen slides: design
 
-For the Waveshare ESP32-S3-Touch-AMOLED-2.16 profile (`sdkconfig.xiaomuse`), which has the watch UI
-(`CONFIG_MUSE_WATCH_UI`).
+For the Waveshare ESP32-S3-Touch-AMOLED-2.16 profile (`sdkconfig.amulet`), which has the charm UI
+(`CONFIG_MUSE_CHARM_UI`).
 
 ## Intent
 
@@ -38,7 +38,7 @@ The time and the status icons stay still, except on the face, which moves as a w
 Every way out of a screen plays the same motion, so a screen always has one place. Touch works during a
 slide, and a new change replaces one still running.
 
-`muse_watch_slide_in()` (`muse_watch_ui.c`) animates the screen object's scroll offset to zero. Scrolling
+`muse_charm_slide_in()` (`muse_charm_ui.c`) animates the screen object's scroll offset to zero. Scrolling
 moves the children without a layout pass and leaves the background in place. Children with
 `LV_OBJ_FLAG_FLOATING`, the top bar and the scroll indicator, don't move. LVGL would redraw the whole screen for
 each step, so the helper redraws only the children that move. Movement starts 35 ms in, once the first frame is
@@ -55,7 +55,7 @@ An app's first frame is its own: the apps list stays on screen until the app's `
 
 ## Measured
 
-`xm fps`, medians of three. The rate covers the slide's frames, first to last.
+`amulet fps`, medians of three. The rate covers the slide's frames, first to last.
 
 | Change | Slide, fps | First frame after the press, ms (with the cut) |
 |---|---|---|

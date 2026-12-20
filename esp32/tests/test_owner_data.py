@@ -43,7 +43,7 @@ from host_sanitizers import sanitizer_flags  # noqa: E402
 ROOT = Path(__file__).resolve().parent.parent
 
 BUILDS = {
-    "watch reset": ["CONFIG_MUSE_WATCH_OTA"],
+    "charm reset": ["CONFIG_MUSE_CHARM_OTA"],
     "apps off": [],
     "apps on": ["CONFIG_MUSE_WASM_APPS"],
     "BLE audio": ["CONFIG_MUSE_GADGET_BLE_AUDIO"],

@@ -1140,7 +1140,7 @@ static int check_sleep(void)
     return 0;
 }
 
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
 static atomic_int s_idle_timeout;
 
 int muse_input_idle_timeout_s(void)
@@ -1292,8 +1292,8 @@ static bool update_wifi_nap(TickType_t now, bool paused)
     return napping;
 }
 
-#if CONFIG_MUSE_WATCH_UI && CONFIG_MUSE_BOARD_WAVESHARE_S3_216
-static unsigned watch_power_key(unsigned ev)
+#if CONFIG_MUSE_CHARM_UI && CONFIG_MUSE_BOARD_WAVESHARE_S3_216
+static unsigned charm_power_key(unsigned ev)
 {
     static bool down, woke, held;
     if (ev & MUSE_BTN_POWER_PRESS) {
@@ -1784,8 +1784,8 @@ static void input_task(void *arg)
         }
 #endif
         unsigned own = muse_board->poll_buttons();
-#if CONFIG_MUSE_WATCH_UI && CONFIG_MUSE_BOARD_WAVESHARE_S3_216
-        own = watch_power_key(own);
+#if CONFIG_MUSE_CHARM_UI && CONFIG_MUSE_BOARD_WAVESHARE_S3_216
+        own = charm_power_key(own);
 #endif
         bool injected_aux = false;
         update_wake_take();               /* an update asks: the screen up (the keypad first if locked) */
@@ -1959,7 +1959,7 @@ static void input_task(void *arg)
         TickType_t now = xTaskGetTickCount();
         if (now - checked >= pdMS_TO_TICKS(SLEEP_CHECK_MS)) {
             checked = now;
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
             atomic_store(&s_idle_timeout, check_sleep());
 #else
             check_sleep();

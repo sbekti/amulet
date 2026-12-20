@@ -287,7 +287,7 @@
 #define FONT_DISPLAY 6  /* The home screen's time, at this gadget's size (64 px on a 480 px screen): digits, ':' and '-' only. */
 #define FONT_HEADLINE 7  /* The home screen's date line, at this gadget's size (40 px on a 480 px screen). */
 #define FONT_BODY 8  /* Settings' row labels, at this gadget's size (28 px on a 480 px screen). */
-#define FONT_ICON 9  /* The watch UI's Material icons, 48 px on a 480 px screen (WATCH_ICON_ in watch.h). UNSUPPORTED on gadgets without the watch UI. */
+#define FONT_ICON 9  /* The charm UI's Material icons, 48 px on a 480 px screen (CHARM_ICON_ in charm.h). UNSUPPORTED on gadgets without the charm UI. */
 
 /*
  * Layout.

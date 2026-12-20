@@ -68,9 +68,9 @@
 #include "muse_voice.h"
 #include "muse_wakeword_glue.h"
 #include "muse_wifi.h"
-#include "muse_watch_ui.h"
-#if CONFIG_MUSE_WATCH_OTA
-#include "muse_watch_update.h"
+#include "muse_charm_ui.h"
+#if CONFIG_MUSE_CHARM_OTA
+#include "muse_charm_update.h"
 #endif
 #include "network_proxy.h"
 #if CONFIG_MUSE_APP_VIEW
@@ -219,28 +219,28 @@ static void scale_geometry(void)
     lv_text_get_size(&nc, "Not connected", s_font_value, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
     int room = s_list_w - 2 * s_pad - s_icon_px - s_icon_gap - vgap - bt.x;
     s_bt_onoff = s_menu_factor > 1.0 && (nc.x > room || nc.x > s_value_w);
-#if CONFIG_MUSE_WATCH_UI
-    /* Wear OS's list instead (muse_watch_ui.h): its button, spacing and type. */
-    s_row_h = muse_watch_px(MUSE_WATCH_BUTTON_H);
-    s_radius = muse_watch_px(26);
-    s_gap = muse_watch_px(4);
-    s_pad = muse_watch_px(14);
-    s_icon_px = muse_watch_px(MUSE_WATCH_ICON);
-    s_icon_gap = muse_watch_px(MUSE_WATCH_ICON_SPACING);
-    s_list_w = muse_watch_list_width();
-    s_font_title = muse_watch_font(MUSE_WATCH_TITLE);
-    s_font_label = muse_watch_font(MUSE_WATCH_LABEL);
-    s_font_value = muse_watch_font(MUSE_WATCH_SECONDARY);
+#if CONFIG_MUSE_CHARM_UI
+    /* Wear OS's list instead (muse_charm_ui.h): its button, spacing and type. */
+    s_row_h = muse_charm_px(MUSE_CHARM_BUTTON_H);
+    s_radius = muse_charm_px(26);
+    s_gap = muse_charm_px(4);
+    s_pad = muse_charm_px(14);
+    s_icon_px = muse_charm_px(MUSE_CHARM_ICON);
+    s_icon_gap = muse_charm_px(MUSE_CHARM_ICON_SPACING);
+    s_list_w = muse_charm_list_width();
+    s_font_title = muse_charm_font(MUSE_CHARM_TITLE);
+    s_font_label = muse_charm_font(MUSE_CHARM_LABEL);
+    s_font_value = muse_charm_font(MUSE_CHARM_SECONDARY);
 #endif
 }
 
-#if CONFIG_MUSE_WATCH_UI
-#define COLOR_TEXT MUSE_WATCH_ON_SURFACE
-#define COLOR_DIM MUSE_WATCH_ON_SURFACE_VARIANT
-#define COLOR_CARD MUSE_WATCH_SURFACE
-#define COLOR_CARD_PRESSED MUSE_WATCH_SURFACE_HIGH
-#define COLOR_ACCENT MUSE_WATCH_PRIMARY
-#define COLOR_DANGER MUSE_WATCH_ERROR
+#if CONFIG_MUSE_CHARM_UI
+#define COLOR_TEXT MUSE_CHARM_ON_SURFACE
+#define COLOR_DIM MUSE_CHARM_ON_SURFACE_VARIANT
+#define COLOR_CARD MUSE_CHARM_SURFACE
+#define COLOR_CARD_PRESSED MUSE_CHARM_SURFACE_HIGH
+#define COLOR_ACCENT MUSE_CHARM_PRIMARY
+#define COLOR_DANGER MUSE_CHARM_ERROR
 #else
 #define COLOR_TEXT 0xf2efff
 #define COLOR_DIM 0x8b84a8
@@ -276,7 +276,7 @@ static lv_obj_t *s_avatar, *s_avatar_source, *s_avatar_status, *s_home_avatar, *
 #endif
 static lv_obj_t *s_talk, *s_aboutp, *s_dev, *s_tests, *s_vib;
 static lv_obj_t *s_passp, *s_pass_lockp;                   /* Passcode and its Lock */
-static lv_obj_t *s_facep;                                   /* Watch face */
+static lv_obj_t *s_facep;                                   /* Home Screen */
 static lv_obj_t *s_about_reset;
 /* Developer mode (muse_settings_developer()): five taps on About's FW
  * card within 1.5 s of each other turn it on. */
@@ -299,11 +299,11 @@ static bool s_going_back;
 
 /* Home values. */
 static lv_obj_t *s_home_wifi, *s_home_muse, *s_home_ble, *s_home_sound, *s_home_sleep, *s_home_battery;
-#if !CONFIG_MUSE_WATCH_UI
+#if !CONFIG_MUSE_CHARM_UI
 static lv_obj_t *s_about;   /* the IP under Settings' rows */
 #endif
 static lv_obj_t *s_home_talk, *s_home_about, *s_home_power, *s_home_dev, *s_home_pass, *s_home_pass_val;
-static lv_obj_t *s_home_face;   /* Watch face */
+static lv_obj_t *s_home_face;   /* Home Screen */
 #if CONFIG_MUSE_VIDEO
 static lv_obj_t *s_home_camera;
 #endif
@@ -316,7 +316,7 @@ static lv_obj_t *s_home_call;
 
 /* Wi-Fi page. */
 static lv_obj_t *s_wifi_sw, *s_wifi_status, *s_wifi_add, *s_wifi_saved, *s_wifi_scan_btn, *s_wifi_scan_lbl, *s_wifi_list;
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
 static lv_obj_t *s_wifi_signal;   /* the Connection row's bars */
 #endif
 static uint32_t s_shown_scan_gen = UINT32_MAX;
@@ -335,7 +335,7 @@ static int64_t s_token_bad_us;       /* when a device token the store refused wa
 
 /* Bluetooth page. */
 static lv_obj_t *s_ble_sw, *s_ble_status;
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
 static lv_obj_t *s_ble_name;
 #endif
 
@@ -433,13 +433,13 @@ static const lv_font_t *lang_font(const lv_font_t *font)
         font = &lv_font_montserrat_16;   /* unscii has no accented letters */
     }
 #endif
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
     /* Every label in Wear's type: small text as a secondary label, the rest as a label. */
     if (font == &lv_font_montserrat_14 || font == &lv_font_montserrat_16) {
-        return muse_watch_font(MUSE_WATCH_SECONDARY);
+        return muse_charm_font(MUSE_CHARM_SECONDARY);
     }
     if (font == &lv_font_montserrat_20 || font == &lv_font_montserrat_28) {
-        return muse_watch_font(MUSE_WATCH_LABEL);
+        return muse_charm_font(MUSE_CHARM_LABEL);
     }
 #endif
     return muse_lang_montserrat(font);
@@ -492,12 +492,12 @@ static lv_obj_t *label(lv_obj_t *parent, const lv_font_t *font, uint32_t color, 
     lv_obj_t *l = lv_label_create(parent);
     font = lang_font(font);
     lv_obj_set_style_text_font(l, font, 0);
-#if CONFIG_MUSE_WATCH_UI
-    muse_watch_text(l, font == s_font_title                         ? MUSE_WATCH_TITLE
-                       : font == s_font_value                       ? MUSE_WATCH_SECONDARY
-                       : font == muse_watch_font(MUSE_WATCH_SUBTITLE) ? MUSE_WATCH_SUBTITLE
-                       : font == muse_watch_font(MUSE_WATCH_BODY)     ? MUSE_WATCH_BODY
-                                                                    : MUSE_WATCH_LABEL);
+#if CONFIG_MUSE_CHARM_UI
+    muse_charm_text(l, font == s_font_title                         ? MUSE_CHARM_TITLE
+                       : font == s_font_value                       ? MUSE_CHARM_SECONDARY
+                       : font == muse_charm_font(MUSE_CHARM_SUBTITLE) ? MUSE_CHARM_SUBTITLE
+                       : font == muse_charm_font(MUSE_CHARM_BODY)     ? MUSE_CHARM_BODY
+                                                                    : MUSE_CHARM_LABEL);
     lv_obj_set_style_text_font(l, font, 0);   /* a symbol font stays itself */
 #endif
     muse_theme_set_style_text_color(l, lv_color_hex(color), 0);
@@ -506,11 +506,11 @@ static lv_obj_t *label(lv_obj_t *parent, const lv_font_t *font, uint32_t color, 
     return l;
 }
 
-/* The watch UI's shorter label (one line beside a switch or icon), else the classic one. */
-#if CONFIG_MUSE_WATCH_UI
-#define WATCH_OR(watch, classic) watch
+/* The charm UI's shorter label (one line beside a switch or icon), else the classic one. */
+#if CONFIG_MUSE_CHARM_UI
+#define CHARM_OR(charm, classic) charm
 #else
-#define WATCH_OR(watch, classic) classic
+#define CHARM_OR(charm, classic) classic
 #endif
 
 static const char ROW_VALUE[] = "row value";   /* a stacked row's value: no line while it's empty (set_text) */
@@ -539,11 +539,11 @@ static lv_obj_t *wrapped(lv_obj_t *list, const lv_font_t *font, uint32_t color, 
     return l;
 }
 
-/* An explanation under a control: on the watch, smaller and dimmer than the rows (Wear's BodySmall in Outline). */
+/* An explanation under a control: on the charm, smaller and dimmer than the rows (Wear's BodySmall in Outline). */
 static lv_obj_t *note(lv_obj_t *list, const char *text)
 {
-#if CONFIG_MUSE_WATCH_UI
-    return wrapped(list, muse_watch_font(MUSE_WATCH_BODY), MUSE_WATCH_OUTLINE, text);
+#if CONFIG_MUSE_CHARM_UI
+    return wrapped(list, muse_charm_font(MUSE_CHARM_BODY), MUSE_CHARM_OUTLINE, text);
 #else
     return wrapped(list, &lv_font_montserrat_16, COLOR_DIM, text);
 #endif
@@ -552,9 +552,9 @@ static lv_obj_t *note(lv_obj_t *list, const char *text)
 /* A line under a page's title, as a Wear dialog's: in its header, 4 dp below. Else the list's first note. */
 static lv_obj_t *subtitle(lv_obj_t *list, const char *text)
 {
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
     list = lv_obj_get_child(list, 0);
-    lv_obj_set_style_pad_row(list, muse_watch_px(4), 0);
+    lv_obj_set_style_pad_row(list, muse_charm_px(4), 0);
 #endif
     return wrapped(list, &lv_font_montserrat_16, COLOR_DIM, text);
 }
@@ -562,8 +562,8 @@ static lv_obj_t *subtitle(lv_obj_t *list, const char *text)
 /* A section's title in a list: Wear's sub-header, or a note. */
 static lv_obj_t *section(lv_obj_t *list, const char *text)
 {
-#if CONFIG_MUSE_WATCH_UI
-    return label(muse_watch_subheader(list), muse_watch_font(MUSE_WATCH_SUBTITLE), COLOR_TEXT, text);
+#if CONFIG_MUSE_CHARM_UI
+    return label(muse_charm_subheader(list), muse_charm_font(MUSE_CHARM_SUBTITLE), COLOR_TEXT, text);
 #else
     return note(list, text);
 #endif
@@ -613,7 +613,7 @@ static void on_back(lv_event_t *e)
  */
 static lv_obj_t *page(lv_obj_t *tile, const char *title, bool back, lv_obj_t **list_out)
 {
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
     /* Wear's list: the time, the title as its header, then the buttons. Back is the swipe right
      * (and a tap on the title, for the bench's "back"). */
     lv_obj_t *wp = lv_obj_create(tile);
@@ -622,9 +622,9 @@ static lv_obj_t *page(lv_obj_t *tile, const char *title, bool back, lv_obj_t **l
     lv_obj_remove_flag(wp, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_flag(wp, LV_OBJ_FLAG_HIDDEN);
     catch_swipes(wp);
-    lv_obj_t *wlist = muse_watch_list(wp);
-    lv_obj_t *header = muse_watch_header(wlist);
-    lv_obj_t *wt = label(header, s_font_title, MUSE_WATCH_ON_BACKGROUND, title);
+    lv_obj_t *wlist = muse_charm_list(wp);
+    lv_obj_t *header = muse_charm_header(wlist);
+    lv_obj_t *wt = label(header, s_font_title, MUSE_CHARM_ON_BACKGROUND, title);
     lv_obj_set_width(wt, lv_pct(100));
     lv_label_set_long_mode(wt, LV_LABEL_LONG_MODE_WRAP);
     if (back) {
@@ -683,9 +683,9 @@ static lv_obj_t *page(lv_obj_t *tile, const char *title, bool back, lv_obj_t **l
 
 static lv_obj_t *card(lv_obj_t *list, bool clickable)
 {
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
     (void)clickable;
-    return muse_watch_button(list, MUSE_WATCH_ICON);
+    return muse_charm_button(list, MUSE_CHARM_ICON);
 #endif
     lv_obj_t *c = clickable ? lv_button_create(list) : lv_obj_create(list);
     lv_obj_remove_style_all(c);
@@ -738,33 +738,33 @@ static void center_row_caps(lv_obj_t *t, lv_obj_t *v, int icon_h)
  * wraps rather than ends in "...", the cards growing with it (main's look). */
 static bool stacked_rows(void)
 {
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
     return true;   /* Wear's button: its label, the value as a secondary label under it */
 #else
     return muse_board->width < 300;
 #endif
 }
 
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
 /* The Material icon for each LVGL symbol a row or button leads with. */
 static const struct {
     const char *symbol, *icon;
-} WATCH_SYMBOLS[] = {
-    { LV_SYMBOL_REFRESH, MUSE_WATCH_ICON_REFRESH },   { LV_SYMBOL_EDIT, MUSE_WATCH_ICON_EDIT },
-    { LV_SYMBOL_EYE_CLOSE, MUSE_WATCH_ICON_BEDTIME }, { LV_SYMBOL_POWER, MUSE_WATCH_ICON_POWER_SETTINGS_NEW },
-    { LV_SYMBOL_TRASH, MUSE_WATCH_ICON_DELETE },      { LV_SYMBOL_IMAGE, MUSE_WATCH_ICON_PALETTE },
-    { LV_SYMBOL_LIST, MUSE_WATCH_ICON_APPS },         { LV_SYMBOL_EYE_OPEN, MUSE_WATCH_ICON_WB_SUNNY },
-    { LV_SYMBOL_WIFI, MUSE_WATCH_ICON_WIFI },         { LV_SYMBOL_CHARGE, MUSE_WATCH_ICON_BOLT },
+} CHARM_SYMBOLS[] = {
+    { LV_SYMBOL_REFRESH, MUSE_CHARM_ICON_REFRESH },   { LV_SYMBOL_EDIT, MUSE_CHARM_ICON_EDIT },
+    { LV_SYMBOL_EYE_CLOSE, MUSE_CHARM_ICON_BEDTIME }, { LV_SYMBOL_POWER, MUSE_CHARM_ICON_POWER_SETTINGS_NEW },
+    { LV_SYMBOL_TRASH, MUSE_CHARM_ICON_DELETE },      { LV_SYMBOL_IMAGE, MUSE_CHARM_ICON_PALETTE },
+    { LV_SYMBOL_LIST, MUSE_CHARM_ICON_APPS },         { LV_SYMBOL_EYE_OPEN, MUSE_CHARM_ICON_WB_SUNNY },
+    { LV_SYMBOL_WIFI, MUSE_CHARM_ICON_WIFI },         { LV_SYMBOL_CHARGE, MUSE_CHARM_ICON_BOLT },
 };
 
 /* The icon for text that starts with one of those symbols (its length in *len), else NULL. */
-static const char *watch_symbol(const char *text, size_t *len)
+static const char *charm_symbol(const char *text, size_t *len)
 {
-    for (size_t i = 0; i < sizeof(WATCH_SYMBOLS) / sizeof(WATCH_SYMBOLS[0]); i++) {
-        size_t n = strlen(WATCH_SYMBOLS[i].symbol);
-        if (!strncmp(text, WATCH_SYMBOLS[i].symbol, n)) {
+    for (size_t i = 0; i < sizeof(CHARM_SYMBOLS) / sizeof(CHARM_SYMBOLS[0]); i++) {
+        size_t n = strlen(CHARM_SYMBOLS[i].symbol);
+        if (!strncmp(text, CHARM_SYMBOLS[i].symbol, n)) {
             *len = n;
-            return WATCH_SYMBOLS[i].icon;
+            return CHARM_SYMBOLS[i].icon;
         }
     }
     return NULL;
@@ -774,7 +774,7 @@ static const char *watch_symbol(const char *text, size_t *len)
 /* A stacked row's label or value: Montserrat 16, or Wear's label and secondary label. */
 static const lv_font_t *stacked_font(bool value)
 {
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
     return value ? s_font_value : s_font_label;
 #else
     (void)value;
@@ -785,7 +785,7 @@ static const lv_font_t *stacked_font(bool value)
 /* Make a card grow with what it holds (stacked panels): at least min_h. */
 static void card_grows(lv_obj_t *c, int min_h)
 {
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
     (void)c;
     (void)min_h;
     return;   /* Wear's button already grows with its labels, from 52 dp */
@@ -827,11 +827,11 @@ static lv_obj_t *stacked_row(lv_obj_t *list, const char *icon, bool img, muse_ic
 {
     lv_obj_t *c = card(list, cb != NULL);
     card_grows(c, value_out ? 60 : 48);
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
     size_t symbol_len;
-    const char *watch = img ? muse_watch_icon_for(img_icon) : icon ? watch_symbol(icon, &symbol_len) : NULL;
-    if (watch) {
-        muse_watch_icon(c, watch, COLOR_ACCENT);
+    const char *charm = img ? muse_charm_icon_for(img_icon) : icon ? charm_symbol(icon, &symbol_len) : NULL;
+    if (charm) {
+        muse_charm_icon(c, charm, COLOR_ACCENT);
         img = false;
         icon = NULL;
     }
@@ -857,8 +857,8 @@ static lv_obj_t *stacked_row(lv_obj_t *list, const char *icon, bool img, muse_ic
     lv_obj_set_style_pad_row(col, 2, 0);
     lv_obj_t *t = label(col, stacked_font(false), COLOR_TEXT, text);
     wraps(t, lv_pct(100));
-#if CONFIG_MUSE_WATCH_UI
-    if (cb && !value_out && !watch && !icon && !img) {
+#if CONFIG_MUSE_CHARM_UI
+    if (cb && !value_out && !charm && !icon && !img) {
         lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_CENTER, 0);
     }
 #endif
@@ -881,7 +881,7 @@ static lv_obj_t *stacked_row(lv_obj_t *list, const char *icon, bool img, muse_ic
     if (value_out) {
         *value_out = label(col, stacked_font(true), COLOR_DIM, "");
         wraps(*value_out, lv_pct(100));
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
         lv_obj_set_user_data(*value_out, (void *)ROW_VALUE);
         lv_obj_add_flag(*value_out, LV_OBJ_FLAG_HIDDEN);
 #endif
@@ -960,9 +960,9 @@ static lv_obj_t *icon_row_line(lv_obj_t *list, muse_icon_t icon, const char *tex
 }
 
 /* A Settings row led by an icon: stacked on stacked panels, else on one line. */
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
 /* A row's icon that the standard icons (muse_icons.h) don't have. */
-static void set_watch_icon(lv_obj_t *row, const char *icon)
+static void set_charm_icon(lv_obj_t *row, const char *icon)
 {
     lv_label_set_text(lv_obj_get_child(row, 0), icon);
 }
@@ -984,12 +984,12 @@ static lv_obj_t *icon_row(lv_obj_t *list, muse_icon_t icon, const char *text, lv
 /* One of a list's choices: a row with a check mark, or Wear's RadioButton. set_check() marks it. */
 static lv_obj_t *choice_row(lv_obj_t *list, const char *text, lv_obj_t **check_out, lv_event_cb_t cb, void *user)
 {
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
     lv_obj_t *c = card(list, true);
     lv_obj_t *t = label(c, s_font_label, COLOR_TEXT, text);
     lv_obj_set_flex_grow(t, 1);
     wraps(t, 1);
-    *check_out = muse_watch_radio(c);
+    *check_out = muse_charm_radio(c);
     lv_obj_add_event_cb(c, cb, LV_EVENT_CLICKED, user);
     return c;
 #else
@@ -1001,8 +1001,8 @@ static lv_obj_t *choice_row(lv_obj_t *list, const char *text, lv_obj_t **check_o
 
 static void set_check(lv_obj_t *check, bool on)
 {
-#if CONFIG_MUSE_WATCH_UI
-    muse_watch_radio_set(check, on);
+#if CONFIG_MUSE_CHARM_UI
+    muse_charm_radio_set(check, on);
 #else
     set_text(check, on ? LV_SYMBOL_OK : "");
 #endif
@@ -1010,7 +1010,7 @@ static void set_check(lv_obj_t *check, bool on)
 
 static lv_obj_t *switch_row(lv_obj_t *list, const char *text, bool on, lv_event_cb_t cb)
 {
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
     lv_obj_t *wc = card(list, true);
     lv_obj_t *wt = label(wc, s_font_label, COLOR_TEXT, text);
     lv_obj_set_flex_grow(wt, 1);
@@ -1019,7 +1019,7 @@ static lv_obj_t *switch_row(lv_obj_t *list, const char *text, bool on, lv_event_
     if (on) {
         lv_obj_add_state(wsw, LV_STATE_CHECKED);
     }
-    muse_watch_switch(wc, wsw);
+    muse_charm_switch(wc, wsw);
     lv_obj_add_event_cb(wsw, cb, LV_EVENT_VALUE_CHANGED, NULL);
     return wsw;
 #endif
@@ -1044,13 +1044,13 @@ static lv_obj_t *switch_row(lv_obj_t *list, const char *text, bool on, lv_event_
 
 static lv_obj_t *button(lv_obj_t *list, const char *text, uint32_t color, lv_event_cb_t cb, lv_obj_t **label_out)
 {
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
     /* Wear's button: the symbol it leads with as its icon, then its label. */
     lv_obj_t *wb = card(list, true);
     size_t n;
-    const char *icon = watch_symbol(text, &n);
+    const char *icon = charm_symbol(text, &n);
     if (icon) {
-        muse_watch_icon(wb, icon, color == COLOR_ACCENT ? COLOR_ACCENT : color);
+        muse_charm_icon(wb, icon, color == COLOR_ACCENT ? COLOR_ACCENT : color);
         text += n;
         while (*text == ' ') {
             text++;
@@ -1091,19 +1091,19 @@ static lv_obj_t *button(lv_obj_t *list, const char *text, uint32_t color, lv_eve
 static lv_obj_t *slider(lv_obj_t *list, const char *text, int lo, int hi, int value, lv_obj_t **value_out,
                         lv_event_cb_t cb)
 {
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
     /* The label and its value, then Wear's Slider: - and + in tenths, or each step of a short range. */
     lv_obj_t *head = lv_obj_create(list);
     lv_obj_remove_style_all(head);
     lv_obj_set_size(head, lv_pct(100), LV_SIZE_CONTENT);
     lv_obj_set_style_pad_hor(head, s_pad, 0);
-    lv_obj_set_style_pad_top(head, muse_watch_px(8), 0);
+    lv_obj_set_style_pad_top(head, muse_charm_px(8), 0);
     lv_obj_set_flex_flow(head, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(head, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
     lv_obj_remove_flag(head, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
     label(head, s_font_label, COLOR_TEXT, text);
     *value_out = label(head, s_font_value, COLOR_DIM, "");
-    lv_obj_t *ws = muse_watch_slider(list, lo, hi, value, hi - lo <= 8 ? hi - lo : 10);
+    lv_obj_t *ws = muse_charm_slider(list, lo, hi, value, hi - lo <= 8 ? hi - lo : 10);
     lv_obj_add_event_cb(ws, cb, LV_EVENT_VALUE_CHANGED, NULL);
     lv_obj_add_event_cb(ws, cb, LV_EVENT_RELEASED, NULL);
     lv_obj_add_event_cb(ws, cb, LV_EVENT_READY, NULL);
@@ -1168,10 +1168,10 @@ static lv_obj_t *info_row(lv_obj_t *list, const char *text)
         lv_obj_set_style_min_height(c, 44, 0);
         lv_obj_set_flex_flow(c, LV_FLEX_FLOW_COLUMN);
         lv_obj_set_flex_align(c, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
         /* Wear's button with a secondary label: the name, the value under it, and its padding. */
-        lv_obj_set_style_min_height(c, muse_watch_px(MUSE_WATCH_BUTTON_H), 0);
-        lv_obj_set_style_pad_ver(c, muse_watch_px(6), 0);
+        lv_obj_set_style_min_height(c, muse_charm_px(MUSE_CHARM_BUTTON_H), 0);
+        lv_obj_set_style_pad_ver(c, muse_charm_px(6), 0);
         lv_obj_t *t = label(c, stacked_font(false), COLOR_TEXT, text);
         lv_obj_t *v = label(c, stacked_font(true), COLOR_DIM, "");
 #else
@@ -1264,14 +1264,14 @@ static lv_obj_t *s_confirm_parent, *s_saved_row, *s_proxy_row, *s_forget_row;
 static lv_obj_t *s_add, *s_saved_page, *s_network, *s_advanced;
 static const page_t WIFI, SLEEP, MUSE, BATTERY, SOUND;
 static lv_obj_t *s_calibration;
-#if CONFIG_MUSE_MOTION_GESTURES && CONFIG_MUSE_BOARD_WAVESHARE_S3_216 && CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_MOTION_GESTURES && CONFIG_MUSE_BOARD_WAVESHARE_S3_216 && CONFIG_MUSE_CHARM_UI
 static lv_timer_t *s_level_timer;
 #endif
 static lv_obj_t *s_apps_page, *s_timeout, *s_rotation, *s_gestures, *s_account, *s_usage;
 static lv_obj_t *s_rotation_row, *s_timeout_value, *s_rotation_value;
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
 static lv_obj_t *s_home_date, *s_date_time, *s_sync_from, *s_zones, *s_region, *s_picker, *s_system, *s_micp, *s_mic_row;
-#if CONFIG_MUSE_WATCH_OTA
+#if CONFIG_MUSE_CHARM_OTA
 static lv_obj_t *s_update, *s_reset, *s_update_row, *s_reset_row;
 static lv_obj_t *s_check, *s_check_label, *s_install, *s_previous, *s_source;
 static lv_obj_t *s_update_note, *s_update_build, *s_progress;
@@ -1285,9 +1285,9 @@ static lv_obj_t **const s_pages[] = { &s_wifi, &s_muse, &s_ble, &s_sound, &s_sle
                                  &s_talk, &s_aboutp, &s_dev, &s_tests, &s_vib, &s_passp, &s_pass_lockp,
                                  &s_calibration, &s_apps_page, &s_timeout, &s_rotation, &s_gestures, &s_account, &s_usage,
                                  &s_facep, &s_proxy, &s_add, &s_saved_page, &s_network, &s_advanced,
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
                                  &s_date_time, &s_sync_from, &s_zones, &s_region, &s_picker, &s_system, &s_micp,
-#if CONFIG_MUSE_WATCH_OTA
+#if CONFIG_MUSE_CHARM_OTA
                                  &s_update, &s_reset,
 #endif
 #endif
@@ -1302,15 +1302,15 @@ static lv_obj_t **const s_pages[] = { &s_wifi, &s_muse, &s_ble, &s_sound, &s_sle
 #endif
     };
 
-/* The page with the mic gain and level meter: its own on the watch, else Sound. */
+/* The page with the mic gain and level meter: its own on the charm, else Sound. */
 static lv_obj_t *mic_page(void)
 {
-    return WATCH_OR(s_micp, s_sound);
+    return CHARM_OR(s_micp, s_sound);
 }
 
 static void drop(lv_obj_t *p)
 {
-#if CONFIG_MUSE_MOTION_GESTURES && CONFIG_MUSE_BOARD_WAVESHARE_S3_216 && CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_MOTION_GESTURES && CONFIG_MUSE_BOARD_WAVESHARE_S3_216 && CONFIG_MUSE_CHARM_UI
     if (p == s_calibration) {
         lv_timer_delete(s_level_timer);
         s_level_timer = NULL;
@@ -1383,7 +1383,7 @@ static void show_from(lv_obj_t *p, lv_dir_t from)
     } else if (prev && prev != s_home && (prev == s_text || s_going_back)) {
         drop(prev);
     }
-    muse_watch_slide_in(p, from);
+    muse_charm_slide_in(p, from);
 }
 
 /* A page opens from the right; the one under it comes back from the left. */
@@ -1419,7 +1419,7 @@ static void go_back(void)
     } else if (s_current != s_home) {
         show(s_home);
     }
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
     else {
         muse_ui_show_face();   /* back from Settings' own list: it closes, as an app does */
     }
@@ -1437,16 +1437,16 @@ static void confirm_button(const char *title, const char *detail, const char *ac
     lv_obj_t *list;
     s_confirm_parent = s_current;
     s_confirm = page(s_tile, title, true, &list);
-#if CONFIG_MUSE_WATCH_UI
-    lv_obj_set_style_pad_hor(lv_obj_get_child(list, 0), muse_watch_px(6), 0);
+#if CONFIG_MUSE_CHARM_UI
+    lv_obj_set_style_pad_hor(lv_obj_get_child(list, 0), muse_charm_px(6), 0);
 #endif
     if (detail) subtitle(list, detail);
-#if CONFIG_MUSE_WATCH_UI
-    lv_obj_set_style_pad_bottom(list, muse_watch_px(12), 0);   /* a dialog fits its screen: nothing to scroll */
+#if CONFIG_MUSE_CHARM_UI
+    lv_obj_set_style_pad_bottom(list, muse_charm_px(12), 0);   /* a dialog fits its screen: nothing to scroll */
 #endif
     lv_obj_t *primary = button(list, action, color, accept, NULL);
-#if CONFIG_MUSE_WATCH_UI
-    if (color == COLOR_ACCENT) lv_obj_set_style_bg_color(primary, lv_color_hex(MUSE_WATCH_PRIMARY_CONTAINER), 0);
+#if CONFIG_MUSE_CHARM_UI
+    if (color == COLOR_ACCENT) lv_obj_set_style_bg_color(primary, lv_color_hex(MUSE_CHARM_PRIMARY_CONTAINER), 0);
 #else
     (void)primary;
 #endif
@@ -1522,8 +1522,8 @@ static void on_text_ready(lv_event_t *e)
     }
 }
 
-#if CONFIG_MUSE_WATCH_UI
-/* The watch's text page, in dp (watch_text_page()). */
+#if CONFIG_MUSE_CHARM_UI
+/* The charm's text page, in dp (charm_text_page()). */
 #define TEXT_TITLE_Y 10
 #define TEXT_FIELD_Y 34
 #define TEXT_FIELD_H 28
@@ -1533,7 +1533,7 @@ static void on_text_ready(lv_event_t *e)
 #define TEXT_SHOW_W 36   /* the show button, inside the field's end */
 #define TEXT_CLOSE_W 36  /* the close button, in the top left corner */
 /* The show button's label while the password is masked, and while it shows. */
-#define SHOW_LABEL(masked) ((masked) ? MUSE_WATCH_ICON_VISIBILITY : MUSE_WATCH_ICON_VISIBILITY_OFF)
+#define SHOW_LABEL(masked) ((masked) ? MUSE_CHARM_ICON_VISIBILITY : MUSE_CHARM_ICON_VISIBILITY_OFF)
 #else
 #define SHOW_LABEL(masked) T((masked) ? "Show" : "Hide")
 #endif
@@ -1549,9 +1549,9 @@ static void on_text_show(lv_event_t *e)
 /* Beside the keyboard's field, a button to show a password. */
 static void fit_show_button(bool password)
 {
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
     /* Inside the field, at its end. */
-    lv_obj_set_style_pad_right(s_text_ta, muse_watch_px(password ? TEXT_SHOW_W : 14), 0);
+    lv_obj_set_style_pad_right(s_text_ta, muse_charm_px(password ? TEXT_SHOW_W : 14), 0);
     lv_label_set_text(lv_obj_get_child(s_text_show, 0), SHOW_LABEL(true));
     lv_obj_set_flag(s_text_show, LV_OBJ_FLAG_HIDDEN, !password);
     return;
@@ -1568,52 +1568,52 @@ static void fit_show_button(bool password)
     }
 }
 
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
 /* Wear has no text field: the page in its parts. The title as a screen's, on one line; the field a pill as wide as a
  * list's buttons; the keyboard over the rest. The close button cancels, as a swipe right above the keys does (one on
  * the keys mustn't lose the text), and a tap in the field moves the cursor. */
-static void watch_text_page(void)
+static void charm_text_page(void)
 {
-    muse_watch_text(s_text_title, MUSE_WATCH_TITLE);
-    lv_obj_set_style_text_color(s_text_title, lv_color_hex(MUSE_WATCH_ON_BACKGROUND), 0);
-    single_line(s_text_title, muse_watch_list_width());
-    lv_obj_align(s_text_title, LV_ALIGN_TOP_MID, 0, muse_watch_px(TEXT_TITLE_Y));
+    muse_charm_text(s_text_title, MUSE_CHARM_TITLE);
+    lv_obj_set_style_text_color(s_text_title, lv_color_hex(MUSE_CHARM_ON_BACKGROUND), 0);
+    single_line(s_text_title, muse_charm_list_width());
+    lv_obj_align(s_text_title, LV_ALIGN_TOP_MID, 0, muse_charm_px(TEXT_TITLE_Y));
     lv_obj_t *close = lv_button_create(s_text);
     lv_obj_remove_style_all(close);
-    lv_obj_set_size(close, muse_watch_px(TEXT_CLOSE_W), muse_watch_px(TEXT_FIELD_Y));
-    lv_obj_set_ext_click_area(close, muse_watch_px(6));
-    lv_obj_align(close, LV_ALIGN_TOP_LEFT, 0, muse_watch_px(2));
-    lv_obj_center(muse_watch_icon(close, MUSE_WATCH_ICON_CLOSE, COLOR_DIM));
+    lv_obj_set_size(close, muse_charm_px(TEXT_CLOSE_W), muse_charm_px(TEXT_FIELD_Y));
+    lv_obj_set_ext_click_area(close, muse_charm_px(6));
+    lv_obj_align(close, LV_ALIGN_TOP_LEFT, 0, muse_charm_px(2));
+    lv_obj_center(muse_charm_icon(close, MUSE_CHARM_ICON_CLOSE, COLOR_DIM));
     lv_obj_add_event_cb(close, on_back, LV_EVENT_CLICKED, NULL);
 
     /* The text and the hint in one font, their capitals centred in the pill. */
-    const lv_font_t *font = muse_watch_font(MUSE_WATCH_SECONDARY);
-    int field_h = muse_watch_px(TEXT_FIELD_H), inner = field_h - 2 * lv_obj_get_style_border_width(s_text_ta, 0);
+    const lv_font_t *font = muse_charm_font(MUSE_CHARM_SECONDARY);
+    int field_h = muse_charm_px(TEXT_FIELD_H), inner = field_h - 2 * lv_obj_get_style_border_width(s_text_ta, 0);
     int line = lv_font_get_line_height(font), ink_top = muse_type_ink_top(font, 'H');
     int caps = line - font->base_line - ink_top;
     int pad_top = (inner - caps) / 2 - ink_top;
-    lv_obj_set_size(s_text_ta, muse_watch_list_width(), field_h);
-    lv_obj_align(s_text_ta, LV_ALIGN_TOP_MID, 0, muse_watch_px(TEXT_FIELD_Y));
+    lv_obj_set_size(s_text_ta, muse_charm_list_width(), field_h);
+    lv_obj_align(s_text_ta, LV_ALIGN_TOP_MID, 0, muse_charm_px(TEXT_FIELD_Y));
     lv_obj_set_style_text_font(s_text_ta, font, 0);
     lv_obj_set_style_text_font(s_text_ta, font, LV_PART_TEXTAREA_PLACEHOLDER);
     lv_obj_set_style_pad_top(s_text_ta, pad_top, 0);
     lv_obj_set_style_pad_bottom(s_text_ta, inner - pad_top - line, 0);
-    lv_obj_set_style_pad_left(s_text_ta, muse_watch_px(14), 0);
+    lv_obj_set_style_pad_left(s_text_ta, muse_charm_px(14), 0);
     lv_obj_set_style_radius(s_text_ta, LV_RADIUS_CIRCLE, 0);
 
     s_text_show = lv_button_create(s_text);
     lv_obj_remove_style_all(s_text_show);
-    lv_obj_set_size(s_text_show, muse_watch_px(TEXT_SHOW_W), field_h);
-    lv_obj_set_ext_click_area(s_text_show, muse_watch_px(6));
-    lv_obj_align(s_text_show, LV_ALIGN_TOP_RIGHT, -(muse_board->width - muse_watch_list_width()) / 2,
-                 muse_watch_px(TEXT_FIELD_Y));
-    lv_obj_center(muse_watch_icon(s_text_show, SHOW_LABEL(true), COLOR_DIM));
+    lv_obj_set_size(s_text_show, muse_charm_px(TEXT_SHOW_W), field_h);
+    lv_obj_set_ext_click_area(s_text_show, muse_charm_px(6));
+    lv_obj_align(s_text_show, LV_ALIGN_TOP_RIGHT, -(muse_board->width - muse_charm_list_width()) / 2,
+                 muse_charm_px(TEXT_FIELD_Y));
+    lv_obj_center(muse_charm_icon(s_text_show, SHOW_LABEL(true), COLOR_DIM));
     lv_obj_add_event_cb(s_text_show, on_text_show, LV_EVENT_CLICKED, NULL);
 
-    s_text_kb = muse_watch_keyboard(s_text);
-    lv_obj_set_size(s_text_kb, muse_board->width - 2 * muse_watch_px(TEXT_EDGE),
-                    muse_board->height - muse_watch_px(TEXT_KEYS_Y + TEXT_BOTTOM));
-    lv_obj_align(s_text_kb, LV_ALIGN_TOP_MID, 0, muse_watch_px(TEXT_KEYS_Y));
+    s_text_kb = muse_charm_keyboard(s_text);
+    lv_obj_set_size(s_text_kb, muse_board->width - 2 * muse_charm_px(TEXT_EDGE),
+                    muse_board->height - muse_charm_px(TEXT_KEYS_Y + TEXT_BOTTOM));
+    lv_obj_align(s_text_kb, LV_ALIGN_TOP_MID, 0, muse_charm_px(TEXT_KEYS_Y));
     lv_obj_remove_flag(s_text_kb, LV_OBJ_FLAG_GESTURE_BUBBLE);   /* a sloppy swipe mustn't lose the text */
     lv_keyboard_set_textarea(s_text_kb, s_text_ta);
     lv_obj_add_event_cb(s_text_kb, on_text_ready, LV_EVENT_READY, NULL);
@@ -1735,9 +1735,9 @@ static void build_text_page(lv_obj_t *tile)
 
     /* A full keyboard's keys are too small to hit on a screen under 2", or a narrow one. */
     if (muse_board->diagonal_in >= 2.0f && !narrow_panel()) {
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
         lv_obj_add_flag(back, LV_OBJ_FLAG_HIDDEN);
-        watch_text_page();
+        charm_text_page();
 #else
         build_keyboard();
 #endif
@@ -2022,7 +2022,7 @@ static void tick_saved_list(const muse_wifi_status_t *w)
     }
 }
 
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
 /* ---------- Wi-Fi signal: iOS's bars, or dBm after a tap on them ---------- */
 
 #define SIGNAL_TARGET 48   /* dp: the bars' own tap target, apart from their row's: the icon and its extended area */
@@ -2059,7 +2059,7 @@ static void on_signal(lv_event_t *e)
 
 static void signal_set(lv_obj_t *box, int rssi)
 {
-    muse_watch_wifi_bars_set(lv_obj_get_child(box, 0), muse_watch_wifi_level(rssi));
+    muse_charm_wifi_bars_set(lv_obj_get_child(box, 0), muse_charm_wifi_level(rssi));
     set_val(lv_obj_get_child(box, 1), "%d\ndBm", rssi);   /* two short lines: about the bars' width */
     signal_mode(box);
 }
@@ -2072,13 +2072,13 @@ static lv_obj_t *signal(lv_obj_t *row, int rssi)
     lv_obj_set_size(box, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(box, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(box, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_ext_click_area(box, muse_watch_px(SIGNAL_TARGET - MUSE_WATCH_ICON) / 2);
+    lv_obj_set_ext_click_area(box, muse_charm_px(SIGNAL_TARGET - MUSE_CHARM_ICON) / 2);
     lv_obj_set_user_data(box, (void *)ROW_SIGNAL);
     lv_obj_remove_flag(box, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_flag(box, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(box, on_signal, LV_EVENT_CLICKED, NULL);
-    muse_watch_wifi_bars(box, muse_watch_icon_font(), MUSE_WATCH_ON_SURFACE);
-    lv_obj_t *dbm = label(box, muse_watch_font(MUSE_WATCH_BODY), COLOR_DIM, "");
+    muse_charm_wifi_bars(box, muse_charm_icon_font(), MUSE_CHARM_ON_SURFACE);
+    lv_obj_t *dbm = label(box, muse_charm_font(MUSE_CHARM_BODY), COLOR_DIM, "");
     lv_obj_set_style_text_align(dbm, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_add_flag(dbm, LV_OBJ_FLAG_HIDDEN);
     signal_set(box, rssi);
@@ -2103,7 +2103,7 @@ static bool rebuild_scan_list(void)
         lv_obj_t *r = row(s_wifi_list, NULL, s_aps[i].ssid, &v, on_wifi_ap, (void *)(intptr_t)i);
         bool saved = is_saved(s_aps[i].ssid);
         saved_seen |= saved;
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
         set_text(v, saved ? "Saved" : s_aps[i].secure ? "Secured" : "Open");
         signal(r, s_aps[i].rssi);   /* the signal as bars at the row's end */
 #else
@@ -2168,13 +2168,13 @@ static void build_add(lv_obj_t *tile)
 {
     lv_obj_t *list;
     s_add = page(tile, "Add Network", true, &list);
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
     s_signal_dbm = false;
 #endif
     s_wifi_list = column(list);
     s_shown_scan_gen = UINT32_MAX;
     s_wifi_scan_btn = button(list, "Scan Again", COLOR_ACCENT, on_wifi_scan, &s_wifi_scan_lbl);
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
     button(list, "Other Network", COLOR_TEXT, on_wifi_other, NULL);
 #else
     row(list, LV_SYMBOL_EDIT, "Other Network...", NULL, on_wifi_other, NULL);
@@ -2204,7 +2204,7 @@ static void build_wifi_page(lv_obj_t *tile)
     lv_obj_t *list;
     s_wifi = page(tile, "Wi-Fi", true, &list);
     s_wifi_sw = switch_row(list, "Wi-Fi", muse_settings_wifi_on(), on_wifi_sw);
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
     s_signal_dbm = false;
     s_wifi_signal = signal(row(list, NULL, "Connection", &s_wifi_status, on_connected, NULL), 0);
 #else
@@ -2242,7 +2242,7 @@ static void tick_wifi(void)
     default: status = w.detail[0] ? w.detail : "Connection failed"; break;
     }
     set_text(s_wifi_status, status);
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
     bool connected = w.state == MUSE_WIFI_CONNECTED;
     if (connected == lv_obj_has_flag(s_wifi_signal, LV_OBJ_FLAG_HIDDEN)) {
         lv_obj_set_flag(s_wifi_signal, LV_OBJ_FLAG_HIDDEN, !connected);
@@ -2281,7 +2281,7 @@ static void on_muse_sdk_token_done(const char *text)
 static void on_muse_sdk_token(lv_event_t *e)
 {
     (void)e;
-    open_text("SDK Token", "", true, 48 /* mgst_ and 43 more */, WATCH_OR("Empty keeps it", "Empty keeps the current one; a new one restarts"),
+    open_text("SDK Token", "", true, 48 /* mgst_ and 43 more */, CHARM_OR("Empty keeps it", "Empty keeps the current one; a new one restarts"),
               on_muse_sdk_token_done, s_account);
 }
 
@@ -2304,7 +2304,7 @@ static void on_muse_vm(lv_event_t *e)
 static void on_muse_token(lv_event_t *e)
 {
     (void)e;
-    open_text("Device Token", "", true, MUSE_TOKEN_MAX, WATCH_OR("Empty keeps it", "Empty keeps the current one"), on_muse_token_done, s_account);
+    open_text("Device Token", "", true, MUSE_TOKEN_MAX, CHARM_OR("Empty keeps it", "Empty keeps the current one"), on_muse_token_done, s_account);
 }
 
 static void on_muse_test(lv_event_t *e)
@@ -2343,7 +2343,7 @@ static void build_muse_page(lv_obj_t *tile)
 {
     lv_obj_t *list;
     s_muse = page(tile, "Muse", true, &list);
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
     s_link_status = info_row(list, "Muse App");
     s_muse_status = info_row(list, "Server");
 #else
@@ -2357,7 +2357,7 @@ static void build_muse_page(lv_obj_t *tile)
 static void tick_muse(void)
 {
     char link[96];
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
     /* Paired: the link's state; else what to do. */
     strlcpy(link, T(!muse_link_vm_linked()            ? "Not paired"
                     : muse_link_sdk_token_changed() ? "SDK token changed. Pair again."
@@ -2427,14 +2427,12 @@ static void on_ble_sw(lv_event_t *e)
     muse_ble_phone_setup(lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED));
 }
 
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
 static void show_device_name(void)
 {
     char name[MUSE_DEVICE_NAME_MAX + 1];
     muse_settings_device_name(name);
-    muse_ble_status_t b;
-    muse_ble_status(&b);
-    set_text(s_ble_name, name[0] ? name : b.name);
+    set_text(s_ble_name, name[0] ? name : "Amulet");
 }
 
 static void on_device_name_done(const char *name)
@@ -2448,9 +2446,7 @@ static void on_device_name(lv_event_t *e)
     (void)e;
     char name[MUSE_DEVICE_NAME_MAX + 1];
     muse_settings_device_name(name);
-    muse_ble_status_t b;
-    muse_ble_status(&b);
-    open_text("Name", name, false, MUSE_DEVICE_NAME_MAX, b.name, on_device_name_done, s_ble);
+    open_text("Name", name, false, MUSE_DEVICE_NAME_MAX, "Amulet", on_device_name_done, s_ble);
 }
 #endif
 
@@ -2472,7 +2468,7 @@ static void build_ble_page(lv_obj_t *tile)
     lv_obj_t *list;
     s_ble = page(tile, "Bluetooth", true, &list);
     s_ble_sw = switch_row(list, "Phone Setup", muse_settings_ble_on(), on_ble_sw);
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
     s_ble_status = info_row(list, "Phone");
     row(list, NULL, "Name", &s_ble_name, on_device_name, NULL);   /* a phone shows it once it connects again */
     show_device_name();
@@ -2492,7 +2488,7 @@ static void tick_ble(void)
     char buf[96];
     switch (b.state) {
     case MUSE_BLE_OFF:
-        #if CONFIG_MUSE_WATCH_UI
+        #if CONFIG_MUSE_CHARM_UI
         strlcpy(buf, T("Not connected"), sizeof(buf));
 #else
         strlcpy(buf, T("Off"), sizeof(buf));
@@ -2503,7 +2499,7 @@ static void tick_ble(void)
         break;
     case MUSE_BLE_CONNECTED:
     default:
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
         strlcpy(buf, T(b.secure ? "Connected, paired" : "Connected, not paired"), sizeof(buf));
 #else
         snprintf(buf, sizeof(buf), T("Phone connected\n%s"), T(b.secure ? "Paired" : "Waiting for pairing"));
@@ -2518,7 +2514,7 @@ static void tick_ble(void)
     }
 }
 
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
 /* ---------- Date & time ---------- */
 
 static const page_t SYSTEM, DATE_TIME, SYNC_FROM, ZONES, REGION, PICK_DATE, PICK_TIME;
@@ -2643,8 +2639,8 @@ static void tick_date_time(void)
         set_text(s_date_val, "Not set");
         set_text(s_time_val, "Not set");
     }
-    muse_watch_button_enable(s_date_row, !automatic);
-    muse_watch_button_enable(s_time_row, !automatic);
+    muse_charm_button_enable(s_date_row, !automatic);
+    muse_charm_button_enable(s_time_row, !automatic);
     int zone = muse_clock_zone();
     if (muse_clock_zone_from_phone()) {
         set_text(s_zone_val, "From your phone");
@@ -2821,13 +2817,13 @@ static lv_obj_t *picker_page(lv_obj_t *tile, const char *const *names, lv_event_
     lv_obj_remove_flag(s_picker, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_flag(s_picker, LV_OBJ_FLAG_HIDDEN);
     catch_swipes(s_picker);
-    s_picker_title = label(s_picker, s_font_title, MUSE_WATCH_PRIMARY, "");
-    int line = lv_font_get_line_height(muse_watch_font(MUSE_WATCH_TITLE));
-    lv_obj_align(s_picker_title, LV_ALIGN_TOP_MID, 0, muse_watch_px(PICKER_TITLE_Y) + (muse_watch_px(PICKER_TITLE_H) - line) / 2);
-    lv_obj_t *row = muse_watch_pickers(s_picker, PICKERS_H, on_picker_active);
-    lv_obj_align(row, LV_ALIGN_TOP_MID, 0, muse_watch_px(PICKERS_Y));
-    lv_obj_t *ok = muse_watch_confirm_button(s_picker);
-    lv_obj_align(ok, LV_ALIGN_BOTTOM_MID, 0, -muse_watch_px(PICKER_CONFIRM_BOTTOM));
+    s_picker_title = label(s_picker, s_font_title, MUSE_CHARM_PRIMARY, "");
+    int line = lv_font_get_line_height(muse_charm_font(MUSE_CHARM_TITLE));
+    lv_obj_align(s_picker_title, LV_ALIGN_TOP_MID, 0, muse_charm_px(PICKER_TITLE_Y) + (muse_charm_px(PICKER_TITLE_H) - line) / 2);
+    lv_obj_t *row = muse_charm_pickers(s_picker, PICKERS_H, on_picker_active);
+    lv_obj_align(row, LV_ALIGN_TOP_MID, 0, muse_charm_px(PICKERS_Y));
+    lv_obj_t *ok = muse_charm_confirm_button(s_picker);
+    lv_obj_align(ok, LV_ALIGN_BOTTOM_MID, 0, -muse_charm_px(PICKER_CONFIRM_BOTTOM));
     lv_obj_add_event_cb(ok, confirm, LV_EVENT_CLICKED, NULL);
     return row;
 }
@@ -2872,17 +2868,17 @@ static void build_time_picker(lv_obj_t *tile)
     struct tm tm = picker_start();
     bool h24 = muse_clock_24h();
     lv_obj_t *row = picker_page(tile, NAMES, on_time_picked);
-    s_pickers[0] = muse_watch_picker(row, h24 ? numbers(0, 23, "%02d") : numbers(1, 12, "%d"), true);
+    s_pickers[0] = muse_charm_picker(row, h24 ? numbers(0, 23, "%02d") : numbers(1, 12, "%d"), true);
     lv_roller_set_selected(s_pickers[0], h24 ? tm.tm_hour : (tm.tm_hour + 11) % 12, LV_ANIM_OFF);
-    muse_watch_picker_separator(row, ":");
-    s_pickers[1] = muse_watch_picker(row, numbers(0, 59, "%02d"), true);
+    muse_charm_picker_separator(row, ":");
+    s_pickers[1] = muse_charm_picker(row, numbers(0, 59, "%02d"), true);
     lv_roller_set_selected(s_pickers[1], tm.tm_min, LV_ANIM_OFF);
     if (!h24) {
-        s_pickers[2] = muse_watch_picker(row, "AM\nPM", false);
+        s_pickers[2] = muse_charm_picker(row, "AM\nPM", false);
         lv_roller_set_selected(s_pickers[2], tm.tm_hour >= 12, LV_ANIM_OFF);
-        lv_obj_set_style_margin_left(s_pickers[2], muse_watch_px(6), 0);
+        lv_obj_set_style_margin_left(s_pickers[2], muse_charm_px(6), 0);
     }
-    muse_watch_picker_activate(s_pickers[0]);
+    muse_charm_picker_activate(s_pickers[0]);
 }
 
 #define PICKER_FIRST_YEAR 2024   /* the clock's floor */
@@ -2922,23 +2918,23 @@ static void build_date_picker(lv_obj_t *tile)
     static const char *const NAMES[] = { "Month", "Day", "Year" };
     struct tm tm = picker_start();
     lv_obj_t *row = picker_page(tile, NAMES, on_date_picked);
-    lv_obj_set_style_pad_column(row, muse_watch_px(6), 0);
+    lv_obj_set_style_pad_column(row, muse_charm_px(6), 0);
     char months[sizeof(MONTHS) / sizeof(MONTHS[0]) * 4] = "";
     for (int i = 0; i < 12; i++) {
         strlcat(months, MONTHS[i], sizeof(months));
         if (i < 11) strlcat(months, "\n", sizeof(months));
     }
-    s_pickers[0] = muse_watch_picker(row, months, true);
+    s_pickers[0] = muse_charm_picker(row, months, true);
     lv_roller_set_selected(s_pickers[0], tm.tm_mon, LV_ANIM_OFF);
-    s_pickers[1] = muse_watch_picker(row, numbers(1, 31, "%d"), true);
+    s_pickers[1] = muse_charm_picker(row, numbers(1, 31, "%d"), true);
     lv_roller_set_selected(s_pickers[1], tm.tm_mday - 1, LV_ANIM_OFF);
-    s_pickers[2] = muse_watch_picker(row, numbers(PICKER_FIRST_YEAR, PICKER_LAST_YEAR, "%d"), false);
+    s_pickers[2] = muse_charm_picker(row, numbers(PICKER_FIRST_YEAR, PICKER_LAST_YEAR, "%d"), false);
     lv_roller_set_selected(s_pickers[2], LV_CLAMP(0, tm.tm_year + 1900 - PICKER_FIRST_YEAR,
                                                   PICKER_LAST_YEAR - PICKER_FIRST_YEAR), LV_ANIM_OFF);
     fit_days(NULL);
     lv_obj_add_event_cb(s_pickers[0], fit_days, LV_EVENT_VALUE_CHANGED, NULL);
     lv_obj_add_event_cb(s_pickers[2], fit_days, LV_EVENT_VALUE_CHANGED, NULL);
-    muse_watch_picker_activate(s_pickers[1]);
+    muse_charm_picker_activate(s_pickers[1]);
 }
 
 static const page_t PICK_DATE = { &s_picker, build_date_picker, &DATE_TIME };
@@ -2977,7 +2973,7 @@ static void on_photo_sw(lv_event_t *e)
 
 /* A drag the slider lost before its release (a card came up, or the list took the touch: PRESS_LOST) saves nothing:
  * the slider goes back to the saved value, and so does what the drag changed live. */
-/* A slider's change is done: the end of a drag, or a step of the watch slider's - or +. */
+/* A slider's change is done: the end of a drag, or a step of the charm slider's - or +. */
 static bool slider_done(lv_event_t *e)
 {
     return lv_event_get_code(e) == LV_EVENT_RELEASED || lv_event_get_code(e) == LV_EVENT_READY;
@@ -3070,11 +3066,11 @@ static void on_tap_sound_sw(lv_event_t *e)
 }
 #endif
 
-/* The mic gain, the live level and how to read it: on Sound, or the watch's Microphone page. */
+/* The mic gain, the live level and how to read it: on Sound, or the charm's Microphone page. */
 static void mic_rows(lv_obj_t *list)
 {
-#if !CONFIG_MUSE_WATCH_UI
-    section(list, "Microphone");   /* the watch: the page's own title */
+#if !CONFIG_MUSE_CHARM_UI
+    section(list, "Microphone");   /* the charm: the page's own title */
 #endif
     s_gain_sl = slider(list, "Mic Gain", 0, MUSE_MIC_GAIN_MAX / 3, muse_settings_mic_gain() / 3, &s_gain_val, on_gain);
 
@@ -3087,12 +3083,12 @@ static void mic_rows(lv_obj_t *list)
     s_mic_val = label(meter, &lv_font_montserrat_16, COLOR_DIM, "");
     lv_obj_align(s_mic_val, LV_ALIGN_TOP_RIGHT, 0, 0);
     s_mic_bar = lv_bar_create(meter);
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
     /* Under the labels, as Wear's LinearProgressIndicator: a 4 dp bar on a SurfaceContainer track. */
-    lv_obj_set_size(s_mic_bar, lv_pct(100), muse_watch_px(4));
+    lv_obj_set_size(s_mic_bar, lv_pct(100), muse_charm_px(4));
     lv_obj_align(s_mic_bar, LV_ALIGN_TOP_MID, 0,
-                 lv_font_get_line_height(lv_obj_get_style_text_font(s_mic_val, 0)) + muse_watch_px(6));
-    muse_theme_set_style_bg_color(s_mic_bar, lv_color_hex(MUSE_WATCH_SURFACE), LV_PART_MAIN);
+                 lv_font_get_line_height(lv_obj_get_style_text_font(s_mic_val, 0)) + muse_charm_px(6));
+    muse_theme_set_style_bg_color(s_mic_bar, lv_color_hex(MUSE_CHARM_SURFACE), LV_PART_MAIN);
 #else
     lv_obj_set_size(s_mic_bar, lv_pct(94), 10);
     lv_obj_align(s_mic_bar, LV_ALIGN_TOP_MID, 0, 26);
@@ -3108,7 +3104,7 @@ static void mic_rows(lv_obj_t *list)
     set_val(s_gain_val, "%d dB", muse_settings_mic_gain() / 3 * 3);
 }
 
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
 static void build_mic_page(lv_obj_t *tile)
 {
     lv_obj_t *list;
@@ -3156,7 +3152,7 @@ static void build_sound_page(lv_obj_t *tile)
                         !muse_vol_muted(muse_settings_speaker_on(), muse_settings_volume()));
         s_vol_sl = slider(list, "Volume", 0, 100, muse_settings_volume(), &s_vol_val, on_volume);
     }
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
     s_mic_row = NULL;
     icon_row(list, MUSE_ICON_MIC, "Microphone", &s_mic_row, on_nav, (void *)&MIC);
 #else
@@ -3211,7 +3207,7 @@ static void tick_sound(void)
 #if CONFIG_MUSE_BOARD_WXM_WG1200
     return;
 #endif
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
     set_val(s_mic_row, "%d dB", muse_settings_mic_gain() / 3 * 3);
 #else
     tick_mic();
@@ -3336,7 +3332,7 @@ static void on_rotation_choice(lv_event_t *e)
     static const char *const PHRASES[] = { "held upright", "turned 90\xc2\xb0 clockwise", "turned upside down",
                                            "turned 90\xc2\xb0 counterclockwise" };
     char prompt[128];
-    snprintf(prompt, sizeof(prompt), "Restart with the watch %s?", PHRASES[q]);
+    snprintf(prompt, sizeof(prompt), "Restart with the charm %s?", PHRASES[q]);
     /* A modal over the Display page, freed with it; the dim layer takes every touch outside the card,
      * and the screen's own overlays (the sleep cover, the passcode) stay above it. */
     s_rot_popup = lv_obj_create(s_rotation);
@@ -3459,7 +3455,7 @@ static void ask_clear_level(lv_event_t *e)
     confirm_action("Clear Offsets?", NULL, "Clear", clear_level);
 }
 
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
 /* A bubble level: the bubble rises toward the higher edge, the tilt's share of LEVEL_RANGE_DEG of the way to the
  * dial's rim, and turns Primary within LEVEL_OK_DEG of flat. Sizes in dp. */
 #define LEVEL_DIAL 136
@@ -3472,7 +3468,7 @@ static lv_obj_t *level_disc(lv_obj_t *parent, int dp, uint32_t color)
 {
     lv_obj_t *o = lv_obj_create(parent);
     lv_obj_remove_style_all(o);
-    lv_obj_set_size(o, muse_watch_px(dp), muse_watch_px(dp));
+    lv_obj_set_size(o, muse_charm_px(dp), muse_charm_px(dp));
     lv_obj_set_style_radius(o, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(o, lv_color_hex(color), 0);
@@ -3485,9 +3481,9 @@ static void level_line(lv_obj_t *dial, bool vertical)
 {
     lv_obj_t *l = lv_obj_create(dial);
     lv_obj_remove_style_all(l);
-    lv_obj_set_size(l, vertical ? muse_watch_px(1) : lv_pct(100), vertical ? lv_pct(100) : muse_watch_px(1));
+    lv_obj_set_size(l, vertical ? muse_charm_px(1) : lv_pct(100), vertical ? lv_pct(100) : muse_charm_px(1));
     lv_obj_set_style_bg_opa(l, LV_OPA_COVER, 0);
-    lv_obj_set_style_bg_color(l, lv_color_hex(MUSE_WATCH_SURFACE_HIGH), 0);
+    lv_obj_set_style_bg_color(l, lv_color_hex(MUSE_CHARM_SURFACE_HIGH), 0);
     lv_obj_center(l);
 }
 
@@ -3510,7 +3506,7 @@ static void on_level_timer(lv_timer_t *t)
     }
     float plane = sqrtf((float)right * right + (float)up * up);
     float deg = atan2f(plane, (float)a.z) * 180.0f / (float)M_PI;
-    float travel = (muse_watch_px(LEVEL_DIAL) - muse_watch_px(LEVEL_BUBBLE)) / 2.0f;
+    float travel = (muse_charm_px(LEVEL_DIAL) - muse_charm_px(LEVEL_BUBBLE)) / 2.0f;
     float r = deg >= LEVEL_RANGE_DEG ? travel : travel * deg / LEVEL_RANGE_DEG;
     int x = plane > 0 ? (int)lroundf(r * right / plane) : 0;
     int y = plane > 0 ? (int)lroundf(-r * up / plane) : 0;
@@ -3518,7 +3514,7 @@ static void on_level_timer(lv_timer_t *t)
         lv_obj_align(s_level_bubble, LV_ALIGN_CENTER, x, y);
     }
     bool level = deg < LEVEL_OK_DEG;
-    lv_color_t bubble = lv_color_hex(level ? MUSE_WATCH_PRIMARY : MUSE_WATCH_OUTLINE);
+    lv_color_t bubble = lv_color_hex(level ? MUSE_CHARM_PRIMARY : MUSE_CHARM_OUTLINE);
     if (!lv_color_eq(lv_obj_get_style_bg_color(s_level_bubble, 0), bubble)) {
         lv_obj_set_style_bg_color(s_level_bubble, bubble, 0);
     }
@@ -3531,18 +3527,18 @@ static void build_level(lv_obj_t *list)
 {
     lv_obj_t *box = lv_obj_create(list);   /* the dial's row: centred, with a gap under it */
     lv_obj_remove_style_all(box);
-    lv_obj_set_size(box, lv_pct(100), muse_watch_px(LEVEL_DIAL + 8));
+    lv_obj_set_size(box, lv_pct(100), muse_charm_px(LEVEL_DIAL + 8));
     lv_obj_remove_flag(box, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
-    s_level_dial = level_disc(box, LEVEL_DIAL, MUSE_WATCH_SURFACE);
+    s_level_dial = level_disc(box, LEVEL_DIAL, MUSE_CHARM_SURFACE);
     lv_obj_align(s_level_dial, LV_ALIGN_TOP_MID, 0, 0);
     level_line(s_level_dial, false);
     level_line(s_level_dial, true);
-    lv_obj_t *ring = level_disc(s_level_dial, LEVEL_BUBBLE + 8, MUSE_WATCH_SURFACE);   /* where level is */
+    lv_obj_t *ring = level_disc(s_level_dial, LEVEL_BUBBLE + 8, MUSE_CHARM_SURFACE);   /* where level is */
     lv_obj_set_style_bg_opa(ring, LV_OPA_TRANSP, 0);
-    lv_obj_set_style_border_width(ring, muse_watch_px(1), 0);
-    lv_obj_set_style_border_color(ring, lv_color_hex(MUSE_WATCH_OUTLINE), 0);
-    s_level_bubble = level_disc(s_level_dial, LEVEL_BUBBLE, MUSE_WATCH_OUTLINE);
-    s_level_angle = label(list, s_font_title, MUSE_WATCH_ON_SURFACE, "");
+    lv_obj_set_style_border_width(ring, muse_charm_px(1), 0);
+    lv_obj_set_style_border_color(ring, lv_color_hex(MUSE_CHARM_OUTLINE), 0);
+    s_level_bubble = level_disc(s_level_dial, LEVEL_BUBBLE, MUSE_CHARM_OUTLINE);
+    s_level_angle = label(list, s_font_title, MUSE_CHARM_ON_SURFACE, "");
     lv_obj_set_style_text_align(s_level_angle, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_width(s_level_angle, lv_pct(100));
     s_level_timer = lv_timer_create(on_level_timer, 50, NULL);   /* the sensor's 20 Hz */
@@ -3552,7 +3548,7 @@ static void build_level(lv_obj_t *list)
 static void build_calibration(lv_obj_t *tile)
 {
     lv_obj_t *list;
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
     s_calibration = page(tile, "Calibrate Motion", true, &list);
     build_level(list);
     s_calibration_status = note(list, "");
@@ -3560,7 +3556,7 @@ static void build_calibration(lv_obj_t *tile)
     button(list, "Clear Offsets", COLOR_DANGER, ask_clear_level, NULL);
 #else
     s_calibration = page(tile, "Motion", true, &list);
-    note(list, "Leave the watch face up on a level surface for one second.");
+    note(list, "Place the charm on a level surface, screen facing up, for one second.");
     button(list, "Calibrate", COLOR_ACCENT, calibrate, NULL);
     s_calibration_status = note(list, "");
     button(list, "Clear Offsets", COLOR_DANGER, ask_clear_level, NULL);
@@ -3576,7 +3572,7 @@ static void build_gestures(lv_obj_t *tile)
     s_gestures = page(tile, "Gestures", true, &list);
 #if CONFIG_MUSE_MOTION_GESTURES
     switch_row(list, "Lift to Wake", muse_settings_lift_wake(), on_lift_sw);
-    switch_row(list, WATCH_OR("Flip to Mute", "Face-Down Quiet"), muse_settings_face_down_quiet(), on_face_quiet_sw);
+    switch_row(list, CHARM_OR("Flip to Mute", "Face-Down Quiet"), muse_settings_face_down_quiet(), on_face_quiet_sw);
 #if CONFIG_MUSE_BOARD_WAVESHARE_S3_216
     row(list, NULL, "Calibrate Motion", NULL, on_nav, (void *)&CALIBRATION);
 #endif
@@ -3654,11 +3650,11 @@ static void tick_sleep(void)
     s_chg_shown = chg;
 }
 
-/* ---------- Watch face (the face picker's own page, never under Display) ---------- */
+/* ---------- Home Screen (the face picker's own page, never under Display) ---------- */
 
 /* The face picker first: Pixel Muse, or the avatar face
  * named after the Muse ("My Muse" until its name is known). Then, only while
- * the avatar face is picked, its Size (the Watch face setting):
+ * the avatar face is picked, its Size (the Home Screen setting):
  * Large or Small, a tap switching between them. On boards with the avatar
  * face (muse_link_face_available). */
 static lv_obj_t *s_face_rows[2], *s_face_checks[2], *s_face_avatar_lbl, *s_face_size, *s_face_size_val;
@@ -3681,7 +3677,7 @@ static void on_face_size(lv_event_t *e)
 static void build_face_page(lv_obj_t *tile)
 {
     lv_obj_t *list;
-    s_facep = page(tile, "Watch Face", true, &list);
+    s_facep = page(tile, "Home Screen", true, &list);
     s_face_rows[0] = choice_row(list, "Pixel Muse", &s_face_checks[0], on_face_choice, (void *)(intptr_t)0);
     char name[48];
     muse_link_face_label(name, sizeof(name));
@@ -3837,19 +3833,19 @@ static void build_pass_page(lv_obj_t *tile)
     s_passp = page(tile, "Passcode", true, &list);
     s_pass_on = s_pass_sw = s_pass_change = s_pass_lock = s_pass_lock_val = NULL;
     if (!muse_passcode_on()) {
-        s_pass_on = icon_row(list, MUSE_ICON_LOCK, WATCH_OR("Set Passcode", "Turn Passcode On"), NULL, on_pass_on, NULL);
+        s_pass_on = icon_row(list, MUSE_ICON_LOCK, CHARM_OR("Set Passcode", "Turn Passcode On"), NULL, on_pass_on, NULL);
         if (!stacked_rows()) {
             muse_settings_ui_card_fit(s_pass_on, s_list_w, 0);   /* a stacked row's label wraps */
         }
         return;
     }
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
     lv_obj_t *c = card(list, true);
-    muse_watch_icon(c, MUSE_WATCH_ICON_LOCK, COLOR_ACCENT);
+    muse_charm_icon(c, MUSE_CHARM_ICON_LOCK, COLOR_ACCENT);
     lv_obj_set_flex_grow(label(c, s_font_label, COLOR_TEXT, "Passcode"), 1);
     s_pass_sw = lv_switch_create(c);
     lv_obj_add_state(s_pass_sw, LV_STATE_CHECKED);
-    muse_watch_switch(c, s_pass_sw);
+    muse_charm_switch(c, s_pass_sw);
     lv_obj_add_event_cb(s_pass_sw, on_pass_sw, LV_EVENT_VALUE_CHANGED, NULL);
 #else
     lv_obj_t *c = card(list, false);
@@ -3874,8 +3870,8 @@ static void build_pass_page(lv_obj_t *tile)
     }
 #endif
     s_pass_lock = icon_row(list, MUSE_ICON_DISPLAY, "Lock", &s_pass_lock_val, on_nav, (void *)&PASS_LOCK);
-#if CONFIG_MUSE_WATCH_UI
-    set_watch_icon(s_pass_lock, MUSE_WATCH_ICON_LOCK);
+#if CONFIG_MUSE_CHARM_UI
+    set_charm_icon(s_pass_lock, MUSE_CHARM_ICON_LOCK);
 #endif
     set_text(s_pass_lock_val, pass_lock_name(muse_passcode_lock_mode()));
     s_pass_change = icon_row(list, MUSE_ICON_TOUCH, fit_label("Change Passcode", "Change Code"), NULL, on_pass_change,
@@ -3884,7 +3880,7 @@ static void build_pass_page(lv_obj_t *tile)
         muse_settings_ui_card_fit(s_pass_change, s_list_w, 0);
     }
     switch_row(list, "Keep Unlocked Near iPhone", muse_settings_keep_unlocked(), on_keep_unlocked_sw);
-    note(list, "Keep the Muse app open. After you unlock the watch, it stays unlocked for up to 4 hours. It locks 1 minute after your iPhone disconnects.");
+    note(list, "Keep the Muse app open. After you unlock the charm, it stays unlocked for up to 4 hours. It locks 1 minute after your iPhone disconnects.");
 }
 
 static void tick_pass(void)
@@ -3945,7 +3941,7 @@ static void build_about_page(lv_obj_t *tile)
 
 static void tick_about(void)
 {
-    set_text(s_about_model, muse_board->name);
+    set_text(s_about_model, CHARM_OR("Amulet", muse_board->name));
     set_text(s_about_fw, esp_app_get_description()->version);
     muse_ble_status_t b;
     muse_ble_status(&b);
@@ -4095,8 +4091,8 @@ static void restart(lv_event_t *e)
 static void on_power_row(lv_event_t *e)
 {
     (void)e;
-#if CONFIG_MUSE_WATCH_OTA
-    if (watch_busy()) return;
+#if CONFIG_MUSE_CHARM_OTA
+    if (charm_busy()) return;
 #endif
     if (muse_board->power_off_battery_only && !muse_state_on_battery_real()) {
         set_text(s_home_power, "Unplug first");
@@ -4108,8 +4104,8 @@ static void on_power_row(lv_event_t *e)
 static void on_restart_row(lv_event_t *e)
 {
     (void)e;
-#if CONFIG_MUSE_WATCH_OTA
-    if (watch_busy()) return;
+#if CONFIG_MUSE_CHARM_OTA
+    if (charm_busy()) return;
 #endif
     confirm_action("Restart?", NULL, "Restart", restart);
 }
@@ -4168,33 +4164,33 @@ static void on_dev_sw(lv_event_t *e)
     }
 }
 
-#if CONFIG_MUSE_WATCH_OTA
+#if CONFIG_MUSE_CHARM_OTA
 static void server_done(const char *address)
 {
-    if (watch_set_server(watch_server_enabled(), address)) {
+    if (charm_set_server(charm_server_enabled(), address)) {
         set_text(s_address, address);
         set_text(s_server_note, "Enter the base URL without the filename.");
     } else {
-        set_text(s_server_note, watch_busy() ? "Update in progress." : "Enter an HTTP or HTTPS server address.");
+        set_text(s_server_note, charm_busy() ? "Update in progress." : "Enter an HTTP or HTTPS server address.");
     }
 }
 
 static void edit_server(lv_event_t *e)
 {
     (void)e;
-    open_text("Server Address", watch_server(), false, WATCH_SERVER_CAP - 1,
+    open_text("Server Address", charm_server(), false, CHARM_SERVER_CAP - 1,
               "http://192.168.1.2:8080", server_done, s_dev);
 }
 
 static void custom_server(lv_event_t *e)
 {
     bool on = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED);
-    if (!watch_set_server(on, watch_server())) {
-        lv_obj_set_state(s_custom_switch, LV_STATE_CHECKED, watch_server_enabled());
-        set_text(s_server_note, watch_busy() ? "Update in progress." : "Couldn't save the server.");
+    if (!charm_set_server(on, charm_server())) {
+        lv_obj_set_state(s_custom_switch, LV_STATE_CHECKED, charm_server_enabled());
+        set_text(s_server_note, charm_busy() ? "Update in progress." : "Couldn't save the server.");
     }
-    lv_obj_set_hidden(s_address_row, !watch_server_enabled());
-    lv_obj_set_hidden(s_server_note, !watch_server_enabled() && !on);
+    lv_obj_set_hidden(s_address_row, !charm_server_enabled());
+    lv_obj_set_hidden(s_server_note, !charm_server_enabled() && !on);
 }
 #endif
 
@@ -4203,15 +4199,15 @@ static void build_dev_page(lv_obj_t *tile)
     lv_obj_t *list;
     s_dev = page(tile, "Developer", true, &list);
     s_dev_tests = NULL;
-    s_dev_sw = switch_row(list, WATCH_OR("Developer", "Developer Mode"), muse_settings_developer(), on_dev_sw);
-#if CONFIG_MUSE_WATCH_OTA
-    s_custom_switch = switch_row(list, "Custom Update Server", watch_server_enabled(), custom_server);
+    s_dev_sw = switch_row(list, CHARM_OR("Developer", "Developer Mode"), muse_settings_developer(), on_dev_sw);
+#if CONFIG_MUSE_CHARM_OTA
+    s_custom_switch = switch_row(list, "Custom Update Server", charm_server_enabled(), custom_server);
     s_address_row = row(list, NULL, "Server Address", &s_address, edit_server, NULL);
-    lv_obj_set_style_text_font(s_address, muse_watch_font(MUSE_WATCH_BODY), 0);
-    set_text(s_address, watch_server());
-    lv_obj_set_hidden(s_address_row, !watch_server_enabled());
+    lv_obj_set_style_text_font(s_address, muse_charm_font(MUSE_CHARM_BODY), 0);
+    set_text(s_address, charm_server());
+    lv_obj_set_hidden(s_address_row, !charm_server_enabled());
     s_server_note = note(list, "Enter the base URL without the filename.");
-    lv_obj_set_hidden(s_server_note, !watch_server_enabled());
+    lv_obj_set_hidden(s_server_note, !charm_server_enabled());
 #endif
     s_dev_heap = dev_row(list, "Free Memory");
     s_dev_up = dev_row(list, "Uptime");
@@ -4227,7 +4223,7 @@ static void build_dev_page(lv_obj_t *tile)
         button(list, "Test Tone", COLOR_ACCENT, on_dev_tone, NULL);
     }
     button(list, "Restart", COLOR_DANGER, on_restart_row, NULL);
-#if !CONFIG_MUSE_WATCH_OTA || CONFIG_MUSE_BENCH_IMAGE
+#if !CONFIG_MUSE_CHARM_OTA || CONFIG_MUSE_BENCH_IMAGE
     note(list, "USB console enabled. Connect only to a trusted computer.");
 #endif
 }
@@ -5008,7 +5004,7 @@ static const page_t SLEEP = { &s_sleep, build_sleep_page, NULL };
 static const page_t FACE = { &s_facep, build_face_page, NULL };
 static const page_t BATTERY = { &s_battery, build_battery_page, NULL };
 static const page_t TALK = { &s_talk, build_talk_page, NULL };
-static const page_t ABOUT = { &s_aboutp, build_about_page, WATCH_OR(&SYSTEM, NULL) };
+static const page_t ABOUT = { &s_aboutp, build_about_page, CHARM_OR(&SYSTEM, NULL) };
 #if CONFIG_MUSE_BOARD_WXM_WG1200
 static const page_t WEATHER = { &s_weather, build_weather_page, NULL };
 static const page_t WEATHERXM = { &s_weatherxm, build_weatherxm_page, NULL };
@@ -5023,7 +5019,7 @@ static void on_camera(lv_event_t *e)
 }
 #endif
 
-#if CONFIG_MUSE_GADGET_BLE_LIVE_CALL && !CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_GADGET_BLE_LIVE_CALL && !CONFIG_MUSE_CHARM_UI
 /* Live call: starts one (back to the face, which shows it) or ends it. */
 static void on_call(lv_event_t *e)
 {
@@ -5061,29 +5057,29 @@ static void build_apps(lv_obj_t *tile)
 static const page_t APPS = { &s_apps_page, build_apps, NULL };
 #endif
 
-#if CONFIG_MUSE_WATCH_OTA
+#if CONFIG_MUSE_CHARM_OTA
 static void check_update(lv_event_t *e)
 {
     (void)e;
-    watch_start(WATCH_CHECK);
+    charm_start(CHARM_CHECK);
 }
 
 static void install_update(lv_event_t *e)
 {
     (void)e;
     go_back();
-    watch_start(WATCH_INSTALL);
+    charm_start(CHARM_INSTALL);
 }
 
 static void confirm_update(lv_event_t *e)
 {
     (void)e;
-    watch_status_t status;
-    watch_status(&status);
-    if (status.phase != WATCH_AVAILABLE || watch_busy()) return;
-    const char *detail = status.bench ? "Enables developer tools and USB commands. The watch will restart." :
+    charm_status_t status;
+    charm_status(&status);
+    if (status.phase != CHARM_AVAILABLE || charm_busy()) return;
+    const char *detail = status.bench ? "Enables developer tools and USB commands. The charm will restart." :
                          strchr(esp_app_get_description()->version, '+') ? "Restarts on official firmware without developer tools." :
-                         "Keep the watch on until it restarts.";
+                         "Keep the charm on until it restarts.";
     confirm_button("Install Update?", detail, "Install", COLOR_ACCENT, install_update);
 }
 
@@ -5091,15 +5087,15 @@ static void boot_previous(lv_event_t *e)
 {
     (void)e;
     go_back();
-    watch_start(WATCH_PREVIOUS);
+    charm_start(CHARM_PREVIOUS);
 }
 
 static void confirm_previous(lv_event_t *e)
 {
     (void)e;
-    watch_status_t status;
-    watch_status(&status);
-    if (!*status.previous || watch_busy()) return;
+    charm_status_t status;
+    charm_status(&status);
+    if (!*status.previous || charm_busy()) return;
     char detail[140];
     snprintf(detail, sizeof(detail), "%s\nKeeps your data.%s", status.previous,
              status.previous_bench ? "\nDeveloper build with USB commands." : "");
@@ -5110,50 +5106,50 @@ static void build_update(lv_obj_t *tile)
 {
     lv_obj_t *list;
     s_update = page(tile, "Software Update", true, &list);
-    lv_obj_set_style_pad_bottom(list, muse_watch_px(16), 0);
+    lv_obj_set_style_pad_bottom(list, muse_charm_px(16), 0);
     s_update_note = wrapped(list, s_font_label, COLOR_TEXT, "");
     s_progress = lv_bar_create(list);
-    lv_obj_set_size(s_progress, lv_pct(90), muse_watch_px(4));
-    lv_obj_set_style_bg_color(s_progress, lv_color_hex(MUSE_WATCH_SURFACE_HIGH), LV_PART_MAIN);
-    lv_obj_set_style_bg_color(s_progress, lv_color_hex(MUSE_WATCH_PRIMARY_DIM), LV_PART_INDICATOR);
+    lv_obj_set_size(s_progress, lv_pct(90), muse_charm_px(4));
+    lv_obj_set_style_bg_color(s_progress, lv_color_hex(MUSE_CHARM_SURFACE_HIGH), LV_PART_MAIN);
+    lv_obj_set_style_bg_color(s_progress, lv_color_hex(MUSE_CHARM_PRIMARY_DIM), LV_PART_INDICATOR);
     lv_obj_set_style_radius(s_progress, LV_RADIUS_CIRCLE, LV_PART_MAIN);
     lv_obj_set_style_radius(s_progress, LV_RADIUS_CIRCLE, LV_PART_INDICATOR);
     lv_obj_set_style_anim_duration(s_progress, 100, 0);
     s_update_build = wrapped(list, s_font_value, COLOR_DIM, "");
-    lv_obj_set_style_pad_bottom(s_update_build, muse_watch_px(8), 0);
+    lv_obj_set_style_pad_bottom(s_update_build, muse_charm_px(8), 0);
     s_install = button(list, "Download & Install", COLOR_TEXT, confirm_update, NULL);
-    lv_obj_set_style_bg_color(s_install, lv_color_hex(MUSE_WATCH_PRIMARY_CONTAINER), 0);
+    lv_obj_set_style_bg_color(s_install, lv_color_hex(MUSE_CHARM_PRIMARY_CONTAINER), 0);
     s_check = button(list, "Check for Update", COLOR_ACCENT, check_update, &s_check_label);
     s_previous = button(list, "Previous Version", COLOR_TEXT, confirm_previous, NULL);
-    s_source = note(list, watch_server_enabled() ? watch_server() : "");
-    lv_obj_set_style_pad_top(s_source, muse_watch_px(6), 0);
+    s_source = note(list, charm_server_enabled() ? charm_server() : "");
+    lv_obj_set_style_pad_top(s_source, muse_charm_px(6), 0);
 }
 
 static void tick_update(void)
 {
-    watch_status_t status;
-    watch_status(&status);
-    bool busy = watch_busy();
+    charm_status_t status;
+    charm_status(&status);
+    bool busy = charm_busy();
     if (busy) lv_display_trigger_activity(NULL);
-    bool writing = status.phase == WATCH_WRITING;
-    bool available = status.phase == WATCH_AVAILABLE;
+    bool writing = status.phase == CHARM_WRITING;
+    bool available = status.phase == CHARM_AVAILABLE;
     char buf[48], build[72];
     const char *version = esp_app_get_description()->version;
     const char *text = "Installed version";
     switch (status.phase) {
-    case WATCH_IDLE: break;
-    case WATCH_CHECKING: text = "Checking for updates..."; break;
-    case WATCH_CURRENT: text = "Up to date"; break;
-    case WATCH_AVAILABLE:
+    case CHARM_IDLE: break;
+    case CHARM_CHECKING: text = "Checking for updates..."; break;
+    case CHARM_CURRENT: text = "Up to date"; break;
+    case CHARM_AVAILABLE:
         text = status.bench ? "Developer build" : "Update available";
         break;
-    case WATCH_WRITING:
+    case CHARM_WRITING:
         snprintf(buf, sizeof(buf), "Downloading %d%%", status.percent);
         text = status.percent == 100 ? "Verifying update..." : buf;
         break;
-    case WATCH_RESTARTING: text = "Restarting..."; break;
-    case WATCH_FAILED:
-        if (status.action != WATCH_ERASE && status.action != WATCH_RESET_PREFS) {
+    case CHARM_RESTARTING: text = "Restarting..."; break;
+    case CHARM_FAILED:
+        if (status.action != CHARM_ERASE && status.action != CHARM_RESET_PREFS) {
             text = status.message;
             version = "";
         }
@@ -5167,34 +5163,34 @@ static void tick_update(void)
     bool was_writing = !lv_obj_is_hidden(s_progress);
     if (writing != was_writing) {
         lv_obj_set_hidden(s_progress, !writing);
-        lv_obj_set_style_pad_top(s_update_note, writing ? muse_watch_px(38) : 0, 0);
-        lv_obj_set_style_pad_bottom(s_update_note, writing ? muse_watch_px(6) : 0, 0);
-        lv_obj_set_style_pad_top(s_update_build, writing ? muse_watch_px(6) : 0, 0);
+        lv_obj_set_style_pad_top(s_update_note, writing ? muse_charm_px(38) : 0, 0);
+        lv_obj_set_style_pad_bottom(s_update_note, writing ? muse_charm_px(6) : 0, 0);
+        lv_obj_set_style_pad_top(s_update_build, writing ? muse_charm_px(6) : 0, 0);
     }
     if (writing && lv_bar_get_value(s_progress) != status.percent)
         lv_bar_set_value(s_progress, status.percent, LV_ANIM_ON);
     set_text(s_update_note, text);
     set_text(s_update_build, version);
-    set_text(s_check_label, status.phase == WATCH_FAILED ? "Try Again" :
-             status.phase == WATCH_IDLE ? "Check for Update" : "Check Again");
+    set_text(s_check_label, status.phase == CHARM_FAILED ? "Try Again" :
+             status.phase == CHARM_IDLE ? "Check for Update" : "Check Again");
     lv_obj_set_hidden(s_install, busy || !available);
     lv_obj_set_hidden(s_check, busy);
     lv_obj_set_hidden(s_previous, busy || !*status.previous);
-    lv_obj_set_hidden(s_source, busy || !watch_server_enabled());
+    lv_obj_set_hidden(s_source, busy || !charm_server_enabled());
 }
 
 static void reset_preferences(lv_event_t *e)
 {
     (void)e;
     go_back();
-    watch_start(WATCH_RESET_PREFS);
+    charm_start(CHARM_RESET_PREFS);
 }
 
 static void confirm_preferences(lv_event_t *e)
 {
     (void)e;
-    if (!watch_busy())
-        confirm_action("Reset Preferences?", "Resets settings to defaults. Keeps accounts, passcode, Wi-Fi, apps and files.",
+    if (!charm_busy())
+        confirm_action("Reset Preferences?", "Restores defaults. Keeps accounts, passcode, saved networks, apps and files.",
                        "Reset", reset_preferences);
 }
 
@@ -5208,12 +5204,12 @@ static void hold_erase(lv_event_t *e)
         start = lv_tick_get();
         break;
     case LV_EVENT_PRESSING:
-        if (!start || s_current != s_confirm || watch_busy()) return;
+        if (!start || s_current != s_confirm || charm_busy()) return;
         uint32_t elapsed = lv_tick_elaps(start);
         if (elapsed >= 3000) {
             start = 0;
             go_back();
-            watch_start(WATCH_ERASE);
+            charm_start(CHARM_ERASE);
         } else {
             char text[32];
             snprintf(text, sizeof(text), "Keep holding (%u)", 3 - (unsigned)(elapsed / 1000));
@@ -5234,13 +5230,13 @@ static void hold_erase(lv_event_t *e)
 static void confirm_erase(lv_event_t *e)
 {
     (void)e;
-    if (watch_busy()) return;
+    if (charm_busy()) return;
 #if CONFIG_MUSE_BENCH_IMAGE
-    set_text(s_reset_note, "Switch to official firmware to erase this watch.");
+    set_text(s_reset_note, "Switch to official firmware to erase this charm.");
 #else
     lv_obj_t *list, *label;
     s_confirm_parent = s_current;
-    s_confirm = page(s_tile, "Erase This Watch?", true, &list);
+    s_confirm = page(s_tile, "Erase This Charm?", true, &list);
     note(list, "Deletes your data, SDK token and previous version.");
     button(list, "Cancel", COLOR_TEXT, on_back, NULL);
     lv_obj_t *hold = button(list, "Hold to Erase (3 s)", COLOR_DANGER, NULL, &label);
@@ -5262,18 +5258,18 @@ static const page_t UPDATE = { &s_update, build_update, &SYSTEM };
 static const page_t RESET_OPTIONS = { &s_reset, build_reset, &SYSTEM };
 #endif
 
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
 static void build_system(lv_obj_t *tile)
 {
     lv_obj_t *list;
     s_system = page(tile, "System", true, &list);
-    set_watch_icon(icon_row(list, MUSE_ICON_DISPLAY, "Date & Time", &s_home_date, on_nav, (void *)&DATE_TIME),
-                   MUSE_WATCH_ICON_SCHEDULE);
-#if CONFIG_MUSE_WATCH_OTA
+    set_charm_icon(icon_row(list, MUSE_ICON_DISPLAY, "Date & Time", &s_home_date, on_nav, (void *)&DATE_TIME),
+                   MUSE_CHARM_ICON_SCHEDULE);
+#if CONFIG_MUSE_CHARM_OTA
     s_update_row = row(list, LV_SYMBOL_REFRESH, "Software Update", NULL, on_nav, (void *)&UPDATE);
 #endif
     icon_row(list, MUSE_ICON_INFO, "About", &s_home_about, on_nav, (void *)&ABOUT);
-#if CONFIG_MUSE_WATCH_OTA
+#if CONFIG_MUSE_CHARM_OTA
     s_reset_row = row(list, LV_SYMBOL_TRASH, "Reset Options", NULL, on_nav, (void *)&RESET_OPTIONS);
 #endif
     if (muse_board->power_off) {
@@ -5284,7 +5280,7 @@ static void build_system(lv_obj_t *tile)
 
 static const page_t SYSTEM = { &s_system, build_system, NULL };
 
-/* Wear OS's order: connections, the watch, security and battery, then System; each row left out when the board
+/* Wear OS's order: connections, the charm, security and battery, then System; each row left out when the board
  * lacks it. */
 static void home_rows(lv_obj_t *list)
 {
@@ -5295,8 +5291,8 @@ static void home_rows(lv_obj_t *list)
 #endif
     icon_row(list, MUSE_ICON_BLUETOOTH, "Bluetooth", &s_home_ble, on_nav, (void *)&BLE);
     icon_row(list, MUSE_ICON_HOME, "Muse", &s_home_muse, on_nav, (void *)&MUSE);
-    s_home_face = icon_row(list, MUSE_ICON_DISPLAY, "Watch Face", NULL, on_nav, (void *)&FACE);
-    set_watch_icon(s_home_face, MUSE_WATCH_ICON_WATCH);
+    s_home_face = icon_row(list, MUSE_ICON_DISPLAY, "Home Screen", NULL, on_nav, (void *)&FACE);
+    set_charm_icon(s_home_face, MUSE_CHARM_ICON_HOME_SCREEN);
     lv_obj_set_flag(s_home_face, LV_OBJ_FLAG_HIDDEN, !muse_link_face_available());
     icon_row(list, MUSE_ICON_DISPLAY, "Display", &s_home_sleep, on_nav, (void *)&SLEEP);
     s_home_sound = NULL;
@@ -5316,13 +5312,13 @@ static void home_rows(lv_obj_t *list)
         icon_row(list, MUSE_ICON_VIDEOCAM, "Phone Camera", &s_home_camera, on_camera, NULL);
     }
 #endif
-    set_watch_icon(icon_row(list, MUSE_ICON_INFO, "System", NULL, on_nav, (void *)&SYSTEM), MUSE_WATCH_ICON_SETTINGS);
+    set_charm_icon(icon_row(list, MUSE_ICON_INFO, "System", NULL, on_nav, (void *)&SYSTEM), MUSE_CHARM_ICON_SETTINGS);
     s_home_dev = icon_row(list, MUSE_ICON_DEVELOPER, "Developer", NULL, on_nav, (void *)&DEV);
     lv_obj_set_flag(s_home_dev, LV_OBJ_FLAG_HIDDEN, !muse_settings_developer());
 }
 #endif
 
-/* The rows in this order, each left out when the board lacks it (the watch UI: home_rows):
+/* The rows in this order, each left out when the board lacks it (the charm UI: home_rows):
  * Live call, Sound, Display, Passcode, Talk, Battery, Bluetooth, Wi-Fi, Muse, About,
  * Power off, Developer. Sound is left out with no speaker and no mic
  * (screen_only(): the brightness is on Display); with CONFIG_MUSE_APP_VIEW,
@@ -5332,7 +5328,7 @@ static void build_home(lv_obj_t *tile)
     lv_obj_t *list;
     s_home = page(tile, "Settings", false, &list);
     s_home_list = list;
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
     home_rows(list);
 #else
 #if CONFIG_MUSE_BOARD_WXM_WG1200
@@ -5349,10 +5345,10 @@ static void build_home(lv_obj_t *tile)
         icon_row(list, MUSE_ICON_VOLUME_UP, "Sound", &s_home_sound, on_nav, (void *)&SOUND);
     }
     /* The face picker's own row, before Display (never under it),
-     * with the Display icon (the Watch face row); only where the gadget
+     * with the Display icon (the Home Screen row); only where the gadget
      * has more than one face (shown by tick_home once the avatar face is).
      * No value: a face's name doesn't fit beside the label on a grown list. */
-    s_home_face = icon_row(list, MUSE_ICON_DISPLAY, "Watch Face", NULL, on_nav, (void *)&FACE);
+    s_home_face = icon_row(list, MUSE_ICON_DISPLAY, "Home Screen", NULL, on_nav, (void *)&FACE);
     lv_obj_set_flag(s_home_face, LV_OBJ_FLAG_HIDDEN, !muse_link_face_available());
     icon_row(list, MUSE_ICON_DISPLAY, "Display", &s_home_sleep, on_nav, (void *)&SLEEP);
 #if CONFIG_MUSE_UI_THEME
@@ -5398,12 +5394,12 @@ static void build_home(lv_obj_t *tile)
 #endif
 }
 
-/* About's version, and on the watch Date & Time's date (its System page), else the IP under Settings' rows (the
- * watch shows it in the network's details). */
+/* About's version, and on the charm Date & Time's date (its System page), else the IP under Settings' rows (the
+ * charm shows it in the network's details). */
 static void tick_system(void)
 {
     set_text(s_home_about, esp_app_get_description()->version);
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
     struct tm tm;
     char date[24] = "";
     if (muse_clock_local(&tm)) {
@@ -5511,7 +5507,7 @@ static void tick_home(void)
         }
     }
 #endif
-#if !CONFIG_MUSE_WATCH_UI
+#if !CONFIG_MUSE_CHARM_UI
     tick_system();   /* its rows are on Settings itself */
 #endif
 }
@@ -5539,7 +5535,7 @@ static const char *const BENCH_PAGES[][2] = {
     { "bluetooth", "bluetooth" }, { "sound", "sound" },    { "sleep", "display" }, { "display", "display" },
     { "battery", "battery" },  { "talk", "talk" },         { "about", "about" }, { "developer", "developer" },
     { "passcode", "passcode" }, { "watchface", "watchface" }, { "tests", "tests" }, { "vibration", "vibration" },
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
     { "datetime", "datetime" },
 #endif
 #if CONFIG_MUSE_UI_THEME
@@ -5638,18 +5634,18 @@ void muse_settings_ui_tick(bool visible)
         tick_muse();
     } else if (s_current == s_ble) {
         tick_ble();
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
     } else if (s_current == s_system) {
         tick_system();
-#if CONFIG_MUSE_WATCH_OTA
+#if CONFIG_MUSE_CHARM_OTA
     } else if (s_current == s_update) {
         tick_update();
     } else if (s_current == s_reset) {
-        watch_status_t status;
-        watch_status(&status);
-        if (status.phase == WATCH_FAILED && (status.action == WATCH_RESET_PREFS || status.action == WATCH_ERASE))
+        charm_status_t status;
+        charm_status(&status);
+        if (status.phase == CHARM_FAILED && (status.action == CHARM_RESET_PREFS || status.action == CHARM_ERASE))
             set_text(s_reset_note, status.message);
-        if (status.phase == WATCH_RESTARTING) set_text(s_reset_note, "Restarting...");
+        if (status.phase == CHARM_RESTARTING) set_text(s_reset_note, "Restarting...");
 #endif
     } else if (s_current == s_date_time) {
         tick_date_time();
@@ -5662,7 +5658,7 @@ void muse_settings_ui_tick(bool visible)
 #endif
     } else if (s_current == s_sound) {
         tick_sound();
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
     } else if (s_current == s_micp) {
         tick_mic();
 #endif
@@ -5681,7 +5677,7 @@ void muse_settings_ui_tick(bool visible)
 #if CONFIG_MUSE_MOTION_GESTURES && CONFIG_MUSE_BOARD_WAVESHARE_S3_216
     } else if (s_current == s_calibration) {
         set_text(s_calibration_status, muse_motion_calibration_status());
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
         lv_timer_resume(s_level_timer);
 #endif
 #endif
@@ -5716,7 +5712,7 @@ void muse_settings_ui_open(const char *name)
         { "sound", &SOUND }, { "display", &SLEEP }, { "talk", &TALK }, { "battery", &BATTERY },
         { "bluetooth", &BLE }, { "wifi", &WIFI }, { "muse", &MUSE }, { "about", &ABOUT }, { "developer", &DEV },
         { "passcode", &PASS }, { "watchface", &FACE },
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
         { "datetime", &DATE_TIME }, { "system", &SYSTEM }, { "microphone", &MIC },
 #endif
 #if CONFIG_MUSE_UI_THEME
@@ -5755,7 +5751,7 @@ void muse_settings_ui_open(const char *name)
 
 void muse_settings_ui_enter(void)
 {
-    muse_watch_slide_in(s_current, LV_DIR_RIGHT);
+    muse_charm_slide_in(s_current, LV_DIR_RIGHT);
 }
 
 void muse_settings_ui_go_home(void)
@@ -5766,7 +5762,7 @@ void muse_settings_ui_go_home(void)
     if (s_home && s_current != s_home) {
         show(s_home);
     }
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
     if (s_home_list) lv_obj_scroll_to_y(s_home_list, 0, LV_ANIM_OFF);
 #endif
 }
@@ -5778,7 +5774,7 @@ void muse_settings_ui_go_home(void)
  * (the bench's tap=set.<name>, the simulator's press=<name>). */
 static lv_obj_t *named(const char *what)
 {
-#if CONFIG_MUSE_WATCH_OTA
+#if CONFIG_MUSE_CHARM_OTA
     if (!strcmp(what, "update")) return s_current == s_system ? s_update_row : NULL;
     if (!strcmp(what, "reset")) return s_current == s_system ? s_reset_row : NULL;
     if (!strcmp(what, "update.check")) return s_current == s_update ? s_check : NULL;
@@ -5810,7 +5806,7 @@ static lv_obj_t *named(const char *what)
     if (!strcmp(what, "tests.image")) return s_tests_img;
     /* Settings > Passcode: the row, Turn on, the switch, Change, Lock and its two choices. */
     if (!strcmp(what, "passcode")) return s_home_pass;
-    /* Settings > Watch face: the row, Pixel Muse, the avatar face and its Size. */
+    /* Settings > Home Screen: the row, Pixel Muse, the avatar face and its Size. */
     if (!strcmp(what, "watchface")) return s_home_face;
     if (!strcmp(what, "face.pixel")) return s_facep ? s_face_rows[0] : NULL;
     if (!strcmp(what, "face.avatar")) return s_facep ? s_face_rows[1] : NULL;
@@ -5922,9 +5918,9 @@ const char *muse_settings_ui_page_name(void)
         { s_text, "text" }, { s_talk, "talk" }, { s_aboutp, "about" }, { s_dev, "developer" },
         { s_tests, "tests" }, { s_vib, "vibration" }, { s_passp, "passcode" }, { s_pass_lockp, "passcode_lock" },
         { s_facep, "watchface" }, { s_proxy, "proxy" },
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
         { s_date_time, "datetime" }, { s_sync_from, "syncfrom" }, { s_zones, "timezone" }, { s_region, "cities" }, { s_picker, "picker" }, { s_system, "system" }, { s_micp, "microphone" },
-#if CONFIG_MUSE_WATCH_OTA
+#if CONFIG_MUSE_CHARM_OTA
         { s_update, "update" }, { s_reset, "reset" },
 #endif
 #endif

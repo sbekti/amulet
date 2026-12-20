@@ -1,7 +1,7 @@
 #pragma once
 
 /*
- * The status bar (CONFIG_MUSE_WATCH_UI), iOS's: a row at a screen's top right, always Wi-Fi (its bars), the phone's
+ * The status bar (CONFIG_MUSE_CHARM_UI), iOS's: a row at a screen's top right, always Wi-Fi (its bars), the phone's
  * Bluetooth link and the battery, and, only while they apply, the speaker muted and Muse unreachable. LVGL task.
  */
 

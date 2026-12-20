@@ -14,7 +14,19 @@ See the License for the specific language governing permissions and
 limitations under the License.
 -->
 
-# Muse Gadgets
+# Amulet
+
+Amulet is independent firmware for a pocket-sized charm built on the Waveshare ESP32-S3-Touch-AMOLED-2.16. It connects to the Muse app and runs small offline apps, including Pomodoro.
+
+- [Hardware and controls](esp32/devices/waveshare-s3-216.md)
+- [Installation, signed updates and recovery](tools/amulet/OTA.md)
+- [Development and testing](AGENTS.md)
+
+For an existing Amulet installation, open **Settings → System → Software Update**. For development, run `tools/amulet/amulet setup`, then `tools/amulet/amulet doctor`. A signed build requires a matching private key.
+
+## Upstream Muse Gadgets SDK
+
+Amulet builds on Meta's Muse Gadget SDK. The following sections describe the upstream project and its other supported devices.
 
 <p align="center">
   <picture>

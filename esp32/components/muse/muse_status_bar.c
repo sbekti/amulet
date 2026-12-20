@@ -10,7 +10,7 @@
 #include "muse_settings.h"
 #include "muse_state.h"
 #include "muse_vol_show.h"
-#include "muse_watch_ui.h"
+#include "muse_charm_ui.h"
 #include "muse_wifi.h"
 
 #define GAP 6              /* dp between icons */
@@ -27,8 +27,8 @@ enum { MUTED, MUSE, BLE, WIFI, PCT, BATTERY, BOLT, PLUG };
 static lv_obj_t *icon(lv_obj_t *bar, const char *glyph)
 {
     lv_obj_t *l = lv_label_create(bar);
-    lv_obj_set_style_text_font(l, muse_watch_status_font(), 0);
-    lv_obj_set_style_text_color(l, lv_color_hex(MUSE_WATCH_ON_SURFACE), 0);
+    lv_obj_set_style_text_font(l, muse_charm_status_font(), 0);
+    lv_obj_set_style_text_color(l, lv_color_hex(MUSE_CHARM_ON_SURFACE), 0);
     lv_obj_remove_flag(l, LV_OBJ_FLAG_CLICKABLE);
     lv_label_set_text(l, glyph);
     return l;
@@ -44,40 +44,40 @@ static void shown(lv_obj_t *obj, bool show)
 static void build_battery(lv_obj_t *bar)
 {
     lv_obj_t *pct = lv_label_create(bar);
-    muse_watch_text(pct, MUSE_WATCH_SECONDARY);
+    muse_charm_text(pct, MUSE_CHARM_SECONDARY);
     lv_obj_set_style_translate_y(pct, 0, 0);   /* centred by the row, as the icons are */
-    lv_obj_set_style_text_color(pct, lv_color_hex(MUSE_WATCH_ON_SURFACE), 0);
+    lv_obj_set_style_text_color(pct, lv_color_hex(MUSE_CHARM_ON_SURFACE), 0);
     lv_label_set_text(pct, "");
 
-    int stroke = muse_watch_px(1);
+    int stroke = muse_charm_px(1);
     lv_obj_t *battery = lv_obj_create(bar);
     lv_obj_remove_style_all(battery);
-    lv_obj_set_size(battery, muse_watch_px(BATTERY_W), muse_watch_px(BATTERY_H));
+    lv_obj_set_size(battery, muse_charm_px(BATTERY_W), muse_charm_px(BATTERY_H));
     lv_obj_set_style_border_width(battery, stroke, 0);
-    lv_obj_set_style_border_color(battery, lv_color_hex(MUSE_WATCH_ON_SURFACE), 0);
+    lv_obj_set_style_border_color(battery, lv_color_hex(MUSE_CHARM_ON_SURFACE), 0);
     lv_obj_set_style_border_opa(battery, LV_OPA_50, 0);
-    lv_obj_set_style_radius(battery, muse_watch_px(3), 0);
+    lv_obj_set_style_radius(battery, muse_charm_px(3), 0);
     lv_obj_set_style_pad_all(battery, stroke, 0);
     lv_obj_remove_flag(battery, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_flag(battery, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
-    lv_obj_set_style_margin_right(battery, muse_watch_px(1) + stroke, 0);   /* room for the nub */
+    lv_obj_set_style_margin_right(battery, muse_charm_px(1) + stroke, 0);   /* room for the nub */
     lv_obj_t *fill = lv_obj_create(battery);
     lv_obj_remove_style_all(fill);
     lv_obj_set_height(fill, lv_pct(100));
-    lv_obj_set_style_radius(fill, muse_watch_px(2), 0);
+    lv_obj_set_style_radius(fill, muse_charm_px(2), 0);
     lv_obj_set_style_bg_opa(fill, LV_OPA_COVER, 0);
     lv_obj_remove_flag(fill, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_t *nub = lv_obj_create(battery);   /* outside the outline, on its right */
     lv_obj_remove_style_all(nub);
     lv_obj_add_flag(nub, LV_OBJ_FLAG_IGNORE_LAYOUT);
-    lv_obj_set_size(nub, muse_watch_px(1) + stroke, muse_watch_px(4));
+    lv_obj_set_size(nub, muse_charm_px(1) + stroke, muse_charm_px(4));
     lv_obj_set_style_radius(nub, stroke, 0);
     lv_obj_set_style_bg_opa(nub, LV_OPA_50, 0);
-    lv_obj_set_style_bg_color(nub, lv_color_hex(MUSE_WATCH_ON_SURFACE), 0);
-    lv_obj_align(nub, LV_ALIGN_RIGHT_MID, muse_watch_px(1) + 2 * stroke, 0);
+    lv_obj_set_style_bg_color(nub, lv_color_hex(MUSE_CHARM_ON_SURFACE), 0);
+    lv_obj_align(nub, LV_ALIGN_RIGHT_MID, muse_charm_px(1) + 2 * stroke, 0);
 
-    icon(bar, MUSE_WATCH_ICON_BOLT);
-    icon(bar, MUSE_WATCH_ICON_POWER);   /* no battery: on USB power */
+    icon(bar, MUSE_CHARM_ICON_BOLT);
+    icon(bar, MUSE_CHARM_ICON_POWER);   /* no battery: on USB power */
 }
 
 static void tick_battery(lv_obj_t *bar)
@@ -103,7 +103,7 @@ static void tick_battery(lv_obj_t *bar)
     if (lv_obj_get_width(fill) != w) {
         lv_obj_set_width(fill, w);
     }
-    uint32_t color = p.charging ? CHARGING : !p.usb && pct <= BATTERY_LOW ? MUSE_WATCH_ERROR : MUSE_WATCH_ON_SURFACE;
+    uint32_t color = p.charging ? CHARGING : !p.usb && pct <= BATTERY_LOW ? MUSE_CHARM_ERROR : MUSE_CHARM_ON_SURFACE;
     if (!lv_color_eq(lv_obj_get_style_bg_color(fill, 0), lv_color_hex(color))) {
         lv_obj_set_style_bg_color(fill, lv_color_hex(color), 0);
     }
@@ -120,7 +120,7 @@ static void tick(lv_obj_t *bar)
     lv_obj_t *ble_l = lv_obj_get_child(bar, BLE);
     muse_ble_status_t ble;
     muse_ble_status(&ble);
-    const char *glyph = muse_passcode_trusted() ? MUSE_WATCH_ICON_PHONELINK_LOCK : MUSE_WATCH_ICON_BLUETOOTH;
+    const char *glyph = muse_passcode_trusted() ? MUSE_CHARM_ICON_PHONELINK_LOCK : MUSE_CHARM_ICON_BLUETOOTH;
     if (strcmp(lv_label_get_text(ble_l), glyph)) {
         lv_label_set_text(ble_l, glyph);
     }
@@ -132,7 +132,7 @@ static void tick(lv_obj_t *bar)
     if (muse_home_wifi_build()) {
         muse_wifi_status_t w;
         muse_wifi_status(&w);
-        muse_watch_wifi_bars_set(lv_obj_get_child(bar, WIFI), w.state == MUSE_WIFI_CONNECTED ? muse_watch_wifi_level(w.rssi)
+        muse_charm_wifi_bars_set(lv_obj_get_child(bar, WIFI), w.state == MUSE_WIFI_CONNECTED ? muse_charm_wifi_level(w.rssi)
                                                                : w.state == MUSE_WIFI_OFF   ? -1
                                                                                             : 0);
     }
@@ -156,16 +156,16 @@ lv_obj_t *muse_status_bar_create(lv_obj_t *parent, int mid)
     lv_obj_set_size(bar, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(bar, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(bar, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(bar, muse_watch_px(GAP), 0);
+    lv_obj_set_style_pad_column(bar, muse_charm_px(GAP), 0);
     lv_obj_remove_flag(bar, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_flag(bar, LV_OBJ_FLAG_IGNORE_LAYOUT);
-    lv_obj_align(bar, LV_ALIGN_TOP_RIGHT, -muse_watch_px(MUSE_WATCH_INSET_SIDE),
-                 mid - lv_font_get_line_height(muse_watch_status_font()) / 2);
+    lv_obj_align(bar, LV_ALIGN_TOP_RIGHT, -muse_charm_px(MUSE_CHARM_INSET_SIDE),
+                 mid - lv_font_get_line_height(muse_charm_status_font()) / 2);
 
-    icon(bar, MUSE_WATCH_ICON_VOLUME_OFF);
-    lv_obj_set_style_text_color(icon(bar, MUSE_WATCH_ICON_CLOUD_OFF), lv_color_hex(MUSE_WATCH_ERROR), 0);
-    icon(bar, MUSE_WATCH_ICON_BLUETOOTH);
-    lv_obj_t *wifi = muse_watch_wifi_bars(bar, muse_watch_status_font(), MUSE_WATCH_ON_SURFACE);
+    icon(bar, MUSE_CHARM_ICON_VOLUME_OFF);
+    lv_obj_set_style_text_color(icon(bar, MUSE_CHARM_ICON_CLOUD_OFF), lv_color_hex(MUSE_CHARM_ERROR), 0);
+    icon(bar, MUSE_CHARM_ICON_BLUETOOTH);
+    lv_obj_t *wifi = muse_charm_wifi_bars(bar, muse_charm_status_font(), MUSE_CHARM_ON_SURFACE);
     lv_obj_set_flag(wifi, LV_OBJ_FLAG_HIDDEN, !muse_home_wifi_build());
     build_battery(bar);
     tick(bar);

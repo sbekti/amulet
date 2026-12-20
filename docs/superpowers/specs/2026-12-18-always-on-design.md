@@ -1,6 +1,6 @@
 # Always-on dim look: design
 
-Part 2 of 3 for the Waveshare ESP32-S3-Touch-AMOLED-2.16 profile (`sdkconfig.xiaomuse`). Part 1 put
+Part 2 of 3 for the Waveshare ESP32-S3-Touch-AMOLED-2.16 profile (`sdkconfig.amulet`). Part 1 put
 WebAssembly apps and the apps list on the board (`CONFIG_MUSE_APPS_NAV`). Part 3, a Pomodoro app, is
 the first app to use what this part adds.
 
@@ -16,7 +16,7 @@ and the system shifts the picture a few pixels from time to time
 (https://developer.android.com/training/wearables/views/always-on,
 https://developer.samsung.com/galaxy-watch-design/watch-face/states.html). Garmin's AMOLED watches allow
 about 10 % lit and update once a minute (https://forums.garmin.com/developer/connect-iq/b/news-announcements/posts/changes-to-watch-face-low--and-high-power-modes).
-Apple Watch dims and updates about once a minute (https://support.apple.com/HT210428).
+Apple Charm dims and updates about once a minute (https://support.apple.com/HT210428).
 
 ## Goals
 
@@ -60,7 +60,7 @@ The work has failed, even if it runs, if:
   app the screen went dark (its `on_frame` stops) or came back. The API is `sdk/api/api.json`, from
   which `gadget.h`, `REFERENCE.md` and `api.capabilities.json` are generated (`gen_api.py`).
 - **Reusable work:** the uncommitted idle-face change, saved at
-  `~/Projects/worklogs/xiaomuse-m5-burn-in.patch`. It has a pixel walk (`muse_orbit_core.c`: a 5 × 5 px
+  `~/Projects/worklogs/amulet-m5-burn-in.patch`. It has a pixel walk (`muse_orbit_core.c`: a 5 × 5 px
   square, one pixel a step, 16 steps, mean zero, host-tested) and the home screen's idle look
   (`muse_home_set_idle`: the Speaker and Call buttons and the hold region hidden).
 
@@ -154,7 +154,7 @@ app is back, as after unlocking over an app today.
 ### Gate and other boards
 
 All of it is behind a new option, `CONFIG_MUSE_AMBIENT`, which depends on `CONFIG_MUSE_APPS_NAV`, and
-is on in `sdkconfig.xiaomuse` only. Off, everything behaves as today, including `sys_keep_awake`.
+is on in `sdkconfig.amulet` only. Off, everything behaves as today, including `sys_keep_awake`.
 `sys_ambient` exists in the API on every board; where the option is off it's accepted and does nothing.
 
 ## Testing
@@ -162,7 +162,7 @@ is on in `sdkconfig.xiaomuse` only. Off, everything behaves as today, including 
 - **Host:** the pixel walk (from the saved patch's `test_orbit.py`); the rule that picks dim, dark or
   lit from the inputs (app open, opted in, keep-awake, home held, timeout), as plain C with a table of
   cases.
-- **Device (`xm hil`),** with a short sleep timeout set by `>sleep=` and restored:
+- **Device (`amulet hil`),** with a short sleep timeout set by `>sleep=` and restored:
   - A bench app that opts in goes dim at the timeout: minimum brightness, `EV_SCREEN` 2 seen by the
     app, the root moved by one pixel after a minute; a touch brings it back lit, and that touch
     reaches no control.
@@ -170,10 +170,10 @@ is on in `sdkconfig.xiaomuse` only. Off, everything behaves as today, including 
   - A keep-awake app that hasn't opted in shows the system clock at the timeout.
   - The home screen held by "Never" goes dim with the idle look, and back on a touch.
   - Locked while dim: a touch shows the keypad.
-- The bench app is a small test app in `tools/xiaomuse/hil/apps/`, built by `xm app`.
+- The bench app is a small test app in `tools/amulet/hil/apps/`, built by `amulet app`.
 - A console word reports the state (`>ambient`: lit, dim or dark, the reason, the walk's offset,
   brightness), for the tests and for debugging.
-- The full `xm hil` suite passes twice.
+- The full `amulet hil` suite passes twice.
 
 ## Left to the builder
 

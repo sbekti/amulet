@@ -1,0 +1,44 @@
+# Charm firmware
+
+This flow targets the Waveshare S3 AMOLED 2.16 with the 16 MiB Muse partition table. Open **Settings → System → Software Update** on Wi-Fi. Check first, then choose **Download & Install**. Connect USB or charge to 30% before installing.
+
+Checks read the image description and close the connection. Installation checks the version, size, board and ELF identity again. ESP-IDF verifies the signature in the inactive slot before activation. A failed download can erase the previous version, but the running version stays bootable.
+
+A new version starts as a trial. It confirms itself once settings load, input starts and the first frame reaches the display, with no network needed. If the charm resets before that, the bootloader returns to the previous version. A confirmed version stays selected across restarts.
+
+## Publish
+
+1. Set a stable X.Y.Z in `esp32/version.txt`. Merge the reviewed commit into `main`.
+2. Push a matching vX.Y.Z tag on that commit. The [workflow](../../.github/workflows/amulet-release.yml) checks ancestry, version and release order. It builds without device credentials, then signs in the `firmware-release` environment using `AMULET_SIGNING_KEY`.
+3. Check the public [latest asset](https://github.com/sbekti/amulet/releases/latest/download/amulet-s3-216.bin). Publish fixes under a higher version. Avoid unrelated stable releases because the charm follows GitHub's latest release.
+
+Only the signed application belongs in the release. Keep the RSA-3072 private key outside the checkout with a protected offline backup. Protect release tags and the signing environment. Anyone with the key can authorize firmware. These builds use [ESP-IDF signed updates without hardware Secure Boot](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/security/secure-boot-v2.html). Physical USB reflashing remains possible.
+
+## Local development
+
+Run `tools/amulet/amulet ota` with Docker and the matching key at `~/.config/amulet/signing.pem`. `amulet build` only builds and signs; `amulet flash` also installs over USB into the slot the charm isn't running. The image is `esp32/build-amulet-bench/amulet-s3-216.bin`, and `amulet ota` serves only that file on port 8080. Use a trusted LAN. Bench images enable automation and USB commands.
+
+Tap the firmware version five times in **System → About** to reveal **Settings → Developer**. Turn on **Custom Update Server** and enter the printed base URL, including the scheme and port. The charm adds the filename. Other servers can use HTTP or trusted HTTPS and must return the binary with a Content-Length. Use HTTP only for development. The signature check still applies.
+
+Turn off the custom server or Developer to use GitHub again. A bench build can return to an official version even when its version number is lower. An official build only offers newer official versions on GitHub.
+
+If the charm cannot connect, check that its Wi-Fi network can reach the computer on TCP port 8080. A phone or computer on another subnet may have different access. A successful check appears as a GET in the server terminal.
+
+## First installation and recovery
+
+Back up flash privately. Check the board, partition table and active slot. An older image with an embedded SDK token needs its token provisioned once through the existing USB SDK token console. Keep credentials out of shell arguments and logs.
+
+On a compatible dual-slot charm with rollback enabled, `amulet flash` writes the **signed** application to the inactive slot over USB and selects it, keeping NVS and the data partitions. The generated `flash_args` points to an unsigned intermediate; never flash it.
+
+**Previous Version** in Software Update requires a verified previous image. It keeps current user data. Keep data formats backward compatible. To enter recovery, hold the right button while powering on, then release it. Left moves up, middle selects and right moves down. USB Recovery needs a computer. If the app cannot reach recovery, use the board's ROM download strap.
+
+### Check recovery without changing firmware
+
+1. On a confirmed build, open **Settings → System → Restart**. Confirm **Restart** and immediately hold the right button through startup.
+2. Release it when **Recovery Menu** appears. Use the buttons here. Touch is disabled.
+3. Press right twice to highlight **Device Info**, then press middle. Check the running slot and battery. Press middle again for **Back**.
+4. With **Boot Current Version** highlighted, press middle. The charm should restart into the same version.
+
+### Reset options
+
+**Reset Preferences** returns settings to their defaults. It keeps accounts, Wi-Fi networks, apps, files, calibration and the passcode. **Factory Reset** requires official firmware and a three-second hold of the right button in recovery, or of **Hold to Erase** in Settings. It erases user data, the SDK token and the previous version. Keep power connected until the charm restarts. Provision the token again before pairing.

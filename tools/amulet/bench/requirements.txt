@@ -1,0 +1,9 @@
+# The Python environment here and on the bench host (amulet setup): esptool and
+# pyserial at the versions ESP-IDF v6.0.3 ships, for benchd.py, flash.py and
+# flash_backup.py there, and amulet hil's pytest-embedded (Espressif's on-target
+# test framework) here.
+esptool==5.3.1
+pyserial==3.5
+pytest==9.2.0
+pytest-embedded==2.12.0
+pytest-embedded-serial==2.12.0

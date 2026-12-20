@@ -66,7 +66,7 @@ bool muse_ui_volume_swiping(void);
  * indicator for a board's own volume control (a rotary crown). */
 void muse_ui_show_volume_hint(int volume);
 
-#if CONFIG_MUSE_WATCH_UI && CONFIG_MUSE_BOARD_WAVESHARE_S3_216
+#if CONFIG_MUSE_CHARM_UI && CONFIG_MUSE_BOARD_WAVESHARE_S3_216
 bool muse_ui_has_drawn(void);
 void muse_ui_power_menu_hold(bool held);
 void muse_ui_power_menu_close(void);
@@ -98,7 +98,7 @@ bool muse_ui_run_in_lvgl(void (*fn)(const char *arg), const char *arg);
 void muse_ui_show_face(void);
 /* The apps list (list) or an app left the screen: the face, if nothing else covers it, slides in. */
 void muse_ui_uncovered(bool list);
-#if CONFIG_MUSE_WATCH_UI
+#if CONFIG_MUSE_CHARM_UI
 /* Settings, over the face (from the apps list, or Quick Settings' gear). LVGL task.
  * muse_ui_show_face() closes it. */
 void muse_ui_open_settings(void);

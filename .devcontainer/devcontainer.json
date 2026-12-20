@@ -1,5 +1,5 @@
 {
-    "name": "xiaomuse",
+    "name": "amulet",
     "build": { "dockerfile": "Dockerfile" },
     "remoteUser": "ubuntu",
     "updateRemoteUserUID": true,

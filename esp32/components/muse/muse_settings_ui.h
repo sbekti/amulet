@@ -36,7 +36,7 @@ void muse_settings_ui_tick(bool visible);
 bool muse_settings_ui_in_subpage(void);
 /* Back to the menu's first page (the menu's 30 s idle close). */
 void muse_settings_ui_go_home(void);
-/* Settings comes on screen: its page slides in (muse_watch_slide_in). */
+/* Settings comes on screen: its page slides in (muse_charm_slide_in). */
 void muse_settings_ui_enter(void);
 /* Opens a page by name ("sound", "display", "talk", "about"...): bench and renderer. */
 void muse_settings_ui_open(const char *name);

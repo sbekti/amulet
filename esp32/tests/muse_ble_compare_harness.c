@@ -7,7 +7,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#define CONFIG_MUSE_WATCH_UI 1
+#define CONFIG_MUSE_CHARM_UI 1
 #define ESP_LOGI(tag, ...) ((void)printf(__VA_ARGS__))
 #define ESP_LOGW(tag, ...) ((void)printf(__VA_ARGS__))
 typedef int portMUX_TYPE;
@@ -121,7 +121,7 @@ int main(void)
     start();
     locked = true;
     ask(123456);
-    assert(answers == 1 && last_answer == 0 && !s_compare); /* a locked watch asks nobody */
+    assert(answers == 1 && last_answer == 0 && !s_compare); /* a locked charm asks nobody */
 
     start();
     ask(123456);

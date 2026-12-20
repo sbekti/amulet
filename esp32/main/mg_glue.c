@@ -568,8 +568,8 @@ bool mg_update_claim(bool take) {
 // own mark, the control session up (ota_verify_task), never at Bluetooth's
 // before it.
 static bool smp_keep_mark(void) {
-#if CONFIG_MUSE_WATCH_OTA
-    return muse_glue_watch_ready() && !ota_verify_recorded_for_running();
+#if CONFIG_MUSE_CHARM_OTA
+    return muse_glue_charm_ready() && !ota_verify_recorded_for_running();
 #else
     if (noise_ctrl_is_connected()) return true;
     if (ota_verify_recorded_for_running()) return false;

@@ -33,7 +33,7 @@ phase with a soft marimba chime.
 Apps API 1.3 already defines the `speaker` device: action `tone` with `hz` (100–8000), `ms` (1–2000),
 `volume` (0–100 %), `ERR_BUSY` while Muse listens or speaks. No board registers it yet. This board
 registers it (`components/capabilities_registry`), behind `CONFIG_MUSE_APP_SPEAKER` (on in
-`sdkconfig.xiaomuse`):
+`sdkconfig.amulet`):
 
 - A tone is a marimba-like note, not a flat beep: sine at `hz` plus the 4th partial at about 20 %,
   5 ms attack, exponential decay over `ms`, scaled by `volume` and played at the speaker's volume
@@ -45,7 +45,7 @@ registers it (`components/capabilities_registry`), behind `CONFIG_MUSE_APP_SPEAK
 
 ## The app
 
-`apps/pomodoro/pomodoro.c` (this fork's own apps, built and installed with `xm app … --install`), API 1.5, manifest
+`apps/pomodoro/pomodoro.c` (this fork's own apps, built and installed with `amulet app … --install`), API 1.5, manifest
 `"uses":["speaker"]`, icon and colour from the SDK's sets (a tomato-red colour and a timer glyph).
 
 **Look:** the home screen's type and palette, through apps API 1.5's `FONT_DISPLAY` (the home's
@@ -63,7 +63,7 @@ never drifts.
 ## Not in this part
 
 - Changing the durations, or a settings screen.
-- Installing the app at first boot from the firmware: it's installed over USB (`xm app … --install`)
+- Installing the app at first boot from the firmware: it's installed over USB (`amulet app … --install`)
   or by Muse.
 - Statistics or history.
 

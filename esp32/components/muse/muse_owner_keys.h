@@ -69,7 +69,7 @@
     {"mg", "q_wipe"},                  /* mg_ble.c: the offline clips' wipe mark */                              \
     {MUSE_LINK_NS, "sdk_token"},       /* identity.c: the gadget's SDK token, its maker's */                     \
     {MUSE_LINK_NS, "ota_verify"},      /* ota.c: an update waiting for its check */                              \
-    {MUSE_LINK_NS, "ota_previous"},    /* ota.c: last working watch firmware */                                 \
+    {MUSE_LINK_NS, "ota_previous"},    /* ota.c: last working charm firmware */                                 \
     {MUSE_LINK_NS, "owner_wipe"},      /* app.c: a re-setup's owner wipe mark */                                 \
     {MUSE_LINK_NS, "mg_q_forget"}      /* app.c: a setup's clip wipe mark */
 

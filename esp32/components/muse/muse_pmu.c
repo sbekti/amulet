@@ -177,7 +177,7 @@ esp_err_t muse_pmu_keep_rails(uint8_t dcdc, uint16_t ldo)
     return ESP_OK;
 }
 
-esp_err_t muse_pmu_watch_power_key(void)
+esp_err_t muse_pmu_charm_power_key(void)
 {
     /* AXP2101 REG27: long-press IRQ at 2 s, hardware cutoff at 6 s.
      * REG22: enable the cutoff and select power-off, not automatic restart. */

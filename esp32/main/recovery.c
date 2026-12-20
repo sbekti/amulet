@@ -1,4 +1,4 @@
-#include "watch.h"
+#include "charm.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -106,15 +106,15 @@ static void reset_options(void)
     int choice = menu("Reset Options", "Factory reset erases\nall personal data.", items, 3);
     if (!choice) return;
     if (choice == 1) {
-        if (!confirm("Reset Preferences?", "Resets settings to defaults.\nKeeps accounts, passcode,\nWi-Fi, apps and files.",
+        if (!confirm("Reset Preferences?", "Restores defaults. Keeps accounts,\npasscode, saved networks,\napps and files.",
                      "Reset")) return;
-        if (!watch_request_reset(WATCH_RESET_PREFS)) info("Couldn't start the reset.");
+        if (!charm_request_reset(CHARM_RESET_PREFS)) info("Couldn't start the reset.");
         return;
     }
 #if CONFIG_MUSE_BENCH_IMAGE
-    info("Switch to official firmware\nto erase this watch.");
+    info("Switch to official firmware\nto erase this charm.");
 #else
-    paint("Erase This Watch?", "Deletes your data, SDK token\nand previous version.\n\nHold Right for 3 seconds.\nMiddle cancels.",
+    paint("Erase This Charm?", "Deletes your data, SDK token\nand previous version.\n\nHold Right for 3 seconds.\nMiddle cancels.",
           NULL, 0, -1);
     int64_t start = 0;
     for (;;) {
@@ -122,14 +122,14 @@ static void reset_options(void)
         if (edges & (MUSE_BTN_POWER_RELEASE | MUSE_BTN_AUX_PRESS | MUSE_BTN_TALK_RELEASE)) return;
         if (edges & MUSE_BTN_TALK_PRESS) start = esp_timer_get_time();
         if (start && esp_timer_get_time() - start >= 3000000) {
-            if (!watch_request_reset(WATCH_ERASE)) info("Couldn't start the reset.");
+            if (!charm_request_reset(CHARM_ERASE)) info("Couldn't start the reset.");
             return;
         }
     }
 #endif
 }
 
-void watch_recovery(void)
+void charm_recovery(void)
 {
     board = muse_board_get();
     if (!board->safe_key()) return;
@@ -137,8 +137,8 @@ void watch_recovery(void)
     if (!board->safe_key()) return;
     if (board->init() != ESP_OK || !board->display_start(NULL)) muse_restart(MUSE_RESTART_OTHER);
     board->set_brightness(50);
-    watch_status_t status;
-    watch_status(&status);
+    charm_status_t status;
+    charm_status(&status);
     char detail[120];
     snprintf(detail, sizeof(detail), "Current  %s\nPrevious  %s", esp_app_get_description()->version,
              *status.previous ? status.previous : "unavailable");
@@ -157,7 +157,7 @@ void watch_recovery(void)
         case 1:
             if (!*status.previous) info("No previous version.");
             else if (confirm("Switch Version?", status.previous_bench ? "Keeps your data.\nDeveloper build with USB commands." :
-                             "Keeps your data.", "Restart") && !watch_select_previous())
+                             "Keeps your data.", "Restart") && !charm_select_previous())
                 info("Previous version unavailable.");
             break;
         case 2:

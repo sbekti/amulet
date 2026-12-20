@@ -121,7 +121,7 @@ bool config_get_str(const char *key, char *out, size_t cap) {
     return record[0] != '\0';
 }
 bool config_set_str(const char *key, const char *value) {
-#if CONFIG_MUSE_WATCH_OTA
+#if CONFIG_MUSE_CHARM_OTA
     if (!strcmp(key, "ota_previous")) return true;
 #endif
     assert(strcmp(key, "ota_verify") == 0);
@@ -176,7 +176,7 @@ int64_t esp_timer_get_time(void) { return now_us; }
 
 /* The image the server sends: a header naming `chip`, incoming's description
  * (version, ELF SHA-256) and a board description, or none; then filler. */
-#if CONFIG_MUSE_WATCH_OTA
+#if CONFIG_MUSE_CHARM_OTA
 #define IMAGE_BYTES 8192
 #else
 #define IMAGE_BYTES 5000
@@ -1075,10 +1075,10 @@ static void check_link_model(void) {
 }
 #endif
 
-#if CONFIG_MUSE_WATCH_OTA
-#include "watch.h"
-#include "watch_version.h"
-static watch_status_t s_status;
+#if CONFIG_MUSE_CHARM_OTA
+#include "charm.h"
+#include "charm_version.h"
+static charm_status_t s_status;
 static bool s_custom;
 static uint8_t s_sha[32];
 #define portENTER_CRITICAL(lock) ((void)0)
@@ -1086,37 +1086,37 @@ static uint8_t s_sha[32];
 #define strlcpy(dst, src, cap) snprintf(dst, cap, "%s", src)
 #include "offer.inc"
 
-void watch_result(bool installed, const char *error) {
+void charm_result(bool installed, const char *error) {
     (void)error;
-    s_status.phase = installed ? WATCH_RESTARTING : WATCH_FAILED;
+    s_status.phase = installed ? CHARM_RESTARTING : CHARM_FAILED;
 }
 int64_t esp_http_client_get_content_length(esp_http_client_handle_t client) {
     (void)client;
     return IMAGE_BYTES;
 }
-static void watch_transfer(bool install) {
+static void charm_transfer(bool install) {
     make_image(9, "W175", "waveshare_s3_175c", muse_board_desc.flags | MUSE_BOARD_DESC_F_BENCH);
     serve((answer_t){ .status = 200 });
-    ota_watch_download("http://bench/firmware.bin", install);
+    ota_charm_download("http://bench/firmware.bin", install);
 }
 static void check_watch(void) {
     strcpy(incoming.version, "1.2.0+gdeadbeef");
     incoming.app_elf_sha256[0] = 1;
-    watch_transfer(false);
-    assert(s_status.phase == WATCH_FAILED && begins == 0);  /* developer build on official channel */
+    charm_transfer(false);
+    assert(s_status.phase == CHARM_FAILED && begins == 0);  /* developer build on official channel */
     s_custom = true;
-    watch_transfer(false);
-    assert(s_status.phase == WATCH_AVAILABLE && begins == 0);
+    charm_transfer(false);
+    assert(s_status.phase == CHARM_AVAILABLE && begins == 0);
     incoming.app_elf_sha256[0]++;
-    watch_transfer(true);
-    assert(s_status.phase == WATCH_FAILED && begins == 0);  /* changed since check */
-    watch_transfer(false);
+    charm_transfer(true);
+    assert(s_status.phase == CHARM_FAILED && begins == 0);  /* changed since check */
+    charm_transfer(false);
     finish_result = ESP_FAIL;
-    watch_transfer(true);
+    charm_transfer(true);
     assert(begins == 1 && finishes == 1 && !boots && !reboots && !record[0]);
     finish_result = ESP_OK;
-    watch_transfer(false);
-    watch_transfer(true);
+    charm_transfer(false);
+    charm_transfer(true);
     assert(s_status.percent == 100 && boots == 1 && reboots == 1 && record[0]);
 }
 #endif
@@ -1132,7 +1132,7 @@ int main(void) {
     assert(strstr(last_detail, "unsupported"));
 #if CONFIG_HOMEHUB_OTA_ENABLED
     assert(!pending_task && opens == 0 && ota_owner() == OTA_OWNER_NONE);
-#if CONFIG_MUSE_WATCH_OTA
+#if CONFIG_MUSE_CHARM_OTA
     check_watch();
 #endif
 #endif

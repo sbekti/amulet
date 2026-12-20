@@ -3079,8 +3079,8 @@ static bool commit_pending_image_on_this_stack(const char *reason) {
         return false;
     }
     if (!pending) return true;
-#if CONFIG_MUSE_WATCH_OTA
-    if (!muse_glue_watch_ready()) return false;
+#if CONFIG_MUSE_CHARM_OTA
+    if (!muse_glue_charm_ready()) return false;
 #endif
     if (esp_ota_mark_app_valid_cancel_rollback() != ESP_OK) {
         ESP_LOGE(TAG, "could not mark the OTA image valid (%s)", reason);
@@ -6682,14 +6682,14 @@ static void on_ws_control_status(const char *status) {
 // startup. Marking the running image valid (a) commits a PENDING_VERIFY image
 // so the bootloader stops trying to revert it, and (b) blesses a normal boot
 // so the running slot becomes a valid rollback target for the *next* OTA.
-// A watch is usable offline. Settings, input and a displayed frame establish
+// A charm is usable offline. Settings, input and a displayed frame establish
 // local health. Other Link devices keep their authenticated session check.
 static void ota_verify_task(void *arg) {
     (void)arg;
     int64_t deadline = esp_timer_get_time() + OTA_VERIFY_TIMEOUT_US;
     while (esp_timer_get_time() < deadline) {
-#if CONFIG_MUSE_WATCH_OTA
-        bool ready = muse_glue_watch_ready();
+#if CONFIG_MUSE_CHARM_OTA
+        bool ready = muse_glue_charm_ready();
 #else
         bool ready = noise_ctrl_is_connected();
 #endif
@@ -6700,7 +6700,7 @@ static void ota_verify_task(void *arg) {
                 ota_verify_forget();
             } else {
                 ESP_LOGE(TAG, "esp_ota_mark_app_valid_cancel_rollback failed");
-#if CONFIG_MUSE_WATCH_OTA
+#if CONFIG_MUSE_CHARM_OTA
                 if (atomic_load(&s_ota_pending_verify)) break;
 #endif
             }
@@ -6731,7 +6731,7 @@ static void ota_verify_task(void *arg) {
 }
 
 static void start_ota_verifier(void) {
-#if CONFIG_MUSE_WATCH_OTA
+#if CONFIG_MUSE_CHARM_OTA
     if (!atomic_load(&s_ota_pending_verify)) return;
 #endif
     if (xTaskCreate(ota_verify_task, "ota_verify", 4096, NULL, 4, NULL) != pdPASS) {

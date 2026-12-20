@@ -34,7 +34,7 @@ static const char *TAG __attribute__((unused)) = "link.ota";   // a build may co
 #else
 #define OTA_GADGET_REFUSES 0
 #endif
-#if CONFIG_MUSE_GADGET_BLE_AUDIO && (CONFIG_MUSE_GADGET_WIFI_OTA_SAME_BOARD || CONFIG_MUSE_WATCH_OTA) && CONFIG_HOMEHUB_OTA_ENABLED
+#if CONFIG_MUSE_GADGET_BLE_AUDIO && (CONFIG_MUSE_GADGET_WIFI_OTA_SAME_BOARD || CONFIG_MUSE_CHARM_OTA) && CONFIG_HOMEHUB_OTA_ENABLED
 #define OTA_SAME_BOARD 1
 #else
 #define OTA_SAME_BOARD 0
@@ -218,8 +218,8 @@ bool ota_installed_by_vibe_mode(void) {
 }
 
 #if CONFIG_HOMEHUB_OTA_ENABLED
-#if CONFIG_MUSE_WATCH_OTA
-#include "watch.h"
+#if CONFIG_MUSE_CHARM_OTA
+#include "charm.h"
 #endif
 #include "stack_monitor.h"
 #include "config_store.h"
@@ -276,8 +276,8 @@ enum { OTA_STOP_NONE, OTA_STOP_STALLED, OTA_STOP_DEADLINE, OTA_STOP_LOST, OTA_ST
 typedef struct {
     char *url;
     bool force;
-#if CONFIG_MUSE_WATCH_OTA
-    bool watch, install;
+#if CONFIG_MUSE_CHARM_OTA
+    bool charm, install;
 #endif
     ota_status_cb cb;
     void *user;
@@ -443,16 +443,16 @@ void ota_verify_forget(void) {
     config_erase_key(OTA_VERIFY_KEY);
 }
 
-#if CONFIG_MUSE_WATCH_OTA
+#if CONFIG_MUSE_CHARM_OTA
 // A failed download may have overwritten a slot whose otadata still says VALID.
 // Only offer the image we actually ran before the last switch.
-bool ota_watch_previous_matches(const esp_partition_t *target, const uint8_t *sha) {
+bool ota_charm_previous_matches(const esp_partition_t *target, const uint8_t *sha) {
     char want[OTA_VERIFY_LEN + 1], have[OTA_VERIFY_LEN + 2];
     ota_verify_format(target->address, sha, want);
     return config_get_str("ota_previous", have, sizeof(have)) && !strcmp(have, want);
 }
 
-bool ota_watch_select(const esp_partition_t *target, const uint8_t *sha) {
+bool ota_charm_select(const esp_partition_t *target, const uint8_t *sha) {
     char record[OTA_VERIFY_LEN + 1];
     ota_verify_format(esp_ota_get_running_partition()->address, esp_app_get_description()->app_elf_sha256, record);
     if (!config_set_str("ota_previous", record)) return false;
@@ -606,8 +606,8 @@ static void download(ota_ctx_t *ctx) {
         .event_handler = ota_http_event_handler,
         .user_data = ctx,
     };
-#if CONFIG_MUSE_WATCH_OTA
-    if (ctx->watch && !is_https(ctx->url)) http_cfg.crt_bundle_attach = NULL;
+#if CONFIG_MUSE_CHARM_OTA
+    if (ctx->charm && !is_https(ctx->url)) http_cfg.crt_bundle_attach = NULL;
     size_t written = 0;
 #endif
     esp_http_client_handle_t client = esp_http_client_init(&http_cfg);
@@ -703,10 +703,10 @@ static void download(ota_ctx_t *ctx) {
         goto done;
     }
 
-#if CONFIG_MUSE_WATCH_OTA
-    if (ctx->watch) {
+#if CONFIG_MUSE_CHARM_OTA
+    if (ctx->charm) {
         int64_t bytes = esp_http_client_get_content_length(client);
-        if (!watch_offer(ctx->install, raw_version, new_sha, bytes, (uint8_t)buf[MUSE_IMAGE_BOARD_DESC_OFFSET + 5])) {
+        if (!charm_offer(ctx->install, raw_version, new_sha, bytes, (uint8_t)buf[MUSE_IMAGE_BOARD_DESC_OFFSET + 5])) {
             result = OTA_RESULT_SKIPPED;
             goto done;
         }
@@ -735,10 +735,10 @@ static void download(ota_ctx_t *ctx) {
             snprintf(msg, sizeof(msg), "write failed: %s", esp_err_to_name(err));
             goto done;
         }
-#if CONFIG_MUSE_WATCH_OTA
-        if (ctx->watch) {
+#if CONFIG_MUSE_CHARM_OTA
+        if (ctx->charm) {
             written += n;
-            watch_progress(written);
+            charm_progress(written);
         }
 #endif
         vTaskDelay(pdMS_TO_TICKS(1));   // yield between chunks
@@ -748,11 +748,11 @@ static void download(ota_ctx_t *ctx) {
         goto done;
     }
 
-#if CONFIG_MUSE_WATCH_OTA
-    if (ctx->watch) {
+#if CONFIG_MUSE_CHARM_OTA
+    if (ctx->charm) {
         err = esp_ota_end(update);
         writing = false;
-        if (err != ESP_OK || !ota_watch_select(target, new_sha)) {
+        if (err != ESP_OK || !ota_charm_select(target, new_sha)) {
             snprintf(msg, sizeof(msg), "Firmware verification or activation failed.");
             goto done;
         }
@@ -785,20 +785,20 @@ done:
     if (client) esp_http_client_cleanup(client);
     free(buf);
     if (result == OTA_RESULT_FAILED) ESP_LOGE(TAG, "%s, from %s", msg, from);
-#if CONFIG_MUSE_WATCH_OTA
-    if (ctx->watch && result == OTA_RESULT_APPLIED) {
-        watch_result(true, NULL);
-    } else if (ctx->watch && result != OTA_RESULT_SKIPPED) {
+#if CONFIG_MUSE_CHARM_OTA
+    if (ctx->charm && result == OTA_RESULT_APPLIED) {
+        charm_result(true, NULL);
+    } else if (ctx->charm && result != OTA_RESULT_SKIPPED) {
         // Keep transport and ESP-IDF diagnostics in the log.
         const char *reason = "Couldn't install the update. Still on the current version.";
         if (ctx->left_https) reason = "The server redirected to an insecure connection.";
         else if (status == 404) reason = "No update published yet.";
         else if (ctx->stop == OTA_STOP_STALLED || ctx->stop == OTA_STOP_DEADLINE) reason = "Download timed out.";
         else if (status != 200) reason = "Can't reach the update server.";
-        else if (result == OTA_RESULT_REFUSED) reason = "This update doesn't match your watch.";
+        else if (result == OTA_RESULT_REFUSED) reason = "This update doesn't match your charm.";
         else if (ctx->stop == OTA_STOP_LOST || !target) reason = "Download interrupted. Check Wi-Fi.";
         else if (!writing && written && err != ESP_OK) reason = "Update verification failed.";
-        watch_result(false, reason);
+        charm_result(false, reason);
     }
 #endif
     emit(ctx, result, msg, offered, running);
@@ -811,11 +811,11 @@ done:
     }
 }
 
-#if CONFIG_MUSE_WATCH_OTA
-void ota_watch_download(const char *url, bool install) {
-    // The caller owns both the setup gate and OTA slot. watch_offer applies
-    // the watch version policy before writing the first byte.
-    ota_ctx_t ctx = { .url = (char *)url, .force = true, .watch = true, .install = install };
+#if CONFIG_MUSE_CHARM_OTA
+void ota_charm_download(const char *url, bool install) {
+    // The caller owns both the setup gate and OTA slot. charm_offer applies
+    // the charm version policy before writing the first byte.
+    ota_ctx_t ctx = { .url = (char *)url, .force = true, .charm = true, .install = install };
     download(&ctx);
 }
 #endif
