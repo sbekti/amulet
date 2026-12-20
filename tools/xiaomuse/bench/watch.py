@@ -157,9 +157,15 @@ class Element:
         self.watch.idle()
 
     def scroll_into_view(self, direction: str = "up", tries: int = 12) -> "Element":
-        """Scrolls the list a third of a screen at a time (up moves it on) until this shows."""
+        """Scrolls the list a third of a screen at a time (up moves it on) until this shows, and back the other way
+        once the list stops moving."""
+        seen = None
         for _ in range(tries):
             if self.exists():
                 return self
+            shown = [item["text"] for item in self.watch.query("")]
+            if shown == seen:
+                direction = "down" if direction == "up" else "up"
+            seen = shown
             self.watch.scroll(direction)
         raise AssertionError(f"{self} never came on the screen")
