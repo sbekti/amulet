@@ -440,10 +440,10 @@ int main(int argc, char **argv) {
         spk_fail = 0; muse_audio_power(true);
         expect("rail-on open-spk open-mic vol70 gain24 amp-on ");
         assert(s_open);
-    } else if (test == 3) {   /* init: rail first, codecs opened and set */
+    } else if (test == 3) {   /* init: rail first, codecs opened, the amp on, then set */
         s_spk = s_mic = NULL; s_open = false; s_lock = NULL; lock_ops = 0;
         assert(muse_audio_init(50, 20) == ESP_OK);
-        expect("rail-on audio-init open-spk open-mic vol50 gain20 ");
+        expect("rail-on audio-init open-spk open-mic amp-on vol50 gain20 ");
         assert(s_open && !locked);
     } else if (test == 4) {   /* init failures after the rail went on: each takes it down again */
         int cases[][4] = { { -5, 0, 0, -5 }, { 0, 1, 0, ESP_FAIL }, { 0, 0, 1, ESP_FAIL } };
