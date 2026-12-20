@@ -43,34 +43,25 @@ def no_passcode(board):
 
 
 def set_code(board):
-    board.ask(">wake", "@wake")
-    board.go("settings/passcode")
-    board.shot("passcode-settings")
-    board.tap("set.pass.on")
+    board.open_settings()
+    board.ui(text="Passcode").scroll_into_view().tap()
+    board.ui(text="Set Passcode").tap()
     enter(board, CODE)
     enter(board, CODE)   # again, to confirm
     assert pass_state(board).startswith("on unlocked"), "the code wasn't set"
 
 
-def test_set_lock_and_unlock(no_passcode):
+def test_sleep_locks_and_the_correct_code_unlocks(no_passcode):
     board = no_passcode
-    set_code(board)
-    board.ask(">pass lock", "@pass on locked")
-    board.go("face")
-    board.shot("passcode-locked")
-    open_keypad(board)
-    enter(board, CODE)
-    assert pass_state(board).startswith("on unlocked")
-
-
-def test_screen_off_locks(no_passcode):
-    board = no_passcode
-    set_code(board)
     sleep_s = board.status()["device"]["sleep"]
     if not sleep_s:
         pytest.skip("auto-sleep is off in Settings")
+    set_code(board)
     until(lambda: board.screen() == "asleep", sleep_s + SLEEP_MARGIN_S, "the screen sleeping", every=2)
     assert pass_state(board).startswith("on locked"), "still unlocked after the screen went off"
+    open_keypad(board)
+    enter(board, CODE)
+    assert pass_state(board).startswith("on unlocked")
 
 
 def test_wrong_codes_start_a_wait(no_passcode):

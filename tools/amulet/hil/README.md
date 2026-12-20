@@ -1,0 +1,46 @@
+# Testing the charm
+
+Run only the features affected by a change. Choose them by what a person could
+notice. A shared button change may affect several screens in different files.
+For example, after changing Wi-Fi entry, run these from the repository root.
+
+```sh
+tools/amulet/amulet test-ui wifi
+tools/amulet/amulet hil wifi
+```
+
+Both commands list choices when called without arguments. Combine names for
+related changes, for example `amulet hil display rotation`. The hardware tests
+exercise the installed firmware. Start on the unlocked face with no app running.
+Leave the charm untouched during the run.
+
+## What to check
+
+| Feature | What a person should be able to do |
+| --- | --- |
+| `wifi` | Type a hidden network name, change your mind and stay on the original Wi-Fi. |
+| `sound` | Toggle the speaker, close Quick Settings, reopen it and see the correct icon. Restore the setting. |
+| `ota` | Find the installed version. If a previous version exists, open the switch prompt and cancel. Back should return to System in the list. |
+| `display` | Let the screen dim and sleep. Wake it with a button at the original brightness. |
+| `rotation` | Turn sideways, lay the charm flat, then lock orientation and turn again. The bench supplies sensor readings. |
+| `pomodoro` | Open the installed, paused Pomodoro, cancel a reset and keep the remaining time. |
+| `passcode` | Sleep, unlock and check the delay after repeated wrong codes. Requires a charm without a passcode. Only the temporary code is cleared. |
+| `board` | Restart once and reconnect with the same firmware, network and preferences. |
+
+## Release candidate
+
+Run `amulet test-ui --release` and `amulet hil --release`. Use a paired bench
+charm with Wi-Fi, automatic sleep and Pomodoro installed. Check skips as well
+as failures in `~/.cache/amulet/hil/report.xml`. Bench automation is disabled
+in the public build.
+
+On the actual glass, review changed screens for clipping, readability and
+accidental taps. For changed app behavior, use the affected app on a test
+profile. Check a full timer phase and its chime when timing or audio changes.
+Follow the [update and recovery guide](../OTA.md) separately for a signed update,
+first boot, and the physical recovery buttons. Never switch firmware or erase
+data just to check a dialog.
+
+Keep failure injection, retries and boundary cases in host tests. Use
+`amulet shot OUT.png` for a specific layout problem. Review changed images
+before updating individual references with `amulet test-ui --update-goldens wifi`.

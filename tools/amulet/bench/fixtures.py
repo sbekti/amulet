@@ -6,9 +6,7 @@ from pathlib import Path
 
 BUILD = Path(__file__).resolve().parents[1] / "hil" / "build"
 
-# Icon buttons, Pomodoro's and the text page's: the text ui(text=...) matches is the Material icon.
-PLAY, SKIP, RESET, CHECK, CLOSE = "\ue037", "\ue044", "\uf053", "\ue5ca", "\ue5cd"
-DONE, BACKSPACE = "\uf00c", "\uf55a"   # the keyboard's, by the text LVGL knows them by
+PLAY, RESET, CLOSE = "\ue037", "\uf053", "\ue5cd"
 
 
 def inventory(command):

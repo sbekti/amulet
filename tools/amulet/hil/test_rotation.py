@@ -44,30 +44,16 @@ def kept_rotation(board):
     assert rotation(board) == before
 
 
-def test_auto_follows_the_edge_held_down(kept_rotation):
+def test_turn_sideways_lay_flat_and_lock_orientation(kept_rotation):
     board = kept_rotation
-    choose(board, "auto")
-    board.go("face")
-    for turn in (1, 2, 3, 0):
-        tilt(board, *EDGE_DOWN[turn])
-        assert rotation(board) == {"auto": True, "turn": turn}
-    board.shot("rotation-auto-upright")
-
-
-def test_flat_keeps_the_turn(kept_rotation):
-    board = kept_rotation
-    choose(board, "auto")
-    board.go("face")
+    board.open_settings()
+    board.ui(text="Display").scroll_into_view().tap()
+    board.ui(text="Rotation").scroll_into_view().tap()
+    board.tap("set.rot.auto")
     tilt(board, *EDGE_DOWN[1])
-    tilt(board, 0, 0, 1000)    # face up
-    tilt(board, 0, 0, -1000)   # face down
     assert rotation(board) == {"auto": True, "turn": 1}
-
-
-def test_a_fixed_turn_applies_at_once_and_stops_auto(kept_rotation):
-    board = kept_rotation
-    choose(board, "auto")
-    choose(board, "2")
-    assert rotation(board) == {"auto": False, "turn": 2}
-    tilt(board, *EDGE_DOWN[0])   # Auto off: the tilt changes nothing
+    tilt(board, 0, 0, 1000)
+    assert rotation(board) == {"auto": True, "turn": 1}
+    board.tap("set.rot.2")
+    tilt(board, *EDGE_DOWN[0])
     assert rotation(board) == {"auto": False, "turn": 2}

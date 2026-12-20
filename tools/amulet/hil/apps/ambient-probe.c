@@ -1,5 +1,5 @@
 /*
- * A bench app for the always-on dim state (tools/amulet/hil/test_ambient.py). It asks for
+ * A bench app for the always-on dim state. It asks for
  * the dim state and 100 % brightness on start; the talk button toggles that, the second button toggles keep-awake,
  * and Enter asks for the dim state it already has.
  * It logs each EV_SCREEN ("screen N"), each press of its full-screen button ("button T", T its time in ms), and

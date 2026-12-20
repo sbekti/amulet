@@ -34,12 +34,12 @@ Run from the repository root as `tools/amulet/amulet COMMAND`.
 | `log [SECS]`, `heap` | The board's log for a while; the next heartbeat |
 | `shot OUT.png` | The screen as LVGL drew it (bench builds) |
 | `tap`, `press`, `key` | Input through the bench console (bench builds) |
-| `hil [PYTEST ARGS]` | The device tests; report, logs and screenshots in `~/.cache/amulet/hil` |
-| `fps [--daily\|--full]` | Frame rates of each motion scene, one JSON line each |
+| `hil FEATURE...` | Run only the changed features. `hil` lists them without contacting the charm. Reserve `hil --release` for a release candidate. |
+| `fps [--daily\|--full]` | Measure frame rates with installed apps. Only `--full` installs temporary workloads. |
 | `mem [--json]` | Memory pools and task stack headroom |
 | `app SRC.c [--install]` | A WebAssembly app into `tools/amulet/hil/build/`, and onto the board |
 | `test PATTERN` | Host tests in `esp32/tests` (`test_*.py`: all, about an hour) |
-| `test-ui [--update-goldens]` | Compare the 480 px Settings screens or refresh reviewed screenshots. The clock is fixed and the live status icons are hidden. |
+| `test-ui SCREEN...` | Compare named 480 px screens. Use `--update-goldens` with reviewed screen names, or `--release` to compare all. |
 | `backup` | The whole flash, kept privately on both machines |
 
 Profiles: bench builds (`build-amulet-bench`) have the bench console, automation and USB commands; release builds
@@ -95,9 +95,10 @@ Every action waits for `>ui.idle`. Keep a `time.sleep` only when its length is t
 hold, a keypad's lockout), and name the constant. Reads that change nothing retry once, because a log line can cut
 into a reply on the console.
 
-Device tests live in `tools/amulet/hil` (pytest-embedded, over the bench link). The `board` fixture fails any test
-that changes the user's settings. `test_screens.py` captures every screen with its layout into the contact sheet
-`~/.cache/amulet/hil/shots/index.html`; use it to review layout changes. `amulet hil -k NAME` runs a subset.
+Follow [the hardware QA plan](tools/amulet/hil/README.md). For example, run `amulet hil wifi` after
+changing network entry. Use the UI to reach the feature and check the result the person cares about.
+Keep each journey independent. No app installs, demo apps or screenshot tours in device tests.
+Use `amulet shot OUT.png` for a specific visual concern. The `board` fixture checks the original settings.
 
 Host tests: `amulet test PATTERN`. To run many quickly, run the modules six at a time in one container:
 `amulet shell -c 'idf.py -B build-host-tests -DSDKCONFIG=build-host-tests/sdkconfig -DIDF_TARGET=esp32c5 reconfigure;

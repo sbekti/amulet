@@ -6,7 +6,7 @@
 #   amulet flash [--release]           build, then install it over USB into the other app slot (bench/flash.py)
 #   amulet ota [--release]             build, then serve it to the charm's Software Update over HTTP
 #   amulet test PATTERN                esp32 host tests matching PATTERN (test_*.py: all, ~1 h)
-#   amulet test-ui [--update-goldens]  compare or refresh the Settings screenshots
+#   amulet test-ui SCREEN...|--release  compare named screens or all release screens
 #   amulet sim SCENARIO OUT.png [BOARD]  one UI simulator screenshot
 #                                  (esp32/simulator/README.md: scenario keys, boards)
 #   amulet idf ARGS...                 idf.py in esp32/
@@ -20,12 +20,12 @@
 #   amulet log [SECS]                  the board's log for SECS (10)
 #   amulet console LINE                send one console line, print the reply
 #   amulet mem [--json]                memory pools and task stack headroom
-#   amulet fps [--daily|--full]        everyday scenes or include temporary workloads (default)
+#   amulet fps [--daily|--full]        installed apps only unless --full is specified
 #   amulet tap CONTROL | press X,Y[,X2,Y2,MS] | key NAME[,MS]   inject input (bench builds)
 #   amulet shot OUT.png                the panel as it is (bench builds)
 #   amulet heap                        the next heartbeat: internal, DMA and PSRAM free
-#   amulet hil [PYTEST ARGS...]        the device tests (tools/amulet/hil) on a bench build;
-#                                  report, logs and shots in ~/.cache/amulet/hil
+#   amulet hil FEATURE...             test only the named features (hil lists them)
+#   amulet hil --release              run every hardware journey, including restart
 #
 # The container runs as you (user amulet), with the repository at its own path and
 # HOME in ~/.cache/amulet/home (ccache, component cache).
@@ -151,6 +151,7 @@ test)
         python tools/stuck_watch.py --cap 900 -- python -m unittest discover -s tests -p "$1" -v' _ "$1"
     ;;
 test-ui)
+    if [ "$#" -eq 0 ]; then exec python3 "$root/tools/amulet/test_ui.py"; fi
     run bash -ec 'cmake -S simulator -B simulator/build -G Ninja -DCMAKE_BUILD_TYPE=Debug &&
         cmake --build simulator/build --target amulet_settings &&
         python ../tools/amulet/test_ui.py "$@"' _ "$@"
@@ -224,11 +225,28 @@ fps | mem)
     "$venv/bin/python" "$root/tools/amulet/bench/$cmd.py" "bench://127.0.0.1:$link_port" "$@"
     ;;
 hil)
+    dir=$root/tools/amulet/hil
+    if [ "$#" -eq 0 ]; then
+        echo 'Usage: amulet hil FEATURE... | --release'
+        for file in "$dir"/test_*.py; do
+            name=${file##*/test_}
+            echo "  ${name%.py}"
+        done
+        exit 0
+    fi
+    tests=()
+    if [ "$1" = --release ] && [ "$#" -eq 1 ]; then
+        tests=("$dir"/test_*.py)
+    else
+        for feature in "$@"; do
+            [[ $feature =~ ^[a-z_]+$ && -f $dir/test_$feature.py ]] || usage
+            tests+=("$dir/test_$feature.py")
+        done
+    fi
     link
     out=$cache/hil
-    rm -rf "$out"
-    exec "$venv/bin/python" -m pytest "$root/tools/amulet/hil" --port "bench://127.0.0.1:$link_port" \
-        --out "$out/shots" --root-logdir "$out/logs" --junitxml "$out/report.xml" -q "$@"
+    exec "$venv/bin/python" -m pytest "${tests[@]}" --port "bench://127.0.0.1:$link_port" \
+        --root-logdir "$out/logs" --junitxml "$out/report.xml" -v --tb=short
     ;;
 shot) [ $# -eq 1 ] || usage; console shot "$1" ;;
 *) usage ;;

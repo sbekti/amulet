@@ -6,7 +6,7 @@ frame meter (>fps, muse_ui_fps_report) for each, one JSON line per scene. For a 
 large_fps (redraws of half the panel or more) and slow_gaps (intervals over 50 ms).
 Compare the median of each direction's three flicks. first_large_ms and last_large_ms
 measure from press to LVGL refresh completion, excluding final DMA and panel scanout.
-Uses the local HIL builds for temporary workloads. Leave the everyday Pomodoro checkpoint alone.
+Only --full installs temporary workloads from local builds.
 """
 import argparse
 from contextlib import ExitStack
@@ -26,10 +26,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("port", help="the bench server, bench://127.0.0.1:PORT")
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--daily", action="store_true", help="use only installed apps")
-    mode.add_argument("--full", action="store_true", help="also install temporary workloads (default)")
+    mode.add_argument("--daily", action="store_true", help="use only installed apps (default)")
+    mode.add_argument("--full", action="store_true", help="also install temporary workloads")
     args = parser.parse_args()
-    workloads = () if args.daily else (*WORKLOADS, "pomodoro")
+    workloads = (*WORKLOADS, "pomodoro") if args.full else ()
     missing = [key for key in workloads if not (BUILD / f"{key}.wasm").is_file()]
     if missing:
         sys.exit("Build the missing workloads with amulet app before benchmarking: " + ", ".join(missing))
@@ -118,7 +118,7 @@ def main():
             expect_app("launcher")
             stop()
             expect_app("idle")
-        if args.daily:
+        if not args.full:
             return
         print("Temporarily installing Focus and launcher workloads for the full benchmark", file=sys.stderr)
         with temporary_app(app, "bench-focus", "Focus", BUILD / "pomodoro.wasm"):

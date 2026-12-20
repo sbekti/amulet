@@ -58,6 +58,16 @@ def check(scene, text, update):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--update-goldens", action="store_true")
+    parser.add_argument("--release", action="store_true", help="compare every screen")
+    parser.add_argument("screens", nargs="*", help=", ".join(SCENES))
     options = parser.parse_args()
-    for scene, label in SCENES.items():
-        check(scene, label, options.update_goldens)
+    if options.release and (options.screens or options.update_goldens):
+        parser.error("--release compares every screen and cannot update goldens")
+    if not options.release and not options.screens:
+        parser.print_help()
+        parser.exit(2 if options.update_goldens else 0)
+    for scene in options.screens:
+        if scene not in SCENES:
+            parser.error(f"Unknown screen {scene}. Choose from {', '.join(SCENES)}")
+    for scene in SCENES if options.release else options.screens:
+        check(scene, SCENES[scene], options.update_goldens)

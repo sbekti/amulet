@@ -1,5 +1,5 @@
 /*
- * A bench app for the always-on dim state built on the LVGL API (tools/amulet/hil/test_ambient.py):
+ * A bench app for the always-on dim state built on the LVGL API:
  * it asks for the dim state and, on EV_SCREEN 2, restyles its screen with LVGL calls naming
  * lv_screen_active(), as a real app's dim look would. It logs "dim drawn" once they return.
  */
