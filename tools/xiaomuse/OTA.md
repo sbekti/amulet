@@ -1,0 +1,33 @@
+# Watch firmware
+
+This flow targets the Waveshare S3 AMOLED 2.16 with the 16 MiB Muse partition table. Open **Settings → System → Software Update** on Wi-Fi. Check first, then choose **Download and Install**. Connect USB or charge to 30% before installing.
+
+Checks read the image description and close the connection. Installation checks the version, size, board and ELF identity again. ESP-IDF verifies the signature in the inactive slot before activation. A failed download can cost the previous slot. The running image stays bootable.
+
+On first boot, settings, input and a display flush must succeed. A reset before confirmation lets the bootloader revert the trial. The check works offline. After confirmation, disconnection and later restarts leave the firmware selected.
+
+## Publish
+
+1. Set a stable X.Y.Z in `esp32/version.txt`. Merge the reviewed commit into `main`.
+2. Push a matching vX.Y.Z tag on that commit. The [workflow](../../.github/workflows/watch-release.yml) checks ancestry, version and release order. It builds without device credentials, then signs in the `firmware-release` environment using `XIAOMUSE_SIGNING_KEY`.
+3. Check the public [latest asset](https://github.com/sbekti/xiaomuse/releases/latest/download/xiaomuse-s3-216.bin). Publish fixes under a higher version. Avoid unrelated stable releases because the watch follows GitHub's latest release.
+
+Only the signed application belongs in the release. Keep the RSA-3072 private key outside the checkout with a protected offline backup. Protect release tags and the signing environment. Anyone with the key can authorize firmware. These builds use [ESP-IDF signed updates without hardware Secure Boot](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/security/secure-boot-v2.html). Physical USB reflashing remains possible.
+
+## Local development
+
+Run `tools/xiaomuse/xm ota` with Docker and the matching key at `~/.config/xiaomuse/signing.pem`. Add `--build-only` to skip the server. The command creates `esp32/build-xiaomuse-bench/xiaomuse-s3-216.bin` and serves only that file on port 8080. Use a trusted LAN. Bench images enable automation and USB commands.
+
+Tap the firmware version five times in **System → About** to reveal **Settings → Developer**. Turn on **Custom Update Server** and enter the printed base URL, including the scheme and port. The watch adds the filename. Other servers can use HTTP or trusted HTTPS and must return the binary with a Content-Length. Use HTTP only for development. The signature check still applies.
+
+Turn off the custom server or Developer to use GitHub again. A bench build can return to an official version even when its version number is lower. An official build only offers newer official versions on GitHub.
+
+## First installation and recovery
+
+Back up flash privately. Check the board, partition table and active slot. An older image with an embedded SDK token needs its token provisioned once through the existing USB SDK token console. Keep credentials out of shell arguments and logs.
+
+On a compatible dual-slot watch with rollback enabled, write the **signed** application to the active slot over USB. Keep NVS and the data partitions. The generated `flash_args` points to an unsigned intermediate. The older `xm build`, `xm flash` and `xm deploy` commands use a different profile and key.
+
+**Boot Previous Firmware** in Software Update requires a verified previous image. It keeps current user data. Keep data formats backward compatible. To enter recovery, hold the right KEY3 while powering on, then release it. BOOT moves up, KEY3 moves down and PWR selects. USB Recovery needs a computer. If the app cannot reach recovery, use the board's ROM download strap.
+
+**Reset Preferences** keeps accounts, networks, apps, files, calibration and the passcode. **Factory Reset** requires official firmware and a three-second hold. It erases user data, the SDK token and the other firmware slot. Keep power connected until the watch restarts. Provision the token again before pairing.
