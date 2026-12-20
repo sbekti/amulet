@@ -12,7 +12,8 @@ def test_cancel_joining_a_hidden_network(board):
         board.ui(text=key).tap()
     board.ui(text="cafe2").wait()
     board.ui(text=CLOSE).tap()
-    board.ui(text="Other Network").wait()
+    # A new scan can move Other Network below the fold after cancelling.
+    assert board.ask(">page?", r"@page (\S+)").group(1) == "settings/add"
     board.swipe("back")
     board.ui(text=connected["ssid"]).wait()
     wifi = board.status()["device"]["wifi"]
