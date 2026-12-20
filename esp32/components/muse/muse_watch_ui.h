@@ -14,6 +14,7 @@
 #include <stdbool.h>
 
 #include "lvgl.h"
+#include "sdkconfig.h"
 
 #include "../muse_apps/sdk/watch_colors.h"
 
@@ -126,6 +127,17 @@ lv_obj_t *muse_watch_time(lv_obj_t *parent);
  * right, both on one line, its y muse_watch_top_bar_mid(). */
 void muse_watch_top_bar(lv_obj_t *parent);
 int muse_watch_top_bar_mid(void);
+/* Slides a screen just shown into place from a side, the one it is swiped back towards: its children move, over its
+ * background, but for the top bar and the scroll indicator (LV_OBJ_FLAG_FLOATING). LV_DIR_NONE: it's there at once. */
+#if CONFIG_MUSE_WATCH_UI
+void muse_watch_slide_in(lv_obj_t *screen, lv_dir_t from);
+#else
+static inline void muse_watch_slide_in(lv_obj_t *screen, lv_dir_t from)
+{
+    (void)screen;
+    (void)from;
+}
+#endif
 /* A title where a list's header has it, on a screen that isn't a list. */
 lv_obj_t *muse_watch_title(lv_obj_t *parent, const char *text);
 /* Where such a screen's content starts: a list's first item's top, under its one-line title. */

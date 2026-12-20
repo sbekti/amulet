@@ -584,6 +584,25 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_simulator.py
         target_compile_options(muse_draw_buf_test PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
         target_link_options(muse_draw_buf_test PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
     endif()
+    # The watch UI's entrance slide (muse_watch_ui.c) against this LVGL.
+    set(watch_fonts title label secondary body time subtitle picker icons icons_button icons_status)
+    list(TRANSFORM watch_fonts PREPEND "${MUSE_COMPONENT_DIR}/fonts/watch/muse_font_watch_")
+    list(TRANSFORM watch_fonts APPEND "_480.c")
+    add_executable(muse_watch_slide_test tests/watch_slide_harness.c ${watch_fonts})
+    target_include_directories(muse_watch_slide_test PRIVATE ${caption_includes})
+    target_compile_definitions(muse_watch_slide_test PRIVATE CONFIG_MUSE_WATCH_UI=1)
+    target_link_libraries(muse_watch_slide_test PRIVATE ${MUSE_SIM_LVGL_TARGET} ${MUSE_SIM_SDL_TARGET}
+                          Threads::Threads m)
+    target_compile_options(muse_watch_slide_test PRIVATE -Wall -Wextra -Werror)
+    add_test(NAME muse_watch_slide COMMAND muse_watch_slide_test)
+    set_tests_properties(muse_watch_slide PROPERTIES TIMEOUT 60)
+    if(APPLE)
+        target_link_libraries(muse_watch_slide_test PRIVATE ${MUSE_SIM_IOKIT_FRAMEWORK})
+    endif()
+    if(MUSE_SIM_SANITIZERS)
+        target_compile_options(muse_watch_slide_test PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
+        target_link_options(muse_watch_slide_test PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
+    endif()
     add_test(
         NAME muse_simulator_headless
         COMMAND "${Python3_EXECUTABLE}"

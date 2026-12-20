@@ -31,6 +31,9 @@
 #define RADIO_STROKE 2
 #define RADIO_DOT 5
 #define CONTROL_MS 150
+#define SLIDE 16               /* a screen's entrance: how far it slides */
+#define SLIDE_MS 150
+#define SLIDE_DELAY_MS 50      /* about its first frame's drawing time, which would otherwise eat the motion */
 
 static int short_side(void)
 {
@@ -263,7 +266,7 @@ static void add_indicator(lv_obj_t *parent, lv_obj_t *list)
     lv_obj_set_style_radius(track, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_bg_opa(track, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(track, lv_color_hex(TRACK_COLOR), 0);
-    lv_obj_add_flag(track, LV_OBJ_FLAG_IGNORE_LAYOUT | LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_flag(track, LV_OBJ_FLAG_FLOATING | LV_OBJ_FLAG_IGNORE_LAYOUT | LV_OBJ_FLAG_HIDDEN);
     lv_obj_remove_flag(track, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_t *thumb = lv_obj_create(track);
     lv_obj_remove_style_all(thumb);
@@ -284,9 +287,44 @@ int muse_watch_top_bar_mid(void)
 void muse_watch_top_bar(lv_obj_t *parent)
 {
     int mid = muse_watch_top_bar_mid();
-    lv_obj_align(muse_watch_time(parent), LV_ALIGN_TOP_LEFT, muse_watch_px(MUSE_WATCH_INSET_SIDE),
+    lv_obj_t *time = muse_watch_time(parent);
+    lv_obj_align(time, LV_ALIGN_TOP_LEFT, muse_watch_px(MUSE_WATCH_INSET_SIDE),
                  mid - lv_font_get_line_height(muse_watch_font(MUSE_WATCH_TIME)) / 2);
-    muse_status_bar_create(parent, mid);
+    lv_obj_add_flag(time, LV_OBJ_FLAG_FLOATING);
+    lv_obj_add_flag(muse_status_bar_create(parent, mid), LV_OBJ_FLAG_FLOATING);
+}
+
+/* lv_obj_scroll_to() would keep the offset within the content, and a screen's content fits it. */
+static void slide_x(void *screen, int32_t offset)
+{
+    lv_obj_scroll_by(screen, offset + lv_obj_get_scroll_x(screen), 0, LV_ANIM_OFF);
+}
+
+static void slide_y(void *screen, int32_t offset)
+{
+    lv_obj_scroll_by(screen, 0, offset + lv_obj_get_scroll_y(screen), LV_ANIM_OFF);
+}
+
+void muse_watch_slide_in(lv_obj_t *screen, lv_dir_t from)
+{
+    lv_anim_delete(screen, slide_x);
+    lv_anim_delete(screen, slide_y);
+    slide_x(screen, 0);
+    slide_y(screen, 0);
+    if (from == LV_DIR_NONE) {
+        return;
+    }
+    lv_obj_update_layout(screen);   /* a layout still due would take the offset back */
+    int offset = muse_watch_px(SLIDE);
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, screen);
+    lv_anim_set_exec_cb(&a, from & LV_DIR_HOR ? slide_x : slide_y);
+    lv_anim_set_values(&a, from & (LV_DIR_LEFT | LV_DIR_TOP) ? -offset : offset, 0);
+    lv_anim_set_duration(&a, SLIDE_MS);
+    lv_anim_set_delay(&a, SLIDE_DELAY_MS);
+    lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
+    lv_anim_start(&a);   /* at the offset at once, moving after the delay */
 }
 
 int muse_watch_list_width(void)
