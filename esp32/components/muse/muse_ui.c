@@ -4085,6 +4085,10 @@ static bool update_sleep(void)
                 target = s_preview_brightness;
             }
         }
+#if CONFIG_MUSE_WATCH_UI && CONFIG_MUSE_AMBIENT
+        target = muse_idle_brightness(target, muse_settings_brightness_min(),
+                                      muse_input_idle_timeout_s(), muse_state_idle_secs());
+#endif
         apply_brightness(target);
     }
     return s_dark;

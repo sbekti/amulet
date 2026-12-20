@@ -26,5 +26,12 @@ int main(void)
 
     assert(muse_ambient_timeout_s(0) == 60 && muse_ambient_timeout_s(30) == 30);
     printf("Never means a minute\n");
+    assert(muse_idle_brightness(26, 10, 30, 27) == 26);
+    assert(muse_idle_brightness(26, 10, 30, 27.25f) == 18);
+    assert(muse_idle_brightness(26, 10, 30, 27.5f) == 10);
+    assert(muse_idle_brightness(26, 10, 30, 29.9f) == 10);
+    assert(muse_idle_brightness(26, 10, 30, 0) == 26);
+    assert(muse_idle_brightness(26, 10, 0, 90) == 26);
+    assert(muse_idle_brightness(5, 10, 30, 29) == 5);
     return 0;
 }

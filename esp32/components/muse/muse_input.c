@@ -1048,8 +1048,8 @@ static void watcher_buttons(unsigned ev)
 }
 #endif
 
-/* A pairing prompt wakes the screen and keeps it on; otherwise idle sleeps. */
-static void check_sleep(void)
+/* Return the active timeout only while idle can turn the panel off. */
+static int check_sleep(void)
 {
     muse_ble_status_t ble;
     muse_ble_status(&ble);
@@ -1058,16 +1058,16 @@ static void check_sleep(void)
     bool prompt = ble.passkey || confirm;
     if (prompt) {
         set_asleep(false, "pairing");
-        return;
+        return 0;
     }
-    if (muse_voice_in_call()) return;
+    if (muse_voice_in_call()) return 0;
     /* On USB the screen times out as on battery (no
      * USB keep-alive); only Sleep when charged: Never holds a lit
      * one, below. The mic captures for someone: the ring stays in sight. */
-    if (muse_mic_ring_on()) return;
+    if (muse_mic_ring_on()) return 0;
 #if CONFIG_MUSE_GADGET_BLE_AUDIO
     /* A vibration pattern plays: it vetoes sleep until it ends. */
-    if (mg_ble_haptic_busy()) return;
+    if (mg_ble_haptic_busy()) return 0;
 #endif
     int after = muse_settings_sleep_s();
     float mode_t;
@@ -1110,32 +1110,44 @@ static void check_sleep(void)
         } else if (look != dim) {
             muse_state_set_dim(look);
         }
-        return;
+        return 0;
     }
     if ((turn && muse_state_own_turn()) || muse_voice_reply_holds_panel()) {
 #else
     if ((turn && muse_state_own_turn()) || muse_voice_reply_holds_panel() || muse_input_charged_hold()) {
 #endif
         held_seen_us = now;
-        return;
+        return 0;
     }
     bool rested = !held_seen_us || now - held_seen_us > (int64_t)after * 1000000;
-    if (after && !muse_state_asleep() && (mode == MUSE_MODE_IDLE || turn) && rested
-        && muse_state_idle_secs() > after) {
+    if (!after || muse_state_asleep() || (mode != MUSE_MODE_IDLE && !turn) || !rested) return 0;
+    if (muse_state_idle_secs() <= after) {
 #if CONFIG_MUSE_AMBIENT
-        muse_dim_look_t look = muse_ambient_look(&in);
-        if (look != MUSE_DIM_NONE) {
-            ESP_LOGI(TAG, "dimming (%s)", look == MUSE_DIM_APP ? "the app's look" : look == MUSE_DIM_CLOCK ? "clock" : "home");
-            muse_state_set_dim(look);
-            if (s_input) {
-                xTaskNotifyGive(s_input);
-            }
-            return;
-        }
+        if (muse_ambient_look(&in) != MUSE_DIM_NONE) return 0;
 #endif
-        set_asleep(true, "auto-sleep");
+        return after;
     }
+#if CONFIG_MUSE_AMBIENT
+    muse_dim_look_t look = muse_ambient_look(&in);
+    if (look != MUSE_DIM_NONE) {
+        ESP_LOGI(TAG, "dimming (%s)", look == MUSE_DIM_APP ? "the app's look" : look == MUSE_DIM_CLOCK ? "clock" : "home");
+        muse_state_set_dim(look);
+        if (s_input) xTaskNotifyGive(s_input);
+        return 0;
+    }
+#endif
+    set_asleep(true, "auto-sleep");
+    return 0;
 }
+
+#if CONFIG_MUSE_WATCH_UI
+static atomic_int s_idle_timeout;
+
+int muse_input_idle_timeout_s(void)
+{
+    return atomic_load(&s_idle_timeout);
+}
+#endif
 
 static void set_cpu_low(bool low)
 {
@@ -1947,7 +1959,11 @@ static void input_task(void *arg)
         TickType_t now = xTaskGetTickCount();
         if (now - checked >= pdMS_TO_TICKS(SLEEP_CHECK_MS)) {
             checked = now;
+#if CONFIG_MUSE_WATCH_UI
+            atomic_store(&s_idle_timeout, check_sleep());
+#else
             check_sleep();
+#endif
             voice_stuck_watch();
 #if CONFIG_MUSE_GADGET_BLE_AUDIO
             voice_watch();

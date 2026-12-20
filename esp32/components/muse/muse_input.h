@@ -113,6 +113,10 @@ bool muse_input_console_post(const char *line);
 /* From any task: the screen on now (and its idle timer reset), as a press
  * would, for something the user must see (a Live call's subtitles). */
 void muse_input_wake(const char *why);
+#if CONFIG_MUSE_WATCH_UI
+/* Zero while something keeps the screen on or requests an ambient display. */
+int muse_input_idle_timeout_s(void);
+#endif
 
 /* Asks for a hands-free call now (MUSE_PTT_CALL of the current epoch: a device's own wake word, say), from any task,
  * and wakes the screen and a resting voice task for it. False, asking nothing, in a build without live calls, if the
