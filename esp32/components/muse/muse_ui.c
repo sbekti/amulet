@@ -5150,7 +5150,6 @@ static void power_action(lv_event_t *e)
 static void power_choice(lv_obj_t *card, bool off)
 {
     lv_obj_t *b = muse_charm_button(card, MUSE_CHARM_ICON);
-    lv_obj_set_flex_align(b, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     uint32_t color = off ? MUSE_CHARM_ERROR : MUSE_CHARM_PRIMARY;
     muse_charm_icon(b, off ? MUSE_CHARM_ICON_POWER_SETTINGS_NEW : MUSE_CHARM_ICON_RESTART_ALT, color);
     lv_obj_t *text = lv_label_create(b);
@@ -5179,10 +5178,10 @@ static void power_menu_tick(void)
         lv_obj_add_event_cb(s_power_overlay, power_action, LV_EVENT_CLICKED, NULL);
         lv_obj_t *card = lv_obj_create(s_power_overlay);
         lv_obj_remove_style_all(card);
-        lv_obj_set_size(card, lv_pct(90), LV_SIZE_CONTENT);
+        lv_obj_set_size(card, muse_charm_list_width(), LV_SIZE_CONTENT);
         lv_obj_set_scrollable(card, false);
         lv_obj_set_flex_flow(card, LV_FLEX_FLOW_COLUMN);
-        lv_obj_set_style_pad_row(card, muse_charm_px(8), 0);
+        lv_obj_set_style_pad_row(card, muse_charm_px(4), 0);
         lv_obj_center(card);
         power_choice(card, false);
         power_choice(card, true);
