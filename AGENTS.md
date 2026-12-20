@@ -46,7 +46,7 @@ Profiles: bench builds (`build-xiaomuse-bench`) have the bench console, automati
 (`build-xiaomuse-release`) don't. Both are signed with `~/.config/xiaomuse/signing.pem`. Install only the signed
 `xiaomuse-s3-216.bin`, never the unsigned app that `flash_args` lists.
 
-`xm flash` writes the other app slot and selects it the way ESP-IDF's `otatool.py` does, so the running version
+`xm flash` writes the other app slot and selects it as confirmed (as `otatool.py` and a finished update would), so the running version
 becomes the previous version and NVS and user data stay. It rewrites only the 4 KB sectors that changed since the
 last image written there. Builds are incremental unless an overlay or Kconfig file changed. Building bench and
 release in turn rewrites `esp32/managed_components/` and makes the next build of the other profile a full one.

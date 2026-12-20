@@ -63,9 +63,10 @@ owns the device and many clients share it. Considered and rejected:
 - Wi-Fi: `xm ota` serves the signed image, and the watch installs it through Settings (production path).
 - USB: `xm flash [--release]` builds, signs, copies the image to the bench host, stops `benchd`, writes the
   **inactive** slot with `write-flash --diff-with` against the copy last written there, and selects it in otadata
-  the way ESP-IDF's `otatool.py switch_ota_partition` does: a new sequence number with the state left undefined, so
-  the image runs as valid with no trial. Builds with Bluetooth SMP updates leave an unrecorded pending image for SMP
-  to confirm, so a NEW state would roll back at the next reset; the trial is for Wi-Fi updates, which `xm ota`
+  the way ESP-IDF's `otatool.py switch_ota_partition` does (a new sequence number in the other sector), marked VALID
+  as `esp_ota_mark_app_valid_cancel_rollback()` would. A NEW state would stay unconfirmed in builds with Bluetooth SMP
+  updates and roll back at the next reset, and otatool's undefined state reads as an unconfirmed trial to
+  `watch_trial()`, which blocks Software Update and the resets. The trial is for Wi-Fi updates, which `xm ota`
   exercises. One esptool call reads otadata and one writes both, then `flash.py` waits for the boot banner's
   version. The running version stays as the previous version, and NVS and user partitions are untouched.
   Measured: 14 s for a one-sector change, 21 s to write a full 3.4 MB slot.

@@ -46,6 +46,7 @@ class Link:
     def __init__(self, port: int):
         self.sock = socket.create_connection(("127.0.0.1", port), timeout=5)
         self.buf = b""
+        self.pending = []   # lines received and not yet read: a caller can stop at any line
         self.heard = False
 
     def send(self, data: str):
@@ -54,6 +55,8 @@ class Link:
     def lines(self, secs: float, quiet: float | None = None):
         """The board's lines for up to SECS, or until it has been quiet for QUIET seconds after it first spoke (or
         for FIRST_S when it doesn't)."""
+        while self.pending:
+            yield self.pending.pop(0)
         start = time.monotonic()
         end, heard = start + secs, None
         while (now := time.monotonic()) < end:
@@ -73,8 +76,9 @@ class Link:
             self.heard = True
             heard = time.monotonic()
             *lines, self.buf = (self.buf + chunk).split(b"\n")
-            for raw in lines:
-                yield raw.decode("utf-8", "replace").rstrip("\r")
+            self.pending += [raw.decode("utf-8", "replace").rstrip("\r") for raw in lines]
+            while self.pending:
+                yield self.pending.pop(0)
 
     def expect(self, pattern: str, timeout: float) -> re.Match:
         """The first line matching PATTERN (tested with its newline, as a serial stream has it)."""

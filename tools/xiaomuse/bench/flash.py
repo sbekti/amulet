@@ -3,9 +3,10 @@
 
   flash.py PORT IMAGE
 
-Writes IMAGE to the other app slot and selects it as ESP-IDF's otatool.py switch_ota_partition does: a new otadata
-entry in the other sector, its state left undefined, so the bootloader runs it as valid with no trial (a trial is
-for updates over Wi-Fi, which xm ota exercises). The running version stays as the previous one, and NVS and the
+Writes IMAGE to the other app slot and selects it as ESP-IDF's otatool.py switch_ota_partition does, with a new
+otadata entry in the other sector, but marked VALID as esp_ota_mark_app_valid_cancel_rollback() would: the
+developer chose this image, the app runs no trial for it (a trial is for updates over Wi-Fi, which xm ota
+exercises), and Software Update, Previous Version and the resets, which wait while an image is unconfirmed, work. The running version stays as the previous one, and NVS and the
 user partitions are untouched. Only the 4 KB sectors that differ from the last image written to that slot are
 rewritten (esptool --diff-with), and esptool checks the result. Then it reads the board's log until the new
 version reports itself.
@@ -24,7 +25,7 @@ from benchd import open_port
 
 OTADATA, SECTOR = 0x1D000, 0x1000                  # partitions_muse.csv
 SLOTS = {0: 0x20000, 1: 0x420000}                   # ota_0, ota_1
-STATE_INVALID, STATE_ABORTED, STATE_UNDEFINED = 3, 4, 0xFFFFFFFF
+STATE_VALID, STATE_INVALID, STATE_ABORTED = 2, 3, 4
 CACHE = Path.home() / ".cache/xiaomuse"
 BOOT_S = 30
 
@@ -51,7 +52,7 @@ def next_otadata(otadata):
     target = 1 - running
     newest, sector = valid[-1][:2] if valid else (0, 1)
     seq = newest + 1 if newest % 2 == target else newest + 2   # slot = (seq - 1) % 2
-    entry = struct.pack("<I20sII", seq, b"\xff" * 20, STATE_UNDEFINED, crc(seq))
+    entry = struct.pack("<I20sII", seq, b"\xff" * 20, STATE_VALID, crc(seq))
     out = bytearray(otadata)
     out[(1 - sector) * SECTOR:(2 - sector) * SECTOR] = entry + b"\xff" * (SECTOR - len(entry))
     return bytes(out), target

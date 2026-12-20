@@ -135,6 +135,7 @@ flash)
     rsync -a -e "ssh ${ssh_opts[*]}" "$image" "$bench_host:.cache/xiaomuse/xiaomuse-s3-216.bin"
     on_board "python ../tools/xiaomuse/bench/benchd.py --stop &&
         python ../tools/xiaomuse/bench/flash.py \"\$P\" ~/.cache/xiaomuse/xiaomuse-s3-216.bin"
+    link   # the bench server again, for whatever comes next
     ;;
 ota)
     profile "$@"

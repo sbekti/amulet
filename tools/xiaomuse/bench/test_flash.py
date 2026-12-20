@@ -1,7 +1,7 @@
 import struct
 import unittest
 
-from flash import SECTOR, STATE_ABORTED, STATE_UNDEFINED, crc, entries, next_otadata
+from flash import SECTOR, STATE_ABORTED, STATE_VALID, crc, entries, next_otadata
 
 
 def otadata(*slots):
@@ -23,12 +23,12 @@ class NextOtadataTest(unittest.TestCase):
     def test_erased_otadata_installs_to_ota_1(self):
         data, slot = next_otadata(otadata())
         self.assertEqual(slot, 1)
-        self.assertEqual(selected(data), (1, 0, STATE_UNDEFINED))
+        self.assertEqual(selected(data), (1, 0, STATE_VALID))
 
     def test_running_ota_1_installs_to_ota_0_in_the_other_sector(self):
         data, slot = next_otadata(otadata((3, 2), (4, 2)))
         self.assertEqual(slot, 0)
-        self.assertEqual(selected(data), (0, 0, STATE_UNDEFINED))
+        self.assertEqual(selected(data), (0, 0, STATE_VALID))
         self.assertEqual(data[SECTOR:], otadata((3, 2), (4, 2))[SECTOR:])
 
     def test_rolled_back_entry_counts_as_not_running(self):
@@ -42,7 +42,7 @@ class NextOtadataTest(unittest.TestCase):
         broken[SECTOR + 28] ^= 1
         data, slot = next_otadata(bytes(broken))
         self.assertEqual(slot, 1)
-        self.assertEqual(selected(data), (1, 1, STATE_UNDEFINED))
+        self.assertEqual(selected(data), (1, 1, STATE_VALID))
 
 
 if __name__ == "__main__":
