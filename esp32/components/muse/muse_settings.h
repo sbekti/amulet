@@ -120,6 +120,9 @@ int muse_settings_sleep_s(void);        /* 0 = never */
 bool muse_settings_tap_sound(void);     /* a mallet note on each tap of a control; off by default */
 void muse_settings_set_tap_sound(bool on);
 #endif
+/* Keep Unlocked Near iPhone (muse_passcode_core.h): off by default. */
+bool muse_settings_keep_unlocked(void);
+void muse_settings_set_keep_unlocked(bool on);
 #if CONFIG_MUSE_MOTION_GESTURES
 void muse_settings_read_level(int16_t xy[2]);
 bool muse_settings_save_level(const int16_t xy[2]);

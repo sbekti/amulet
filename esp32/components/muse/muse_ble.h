@@ -93,6 +93,9 @@ void muse_ble_command(char *cmd, muse_line_origin_t origin);
 void muse_ble_open_setup_window(void);
 /* Whether that window is open now. */
 bool muse_ble_setup_window_open(void);
+/* The paired phone is connected on its authenticated Secure Connections bond (what Keep Unlocked Near iPhone needs).
+ * Any task. */
+bool muse_ble_trusted_link(void);
 /* The user turns Phone setup on or off (the Settings switch, the key-only
  * menu's Phone item, the aux double press): on also opens the setup window. */
 void muse_ble_phone_setup(bool on);

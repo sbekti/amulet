@@ -89,6 +89,11 @@ void muse_passcode_set_lock_mode(muse_pass_lock_t mode);
 
 /* Any task: `pass lock` (bench). Nothing without a passcode. */
 void muse_passcode_lock_now(void);
+/* Keep Unlocked Near iPhone (muse_passcode_core.h). LVGL task, each tick before muse_passcode_tick: the setting and
+ * whether the paired phone's authenticated link is up. */
+void muse_passcode_trust(bool on, bool phone);
+/* Any task: the paired phone was forgotten; it keeps nothing unlocked until the next entry. */
+void muse_passcode_trust_end(void);
 /* Any task: the pairing's erase (Reset pairing, the app's Forget over a
  * proven link, a setup reset, a completed Link setup, a factory reset):
  * the passcode lives and dies with the pairing. */
@@ -140,6 +145,12 @@ static inline void muse_passcode_tick(uint32_t idle_ms, bool stays_on, bool busy
 static inline muse_pass_lock_t muse_passcode_lock_mode(void) { return MUSE_PASS_LOCK_SCREEN_OFF; }
 static inline void muse_passcode_set_lock_mode(muse_pass_lock_t mode) { (void)mode; }
 static inline void muse_passcode_lock_now(void) {}
+static inline void muse_passcode_trust(bool on, bool phone)
+{
+    (void)on;
+    (void)phone;
+}
+static inline void muse_passcode_trust_end(void) {}
 static inline void muse_passcode_forget(const char *why) { (void)why; }
 static inline bool muse_passcode_store_clean(void) { return true; }
 static inline void muse_passcode_clear(void) {}

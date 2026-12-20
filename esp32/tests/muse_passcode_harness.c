@@ -102,6 +102,14 @@ int main(void)
         } else if (!strcmp(cmd, "locknow")) {
             muse_pass_lock_now(&p);
             state(&p, 0);
+        } else if (!strcmp(cmd, "trust")) {   /* trust NOW ON PHONE: the setting and the phone's link */
+            sscanf(line, "%*s %lld %d %d", &now, &n1, &n2);
+            muse_pass_trust(&p, n1, n2, now);
+            printf("trusted=%d ", muse_pass_trusted(&p, now));
+            state(&p, now);
+        } else if (!strcmp(cmd, "trustend")) {
+            muse_pass_trust_end(&p);
+            state(&p, 0);
         } else if (!strcmp(cmd, "turnoff")) {
             muse_pass_turn_off(&p);
             state(&p, 0);

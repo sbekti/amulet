@@ -3627,6 +3627,11 @@ static void on_pass_sw(lv_event_t *e)
     }
 }
 
+static void on_keep_unlocked_sw(lv_event_t *e)
+{
+    muse_settings_set_keep_unlocked(lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED));
+}
+
 static void build_pass_page(lv_obj_t *tile)
 {
     lv_obj_t *list;
@@ -3679,6 +3684,9 @@ static void build_pass_page(lv_obj_t *tile)
     if (!stacked_rows()) {
         muse_settings_ui_card_fit(s_pass_change, s_list_w, 0);
     }
+    switch_row(list, "Keep Unlocked Near iPhone", muse_settings_keep_unlocked(), on_keep_unlocked_sw);
+    note(list, "After you enter the passcode, the watch stays unlocked for up to 4 hours while your paired iPhone "
+               "is connected with the Muse app open. It locks 1 minute after the iPhone disconnects.");
 }
 
 static void tick_pass(void)

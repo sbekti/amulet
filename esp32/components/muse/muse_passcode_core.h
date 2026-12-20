@@ -25,6 +25,10 @@
  *   - when it locks: at screen-off, or 5 minutes after it, never during a
  *     Live call or a talk turn, and after 5 minutes without input where the
  *     screen stays on; a reboot starts locked;
+ *   - Keep Unlocked Near iPhone: after a passcode entry, a lock that's due waits
+ *     while the paired phone's authenticated link is up, for up to 4 hours
+ *     from that entry and until 1 minute after the link drops; Lock Now, a
+ *     restart or forgetting the phone ends it until the next entry;
  *   - wrong codes: 5 free, then 30 s, 1, 2, 4, 5 min (the cap), the count and
  *     level kept across reboots, a right code resetting them; never a wipe;
  *   - the keypad's geometry per panel (the digit ring on round
@@ -56,6 +60,8 @@ extern "C" {
 #define MUSE_PASS_AFTER_MS (5 * 60 * 1000)      /* "After 5 Min": the lock this long after screen-off */
 #define MUSE_PASS_IDLE_MS (5 * 60 * 1000)       /* a screen that stays on: the lock after this long idle */
 #define MUSE_PASS_KEYPAD_IDLE_MS 10000          /* the keypad untouched: back to the locked face */
+#define MUSE_PASS_TRUST_MS (4LL * 60 * 60 * 1000)   /* Keep Unlocked Near iPhone: at most this long after an entry */
+#define MUSE_PASS_TRUST_GRACE_MS (60 * 1000)        /* and this long after the phone's link drops */
 
 typedef enum {
     MUSE_PASS_LOCK_SCREEN_OFF = 0,   /* default */
@@ -88,6 +94,13 @@ typedef struct {
     int64_t wait_until_ms;   /* a wrong-code wait runs until then; 0: none */
     bool dirty;              /* rec changed: store it */
     bool unreadable;         /* a record is stored but couldn't be read: locked, no code is right, nothing stored */
+    /* Keep Unlocked Near iPhone (RAM only; muse_pass_trust reports the setting and the link). */
+    bool trust_on;           /* the setting */
+    bool phone;              /* the paired phone's authenticated link is up */
+    bool entered;            /* a passcode entry since the last restart, Lock Now or forget */
+    int64_t entered_ms;
+    int64_t phone_lost_ms;   /* the link's last drop */
+    bool held;               /* a lock that's due, waiting on the phone */
 } muse_pass_t;
 
 typedef enum {
@@ -124,8 +137,15 @@ bool muse_pass_tick(muse_pass_t *p, int64_t now_ms, uint32_t idle_ms, bool stays
  * press can come before the tick or the screen-on applies it). True if this
  * locked it. */
 bool muse_pass_press(muse_pass_t *p, int64_t now_ms);
-/* The console's `pass lock` (a bench). No-op without a passcode. */
+/* Lock Now (Quick Settings, the console's `pass lock`): locks, and the phone keeps nothing unlocked until the next
+ * entry. No-op without a passcode. */
 void muse_pass_lock_now(muse_pass_t *p);
+/* Each tick, before muse_pass_tick: the setting and whether the paired phone's authenticated link is up. */
+void muse_pass_trust(muse_pass_t *p, bool on, bool phone, int64_t now_ms);
+/* The phone was forgotten: it keeps nothing unlocked until the next entry. */
+void muse_pass_trust_end(muse_pass_t *p);
+/* The phone keeps the watch unlocked now (a lock is due and waiting on it, or would be). */
+bool muse_pass_trusted(const muse_pass_t *p, int64_t now_ms);
 
 /* Checks 4 digits ('0'-'9'). A right code unlocks and clears the count; a
  * wrong one counts and from the 5th starts a wait. */

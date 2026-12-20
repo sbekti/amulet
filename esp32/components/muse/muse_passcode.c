@@ -227,6 +227,20 @@ void muse_passcode_lock_now(void)
     give();
 }
 
+void muse_passcode_trust(bool on, bool phone)
+{
+    take();
+    muse_pass_trust(&s_p, on, phone, now_ms());
+    give();
+}
+
+void muse_passcode_trust_end(void)
+{
+    take();
+    muse_pass_trust_end(&s_p);
+    give();
+}
+
 void muse_passcode_forget(const char *why)
 {
     take();

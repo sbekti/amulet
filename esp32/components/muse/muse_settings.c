@@ -83,6 +83,7 @@ static int s_brightness_min = 10;   /* muse_settings_set_brightness_min */
 #endif
 /* StopWatch samples this at the next press, never during an active call. */
 static atomic_bool s_voice_notes;
+static atomic_bool s_keep_unlocked;   /* Keep Unlocked Near iPhone */
 #if CONFIG_MUSE_MOTION_GESTURES
 static atomic_bool s_lift_wake, s_face_down_quiet;
 #if CONFIG_MUSE_APP_SPEAKER
@@ -213,6 +214,7 @@ esp_err_t muse_settings_init(void)
 #if CONFIG_MUSE_APP_SPEAKER
     if (nvs_get_u8(s_nvs, "tap_sound", &b) == ESP_OK) atomic_store(&s_tap_sound, b != 0);
 #endif
+    if (nvs_get_u8(s_nvs, "keep_unlock", &b) == ESP_OK) atomic_store(&s_keep_unlocked, b != 0);
 #if CONFIG_MUSE_MOTION_GESTURES
     if (nvs_get_u8(s_nvs, "lift_wake", &b) == ESP_OK) atomic_store(&s_lift_wake, b != 0);
     if (nvs_get_u8(s_nvs, "face_quiet", &b) == ESP_OK) atomic_store(&s_face_down_quiet, b != 0);
@@ -446,6 +448,13 @@ void muse_settings_set_tap_sound(bool on)
     save_u8("tap_sound", on);
 }
 #endif
+bool muse_settings_keep_unlocked(void) { return atomic_load(&s_keep_unlocked); }
+void muse_settings_set_keep_unlocked(bool on)
+{
+    atomic_store(&s_keep_unlocked, on);
+    save_u8("keep_unlock", on);
+}
+
 #if CONFIG_MUSE_MOTION_GESTURES
 void muse_settings_read_level(int16_t xy[2])
 {

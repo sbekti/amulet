@@ -82,6 +82,37 @@ void muse_pass_init_unreadable(muse_pass_t *p)
     p->unreadable = true;
 }
 
+bool muse_pass_trusted(const muse_pass_t *p, int64_t now_ms)
+{
+    return p->trust_on && p->entered && now_ms - p->entered_ms < MUSE_PASS_TRUST_MS &&
+           (p->phone || now_ms - p->phone_lost_ms < MUSE_PASS_TRUST_GRACE_MS);
+}
+
+/* A lock that's due: applied, or held while the phone keeps the watch unlocked. True if this locked it. */
+static bool lock_due(muse_pass_t *p, int64_t now_ms)
+{
+    p->held = muse_pass_trusted(p, now_ms);
+    if (p->held) {
+        return false;
+    }
+    p->locked = true;
+    return true;
+}
+
+void muse_pass_trust(muse_pass_t *p, bool on, bool phone, int64_t now_ms)
+{
+    if (p->phone && !phone) {
+        p->phone_lost_ms = now_ms;
+    }
+    p->phone = phone;
+    p->trust_on = on;
+}
+
+void muse_pass_trust_end(muse_pass_t *p)
+{
+    p->entered = false;
+}
+
 bool muse_pass_screen_off(muse_pass_t *p, int64_t now_ms, bool busy)
 {
     p->dark = true;
@@ -90,8 +121,7 @@ bool muse_pass_screen_off(muse_pass_t *p, int64_t now_ms, bool busy)
         return false;   /* busy: the first screen-off after the call or turn locks */
     }
     if (p->rec.lock == MUSE_PASS_LOCK_SCREEN_OFF) {
-        p->locked = true;
-        return true;
+        return lock_due(p, now_ms);
     }
     p->after_due = true;
     p->dark_since_ms = now_ms;
@@ -103,8 +133,7 @@ static bool after_lapsed(muse_pass_t *p, int64_t now_ms)
     if (p->after_due && p->rec.on && now_ms - p->dark_since_ms >= MUSE_PASS_AFTER_MS) {
         p->after_due = false;
         if (!p->locked) {
-            p->locked = true;
-            return true;
+            return lock_due(p, now_ms);
         }
     }
     return false;
@@ -115,6 +144,7 @@ bool muse_pass_screen_on(muse_pass_t *p, int64_t now_ms)
     bool locked = after_lapsed(p, now_ms);
     p->dark = false;
     p->after_due = false;   /* woken within the 5 minutes: no code, and the next screen-off starts again */
+    p->held = false;        /* in use again: the next screen-off decides afresh */
     return locked;
 }
 
@@ -123,12 +153,14 @@ bool muse_pass_tick(muse_pass_t *p, int64_t now_ms, uint32_t idle_ms, bool stays
     if (!p->rec.on || p->locked) {
         return false;
     }
+    if (p->held) {
+        return lock_due(p, now_ms);   /* the phone left, the setting went off, or 4 hours passed */
+    }
     if (p->dark) {
         return after_lapsed(p, now_ms);
     }
     if (stays_on && !busy && idle_ms >= MUSE_PASS_IDLE_MS) {
-        p->locked = true;
-        return true;
+        return lock_due(p, now_ms);
     }
     return false;
 }
@@ -142,6 +174,8 @@ void muse_pass_lock_now(muse_pass_t *p)
 {
     if (p->rec.on) {
         p->locked = true;
+        p->held = false;
+        p->entered = false;
     }
 }
 
@@ -195,6 +229,8 @@ muse_pass_result_t muse_pass_check(muse_pass_t *p, const char digits[MUSE_PASS_D
             p->dirty = true;
         }
         p->locked = false;
+        p->entered = true;   /* Keep Unlocked Near iPhone counts its 4 hours from here */
+        p->entered_ms = now_ms;
         return MUSE_PASS_RIGHT;
     }
     if (p->rec.tries < 255) p->rec.tries++;
@@ -236,7 +272,7 @@ void muse_pass_turn_off(muse_pass_t *p)
     uint8_t lock = p->rec.lock;
     rec_default(&p->rec);
     p->rec.lock = lock;   /* the Lock choice stays for the next time it's turned on */
-    p->locked = p->after_due = false;
+    p->locked = p->after_due = p->held = false;
     p->wait_until_ms = 0;
     p->unreadable = false;   /* `pass clear`: the stored record is erased */
     p->dirty = true;

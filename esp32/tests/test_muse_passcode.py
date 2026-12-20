@@ -585,3 +585,85 @@ class UnreadableStore(unittest.TestCase):
         self.assertIn(" locked=1 ", out[0])
         self.assertTrue(out[1].startswith("clear: off ") and out[1].endswith("blob=0"), out[1])
         self.assertTrue(out[2].startswith("after clear: off ") and " locked=0 " in out[2], out[2])
+
+
+HOUR = 60 * MIN
+
+
+class KeepUnlockedNearIPhone(Base):
+    """After a passcode entry, the paired phone's authenticated link holds a due lock: up to 4 hours from the entry,
+    until 1 minute after the link drops. Lock Now, a restart and forgetting the phone end it until the next entry."""
+
+    def entered(self, now=0):
+        self.h("set 1234 0")
+        self.h("locknow")
+        self.h("check 1234 %d" % now)
+        self.h("trust %d 1 1" % now)
+
+    def test_off_by_default_screen_off_locks(self):
+        self.h("set 1234 0")
+        self.h("check 1234 0")
+        self.h("trust 0 0 1")   # phone here, setting off
+        self.assertEqual(self.h.kv("off 1000 0")["locked"], "1")
+
+    def test_the_phone_holds_the_lock_while_it_stays(self):
+        self.entered()
+        self.assertEqual(self.h.kv("off 1000 0")["locked"], "0")
+        self.assertEqual(self.h.kv("tick %d 0 0 0" % (2 * HOUR))["locked"], "0")
+        self.assertEqual(self.h.kv("on %d" % (2 * HOUR))["locked"], "0")
+
+    def test_only_after_an_entry_never_on_its_own(self):
+        self.h("set 1234 0")
+        self.h("locknow")
+        self.assertEqual(self.h.kv("trust 0 1 1")["trusted"], "0")   # the phone doesn't unlock
+        self.assertEqual(self.h.kv("on 1000")["locked"], "1")
+
+    def test_four_hours_from_the_entry(self):
+        self.entered()
+        self.h("off 1000 0")
+        self.assertEqual(self.h.kv("tick %d 0 0 0" % (4 * HOUR - 1))["locked"], "0")
+        self.assertEqual(self.h.kv("tick %d 0 0 0" % (4 * HOUR))["locked"], "1")
+
+    def test_locks_a_minute_after_the_phone_leaves(self):
+        self.entered()
+        self.h("off 1000 0")
+        self.h("trust %d 1 0" % (10 * MIN))   # the link drops
+        self.assertEqual(self.h.kv("tick %d 0 0 0" % (11 * MIN - 1))["locked"], "0")
+        self.assertEqual(self.h.kv("tick %d 0 0 0" % (11 * MIN))["locked"], "1")
+
+    def test_back_within_the_minute_keeps_it(self):
+        self.entered()
+        self.h("off 1000 0")
+        self.h("trust %d 1 0" % (10 * MIN))
+        self.h("trust %d 1 1" % (10 * MIN + 30000))   # back after 30 s
+        self.assertEqual(self.h.kv("tick %d 0 0 0" % (20 * MIN))["locked"], "0")
+
+    def test_the_setting_off_locks_at_once(self):
+        self.entered()
+        self.h("off 1000 0")
+        self.h("trust 2000 0 1")
+        self.assertEqual(self.h.kv("tick 2000 0 0 0")["locked"], "1")
+
+    def test_lock_now_and_forgetting_the_phone_need_the_code_again(self):
+        self.entered()
+        self.h("locknow")
+        self.h("trust 1000 1 1")
+        self.assertEqual(self.h.kv("on 1000")["locked"], "1")
+        self.h("check 1234 2000")
+        self.h("trustend")   # the phone forgotten
+        self.assertEqual(self.h.kv("off 3000 0")["locked"], "1")
+
+    def test_a_restart_needs_the_code_again(self):
+        self.entered()
+        self.h("reboot 1000")
+        self.h("trust 1000 1 1")
+        self.assertEqual(self.h.kv("on 1000")["locked"], "1")
+
+    def test_it_holds_the_idle_and_after_5_min_locks_too(self):
+        self.entered()
+        self.assertEqual(self.h.kv("tick 0 %d 1 0" % (5 * MIN))["locked"], "0")   # stays on, idle 5 min
+        self.h("setlock 1")
+        self.h("off %d 0" % MIN)
+        self.assertEqual(self.h.kv("tick %d 0 0 0" % (7 * MIN))["locked"], "0")    # dark past 5 min
+        self.h("trust %d 1 0" % (8 * MIN))
+        self.assertEqual(self.h.kv("tick %d 0 0 0" % (9 * MIN))["locked"], "1")

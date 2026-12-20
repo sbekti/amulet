@@ -67,6 +67,7 @@ static volatile uint32_t s_passkey;
 static volatile bool s_compare;   /* s_passkey awaits the user's answer (muse_ble_compare_answer) */
 static portMUX_TYPE s_compare_mux = portMUX_INITIALIZER_UNLOCKED;   /* the two change together */
 static volatile bool s_secure;
+static atomic_bool s_trusted;   /* the link is up on an authenticated Secure Connections bond (link_ok), since encryption */
 static volatile bool s_forget_pending;   /* muse_ble_forget_all() ran with the stack down */
 static char s_name[32];   /* the whole "MuseGadget-XXXXXX", not a prefix of it */
 static char s_last[64] = "ready";   /* "cmd: result"; the results are short enough to fit whole */
@@ -748,6 +749,7 @@ int muse_ble_gap_event(struct ble_gap_event *ev)
         break;
     case BLE_GAP_EVENT_DISCONNECT:
         s_conn = BLE_HS_CONN_HANDLE_NONE;
+        atomic_store(&s_trusted, false);
         set_passkey(0, false);
         s_secure = false;
         /* The write task wipes what the link left (pending Wi-Fi credentials, an unfinished token) once it sees this
@@ -796,6 +798,7 @@ int muse_ble_gap_event(struct ble_gap_event *ev)
         if (ev->enc_change.status == 0 && ble_gap_conn_find(ev->enc_change.conn_handle, &d) == 0) {
             s_secure = d.sec_state.encrypted && d.sec_state.authenticated;
         }
+        atomic_store(&s_trusted, ev->enc_change.status == 0 && link_ok(ev->enc_change.conn_handle));
         ESP_LOGI(TAG, "encryption %s (%s, status 0x%x)", ev->enc_change.status == 0 ? "on" : "failed",
                  s_secure ? "authenticated" : "not authenticated", ev->enc_change.status);
         break;
@@ -832,6 +835,11 @@ static bool link_advertising(void)
     muse_link_state_t st = muse_link_state();
     return !muse_link_vm_linked() &&
            (st == MUSE_LINK_UNPAIRED || st == MUSE_LINK_PAIRING || st == MUSE_LINK_CONFIRM);
+}
+
+bool muse_ble_trusted_link(void)
+{
+    return atomic_load(&s_trusted);
 }
 
 void muse_ble_status(muse_ble_status_t *out)
@@ -900,6 +908,7 @@ static void forget_addr_records(void)
 
 void muse_ble_forget_all(void)
 {
+    muse_passcode_trust_end();   /* the phone that kept the watch unlocked is gone */
     if (muse_link_ble_started()) {
         /* The store from RAM, its address records, then its namespace: NimBLE
          * drops a bond from RAM before its NVS delete. RAM is empty now, so the

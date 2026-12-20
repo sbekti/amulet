@@ -5093,6 +5093,7 @@ static void passcode_rules_tick(void)
 {
     if (s_home) {
         bool stays_on = muse_input_charged_hold() || muse_settings_sleep_s() == 0;
+        muse_passcode_trust(muse_settings_keep_unlocked(), muse_ble_trusted_link());
         muse_passcode_tick((uint32_t)(muse_state_idle_secs() * 1000.0f), stays_on, passcode_busy());
     }
 }
