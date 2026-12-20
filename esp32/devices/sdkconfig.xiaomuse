@@ -74,3 +74,9 @@ CONFIG_COMPILER_OPTIMIZATION_SIZE=y
 
 # Prefer PSRAM above 512 bytes to leave internal memory for DMA and connections.
 CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=512
+
+# A phone bonds and reconnects over the same link the Muse app uses. Storing its keys and subscriptions runs on the
+# NimBLE host task: 764 bytes of the default 4 KB were left while an iPhone paired during setup. Sizes as
+# devices/sdkconfig.muse-hid's, whose phone bonds too: room for every bond's subscriptions.
+CONFIG_BT_NIMBLE_HOST_TASK_STACK_SIZE=8192
+CONFIG_BT_NIMBLE_MAX_CCCDS=40
