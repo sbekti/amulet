@@ -69,9 +69,11 @@ typedef struct {
  * before the UI is up), close deletes it and everything under it. */
 bool muse_app_view_open(const muse_app_view_cbs_t *cbs);
 void muse_app_view_close(void);
-/* Takes the root off the screen now (any task), ahead of a close from the
+/* Takes the apps list off the screen now (any task), ahead of a close from the
  * app's task: what shows next draws once, and the close then redraws nothing. */
 void muse_app_view_hide(void);
+/* An app has drawn its screen: it slides in (muse_watch_slide_in). */
+void muse_app_view_enter(void);
 bool muse_app_view_is_open(void);
 
 /* LVGL's lock, for building under the root from the app's task. */

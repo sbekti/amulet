@@ -94,6 +94,8 @@ bool muse_ui_run_in_lvgl(void (*fn)(const char *arg), const char *arg);
 
 /* Slide back to the face (e.g. when a talk starts). */
 void muse_ui_show_face(void);
+/* The apps list (list) or an app left the screen: the face, if nothing else covers it, slides in. */
+void muse_ui_uncovered(bool list);
 #if CONFIG_MUSE_WATCH_UI
 /* Settings, over the face (from the apps list, or Quick Settings' gear). LVGL task.
  * muse_ui_show_face() closes it. */

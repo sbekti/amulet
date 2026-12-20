@@ -985,8 +985,8 @@ static void stop(int reason, const char *message, bool keep_view)
 }
 
 /* The launcher takes the screen (muse_apps_launcher.c), optionally with a
- * note at the bottom. */
-static void show_launcher(const char *note)
+ * note at the bottom. back: from an app, not opened afresh. */
+static void show_launcher(const char *note, bool back)
 {
     const muse_app_view_cbs_t cbs = {.input = on_view_input, .exit = on_view_exit};
     if (muse_voice_in_call()) {   /* the call keeps its buttons */
@@ -1004,7 +1004,7 @@ static void show_launcher(const char *note)
     bool shown = muse_app_view_open(&cbs);
     if (shown) {
         xQueueReset(s_inputs);
-        shown = muse_apps_launcher_show();
+        shown = muse_apps_launcher_show(back);
         if (!shown) {
             muse_app_view_close();
         }
@@ -1022,17 +1022,15 @@ static void show_launcher(const char *note)
     }
 }
 
-/* The launcher gives the screen back: to the face, or (keep_view) to an app. */
-static void hide_launcher(bool keep_view)
+/* The launcher gives the screen back to the face. */
+static void hide_launcher(void)
 {
     if (!s_launcher) {
         return;
     }
     s_launcher = false;
-    muse_apps_launcher_hide();
-    if (!keep_view) {
-        muse_app_view_close();
-    }
+    muse_app_view_hide();
+    muse_app_view_close();
 }
 
 /* A trap in a callback: the app is done. Tell the log and the console; then
@@ -1049,7 +1047,7 @@ static void crashed(const char *where)
     snprintf(note, sizeof(note), "%s stopped", s_app.title[0] ? s_app.title : s_app.name);
     stop(STOP_TRAP, msg, back);
     if (back) {
-        show_launcher(note);
+        show_launcher(note, true);
     } else {
         muse_state_set_caption("APP STOPPED");
     }
@@ -1331,7 +1329,7 @@ static void run_failed(const req_t *r, bool covered, const char *code, const cha
     if (r->o.from == MUSE_APPS_FROM_LAUNCHER) {
         char note[80];
         snprintf(note, sizeof(note), "%s won't open", r->name[0] ? r->name : "That app");
-        show_launcher(note);
+        show_launcher(note, true);
     } else if (covered) {
         muse_app_view_close();
     }
@@ -1341,7 +1339,7 @@ static void run(req_t *r)
 {
     bool covered = s_app.running || s_launcher;   /* the view has the screen already */
     stop(GADGET_STOP_REPLACED, NULL, true);
-    hide_launcher(true);
+    s_launcher = false;   /* its list stays on screen until the app's takes its place */
     s_app.id[0] = s_app.title[0] = '\0';
     uint8_t *bytes = r->bytes;
     size_t len = r->len;
@@ -1475,7 +1473,9 @@ static void run(req_t *r)
 #endif
     const muse_app_view_cbs_t cbs = {.input = on_view_input, .exit = on_view_exit};
     xQueueReset(s_inputs);
+    muse_apps_ui_lock();   /* to on_start's end: the first frame is the app's own, not an empty screen */
     if (!muse_app_view_open(&cbs)) {
+        ui_release();
         unload();
         run_failed(r, covered, "no_display", "the screen isn't available");
         return;
@@ -1509,6 +1509,9 @@ static void run(req_t *r)
     wasm_runtime_set_instruction_count_limit(s_app.env, START_STEP_LIMIT);
     bool inited = !init || wasm_runtime_call_wasm(s_app.env, init, 0, NULL);
     bool started = inited && wasm_runtime_call_wasm(s_app.env, on_start, 0, NULL);
+    if (started) {
+        muse_app_view_enter();
+    }
     ui_release();
     if (!started) {
         const char *what = wasm_runtime_get_exception(s_app.inst);
@@ -1564,7 +1567,7 @@ static void handle_stop(const req_t *r)
         bool back = s_app.from_launcher;
         stop(GADGET_STOP_USER, "removed", back);
         if (back) {
-            show_launcher(NULL);
+            show_launcher(NULL, true);
         }
         return;
     }
@@ -1578,20 +1581,20 @@ static void handle_stop(const req_t *r)
 #endif
                 stop(GADGET_STOP_USER, NULL, back);
                 if (back) {
-                    show_launcher(NULL);
+                    show_launcher(NULL, true);
                 }
             } else {
-                hide_launcher(false);
+                hide_launcher();
             }
         } else {   /* a call or the video view: everything goes */
             stop(r->reason, NULL, false);
-            hide_launcher(false);
+            hide_launcher();
         }
         return;
     }
     bool was = s_app.running;   /* app.stop: back to the face */
     stop(GADGET_STOP_USER, NULL, false);
-    hide_launcher(false);
+    hide_launcher();
     cJSON *payload;
     cJSON *result = ok_result(&payload);
     cJSON_AddBoolToObject(payload, "stopped", was);
@@ -1615,7 +1618,7 @@ static void handle(req_t *r)
         break;
     case REQ_LAUNCHER:
         if (!s_app.running && !s_launcher) {
-            show_launcher(NULL);
+            show_launcher(NULL, false);
         }
         break;
     case REQ_RUN_VM:
@@ -1773,7 +1776,7 @@ static void turn(void)
         bool back = s_app.from_launcher;
         stop(GADGET_STOP_EXIT, NULL, back);
         if (back) {
-            show_launcher(NULL);
+            show_launcher(NULL, true);
         }
     }
 }

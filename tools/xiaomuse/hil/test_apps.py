@@ -174,3 +174,27 @@ def test_settings_reopens_at_top(apps):
     assert page(apps) == "settings/wifi"
     drag(apps, *SWIPE_RIGHT)
     assert page(apps) == "settings"
+
+
+MID_SLIDE_S = 0.15   # after a tap is sent: the tap takes 80 ms, the page's slide the 200 ms after it
+
+
+def test_a_page_left_while_it_slides_in(apps):
+    apps.go("settings")
+    home = apps.find("Wi-Fi")
+    apps.ask(">press={},{}".format(*home), r"press \d+ ms: pressed")
+    time.sleep(MID_SLIDE_S)
+    drag(apps, *SWIPE_RIGHT, ms=150)
+    assert page(apps) == "settings"
+    assert apps.find("Wi-Fi") == home   # at rest exactly where it was
+
+
+def test_settings_comes_back_where_it_was_scrolled(apps):
+    apps.go("settings")
+    at = scroll_to(apps.find, lambda: drag(apps, *SWIPE_UP), "System")
+    apps.press(*at)
+    time.sleep(RENDER_S)
+    assert page(apps) == "settings/system"
+    drag(apps, *SWIPE_RIGHT)
+    assert page(apps) == "settings"
+    assert apps.find("System") == at

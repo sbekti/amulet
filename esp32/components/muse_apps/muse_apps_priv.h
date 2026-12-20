@@ -236,10 +236,9 @@ void muse_apps_running_id(char *out, size_t cap);
 
 /* ---- The launcher (muse_apps_launcher.c), on the app task ---- */
 
-/* Builds it under the view's root (just opened); false without memory. hide
- * deletes it, if the root hasn't already gone with it. */
-bool muse_apps_launcher_show(void);
-void muse_apps_launcher_hide(void);
+/* Builds it under the view's root (just opened), which it goes with; back: from an app, not opened afresh.
+ * False without memory. */
+bool muse_apps_launcher_show(bool back);
 void muse_apps_launcher_event(int type, int a, int b);
 /* A few times a second: the list as the store has it, and notes running out. */
 void muse_apps_launcher_frame(uint32_t now_ms);

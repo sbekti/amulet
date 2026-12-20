@@ -27,7 +27,9 @@
 #include "muse_local_press.h"
 #include "muse_settings.h"
 #include "muse_state.h"
+#include "muse_ui.h"
 #include "muse_voice.h"
+#include "muse_watch_ui.h"
 #if CONFIG_MUSE_APPS_NAV
 #include "muse_nav_core.h"
 #endif
@@ -332,6 +334,7 @@ void muse_app_view_close(void)
         s_root = NULL;
         if (shown) {
             lv_obj_invalidate(lv_screen_active());
+            muse_ui_uncovered(false);
         }
     }
     muse_app_view_unlock();
@@ -340,8 +343,19 @@ void muse_app_view_close(void)
 void muse_app_view_hide(void)
 {
     muse_app_view_lock();
-    if (s_root) {
+    if (s_root && !lv_obj_has_flag(s_root, LV_OBJ_FLAG_HIDDEN)) {
         lv_obj_add_flag(s_root, LV_OBJ_FLAG_HIDDEN);
+        muse_ui_uncovered(true);
+    }
+    muse_app_view_unlock();
+}
+
+void muse_app_view_enter(void)
+{
+    muse_app_view_lock();
+    /* An app that has scrolled its screen already keeps it where it put it. */
+    if (s_root && !lv_obj_get_scroll_x(s_root) && !lv_obj_get_scroll_y(s_root)) {
+        muse_watch_slide_in(s_root, LV_DIR_RIGHT);
     }
     muse_app_view_unlock();
 }

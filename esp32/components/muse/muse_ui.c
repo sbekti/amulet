@@ -105,8 +105,8 @@ extern uint16_t muse_pixel_cell_rgb565(int x, int y) __attribute__((weak));
 #endif
 #include "muse_settings.h"
 #include "muse_settings_ui.h"
-#if CONFIG_MUSE_WATCH_UI
 #include "muse_watch_ui.h"
+#if CONFIG_MUSE_WATCH_UI
 LV_FONT_DECLARE(muse_font_watch_face_date_480);
 #endif
 #if CONFIG_MUSE_WATCH_UI
@@ -311,10 +311,18 @@ static bool panel_shown(void)
     return settings_shown() || quick_shown();
 }
 
+void muse_ui_uncovered(bool list)
+{
+    if (s_face && !panel_shown()) {
+        muse_watch_slide_in(s_face, list ? LV_DIR_TOP : LV_DIR_LEFT);
+    }
+}
+
 /* Settings, Quick Settings (the watch UI's), or NULL: the face. */
 static void show_panel(lv_obj_t *panel)
 {
 #if CONFIG_MUSE_WATCH_UI
+    lv_obj_t *was = settings_shown() ? s_settings : quick_shown() ? s_quick : NULL;
     lv_tileview_set_tile(s_tv, s_face, LV_ANIM_OFF);
     lv_obj_set_flag(s_settings, LV_OBJ_FLAG_HIDDEN, panel != s_settings);
     lv_obj_set_flag(s_quick, LV_OBJ_FLAG_HIDDEN, panel != s_quick);
@@ -322,6 +330,16 @@ static void show_panel(lv_obj_t *panel)
         muse_quick_ui_refresh();
     }
     s_face_active = !panel;
+    if (panel == was) {
+        return;
+    }
+    if (panel == s_settings) {
+        muse_settings_ui_enter();
+    } else if (panel == s_quick) {
+        muse_watch_slide_in(s_quick, LV_DIR_TOP);
+    } else {
+        muse_watch_slide_in(s_face, was == s_quick ? LV_DIR_BOTTOM : LV_DIR_LEFT);
+    }
 #else
     lv_tileview_set_tile(s_tv, panel ? panel : s_face, LV_ANIM_OFF);
 #endif

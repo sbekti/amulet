@@ -49,9 +49,9 @@
 #if CONFIG_MUSE_APPS_NAV
 #include "muse_nav_core.h"
 #include "muse_ui.h"
-#include "muse_watch_ui.h"
 #include "muse_state.h"
 #endif
+#include "muse_watch_ui.h"
 
 #define NOTE_MS 3500
 #define GLYPH 0.56f   /* of the disc */
@@ -550,7 +550,7 @@ static lv_obj_t *titled_list(int hint_h)
     return list;
 }
 
-bool muse_apps_launcher_show(void)
+bool muse_apps_launcher_show(bool back)
 {
     layout();
     s_count = muse_apps_store_list(s_apps, MUSE_APPS_MAX);
@@ -619,18 +619,10 @@ bool muse_apps_launcher_show(void)
             set_hints();
         }
         show_selection();
+        muse_watch_slide_in(s_screen, back ? LV_DIR_LEFT : LV_DIR_BOTTOM);
     }
     muse_app_view_unlock();
     return s_screen != NULL;
-}
-
-void muse_apps_launcher_hide(void)
-{
-    muse_app_view_lock();
-    if (s_screen) {
-        lv_obj_delete(s_screen);   /* on_deleted clears the pointers */
-    }
-    muse_app_view_unlock();
 }
 
 /* ---- Notes, under LVGL's lock ---- */
@@ -681,10 +673,10 @@ static void select_row(int row)
 static void open_row(int row)
 {
     if (row >= s_count) {
-        muse_apps_launcher_close();
 #if CONFIG_MUSE_APPS_NAV
-        if (LIST_NAV && row == s_count) muse_ui_open_settings();
+        if (LIST_NAV && row == s_count) muse_ui_open_settings();   /* before the list goes: never the face between */
 #endif
+        muse_apps_launcher_close();
         return;
     }
     s_sel = row;

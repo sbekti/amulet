@@ -68,9 +68,7 @@
 #include "muse_voice.h"
 #include "muse_wakeword_glue.h"
 #include "muse_wifi.h"
-#if CONFIG_MUSE_WATCH_UI
 #include "muse_watch_ui.h"
-#endif
 #include "network_proxy.h"
 #if CONFIG_MUSE_APP_VIEW
 #include "muse_app_view.h"
@@ -1339,7 +1337,7 @@ static void drop_all_but(lv_obj_t *keep)
     }
 }
 
-static void show(lv_obj_t *p)
+static void show_from(lv_obj_t *p, lv_dir_t from)
 {
     lv_obj_t *prev = s_current;
     if (prev == p) {
@@ -1368,6 +1366,14 @@ static void show(lv_obj_t *p)
     } else if (prev && prev != s_home && (prev == s_text || s_going_back)) {
         drop(prev);
     }
+    muse_watch_slide_in(p, from);
+}
+
+/* A page opens from the right; the one under it comes back from the left. */
+static void show(lv_obj_t *p)
+{
+    bool back = s_going_back || p == s_home || s_current == s_text;
+    show_from(p, back ? LV_DIR_LEFT : LV_DIR_RIGHT);
 }
 
 static void open_page(const page_t *page)
@@ -1384,22 +1390,15 @@ static void close_text(void);
 
 static void go_back(void)
 {
+    s_going_back = true;   /* show() drops the page left */
     if (s_current == s_text) {
         close_text();
     } else if (s_current == s_confirm) {
-        if (s_confirm_parent == s_home) show(s_home);
-        else {
-            show(s_confirm_parent);
-            drop(s_confirm);
-        }
+        show(s_confirm_parent);
     } else if (s_current == s_proxy) {
-        lv_obj_t *prev = s_proxy;
         show(s_network ? s_network : s_wifi);
-        drop(prev);
     } else if (s_page && s_page->parent && s_current == *s_page->obj) {
-        s_going_back = true;
         open_page(s_page->parent);
-        s_going_back = false;
     } else if (s_current != s_home) {
         show(s_home);
     }
@@ -1408,6 +1407,7 @@ static void go_back(void)
         muse_ui_show_face();   /* back from Settings' own list: it closes, as an app does */
     }
 #endif
+    s_going_back = false;
 }
 
 static void on_nav(lv_event_t *e)
@@ -3772,7 +3772,7 @@ static void pass_rebuild(bool changed)
     lv_obj_t *old = s_passp;
     s_passp = NULL;
     build_pass_page(s_tile);
-    show(s_passp);
+    show_from(s_passp, LV_DIR_NONE);   /* the same page: no slide */
     drop(old);
 }
 
@@ -5459,6 +5459,11 @@ void muse_settings_ui_open(const char *name)
         }
 #endif
     }
+}
+
+void muse_settings_ui_enter(void)
+{
+    muse_watch_slide_in(s_current, LV_DIR_RIGHT);
 }
 
 void muse_settings_ui_go_home(void)
