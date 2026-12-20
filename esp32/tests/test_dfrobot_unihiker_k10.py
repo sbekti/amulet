@@ -68,7 +68,7 @@ int main(void) {
             run = subprocess.run([str(path.with_suffix(''))], capture_output=True, text=True)
             self.assertEqual(run.returncode, 0, 'coarse breathing after 60 days: ' + run.stdout)
 
-    def test_board_is_wired_into_build_tools_and_ci(self):
+    def test_board_is_wired_into_build_tools(self):
         overlay = 'devices/sdkconfig.muse-dfrobot-unihiker-k10'
         self.assertIn('CONFIG_MUSE_BOARD_DFROBOT_UNIHIKER_K10=y', (ROOT / overlay).read_text())
         self.assertRegex((ROOT / 'tools/muse/board.sh').read_text(),
@@ -80,10 +80,6 @@ int main(void) {
         avatar = (ROOT / 'tools/muse/avatar.py').read_text()
         self.assertIn('"%s": "k10"' % name, avatar)
         self.assertRegex(avatar, r'CHAT_BOARDS = \([^)]*"k10"')
-
-        workflow = (ROOT.parent / '.github/workflows/esp32.yml').read_text()
-        self.assertRegex(workflow, r'- board: muse-dfrobot-unihiker-k10\n\s+target: esp32s3\n\s+overlays: '
-                                   r'";devices/sdkconfig\.muse;' + re.escape(overlay) + '"')
 
 
 if __name__ == '__main__':

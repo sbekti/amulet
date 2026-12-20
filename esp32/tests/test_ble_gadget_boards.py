@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""The boards every musegadgets BLE build CI makes.
+"""Boards with Muse Gadgets BLE audio.
 
 - The Muse apps pace a call's reply stream at a live depth of at most 100 ms,
   and a device whose listed floor is over that gets none and plays from its
@@ -43,30 +43,13 @@ def define(path: Path, name: str) -> int:
     return int(m.group(1))
 
 
-def ble_gadget_boards() -> dict:
-    """Board file -> the CI rows that build it with musegadgets BLE audio."""
-    workflow = (ROOT.parent / ".github" / "workflows" / "esp32.yml").read_text()
-    cmake = (MUSE / "CMakeLists.txt").read_text()
-    sources = {}
-    for condition, srcs in re.findall(r"^\s*(?:else)?if\((.+)\)\s*\n(?:\s*#.*\n)*\s*list\(APPEND srcs ([^)]*)\)", cmake, re.M):
-        board = re.search(r"\"boards/(board_\w+\.c)\"", srcs)
-        for symbol in re.findall(r"\bCONFIG_(MUSE_BOARD_[A-Z0-9_]+)\b", condition):
-            if board:
-                sources.setdefault(symbol, board.group(1))
-    families = re.findall(r"^\s*config (MUSE_BOARD_\w+)\n\s*bool\n\s*default y if (.+)$",
-                          (MUSE / "Kconfig").read_text(), re.M)
-    boards = {}
-    for name, overlays in re.findall(r"- board: (\S+)\n\s+target: \S+\n\s+overlays: \"([^\"]*)\"", workflow):
-        text = "".join((ROOT / o).read_text() for o in overlays.split(";") if o)
-        if "CONFIG_MUSE_GADGET_BLE_AUDIO=y" not in text:
-            continue
-        chosen = re.findall(r"^CONFIG_(MUSE_BOARD_[A-Z0-9_]+)=y$", text, re.M)
-        if chosen:
-            symbol = chosen[-1]
-            # A family symbol (bool, default y if one of its boards) names the shared board file.
-            family = [f for f, members in families if re.search(rf"\b{symbol}\b", members) and f in sources]
-            boards.setdefault(sources.get(symbol) or sources[family[0]], []).append(name)
-    return boards
+BLE_BOARDS = (
+    "board_waveshare_s3_175c.c",
+    "board_waveshare_c6_18.c",
+    "board_sensecap_watcher.c",
+    "board_m5stack_stopwatch.c",
+    "board_waveshare_s3_rlcd42.c",
+)
 
 
 class BleGadgetBoardTest(unittest.TestCase):
@@ -87,10 +70,8 @@ class BleGadgetBoardTest(unittest.TestCase):
             local = re.search(rf"^#define {v} (\d+)", src, re.M)
             return int(local.group(1)) if local else define(dma_h, v)
 
-        boards = ble_gadget_boards()
-        self.assertIn("board_waveshare_s3_175c.c", boards)
-        for board, rows in boards.items():
-            with self.subTest(board=board, ci=rows):
+        for board in BLE_BOARDS:
+            with self.subTest(board=board):
                 src = (MUSE / "boards" / board).read_text()
                 desc = value(src, "i2s_dma_desc", 0) or define(dma_h, "MUSE_AUDIO_DMA_DEFAULT_DESC")
                 frames = value(src, "i2s_dma_frames", 0) or define(dma_h, "MUSE_AUDIO_DMA_DEFAULT_FRAMES")
@@ -100,16 +81,16 @@ class BleGadgetBoardTest(unittest.TestCase):
                 self.assertLessEqual(floor, APPS_LIVE_DEPTH_US, f"live floor {floor} us")
 
     def test_a_talk_press_clears_a_ble_gadget_boards_speaker(self) -> None:
-        for board, rows in ble_gadget_boards().items():
-            with self.subTest(board=board, ci=rows):
+        for board in BLE_BOARDS:
+            with self.subTest(board=board):
                 src = (MUSE / "boards" / board).read_text()
                 attach = src.find("muse_audio_attach_tx(tx)")
                 self.assertGreater(attach, 0, "the TX channel is never handed to muse_audio")
                 self.assertLess(attach, src.find("i2s_channel_enable(tx)"), "handed over after the channel is enabled")
 
     def test_every_ble_gadget_board_has_a_safe_key(self) -> None:
-        for board, rows in ble_gadget_boards().items():
-            with self.subTest(board=board, ci=rows):
+        for board in BLE_BOARDS:
+            with self.subTest(board=board):
                 self.assertIn(".safe_key = safe_key,", (MUSE / "boards" / board).read_text())
 
 

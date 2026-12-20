@@ -31,11 +31,6 @@ OVERLAY = 'devices/sdkconfig.muse-atk-dnesp32s3-box2'
 
 
 class Box2Wiring(unittest.TestCase):
-    def test_ci_builds_it(self):
-        ci = (ROOT.parent / '.github/workflows/esp32.yml').read_text()
-        self.assertIn('board: muse-atk-dnesp32s3-box2\n', ci)
-        self.assertIn('"' + ';devices/sdkconfig.muse;' + OVERLAY + '"', ci)
-
     def test_overlay_selects_the_board(self):
         overlay = (ROOT / OVERLAY).read_text()
         self.assertIn('CONFIG_IDF_TARGET="esp32s3"', overlay)

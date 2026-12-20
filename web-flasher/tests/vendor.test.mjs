@@ -14,7 +14,7 @@
 
 // The page runs only scripts from its own site: the vendored ESP Web Tools
 // files are the ones SOURCE.json pins, the Content-Security-Policy allows
-// scripts from the site alone, and the site the Pages job assembles has every
+// scripts from the site alone, and the stamped site has every
 // script the page loads.
 
 import assert from "node:assert/strict";
@@ -84,18 +84,14 @@ const imports = (code) =>
   [...code.matchAll(/(?:\bfrom|\bimport)\s*\(?\s*["'`]([^"'`\s]+\.m?js(?:\?[^"'`\s]*)?)["'`]/g)].map((m) => m[1]);
 const remoteImport = /(?:\bfrom|\bimport)\s*\(?\s*["'`](?:[a-z][a-z0-9+.-]*:|\/\/)/i;
 
-test("the site the Pages job assembles has every script the page loads, all from the site and this deploy's", async (t) => {
-  // The "Add page" step's file commands, run as written against this checkout.
-  const workflow = await readFile(path.join(dir, "../.github/workflows/esp32.yml"), "utf8");
-  const step = workflow.slice(workflow.indexOf("- name: Add page"));
-  const run = step.slice(step.indexOf("run: |") + 6, step.search(/\n\s*- (?:uses|name):/)).split("\n")
-    .map((line) => line.trim()).filter((line) => /^(?:cp|mkdir|python3) /.test(line));
-  assert.ok(run.some((line) => line.includes("vendor")), run.join("\n"));
+test("the stamped site has every script the page loads, all from the site and this deploy's", async (t) => {
   const work = await mkdtemp(path.join(tmpdir(), "web-flasher-site-"));
   t.after(() => rm(work, { recursive: true, force: true }));
   await symlink(dir, path.join(work, "web-flasher"));
   const commit = "0123456789abcdef0123456789abcdef01234567";
-  execFileSync("bash", ["-euc", `mkdir -p site\n${run.join("\n")}`],
+  execFileSync("bash", ["-euc", `mkdir -p site\ncp web-flasher/index.html web-flasher/*.js site/
+cp -R web-flasher/vendor site/
+python3 web-flasher/stamp_modules.py site "$GITHUB_SHA"`],
     { cwd: work, env: { ...process.env, GITHUB_SHA: commit } });
   const site = path.join(work, "site");
   const deployed = await readFile(path.join(site, "index.html"), "utf8");

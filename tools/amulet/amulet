@@ -145,7 +145,7 @@ ota)
     ;;
 test)
     [ $# -eq 1 ] || usage
-    # As upstream CI (.github/workflows/esp32.yml): cJSON comes from a
+    # As upstream's ESP32 CI: cJSON comes from a
     # host-tests configure, and each module runs under the freeze watchdog.
     run bash -c 'idf.py -B build-host-tests -DSDKCONFIG=build-host-tests/sdkconfig -DIDF_TARGET=esp32c5 reconfigure > /dev/null &&
         python tools/stuck_watch.py --cap 900 -- python -m unittest discover -s tests -p "$1" -v' _ "$1"

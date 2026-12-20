@@ -1,5 +1,5 @@
-# The amulet development image: ESP-IDF v6.0.3 at the digest upstream CI
-# pins (.github/workflows/esp32.yml), plus the packages its host tests and
+# The amulet development image: ESP-IDF v6.0.3 at the digest the release
+# workflow pins, plus the packages the host tests and
 # the UI simulator install on top of it.
 FROM espressif/idf:v6.0.3@sha256:54278f2c01e6e759502e2f04c9103589c17528923426f4d63193490c7a08f555
 

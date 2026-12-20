@@ -60,14 +60,6 @@ class TsanUnavailable(unittest.TestCase):
                 self.assertEqual(self.run_with(ci), "failed: ThreadSanitizer must run in CI, but the ThreadSanitizer "
                                                     "runtime doesn't run here (a test's reason)")
 
-    def test_the_host_tests_container_gets_ci(self) -> None:
-        # GitHub sets CI on the runner; the ESP-IDF action's docker run passes only what extra_docker_args names.
-        yml = (ROOT.parent / ".github" / "workflows" / "esp32.yml").read_text()
-        job = yml[yml.index("  host-tests:"):]
-        step = job[job.index("- name: Run host tests in ESP-IDF"):]
-        step = step[:step.index("command: |")]
-        self.assertRegex(step, r"extra_docker_args: [^\n]*-e CI\b")
-
 
 if __name__ == "__main__":
     unittest.main()
