@@ -79,7 +79,7 @@ static bool usb_host_present(void)
 #endif
 }
 
-#if CONFIG_MUSE_WATCH_OTA
+#ifdef DOWNLOAD_BOOT
 bool muse_bootguard_usb_recovery(void)
 {
     if (!usb_host_present()) return false;
@@ -162,8 +162,7 @@ muse_boot_mode_t muse_bootguard_begin(void)
     if (out.mode == MUSE_BOOT_DOWNLOAD) {
         /* The ROM reads the flag at the next reset and waits for esptool on
          * USB instead of booting this image. Not a planned restart: no marker. */
-        DOWNLOAD_BOOT();
-        esp_restart();
+        muse_bootguard_usb_recovery();
     }
 #endif
     if (s_mode == MUSE_BOOT_DOWNLOAD) {

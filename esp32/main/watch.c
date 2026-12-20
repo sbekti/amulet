@@ -240,6 +240,7 @@ bool watch_start(watch_action_t action)
         return false;
     }
     s_busy = true;
+    s_status.action = action;
     s_status.phase = action == WATCH_CHECK ? WATCH_CHECKING :
                      action == WATCH_INSTALL ? WATCH_WRITING : WATCH_RESTARTING;
     s_status.percent = 0;

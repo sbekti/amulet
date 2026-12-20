@@ -640,6 +640,12 @@ static void download(ota_ctx_t *ctx) {
         goto done;
     }
     if (status != 200) {
+#if CONFIG_MUSE_WATCH_OTA
+        if (ctx->watch && status == 404) {
+            snprintf(msg, sizeof(msg), "No firmware found on this server.");
+            goto done;
+        }
+#endif
         snprintf(msg, sizeof(msg), "server answered HTTP %d", status);
         goto done;
     }

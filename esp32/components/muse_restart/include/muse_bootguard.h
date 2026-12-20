@@ -20,13 +20,12 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#if CONFIG_MUSE_WATCH_OTA
-bool muse_bootguard_usb_recovery(void);
-#endif
-
 #ifdef __cplusplus
 extern "C" {
 #endif
+
+/* On boards with ROM download support, only with a USB host attached. */
+bool muse_bootguard_usb_recovery(void);
 
 /*
  * Boot guard: a crash loop escapes by itself, and

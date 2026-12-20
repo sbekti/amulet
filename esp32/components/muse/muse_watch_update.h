@@ -13,6 +13,7 @@ typedef enum {
 } watch_phase_t;
 
 typedef struct {
+    watch_action_t action;
     watch_phase_t phase;
     int percent;
     uint32_t bytes;

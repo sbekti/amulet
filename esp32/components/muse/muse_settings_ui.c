@@ -5104,6 +5104,7 @@ static void tick_update(void)
     watch_status_t status;
     watch_status(&status);
     bool busy = watch_busy();
+    if (busy) lv_display_trigger_activity(NULL);
     char buf[110];
     const char *text = "";
     switch (status.phase) {
@@ -5593,7 +5594,8 @@ void muse_settings_ui_tick(bool visible)
     } else if (s_current == s_reset) {
         watch_status_t status;
         watch_status(&status);
-        if (status.phase == WATCH_FAILED) set_text(s_reset_note, status.message);
+        if (status.phase == WATCH_FAILED && (status.action == WATCH_RESET_PREFS || status.action == WATCH_ERASE))
+            set_text(s_reset_note, status.message);
         if (status.phase == WATCH_RESTARTING) set_text(s_reset_note, "Restarting...");
 #endif
     } else if (s_current == s_date_time) {

@@ -430,17 +430,14 @@ class WiringTest(unittest.TestCase):
             self.assertNotIn("# CONFIG_MUSE_BOOTGUARD is not set", text, o.name)
 
     def test_download_mode_only_with_a_usb_host(self) -> None:
-        # Download mode starts only with a USB host attached, never on a bare charger: the boot guard's escape is
-        # firmware's only way into ROM download (the board's BOOT strap, and a power chip's own long press, stay
-        # as they are). It asks for a host by its start-of-frame packets (a host sends one every millisecond once
-        # it has the bus; a charger, VBUS alone, none) and sets the flag only for MUSE_BOOT_DOWNLOAD, which the
-        # decision gives only with usb_host (BootGuardTest: no host, SAFE).
-        # Guard: the one download entry is behind the decision's MUSE_BOOT_DOWNLOAD.
+        # Both the boot guard and the watch recovery menu use one USB-host check.
         src = (ROOT / "components" / "muse_restart" / "muse_bootguard.c").read_text()
         begin = src[src.index("muse_boot_mode_t muse_bootguard_begin(void)\n{"):]
         begin = begin[:begin.index("\n}\n")]
         self.assertEqual(src.count("DOWNLOAD_BOOT();"), 1)
-        self.assertIn("if (out.mode == MUSE_BOOT_DOWNLOAD) {", begin[:begin.index("DOWNLOAD_BOOT();")])
+        self.assertIn("if (out.mode == MUSE_BOOT_DOWNLOAD) {", begin[:begin.index("muse_bootguard_usb_recovery();")])
+        entry = src[src.index("bool muse_bootguard_usb_recovery(void)"):src.index("DOWNLOAD_BOOT();")]
+        self.assertIn("if (!usb_host_present()) return false;", entry)
         # No other firmware path writes the ROM's download flag.
         flags = ("FORCE_DOWNLOAD", "RTC_CNTL_OPTION1_REG", "chip_usb_set_persist_flags")
         for d in ("main", "components"):
