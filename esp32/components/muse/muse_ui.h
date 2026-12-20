@@ -71,6 +71,12 @@ bool muse_ui_volume_swiping(void);
  * indicator for a board's own volume control (a rotary crown). */
 void muse_ui_show_volume_hint(int volume);
 
+#if CONFIG_MUSE_WATCH_UI && CONFIG_MUSE_BOARD_WAVESHARE_S3_216
+void muse_ui_power_menu_hold(bool held);
+void muse_ui_power_menu_close(void);
+bool muse_ui_power_menu_open(void);
+#endif
+
 /* The face has the v1.0 home's screen hold region:
  * set once the UI is up, then constant. */
 bool muse_ui_has_hold_region(void);

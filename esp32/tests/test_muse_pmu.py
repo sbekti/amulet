@@ -275,3 +275,26 @@ int main(void) {
     return 0;
 }
 ''')
+
+    def test_watch_power_key_is_independent_of_talk(self):
+        source = self.board("board_waveshare_s3_216.c")
+        (poll,) = functions(source, "poll_buttons")
+        self.build_and_run("watch", defines(source, "PMU_KEY_EVERY") + r'''
+#define CONFIG_MUSE_WATCH_UI 1
+static muse_gpio_button_t s_key, s_boot;
+''' + poll + r'''
+int main(void) {
+    s_key.next = MUSE_BTN_TALK_PRESS;
+    s_pmu_key = MUSE_PMU_KEY_PRESS;
+    assert(poll_buttons() == (MUSE_BTN_TALK_PRESS | MUSE_BTN_POWER_PRESS));
+    s_pmu_key = MUSE_PMU_KEY_LONG;
+    unsigned ev = 0;
+    for (int i = 0; i < PMU_KEY_EVERY; i++) ev |= poll_buttons();
+    assert(ev == MUSE_BTN_POWER_LONG);
+    s_pmu_key = MUSE_PMU_KEY_RELEASE;
+    ev = 0;
+    for (int i = 0; i < PMU_KEY_EVERY; i++) ev |= poll_buttons();
+    assert(ev == MUSE_BTN_POWER_RELEASE && calls == 0);
+    return 0;
+}
+''')

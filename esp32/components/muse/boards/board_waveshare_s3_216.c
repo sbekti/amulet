@@ -19,7 +19,7 @@
  * touch, ES8311 speaker + ES7210 dual mic, AXP2101 PMU, PCF85063 RTC.
  * KEY3 (GPIO18, active low, board pull-up) is talk; BOOT (GPIO0) is aux.
  * PWR reaches only the PMU, so its key edges are latched over I2C and mapped
- * to talk as well. Schematic-checked: the PMU IRQ line is not wired to the
+ * to power on the watch and talk on the standard profile. Schematic-checked: the PMU IRQ line is not wired to the
  * ESP32 (I2C polling still works), DCDC1=VCC3V3, ALDO1=A3V3 (codecs).
  */
 
@@ -96,9 +96,13 @@ static esp_err_t init(void)
         return ESP_OK;
     }
     (void)muse_pmu_poll_key();
+#if CONFIG_MUSE_WATCH_UI
+    ESP_RETURN_ON_ERROR(muse_pmu_watch_power_key(), TAG, "power key");
+#else
     /* PWR talks: the 10 s hold-off back on, whatever a reset in a held talk
      * left (a 16 s shutdown cleared then stays off, the datasheet default). */
     (void)muse_pmu_set_key_shutdown(true);   /* logs if it can't */
+#endif
 
     /* Only DCDC1 (VCC3V3) and ALDO1 (A3V3, for the codecs) feed anything; the
      * schematic leaves the rest unconnected. Waveshare's AXP2101 example and
@@ -429,10 +433,19 @@ static void set_mic_gain(esp_codec_dev_handle_t mic, int db)
     esp_codec_dev_set_in_gain(mic, db == 33 ? 34.5f : (float)db);
 }
 
-/* KEY3 and PWR both talk: the turn runs while either is held. */
+
 static unsigned poll_buttons(void)
 {
     static unsigned tick;
+#if CONFIG_MUSE_WATCH_UI
+    unsigned edges = muse_gpio_button_poll(&s_key) | (muse_gpio_button_poll(&s_boot) << 2);
+    if (tick++ % PMU_KEY_EVERY == 0) {
+        unsigned pmu = muse_pmu_poll_key();
+        if (pmu & MUSE_PMU_KEY_PRESS) edges |= MUSE_BTN_POWER_PRESS;
+        if (pmu & MUSE_PMU_KEY_LONG) edges |= MUSE_BTN_POWER_LONG;
+        if (pmu & MUSE_PMU_KEY_RELEASE) edges |= MUSE_BTN_POWER_RELEASE;
+    }
+#else
     static bool key_held, pwr_held;
     bool was_held = key_held || pwr_held;
     unsigned key = muse_gpio_button_poll(&s_key);
@@ -462,6 +475,7 @@ static unsigned poll_buttons(void)
         edges |= MUSE_BTN_TALK_PRESS;
     if (!held && was_held)
         edges |= MUSE_BTN_TALK_RELEASE;
+#endif
     return edges;
 }
 
@@ -487,6 +501,9 @@ static bool safe_key(void)
 static muse_board_t s_board = {
     .name = "Waveshare ESP32-S3-Touch-AMOLED-2.16",
     .width = BSP_LCD_H_RES, .height = BSP_LCD_V_RES, .round = false, .touch = true, .diagonal_in = 2.16f,
+#if CONFIG_MUSE_WATCH_UI
+    .power_button = "PWR",
+#endif
     .talk_button = "key", .aux_button = "boot",
     .talk_hint = TALK_HINT,
     .aux_hint = AUX_HINT,

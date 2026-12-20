@@ -5173,6 +5173,86 @@ static void volume_watch(void)
     }
 }
 
+#if CONFIG_MUSE_WATCH_UI && CONFIG_MUSE_BOARD_WAVESHARE_S3_216
+/* The input task posts the long-press time. Only LVGL owns the overlay. */
+static atomic_bool s_power_menu, s_power_held;
+static lv_obj_t *s_power_overlay, *s_power_hint;
+
+void muse_ui_power_menu_hold(bool held)
+{
+    atomic_store(&s_power_held, held);
+    if (held) atomic_store(&s_power_menu, true);
+}
+
+bool muse_ui_power_menu_open(void) { return atomic_load(&s_power_menu); }
+void muse_ui_power_menu_close(void) { atomic_store(&s_power_menu, false); }
+
+static void power_action(lv_event_t *e)
+{
+    if (atomic_load(&s_power_held) || !muse_ui_power_menu_open()) return;
+    muse_ui_power_menu_close();
+    if (lv_event_get_target(e) == s_power_overlay) return;
+    if (lv_event_get_user_data(e)) muse_input_request_power_off();
+    else muse_input_request_restart();
+}
+
+static void power_choice(lv_obj_t *card, bool off)
+{
+    lv_obj_t *b = muse_watch_button(card, MUSE_WATCH_ICON);
+    lv_obj_set_flex_align(b, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    uint32_t color = off ? MUSE_WATCH_ERROR : MUSE_WATCH_PRIMARY;
+    muse_watch_button_icon(b, off ? MUSE_WATCH_ICON_POWER_SETTINGS_NEW : MUSE_WATCH_ICON_RESTART_ALT, color);
+    lv_obj_t *text = lv_label_create(b);
+    muse_watch_text(text, MUSE_WATCH_LABEL);
+    lv_obj_set_style_text_color(text, lv_color_hex(color), 0);
+    lv_label_set_text(text, off ? "Power Off" : "Restart");
+    lv_obj_add_event_cb(b, power_action, LV_EVENT_CLICKED, (void *)(uintptr_t)off);
+}
+
+static void power_menu_tick(void)
+{
+    static uint32_t opened;
+    if (!muse_ui_power_menu_open()) {
+        if (s_power_overlay) lv_obj_delete(s_power_overlay);
+        s_power_overlay = NULL;
+        return;
+    }
+    if (!s_power_overlay) {
+        opened = lv_tick_get();
+        s_power_overlay = lv_obj_create(lv_layer_top());
+        lv_obj_remove_style_all(s_power_overlay);
+        lv_obj_set_size(s_power_overlay, s_w, s_h);
+        lv_obj_remove_flag(s_power_overlay, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_set_style_bg_color(s_power_overlay, lv_color_black(), 0);
+        lv_obj_set_style_bg_opa(s_power_overlay, LV_OPA_80, 0);
+        lv_obj_add_event_cb(s_power_overlay, power_action, LV_EVENT_CLICKED, NULL);
+        lv_obj_t *card = lv_obj_create(s_power_overlay);
+        lv_obj_remove_style_all(card);
+        lv_obj_set_size(card, lv_pct(90), LV_SIZE_CONTENT);
+        lv_obj_remove_flag(card, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_set_flex_flow(card, LV_FLEX_FLOW_COLUMN);
+        lv_obj_set_style_pad_row(card, muse_watch_px(8), 0);
+        lv_obj_center(card);
+        power_choice(card, false);
+        power_choice(card, true);
+        s_power_hint = lv_label_create(s_power_overlay);
+        muse_watch_text(s_power_hint, MUSE_WATCH_SECONDARY);
+        lv_obj_set_style_text_color(s_power_hint, lv_color_hex(MUSE_WATCH_ON_BACKGROUND), 0);
+        lv_obj_align(s_power_hint, LV_ALIGN_BOTTOM_MID, 0, -muse_watch_px(24));
+    }
+    uint32_t elapsed = lv_tick_elaps(opened);
+    if (atomic_load(&s_power_held)) {
+        int seconds = elapsed < 4000 ? 4 - (int)(elapsed / 1000) : 0;
+        char text[40];
+        snprintf(text, sizeof(text), "Force power off in %d s", seconds);
+        if (strcmp(lv_label_get_text(s_power_hint), text)) lv_label_set_text(s_power_hint, text);
+    } else {
+        lv_obj_add_flag(s_power_hint, LV_OBJ_FLAG_HIDDEN);
+        if (elapsed >= 12000) muse_ui_power_menu_close();
+    }
+}
+#endif
+
 static void frame_tick_body(void)
 {
 #if CONFIG_MUSE_PIXEL_AVATAR
@@ -5237,6 +5317,9 @@ static void frame_tick_body(void)
         s_last_mode = mode;
     }
     passcode_rules_tick();
+#if CONFIG_MUSE_WATCH_UI && CONFIG_MUSE_BOARD_WAVESHARE_S3_216
+    power_menu_tick();
+#endif
     update_card_wake();
     if (update_sleep()) {
         atomic_store(&s_ask_shown, false);   /* dark: the update card isn't on show, and its presses don't count */

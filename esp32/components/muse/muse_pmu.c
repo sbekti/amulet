@@ -153,7 +153,7 @@ esp_err_t muse_pmu_init(i2c_master_bus_handle_t bus, bool key_irqs)
     rd(REG_COMMON_CFG, &common);
     rd(REG_PWROFF_EN, &en);
     rd(REG_PWROFF_STATUS, &off);
-    ESP_LOGI(TAG, "AXP2101 ready (hardware PWR hold-off 10 s, COMMON_CFG %02x, PWROFF_EN %02x, last off %02x)",
+    ESP_LOGI(TAG, "AXP2101 ready (COMMON_CFG %02x, PWROFF_EN %02x, last off %02x)",
              common, en, off);
     return ESP_OK;
 }
@@ -175,6 +175,17 @@ esp_err_t muse_pmu_keep_rails(uint8_t dcdc, uint16_t ldo)
     ESP_LOGI(TAG, "rails: DCDC %02x -> %02x, LDO %02x %02x -> %02x %02x", dc & 0x1F, dc_new & 0x1F, ldo0,
              ldo1 & 0x01, ldo0_new, ldo1_new & 0x01);
     return ESP_OK;
+}
+
+esp_err_t muse_pmu_watch_power_key(void)
+{
+    /* AXP2101 REG27: long-press IRQ at 2 s, hardware cutoff at 6 s.
+     * REG22: enable the cutoff and select power-off, not automatic restart. */
+    uint8_t v;
+    ESP_RETURN_ON_ERROR(rd(REG_IRQ_LEVEL, &v), TAG, "read key timing");
+    ESP_RETURN_ON_ERROR(wr(REG_IRQ_LEVEL, (v & ~0x3C) | (2 << 4) | (1 << 2)), TAG, "key timing");
+    ESP_RETURN_ON_ERROR(rd(REG_PWROFF_EN, &v), TAG, "read power key");
+    return wr(REG_PWROFF_EN, (v & ~1u) | PWROFF_KEY);
 }
 
 esp_err_t muse_pmu_set_key_shutdown(bool on)

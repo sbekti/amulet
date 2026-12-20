@@ -1280,6 +1280,33 @@ static bool update_wifi_nap(TickType_t now, bool paused)
     return napping;
 }
 
+#if CONFIG_MUSE_WATCH_UI && CONFIG_MUSE_BOARD_WAVESHARE_S3_216
+static unsigned watch_power_key(unsigned ev)
+{
+    static bool down, woke, held;
+    if (ev & MUSE_BTN_POWER_PRESS) {
+        down = true;
+        woke = muse_state_asleep();
+        muse_state_poke();
+        if (woke) set_asleep(false, "PWR");
+    }
+    if (down && (ev & MUSE_BTN_POWER_LONG)) {
+        held = true;
+        muse_ui_power_menu_hold(true);
+    }
+    if (down && (ev & MUSE_BTN_POWER_RELEASE)) {
+        if (held) muse_ui_power_menu_hold(false);
+        else if (!woke && !muse_ui_power_menu_open()) set_asleep(true, "PWR");
+        down = held = false;
+    }
+    if (muse_ui_power_menu_open()) {
+        if (ev & MUSE_BTN_AUX_PRESS) muse_ui_power_menu_close();
+        ev &= ~(MUSE_BTN_AUX_PRESS | MUSE_BTN_TALK_PRESS);
+    }
+    return ev & ~(MUSE_BTN_POWER_PRESS | MUSE_BTN_POWER_RELEASE | MUSE_BTN_POWER_LONG);
+}
+#endif
+
 /* Independent POWER never goes through PTT, AUX's menu or its setup double
  * click. LONG is supplied by the board only after a validated hold. In a
  * live call a press is volume down instead of sleep (a hold still powers off). */
@@ -1745,6 +1772,9 @@ static void input_task(void *arg)
         }
 #endif
         unsigned own = muse_board->poll_buttons();
+#if CONFIG_MUSE_WATCH_UI && CONFIG_MUSE_BOARD_WAVESHARE_S3_216
+        own = watch_power_key(own);
+#endif
         bool injected_aux = false;
         update_wake_take();               /* an update asks: the screen up (the keypad first if locked) */
         own = update_prompt_press(own);   /* a press on the update's prompt confirms the update, only that */
