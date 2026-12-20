@@ -72,6 +72,9 @@ jobs:
           docker run --rm --network none -v "$key:/key:ro" -v "$PWD/image:/image" \
             -v "$PWD/tools/amulet/sign.sh:/sign.sh:ro" "$IDF" bash /sign.sh \
             /key /image/muse-gadget.bin /image/amulet-s3-216.bin
+          docker run --rm --network none -v "$PWD/image:/image:ro" \
+            -v "$PWD/tools/amulet/signing-public.pem:/public.pem:ro" "$IDF" \
+            espsecure verify-signature --version 2 --keyfile /public.pem /image/amulet-s3-216.bin
           sudo chmod 644 image/amulet-s3-216.bin
       - name: Publish the signed app
         env:
