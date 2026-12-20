@@ -1,8 +1,7 @@
 # AGENTS.md
 
-How to build, install, drive and test amulet, this fork of Meta's Muse Gadget SDK, on its one board: the Waveshare
-ESP32-S3-Touch-AMOLED-2.16 charm. `esp32/AGENTS.md` covers the SDK in general (other boards, the gadget protocol);
-this file covers operating this charm. Read it before touching the board.
+This guide covers building and testing Amulet on the Waveshare ESP32-S3-Touch-AMOLED-2.16 charm.
+Read it before using the board. See `esp32/AGENTS.md` for the Muse Gadget SDK and other boards.
 
 ## Machines
 

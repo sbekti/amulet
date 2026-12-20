@@ -1,10 +1,22 @@
-# Charm firmware
+# Amulet firmware
 
 This flow targets the Waveshare S3 AMOLED 2.16 with the 16 MiB Muse partition table. Open **Settings → System → Software Update** on Wi-Fi. Check first, then choose **Download & Install**. Connect USB or charge to 30% before installing.
 
 Checks read the image description and close the connection. Installation checks the version, size, board and ELF identity again. ESP-IDF verifies the signature in the inactive slot before activation. A failed download can erase the previous version, but the running version stays bootable.
 
 A new version starts as a trial. It confirms itself once settings load, input starts and the first frame reaches the display, with no network needed. If the charm resets before that, the bootloader returns to the previous version. A confirmed version stays selected across restarts.
+
+## Amulet 1.0.0
+
+This release adds signed Wi-Fi updates and button-operated recovery for the Waveshare S3 AMOLED 2.16.
+Compatible installations keep pairing, settings and installed WebAssembly apps. Back up flash privately
+before the first upgrade. If your development firmware requests an older filename, serve the signed
+image under that name for the first update. Subsequent checks request `amulet-s3-216.bin`.
+
+For development, run `tools/amulet/amulet setup` and then `tools/amulet/amulet doctor`.
+Update local scripts to use `AMULET_BENCH`, `AMULET_LINK_PORT` and `AMULET_SIGNING_KEY_FILE`
+where needed. Point the last variable at the existing key. App source now uses `charm.h` and
+`charm_*` functions. The WebAssembly interface stays compatible.
 
 ## Publish
 
@@ -28,9 +40,11 @@ If the charm cannot connect, check that its Wi-Fi network can reach the computer
 
 Back up flash privately. Check the board, partition table and active slot. An older image with an embedded SDK token needs its token provisioned once through the existing USB SDK token console. Keep credentials out of shell arguments and logs.
 
-On a compatible dual-slot charm with rollback enabled, `amulet flash` writes the **signed** application to the inactive slot over USB and selects it, keeping NVS and the data partitions. The generated `flash_args` points to an unsigned intermediate; never flash it.
+On a compatible dual-slot charm with rollback enabled, `amulet flash` writes the **signed** application to the inactive slot over USB. After verification it selects the new version as confirmed, skipping the OTA trial. NVS and data partitions stay intact. Never flash the unsigned intermediate listed in `flash_args`.
 
-**Previous Version** in Software Update requires a verified previous image. It keeps current user data. Keep data formats backward compatible. To enter recovery, hold the right button while powering on, then release it. Left moves up, middle selects and right moves down. USB Recovery needs a computer. If the app cannot reach recovery, use the board's ROM download strap.
+**Previous Version** is available only when the other slot matches the image recorded during an OTA switch and passes verification. USB installation skips that recording step. Switching versions keeps current user data, so keep data formats backward compatible.
+
+To enter recovery, hold the right button while powering on, then release it. Left moves up, middle selects and right moves down. USB Recovery needs a computer. If the app cannot reach recovery, use the board's ROM download strap.
 
 ### Check recovery without changing firmware
 
