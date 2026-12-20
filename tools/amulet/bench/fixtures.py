@@ -37,7 +37,12 @@ def temporary_app(command, app_id, name, wasm):
         yield
     finally:
         if inventory(command).get(app_id) == digest:
-            _ok(command(">app.remove=" + app_id))
+            try:
+                _ok(command(">app.remove=" + app_id))
+            except TimeoutError:
+                # A lost acknowledgement must never trigger a second removal.
+                if app_id in inventory(command):
+                    raise
 
 
 def _ok(reply):

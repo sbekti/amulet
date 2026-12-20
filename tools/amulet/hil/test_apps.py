@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from charm import until
 from fixtures import temporary_app
 
 HELLO = Path(__file__).resolve().parent / "build" / "hello.wasm"
@@ -181,6 +182,8 @@ def test_a_page_left_while_it_slides_in(apps):
 def test_settings_comes_back_where_it_was_scrolled(apps):
     apps.go("settings")
     system = apps.ui(text="System").scroll_into_view()
+    # LVGL's scroll momentum can outlast the touch and the last animation.
+    until(lambda: system.wait()["y"] == system.wait()["y"], 3, "Settings scroll to settle")
     before = system.wait()
     system.tap()
     assert page(apps) == "settings/system"
