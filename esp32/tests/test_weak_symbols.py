@@ -149,7 +149,7 @@ void muse_settings_ui_restart(void);
     def test_a_program_with_more_than_one_board_says_which_builds_use_wifi(self):
         # The home's Wi-Fi icon follows the build; the simulator, with every board in one program, sets it per board.
         source = (MUSE / 'muse_home.c').read_text()
-        block = between(source, ("/* The board's Muse build uses Wi-Fi",), 'static void build_battery(')
+        block = between(source, ("/* The board's Muse build uses Wi-Fi",), '/* ---- the top row')
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)
             (out / 'home.c').write_text('#include <stdbool.h>\n' + block)

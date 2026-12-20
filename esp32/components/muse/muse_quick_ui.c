@@ -1,6 +1,5 @@
 #include "muse_quick_ui.h"
 
-#include <stdio.h>
 #include <string.h>
 
 #include "esp_timer.h"
@@ -18,12 +17,16 @@
 
 typedef enum { WIFI, BLUETOOTH, SPEAKER, BRIGHTNESS, SLEEP, LOCK, SETTINGS, POWER, BUTTONS } button_t;
 
-static lv_obj_t *s_buttons[BUTTONS], *s_hint;
+#define TITLE "Quick Settings"
+
+static lv_obj_t *s_buttons[BUTTONS], *s_title;
 static int64_t s_power_armed_us;
 
+/* A hint takes the title's place, dimmer, until the next tap (power's: its 3 s). */
 static void hint(const char *text)
 {
-    lv_label_set_text(s_hint, text ? text : "");
+    lv_label_set_text(s_title, text ? text : TITLE);
+    lv_obj_set_style_text_color(s_title, lv_color_hex(text ? MUSE_WATCH_ON_SURFACE_VARIANT : MUSE_WATCH_ON_BACKGROUND), 0);
 }
 
 static void on_button(lv_event_t *e)
@@ -88,7 +91,7 @@ static void on_button(lv_event_t *e)
 
 void muse_quick_ui_refresh(void)
 {
-    if (!s_hint) {
+    if (!s_title) {
         return;
     }
     muse_ble_status_t link;
@@ -131,18 +134,10 @@ void muse_quick_ui_build(lv_obj_t *panel)
         [SETTINGS] = MUSE_WATCH_ICON_SETTINGS, [POWER] = MUSE_WATCH_ICON_POWER_SETTINGS_NEW,
     };
     muse_watch_top_bar(panel);   /* the battery is the status bar's */
+    s_title = muse_watch_title(panel, TITLE);
 
     int gap = muse_watch_px(8);
-    lv_obj_t *column = lv_obj_create(panel);
-    lv_obj_remove_style_all(column);
-    lv_obj_set_size(column, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
-    lv_obj_set_flex_flow(column, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_flex_align(column, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_row(column, gap, 0);
-    lv_obj_remove_flag(column, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_center(column);
-
-    lv_obj_t *grid = lv_obj_create(column);
+    lv_obj_t *grid = lv_obj_create(panel);
     lv_obj_remove_style_all(grid);
     lv_obj_set_size(grid, 3 * muse_watch_px(MUSE_WATCH_ICON_TOGGLE) + 2 * gap, LV_SIZE_CONTENT);   /* 3 a row */
     lv_obj_set_flex_flow(grid, LV_FLEX_FLOW_ROW_WRAP);
@@ -150,6 +145,7 @@ void muse_quick_ui_build(lv_obj_t *panel)
     lv_obj_set_style_pad_row(grid, gap, 0);
     lv_obj_set_style_pad_column(grid, gap, 0);
     lv_obj_remove_flag(grid, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_align(grid, LV_ALIGN_TOP_MID, 0, muse_watch_content_top());   /* where a list's first row is */
     for (int i = 0; i < BUTTONS; i++) {
         if (i == POWER && !muse_board->power_off) {
             continue;   /* a board that can't cut its own power */
@@ -158,11 +154,6 @@ void muse_quick_ui_build(lv_obj_t *panel)
         lv_obj_add_event_cb(s_buttons[i], on_button, LV_EVENT_CLICKED, (void *)(intptr_t)i);
     }
 
-    s_hint = lv_label_create(column);
-    muse_watch_text(s_hint, MUSE_WATCH_SECONDARY);
-    lv_obj_set_style_text_color(s_hint, lv_color_hex(MUSE_WATCH_ON_SURFACE_VARIANT), 0);
-    lv_obj_set_style_min_height(s_hint, lv_font_get_line_height(muse_watch_font(MUSE_WATCH_SECONDARY)), 0);
-    hint(NULL);   /* an empty line, held: the buttons don't move when it says something */
     muse_quick_ui_refresh();
 }
 

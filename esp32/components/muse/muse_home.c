@@ -86,8 +86,10 @@ static int s_w, s_h;
 static const char *TAG = "muse_home";
 
 static lv_obj_t *s_root;        /* everything here, to hide under a reply's page */
+#if !CONFIG_MUSE_WATCH_UI
 static lv_obj_t *s_batt, *s_batt_fill, *s_batt_nub;
 static lv_obj_t *s_bolt;   /* the charging bolt while external power is connected */
+#endif
 static lv_obj_t *s_time, *s_line, *s_name;
 static lv_obj_t *s_hold;
 static lv_obj_t *s_spk, *s_spk_icon;
@@ -216,19 +218,6 @@ void muse_home_geom(int w, int h, bool round, int corner_px, muse_home_geom_t *g
     g->button_x = pr(dx);
 }
 
-/* ---- the top row: Wi-Fi, Bluetooth, battery ----------------------- */
-
-typedef enum { TOP_OFF, TOP_FLASH, TOP_ON } top_state_t;
-
-static lv_obj_t *s_top_wifi, *s_top_bt;
-static top_state_t s_wifi_state = TOP_OFF, s_bt_state = TOP_OFF;
-/* A muted speaker (speaker_volume 0) shows in
- * the top row, before Wi-Fi and Bluetooth, for as long as it lasts. */
-static lv_obj_t *s_top_mute;
-static bool s_muted;
-static lv_timer_t *s_flash_timer;
-static bool s_flash_on = true;
-
 /* The board's Muse build uses Wi-Fi (the BLE-only builds never show it). A
  * program with more than one board in it (the simulator) sets it per board. */
 #if CONFIG_MUSE_GADGET_BLE_STANDALONE
@@ -246,6 +235,20 @@ bool muse_home_wifi_build(void)
 {
     return s_wifi_build;
 }
+
+/* ---- the top row: Wi-Fi, Bluetooth, battery (the watch UI's: muse_status_bar.c) ---- */
+#if !CONFIG_MUSE_WATCH_UI
+
+typedef enum { TOP_OFF, TOP_FLASH, TOP_ON } top_state_t;
+
+static lv_obj_t *s_top_wifi, *s_top_bt;
+static top_state_t s_wifi_state = TOP_OFF, s_bt_state = TOP_OFF;
+/* A muted speaker (speaker_volume 0) shows in
+ * the top row, before Wi-Fi and Bluetooth, for as long as it lasts. */
+static lv_obj_t *s_top_mute;
+static bool s_muted;
+static lv_timer_t *s_flash_timer;
+static bool s_flash_on = true;
 
 static void build_battery(lv_obj_t *p, int x, int y)
 {
@@ -466,6 +469,8 @@ static void tick_battery(void)
         shown_state = state;
     }
 }
+
+#endif
 
 /* The battery policy's warnings (muse_battery.c), from the input
  * task: "Low battery" once at 10 %, and a word before the clean shutdown. */

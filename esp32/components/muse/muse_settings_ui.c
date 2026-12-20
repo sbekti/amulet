@@ -297,7 +297,10 @@ static const page_t *s_page;       /* the sub-page on show (NULL: Settings) */
 static bool s_going_back;
 
 /* Home values. */
-static lv_obj_t *s_home_wifi, *s_home_muse, *s_home_ble, *s_home_sound, *s_home_sleep, *s_home_battery, *s_about;
+static lv_obj_t *s_home_wifi, *s_home_muse, *s_home_ble, *s_home_sound, *s_home_sleep, *s_home_battery;
+#if !CONFIG_MUSE_WATCH_UI
+static lv_obj_t *s_about;   /* the IP under Settings' rows */
+#endif
 static lv_obj_t *s_home_talk, *s_home_about, *s_home_power, *s_home_dev, *s_home_pass, *s_home_pass_val;
 static lv_obj_t *s_home_face;   /* Watch face */
 #if CONFIG_MUSE_VIDEO
@@ -330,7 +333,10 @@ static int64_t s_host_bad_us;        /* when a server this build refuses was ent
 static int64_t s_token_bad_us;       /* when a device token the store refused was entered */
 
 /* Bluetooth page. */
-static lv_obj_t *s_ble_sw, *s_ble_status, *s_ble_name;
+static lv_obj_t *s_ble_sw, *s_ble_status;
+#if CONFIG_MUSE_WATCH_UI
+static lv_obj_t *s_ble_name;
+#endif
 
 /* Sound page. */
 #if CONFIG_MUSE_BOARD_M5STACK_STOPWATCH_FAMILY && CONFIG_MUSE_REALTIME_VOICE
@@ -4992,7 +4998,6 @@ static void build_system(lv_obj_t *tile)
         icon_row(list, MUSE_ICON_POWER, "Power Off", &s_home_power, on_power_row, NULL);
         row(list, LV_SYMBOL_REFRESH, "Restart", NULL, on_restart_row, NULL);
     }
-    s_about = note(list, "");
 }
 
 static const page_t SYSTEM = { &s_system, build_system, NULL };
@@ -5111,10 +5116,11 @@ static void build_home(lv_obj_t *tile)
 #endif
 }
 
-/* About's version and the IP under it, and on the watch Date & Time's date: on the System page (watch UI), else on
- * Settings itself. */
+/* About's version, and on the watch Date & Time's date (its System page), else the IP under Settings' rows (the
+ * watch shows it in the network's details). */
 static void tick_system(void)
 {
+    set_text(s_home_about, esp_app_get_description()->version);
 #if CONFIG_MUSE_WATCH_UI
     struct tm tm;
     char date[24] = "";
@@ -5122,11 +5128,11 @@ static void tick_system(void)
         format_date(&tm, date, sizeof(date));
     }
     set_text(s_home_date, date[0] ? date : "Not set");
-#endif
-    set_text(s_home_about, esp_app_get_description()->version);
+#else
     muse_wifi_status_t w;
     muse_wifi_status(&w);
     set_text(s_about, s_home_wifi && w.state == MUSE_WIFI_CONNECTED ? w.ip : "");
+#endif
 }
 
 static void tick_home(void)

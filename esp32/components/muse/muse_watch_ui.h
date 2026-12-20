@@ -120,12 +120,16 @@ const char *muse_watch_icon_for(int muse_icon);
 int muse_watch_list_width(void);
 /* A scrolling column below the fixed time, with a scroll indicator on the right. */
 lv_obj_t *muse_watch_list(lv_obj_t *parent);
-/* The time at the top of a screen (TimeText), kept current. */
+/* The time in the top bar's font, kept current (muse_watch_top_bar places it). */
 lv_obj_t *muse_watch_time(lv_obj_t *parent);
 /* Every screen's top bar, as iOS's: the time at the top left and the status bar (muse_status_bar.h) at the top
  * right, both on one line, its y muse_watch_top_bar_mid(). */
 void muse_watch_top_bar(lv_obj_t *parent);
 int muse_watch_top_bar_mid(void);
+/* A title where a list's header has it, on a screen that isn't a list. */
+lv_obj_t *muse_watch_title(lv_obj_t *parent, const char *text);
+/* Where such a screen's content starts: a list's first item's top, under its one-line title. */
+int muse_watch_content_top(void);
 /* The list's header, its first item after the time: put its text in it. */
 lv_obj_t *muse_watch_header(lv_obj_t *list);
 /* A section's header in the list (ListSubHeader), start-aligned: put its text in it. */

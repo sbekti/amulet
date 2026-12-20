@@ -217,6 +217,9 @@ static void on_time_deleted(lv_event_t *e)
 }
 
 #define TOP_BAND 33   /* dp: the top bar's band, the time and the status icons on its middle line */
+#define TITLE_TOP 28  /* dp: a screen's title, its capitals 8 dp under the time's digits (a list's top) */
+#define TITLE_GAP 12  /* dp: under the title, before the content */
+#define ITEM_GAP 4    /* dp: between a list's items */
 
 lv_obj_t *muse_watch_time(lv_obj_t *parent)
 {
@@ -296,8 +299,8 @@ lv_obj_t *muse_watch_list(lv_obj_t *parent)
 {
     lv_obj_t *list = lv_obj_create(parent);
     lv_obj_remove_style_all(list);
-    int gap = muse_watch_px(4);
-    int top = muse_watch_px(28);    /* the list's: its header's capitals 8 dp under the time's digits */
+    int gap = muse_watch_px(ITEM_GAP);
+    int top = muse_watch_px(TITLE_TOP);   /* its header first */
     int width = muse_watch_list_width();
     int margin = (muse_board->width - width) / 2;
     lv_obj_set_size(list, width, muse_board->height - top);
@@ -314,12 +317,28 @@ lv_obj_t *muse_watch_list(lv_obj_t *parent)
     return list;
 }
 
+lv_obj_t *muse_watch_title(lv_obj_t *parent, const char *text)
+{
+    lv_obj_t *l = lv_label_create(parent);
+    muse_watch_text(l, MUSE_WATCH_TITLE);
+    lv_obj_set_style_text_color(l, lv_color_hex(MUSE_WATCH_ON_BACKGROUND), 0);
+    lv_label_set_text(l, text);
+    lv_obj_align(l, LV_ALIGN_TOP_MID, 0, muse_watch_px(TITLE_TOP));
+    return l;
+}
+
+int muse_watch_content_top(void)
+{
+    return muse_watch_px(TITLE_TOP) + lv_font_get_line_height(muse_watch_font(MUSE_WATCH_TITLE)) +
+           muse_watch_px(TITLE_GAP + ITEM_GAP);
+}
+
 lv_obj_t *muse_watch_header(lv_obj_t *list)
 {
     lv_obj_t *h = lv_obj_create(list);
     lv_obj_remove_style_all(h);
     lv_obj_set_size(h, lv_pct(100), LV_SIZE_CONTENT);
-    lv_obj_set_style_pad_bottom(h, muse_watch_px(12), 0);   /* the time above it is the list's own top margin */
+    lv_obj_set_style_pad_bottom(h, muse_watch_px(TITLE_GAP), 0);   /* the time above it is the list's own top margin */
     lv_obj_set_style_pad_hor(h, short_side() * TITLE_PERMILLE / 1000, 0);
     lv_obj_set_flex_flow(h, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(h, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
