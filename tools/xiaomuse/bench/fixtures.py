@@ -41,21 +41,26 @@ def temporary_app(command, app_id, name, wasm):
         yield
         return
 
-    def send(line):
-        reply = command(line)
-        if not reply.get("ok"):
-            raise RuntimeError(reply)
-
-    text = base64.b64encode(data).decode()
-    send(">app.begin")
-    for i in range(0, len(text), 768):
-        send(">app+=" + text[i:i + 768])
     try:
-        send(f">app.install.upload={app_id} {name}")
+        install(command, app_id, name, data)
         yield
     finally:
         if inventory(command).get(app_id) == digest:
-            send(">app.remove=" + app_id)
+            _ok(command(">app.remove=" + app_id))
+
+
+def _ok(reply):
+    if not reply.get("ok"):
+        raise RuntimeError(reply)
+
+
+def install(command, app_id, name, data: bytes):
+    """Installs an app over the console: its WebAssembly in 768-character base64 lines (muse_input.c's app+=)."""
+    text = base64.b64encode(data).decode()
+    _ok(command(">app.begin"))
+    for i in range(0, len(text), 768):
+        _ok(command(">app+=" + text[i:i + 768]))
+    _ok(command(f">app.install.upload={app_id} {name}"))
 
 
 def find(command, text):

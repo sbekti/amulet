@@ -1,27 +1,28 @@
 """The board under test, for xm hil.
 
-The tests drive the bench console of a dev build (MUSE_BENCH=1): '>word' lines
-and single-key hooks, as esp32/components/muse/muse_input.c reads them.
-pytest-embedded owns the port; Board wraps its Dut with the board's words.
+The tests drive the bench console of a bench build: '>word' lines and single-key
+hooks, as esp32/components/muse/muse_input.c reads them. pytest-embedded reads
+the bench server's socket (xm hil); Board wraps its Dut with the board's words.
 """
 from contextlib import ExitStack
 import json
 import re
-import struct
 import sys
-import termios
 import time
-import zlib
 from pathlib import Path
 
 import pytest
+import serial
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "esp32" / "tools" / "muse"))
 sys.path.insert(0, str(ROOT / "tools/xiaomuse/bench"))
 
 from fixtures import find as find_on_screen  # noqa: E402 (from the bench folder above)
+from link import write_png  # noqa: E402
 from snap import decode_snapshot  # noqa: E402
+
+serial.protocol_handler_packages.append("benchurl")   # xm hil's --port bench://
 
 HEARTBEAT = (r"hb t=\d+s .*?wifi=(\w+) ws=(\w+) raw=(\w+) .*?"
              r"int=(\d+)K/(\d+)K min=(\d+)K dma=(\d+)K/(\d+)K")
@@ -29,19 +30,6 @@ USER_SETTINGS = ("volume", "speaker", "mic_gain", "brightness", "sleep")
 RENDER_S = 1.0   # a page switch is drawn on the UI task's next frames
 PRESS_S = 0.3   # a tap takes ~80 ms; the next one sent sooner is refused as busy
 SHOT_TIMEOUT_S = 20   # 480x480 RGB565 as base64 lines: about 3 s over USB Serial/JTAG
-
-
-def write_png(path: Path, w: int, h: int, rgb565: bytes):
-    rows = b"".join(
-        b"\0" + bytes(c for v in struct.unpack_from(f"<{w}H", rgb565, y * w * 2)
-                      for c in ((v >> 11) << 3, ((v >> 5) & 63) << 2, (v & 31) << 3))
-        for y in range(h))
-
-    def chunk(tag: bytes, data: bytes) -> bytes:
-        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
-
-    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
-                     + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
 
 
 def pytest_addoption(parser):
@@ -123,11 +111,6 @@ class Board:
 
 @pytest.fixture
 def board(dut, request):
-    # pytest-embedded opens the port for each test. Closing it drops DTR, and DTR low with RTS high resets
-    # the chip: keep the lines as they are on close.
-    attrs = termios.tcgetattr(dut.serial.proc.fd)
-    attrs[2] &= ~termios.HUPCL
-    termios.tcsetattr(dut.serial.proc.fd, termios.TCSANOW, attrs)
     out = Path(request.config.getoption("--out"))
     out.mkdir(parents=True, exist_ok=True)
     b = Board(dut, out)

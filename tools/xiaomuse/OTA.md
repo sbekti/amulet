@@ -16,7 +16,7 @@ Only the signed application belongs in the release. Keep the RSA-3072 private ke
 
 ## Local development
 
-Run `tools/xiaomuse/xm ota` with Docker and the matching key at `~/.config/xiaomuse/signing.pem`. Add `--build-only` to skip the server. The command creates `esp32/build-xiaomuse-bench/xiaomuse-s3-216.bin` and serves only that file on port 8080. Use a trusted LAN. Bench images enable automation and USB commands.
+Run `tools/xiaomuse/xm ota` with Docker and the matching key at `~/.config/xiaomuse/signing.pem`. `xm build` only builds and signs; `xm flash` also installs over USB into the slot the watch isn't running. The image is `esp32/build-xiaomuse-bench/xiaomuse-s3-216.bin`, and `xm ota` serves only that file on port 8080. Use a trusted LAN. Bench images enable automation and USB commands.
 
 Tap the firmware version five times in **System → About** to reveal **Settings → Developer**. Turn on **Custom Update Server** and enter the printed base URL, including the scheme and port. The watch adds the filename. Other servers can use HTTP or trusted HTTPS and must return the binary with a Content-Length. Use HTTP only for development. The signature check still applies.
 
@@ -28,7 +28,7 @@ If the watch cannot connect, check that its Wi-Fi network can reach the computer
 
 Back up flash privately. Check the board, partition table and active slot. An older image with an embedded SDK token needs its token provisioned once through the existing USB SDK token console. Keep credentials out of shell arguments and logs.
 
-On a compatible dual-slot watch with rollback enabled, write the **signed** application to the active slot over USB. Keep NVS and the data partitions. The generated `flash_args` points to an unsigned intermediate. The older `xm build`, `xm flash` and `xm deploy` commands use a different profile and key.
+On a compatible dual-slot watch with rollback enabled, `xm flash` writes the **signed** application to the inactive slot over USB and selects it, keeping NVS and the data partitions. The generated `flash_args` points to an unsigned intermediate; never flash it.
 
 **Previous Version** in Software Update requires a verified previous image. It keeps current user data. Keep data formats backward compatible. To enter recovery, hold the right button while powering on, then release it. Left moves up, middle selects and right moves down. USB Recovery needs a computer. If the app cannot reach recovery, use the board's ROM download strap.
 

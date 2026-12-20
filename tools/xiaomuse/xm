@@ -2,9 +2,9 @@
 # xm: build, test and simulate xiaomuse in the development container
 # (.devcontainer/Dockerfile), and flash and drive the board on the bench host.
 #
-#   xm ota [--build-only]          build a signed, token-free bench app and serve it over HTTP
-#   xm build [--release]           firmware for the Waveshare S3 AMOLED-2.16;
-#                                  dev (default) has the bench console
+#   xm build [--release]           the signed app (firmware.py bench or release profile)
+#   xm flash [--release]           build, then install it over USB into the other app slot (bench/flash.py)
+#   xm ota [--release]             build, then serve it to the watch's Software Update over HTTP
 #   xm test PATTERN                esp32 host tests matching PATTERN (test_*.py: all, ~1 h)
 #   xm sim SCENARIO OUT.png [BOARD]  one UI simulator screenshot
 #                                  (esp32/simulator/README.md: scenario keys, boards)
@@ -13,11 +13,9 @@
 #                                  tools/xiaomuse/hil/build/; --install puts it on the board
 #   xm shell [ARGS...]             a shell (bash ARGS) in the container
 #
-#   xm bench-setup                 the bench host's venv (esptool, pyserial)
-#   xm doctor                      checks the bench link, board, venv and token
+#   xm setup                       the Python environments, here and on the bench host
+#   xm doctor                      checks Docker, the bench link, the board and the environments
 #   xm backup                      the board's whole flash, to the bench host and here
-#   xm flash [--release]           flash the last build (board.sh flash: verified, boot checked)
-#   xm deploy [--release]          build, then flash
 #   xm log [SECS]                  the board's log for SECS (10)
 #   xm console LINE                send one console line, print the reply
 #   xm mem [--json]                memory pools and task stack headroom
@@ -25,16 +23,16 @@
 #   xm tap CONTROL | press X,Y[,X2,Y2,MS] | key NAME[,MS]   inject input (bench builds)
 #   xm shot OUT.png                the panel as it is (bench builds)
 #   xm heap                        the next heartbeat: internal, DMA and PSRAM free
-#   xm hil [PYTEST ARGS...]        the device tests (tools/xiaomuse/hil) on a dev build;
+#   xm hil [PYTEST ARGS...]        the device tests (tools/xiaomuse/hil) on a bench build;
 #                                  report, logs and shots in ~/.cache/xiaomuse/hil
 #
 # The container runs as you (user xm), with the repository at its own path and
-# HOME in ~/.cache/xiaomuse/home (ccache, component cache). Your SDK token directory,
-# ~/.config/muse-gadgets, is mounted read-only where board.sh looks for it.
+# HOME in ~/.cache/xiaomuse/home (ccache, component cache).
 #
-# The bench host (XM_BENCH, default sbekti@10.20.100.148) owns the board's USB:
-# everything that opens the port runs there, from a copy of the tools in
-# ~/.cache/xiaomuse/repo and the venv in ~/.local/share/xiaomuse/venv.
+# The bench host (XM_BENCH, default sbekti@10.20.100.148) owns the board's USB. There
+# bench/benchd.py holds the port and shares it on a TCP port, forwarded here over the
+# SSH connection, so the console, screenshots and tests run here. Flashing and backups
+# run there, from a copy of the tools in ~/.cache/xiaomuse/repo.
 # shellcheck disable=SC2029,SC2016  # bench commands: constants expand here, the rest there
 set -euo pipefail
 
@@ -46,7 +44,9 @@ mounts=()
 bench_host=${XM_BENCH:-sbekti@10.20.100.148}
 bench_repo=.cache/xiaomuse/repo        # on the bench host, from its HOME
 bench_venv=.local/share/xiaomuse/venv
-ssh_opts=(-o BatchMode=yes -o ControlMaster=auto -o "ControlPath=$cache/ssh-%C" -o ControlPersist=60)
+venv=$HOME/$bench_venv                 # here, the same requirements
+link_port=${XM_LINK_PORT:-4555}
+ssh_opts=(-o BatchMode=yes -o ControlMaster=auto -o "ControlPath=$cache/ssh-%C" -o ControlPersist=30m)
 
 usage() { sed -n '5,28s/^# \{0,1\}//p' "$0" >&2; exit 2; }
 
@@ -60,21 +60,26 @@ run() {
     docker build -q -t "$image" "$root/.devcontainer" > /dev/null
     local tty=()
     [ -t 0 ] && [ -t 1 ] && tty=(-it)
-    [ "$cmd" != ota ] && [ -d "$HOME/.config/muse-gadgets" ] && mounts+=(-v "$HOME/.config/muse-gadgets:/home/xm/.config/muse-gadgets:ro")
     docker run --rm "${tty[@]}" -u "$(id -u):$(id -g)" -e HOME=/home/xm -v "$home:/home/xm" \
         -v "$root:$root" "${mounts[@]}" -w "$root/esp32" "$image" "$@"
 }
 
-# Profile options, as board.sh reads them: dev (bench console) or --release.
-bench=1
+profile=bench
 profile() {
-    case ${1:-} in
-        "") ;;
-        --release) bench=0 ;;
-        *) usage ;;
-    esac
+    case $# in 0) ;; 1) [ "$1" = --release ] || usage; profile=release ;; *) usage ;; esac
 }
-build_dir() { MUSE_BENCH=$bench MUSE_APPS=1 MUSE_XIAOMUSE=1 "$root/esp32/tools/muse/board.sh" dir s3-216; }
+
+# The signed app of the chosen profile: built without device credentials, signed in a
+# container with no network, as the release workflow does.
+build() {
+    local key=$HOME/.config/xiaomuse/signing.pem b=$root/esp32/build-xiaomuse-$profile
+    [[ -r $key ]] || { echo "Missing $key" >&2; exit 1; }
+    run python ../tools/xiaomuse/firmware.py "$profile" >&2
+    docker run --rm --network none -u "$(id -u):$(id -g)" -e HOME=/tmp \
+        -v "$key:/signing.pem:ro" -v "$root/tools/xiaomuse/sign.sh:/sign.sh:ro" \
+        -v "$b:/build" "$image" bash /sign.sh /signing.pem /build/muse-gadget.bin /build/xiaomuse-s3-216.bin >&2
+    echo "$b/xiaomuse-s3-216.bin"
+}
 
 # A shell command on the bench host, in its esp32/ copy with the venv first on PATH.
 on_bench() {
@@ -90,68 +95,50 @@ on_board() {
         P=$d; for l in /dev/serial/by-id/*; do [ "$(readlink -f "$l")" = "$d" ] && P=$l; done
         '"$1"
 }
-quote() { if [ "$#" -eq 0 ]; then return; fi; printf '%q ' "$@"; }
 
-# The tools the bench runs, kept the same as here.
+# The tools the bench runs, copied there when one changed.
 sync_tools() {
+    local stamp=$cache/synced-$bench_host
     mkdir -p "$cache"
+    [ -f "$stamp" ] && [ -z "$(cd "$root" && find esp32/tools tools/xiaomuse/bench -newer "$stamp" -print -quit)" ] && return
+    touch "$stamp.new"
     (cd "$root" && rsync -a --delete --relative --mkpath --exclude __pycache__ -e "ssh ${ssh_opts[*]}" \
-        esp32/tools tools/xiaomuse/bench tools/xiaomuse/hil "$bench_host:$bench_repo/")
+        esp32/tools tools/xiaomuse/bench "$bench_host:$bench_repo/")
+    mv "$stamp.new" "$stamp"
 }
 
-# The images of the last build, as its flash_args lists them.
-sync_build() {
-    local b files
-    b=$(build_dir); b=${b#"$root/esp32/"}
-    [ -f "$root/esp32/$b/flash_args" ] || { echo "no build in esp32/$b: xm build first" >&2; exit 1; }
-    mapfile -t files < <(awk -v b="$b" 'NR == 1 { print b "/flash_args" } NR > 1 && NF >= 2 { print b "/" $2 }' "$root/esp32/$b/flash_args")
-    (cd "$root/esp32" && rsync -a --relative --mkpath -e "ssh ${ssh_opts[*]}" "${files[@]}" "$bench_host:$bench_repo/esp32/")
+# The bench server running on the board's port, and forwarded to localhost:$link_port.
+link() {
+    sync_tools
+    on_board "python ../tools/xiaomuse/bench/benchd.py --start \"\$P\" $link_port"
+    ssh "${ssh_opts[@]}" -O forward -L "127.0.0.1:$link_port:127.0.0.1:$link_port" "$bench_host" 2> /dev/null || true
 }
 
-console() { sync_tools; on_board "python ../tools/xiaomuse/bench/console.py \"\$P\" $(quote "$@")"; }
+console() {
+    local rc=0
+    python3 "$root/tools/xiaomuse/bench/link.py" "$link_port" "$@" || rc=$?
+    [ $rc = 75 ] || return $rc   # link.py's NO_LINK: start the server and try once more
+    link
+    python3 "$root/tools/xiaomuse/bench/link.py" "$link_port" "$@"
+}
 
 check() { if eval "$2" > /dev/null 2>&1; then echo "ok    $1"; else echo "FAIL  $1"; fail=1; fi; }
 
 cmd=${1:-}
 [ $# -gt 0 ] && shift
 case $cmd in
-ota)
-    [[ $# == 0 || ( $# == 1 && $1 == --build-only ) ]] || usage
-    key=$HOME/.config/xiaomuse/signing.pem
-    [[ -r $key ]] || { echo "Missing $key" >&2; exit 1; }
-    b=$root/esp32/build-xiaomuse-bench
-    run python ../tools/xiaomuse/firmware.py bench
-    docker run --rm --network none -u "$(id -u):$(id -g)" -e HOME=/tmp \
-        -v "$key:/signing.pem:ro" -v "$root/tools/xiaomuse/sign.sh:/sign.sh:ro" \
-        -v "$b:/build" "$image" bash /sign.sh /signing.pem /build/muse-gadget.bin /build/xiaomuse-s3-216.bin
-    if [[ $# == 0 ]]; then
-        exec python3 "$root/tools/xiaomuse/serve.py" "$b/xiaomuse-s3-216.bin"
-    fi
-    ;;
-build)
+build) profile "$@"; build ;;
+flash)
     profile "$@"
-    # board.sh configures a build (overlays, token) and builds, but first deletes
-    # managed_components/, which several boards share upstream: about a minute
-    # of re-fetching per build. So configure with board.sh only when the
-    # configuration changed: no sdkconfig yet, or an overlay, a Kconfig or the
-    # token file newer than it. ESP-IDF keeps an existing sdkconfig's values
-    # over the overlays', so that sdkconfig goes first. Otherwise build in
-    # place, with board.sh's log and token masking.
-    run env MUSE_BENCH=$bench MUSE_APPS=1 MUSE_XIAOMUSE=1 bash -c '
-        umask 077   # as board.sh: images and logs hold the SDK token
-        b=$(tools/muse/board.sh dir s3-216)
-        token=$HOME/.config/muse-gadgets/sdkconfig.sdk_token
-        if [ ! -f "$b/sdkconfig" ] || [ "$token" -nt "$b/sdkconfig" ] ||
-            [ -n "$(find sdkconfig.defaults* devices components main -maxdepth 2 \( -name "Kconfig*" -o -name "sdkconfig.*" \) -newer "$b/sdkconfig" -print -quit)" ]; then
-            rm -f "$b/sdkconfig"
-            exec tools/muse/board.sh build s3-216
-        fi
-        idf.py -B "$b" -DSDKCONFIG="$b/sdkconfig" build 2>&1 |
-            sed -E "s/mgst_[A-Za-z0-9_-]{6,}/mgst_<masked>/g" > "$b/muse_build.log"
-        rc=${PIPESTATUS[0]}
-        grep -E "error:|undefined reference" "$b/muse_build.log" | head -20
-        tail -3 "$b/muse_build.log"
-        exit "$rc"'
+    image=$(build)
+    sync_tools
+    rsync -a -e "ssh ${ssh_opts[*]}" "$image" "$bench_host:.cache/xiaomuse/xiaomuse-s3-216.bin"
+    on_board "python ../tools/xiaomuse/bench/benchd.py --stop &&
+        python ../tools/xiaomuse/bench/flash.py \"\$P\" ~/.cache/xiaomuse/xiaomuse-s3-216.bin"
+    ;;
+ota)
+    profile "$@"
+    exec python3 "$root/tools/xiaomuse/serve.py" "$(build)"
     ;;
 test)
     [ $# -eq 1 ] || usage
@@ -184,12 +171,13 @@ app)
         "$v/bin/python" components/muse_apps/sdk/build.py "$1" -o "$2"' _ "$src" "$out/$(basename "${src%.c}").wasm"
     if [ "${2:-}" = --install ]; then
         id=$(basename "${src%.c}")
-        sync_tools
-        on_board "python tools/muse/app.py --port \"\$P\" --install-file ../tools/xiaomuse/hil/build/$id.wasm --id $id --name ${id^}"
+        console install "$out/$id.wasm" "$id" "${id^}"
     fi
     ;;
 shell) run bash "$@" ;;
-bench-setup)
+setup)
+    python3 -m venv "$venv" &&
+        "$venv/bin/pip" install -q --disable-pip-version-check -r "$root/tools/xiaomuse/bench/requirements.txt"
     sync_tools
     ssh "${ssh_opts[@]}" "$bench_host" "python3 -m venv ~/$bench_venv &&
         ~/$bench_venv/bin/pip install -q --disable-pip-version-check -r ~/$bench_repo/tools/xiaomuse/bench/requirements.txt"
@@ -197,11 +185,12 @@ bench-setup)
 doctor)
     fail=0
     check "docker image $image builds" "docker build -q -t $image '$root/.devcontainer'"
-    check "SDK token file, mode 600" "[ \"\$(stat -c %a '$HOME/.config/muse-gadgets/sdkconfig.sdk_token')\" = 600 ]"
+    check "signing key" "[ -r '$HOME/.config/xiaomuse/signing.pem' ]"
+    check "local venv (xm setup)" "'$venv/bin/python' -m pytest --version"
     check "ssh $bench_host" "ssh ${ssh_opts[*]} $bench_host true"
     check "bench user in dialout" "ssh ${ssh_opts[*]} $bench_host 'id -nG | grep -qw dialout'"
-    check "bench venv (xm bench-setup)" "ssh ${ssh_opts[*]} $bench_host '~/$bench_venv/bin/python -m esptool version'"
-    check "board on the bench's USB" "sync_tools && on_board 'test -w \"\$P\"'"
+    check "bench venv (xm setup)" "ssh ${ssh_opts[*]} $bench_host '~/$bench_venv/bin/python -m esptool version'"
+    check "board shared by the bench server" "console console '>status' --until @status"
     exit $fail
     ;;
 backup)
@@ -211,45 +200,28 @@ backup)
     # esptool 5.3.1's default stub stalls reading some sectors over USB
     # Serial/JTAG (this board's factory image at 0x596000, every time); its
     # legacy stub, ESPTOOL_STUB_VERSION=1, reads them.
-    path=$(on_board "ESPTOOL_STUB_VERSION=1 python tools/flash_backup.py waveshare-s3-216 --chip esp32s3 -p \"\$P\" -b 921600 --after watchdog-reset")
+    path=$(on_board "python ../tools/xiaomuse/bench/benchd.py --stop &&
+        ESPTOOL_STUB_VERSION=1 python tools/flash_backup.py waveshare-s3-216 --chip esp32s3 -p \"\$P\" -b 921600 --after watchdog-reset")
     dest=$HOME/.local/share/muse-gadgets/backups
     mkdir -p "$dest" && chmod 700 "$dest"
     scp -q "${ssh_opts[@]}" -p "$bench_host:$path" "$dest/"
     echo "$dest/$(basename "$path")"
     ;;
-flash | deploy)
-    profile "$@"
-    [ "$cmd" = deploy ] && "$0" build "$@"
-    sync_tools
-    sync_build
-    on_board "MUSE_BENCH=$bench MUSE_APPS=1 MUSE_XIAOMUSE=1 tools/muse/board.sh flash s3-216 \"\$P\""
-    ;;
-log) console --secs "${1:-10}" ;;
-console) [ $# -eq 1 ] || usage; console "$1" ;;
-tap | press | key) [ $# -eq 1 ] || usage; console ">$cmd=$1" ;;
-heap) console --until 'hb t=' --secs 40 ;;
+log) console log "${1:-10}" ;;
+console) [ $# -eq 1 ] || usage; console console "$1" ;;
+tap | press | key) [ $# -eq 1 ] || usage; console console ">$cmd=$1" ;;
+heap) console console '>wake?' --until 'hb t=' --secs 40 ;;
 fps | mem)
-    sync_tools
-    on_board "python ../tools/xiaomuse/bench/$cmd.py \"\$P\" $(quote "$@")"
+    link
+    "$venv/bin/python" "$root/tools/xiaomuse/bench/$cmd.py" "bench://127.0.0.1:$link_port" "$@"
     ;;
 hil)
-    sync_tools
-    out=.cache/xiaomuse/hil   # on the bench host, from its HOME
-    rc=0
-    on_board "rm -rf ~/$out && python -m pytest ../tools/xiaomuse/hil --port \"\$P\" --out ~/$out/shots \
-        --root-logdir ~/$out/logs --junitxml ~/$out/report.xml -q $(quote "$@")" || rc=$?
-    rsync -a --delete -e "ssh ${ssh_opts[*]}" "$bench_host:$out/" "$cache/hil/"
-    echo "$cache/hil"
-    exit $rc
+    link
+    out=$cache/hil
+    rm -rf "$out"
+    exec "$venv/bin/python" -m pytest "$root/tools/xiaomuse/hil" --port "bench://127.0.0.1:$link_port" \
+        --out "$out/shots" --root-logdir "$out/logs" --junitxml "$out/report.xml" -q "$@"
     ;;
-shot)
-    [ $# -eq 1 ] || usage
-    sync_tools
-    # snap.py: the bench build's own snapshot (shot.py's >shot is the video path's).
-    on_board "python tools/muse/snap.py \"\$P\" '' ~/.cache/xiaomuse/shot.png >&2 && cat ~/.cache/xiaomuse/shot.png" > "$1.part" ||
-        { rm -f "$1.part"; exit 1; }
-    mv "$1.part" "$1"
-    echo "$1"
-    ;;
+shot) [ $# -eq 1 ] || usage; console shot "$1" ;;
 *) usage ;;
 esac

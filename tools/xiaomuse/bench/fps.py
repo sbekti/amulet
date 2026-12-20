@@ -13,7 +13,6 @@ from contextlib import ExitStack
 import json
 import re
 import sys
-import termios
 import time
 
 import serial
@@ -41,10 +40,8 @@ def main():
     missing = [key for key in workloads if not (BUILD / f"{key}.wasm").is_file()]
     if missing:
         sys.exit("Build the missing workloads with xm app before benchmarking: " + ", ".join(missing))
-    s = serial.Serial(args.port, 115200, timeout=0.05)
-    attrs = termios.tcgetattr(s.fd)   # as console.py: closing mustn't reset the chip
-    attrs[2] &= ~termios.HUPCL
-    termios.tcsetattr(s.fd, termios.TCSANOW, attrs)
+    serial.protocol_handler_packages.append("benchurl")
+    s = serial.serial_for_url(args.port, timeout=0.05)   # the bench server, bench://
 
     def ask(line, tag=None, wait=0.0):
         """Return the tagged reply as JSON or a page name, or read for wait seconds."""

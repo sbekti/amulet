@@ -45,8 +45,11 @@ Console replies also arrive mixed with log lines (a heartbeat can land where a r
 (`ssh -O forward -L`). Everything else then runs here, with no rsync and no SSH command per call:
 
 - `xm console`, `log`, `heap`, `shot`, `ui`, `tap`, `swipe` use one small client module.
-- `xm hil` runs pytest-embedded here with `--port socket://127.0.0.1:PORT`. The termios workaround in `conftest.py`
-  goes, since the port stays open in `benchd`.
+- `xm hil` runs pytest-embedded here with `--port bench://127.0.0.1:PORT`. `bench://` is a pyserial URL handler
+  (`serial.protocol_handler_packages`) that is `socket://` with a real `in_waiting`: pyserial's own reports at most
+  one byte, and pytest-embedded's `read_all()` every 50 ms would then read 20 bytes a second. The termios
+  workaround in `conftest.py` goes, since the port stays open in `benchd`.
+- Measured: `xm console` 0.6 s, down from 1.6–2.4 s.
 
 This follows adb's client/server split ([Android Debug Bridge](https://developer.android.com/tools/adb)): one server
 owns the device and many clients share it. Considered and rejected:
@@ -58,10 +61,14 @@ owns the device and many clients share it. Considered and rejected:
 
 - Profiles: `tools/xiaomuse/firmware.py bench|release`, signed by `sign.sh`. These are the images users get.
 - Wi-Fi: `xm ota` serves the signed image, and the watch installs it through Settings (production path).
-- USB: `xm flash [--release]` builds, signs, copies the image to the bench host, pauses `benchd`, writes the
-  **inactive** slot with `write-flash --diff-with` against the copy last written there, switches otadata to it with
-  ESP-IDF's `otatool.py`, and resumes `benchd`. The running version stays as the previous version, and NVS and user
-  partitions are untouched.
+- USB: `xm flash [--release]` builds, signs, copies the image to the bench host, stops `benchd`, writes the
+  **inactive** slot with `write-flash --diff-with` against the copy last written there, and selects it in otadata
+  the way ESP-IDF's `otatool.py switch_ota_partition` does: a new sequence number with the state left undefined, so
+  the image runs as valid with no trial. Builds with Bluetooth SMP updates leave an unrecorded pending image for SMP
+  to confirm, so a NEW state would roll back at the next reset; the trial is for Wi-Fi updates, which `xm ota`
+  exercises. One esptool call reads otadata and one writes both, then `flash.py` waits for the boot banner's
+  version. The running version stays as the previous version, and NVS and user partitions are untouched.
+  Measured: 14 s for a one-sector change, 21 s to write a full 3.4 MB slot.
 - Retired: `xm build`, `xm deploy` and the board.sh profile path in `xm`, its `build-muse-waveshare-s3-216-*`
   directories, and its signing key. The upstream `board.sh` file stays, since other boards use it. `xm backup` stays.
 

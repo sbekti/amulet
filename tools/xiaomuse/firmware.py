@@ -65,7 +65,11 @@ def build(profile):
     overlays.extend(["devices/sdkconfig.xiaomuse", "devices/sdkconfig.xiaomuse-ota"])
     expected = version(profile)
     config = target / "sdkconfig"
-    config.unlink(missing_ok=True)  # A cached sdkconfig overrides every overlay.
+    # A cached sdkconfig overrides every overlay, so regenerate it when an overlay or a Kconfig file changed; keeping
+    # it otherwise keeps builds incremental.
+    inputs = [ESP / o for o in overlays] + [*ESP.glob("components/*/Kconfig*"), *ESP.glob("main/Kconfig*")]
+    if config.exists() and any(p.stat().st_mtime > config.stat().st_mtime for p in inputs):
+        config.unlink()
     subprocess.run(["idf.py", "-B", target, "-DIDF_TARGET=esp32s3", f"-DSDKCONFIG={config}",
                     "-DSDKCONFIG_DEFAULTS=" + ";".join(overlays), f"-DPROJECT_VER={expected}", "build"],
                    cwd=ESP, check=True)

@@ -1,6 +1,5 @@
 # xiaomuse: this fork's own settings for the Waveshare ESP32-S3-Touch-AMOLED-2.16.
-# Loaded after the board's overlays (MUSE_XIAOMUSE=1 tools/muse/board.sh
-# build s3-216; tools/xiaomuse/xm build does this).
+# Loaded after the board's overlays by tools/xiaomuse/firmware.py (xm build).
 #
 # Keep CONFIG_MUSE_DEVICE_MODEL_ID and CONFIG_HOMEHUB_BLE_NAME_PREFIX as the
 # board's: the Muse app finds and pairs gadgets by them.
