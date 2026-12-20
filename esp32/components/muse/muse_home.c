@@ -977,7 +977,6 @@ void muse_home_build(lv_obj_t *face, const muse_home_geom_t *g)
     s_g = *g;
     s_w = muse_board->width;
     s_h = muse_board->height;
-    float k = g->short_side / 466.0f;
 
     s_root = lv_obj_create(face);
     lv_obj_remove_style_all(s_root);
@@ -1020,7 +1019,7 @@ void muse_home_build(lv_obj_t *face, const muse_home_geom_t *g)
 #else
     lv_obj_set_style_text_align(s_line, LV_TEXT_ALIGN_CENTER, 0);
     /* Between the StopWatch's rim key icons (+-144 px at 466) where it has them. */
-    lv_obj_set_width(s_line, (int)lroundf((muse_board->rim_controls ? 240 : 330) * k));
+    lv_obj_set_width(s_line, (int)lroundf((muse_board->rim_controls ? 240 : 330) * g->short_side / 466.0f));
 #endif
     lv_obj_set_height(s_line, lv_font_get_line_height(type->date));   /* one line, never wrapping into Muse */
     lv_label_set_long_mode(s_line, LV_LABEL_LONG_MODE_DOTS);
