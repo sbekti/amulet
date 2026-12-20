@@ -38,7 +38,7 @@ class WatcherControls(unittest.TestCase):
         source = (MUSE / "muse_input.c").read_text()
         # The function contains conditional camera blocks; take through its final brace.
         start = source.index("static void watcher_buttons(")
-        end = source.index("\n/* A pairing prompt", start)
+        end = source.index("\nstatic int check_sleep(", start)
         watcher = source[start:end].rsplit("\n#endif", 1)[0]
         # The real talk button too: whether a delayed wheel press can confirm pairing is decided there.
         talk_start = source.index("/* Talk button: push-to-talk")
