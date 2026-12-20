@@ -27,5 +27,5 @@ typedef struct {
 muse_dim_look_t muse_ambient_look(const muse_ambient_in_t *in);
 /* Seconds of no input before the screen dims or darkens: sleep_s, or MUSE_AMBIENT_NEVER_S for 0. */
 int muse_ambient_timeout_s(int sleep_s);
-/* Brightness during the final seconds before panel sleep, while input is still live. */
+/* Brightness while idle: fades to minimum for the last min(7 s, timeout / 5) before panel sleep; touch still acts. */
 int muse_idle_brightness(int target, int minimum, int timeout_s, float idle_s);

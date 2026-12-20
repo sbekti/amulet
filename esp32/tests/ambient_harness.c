@@ -26,12 +26,20 @@ int main(void)
 
     assert(muse_ambient_timeout_s(0) == 60 && muse_ambient_timeout_s(30) == 30);
     printf("Never means a minute\n");
-    assert(muse_idle_brightness(26, 10, 30, 27) == 26);
-    assert(muse_idle_brightness(26, 10, 30, 27.25f) == 18);
-    assert(muse_idle_brightness(26, 10, 30, 27.5f) == 10);
+    assert(muse_idle_brightness(26, 10, 30, 24) == 26);
+    assert(muse_idle_brightness(26, 10, 30, 24.25f) == 18);
+    assert(muse_idle_brightness(26, 10, 30, 24.5f) == 10);
     assert(muse_idle_brightness(26, 10, 30, 29.9f) == 10);
+    printf("a 30 s timeout dims for its last 6 s\n");
+
+    assert(muse_idle_brightness(26, 10, 10, 8) == 26 && muse_idle_brightness(26, 10, 10, 8.5f) == 10);
+    assert(muse_idle_brightness(26, 10, 60, 53) == 26 && muse_idle_brightness(26, 10, 60, 53.5f) == 10);
+    assert(muse_idle_brightness(26, 10, 300, 293) == 26 && muse_idle_brightness(26, 10, 300, 293.5f) == 10);
+    printf("dim time is a fifth of the timeout, at most 7 s\n");
+
     assert(muse_idle_brightness(26, 10, 30, 0) == 26);
     assert(muse_idle_brightness(26, 10, 0, 90) == 26);
     assert(muse_idle_brightness(5, 10, 30, 29) == 5);
+    printf("no dim without a timeout or below the minimum\n");
     return 0;
 }
