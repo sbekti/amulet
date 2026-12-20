@@ -51,7 +51,6 @@
 #include "src/misc/lv_area_private.h"            /* lv_area_intersect, for the ring */
 #include "src/misc/lv_event_private.h"           /* an event handler's filter, for Tap sound */
 #if CONFIG_MUSE_BENCH_IMAGE
-#include "src/widgets/buttonmatrix/lv_buttonmatrix_private.h"   /* where a key is, for find= */
 #endif
 
 #include "muse_ble.h"
