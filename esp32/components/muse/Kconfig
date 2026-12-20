@@ -660,6 +660,7 @@ menu "Muse"
         bool "Settings and the apps list as a watch's lists"
         depends on MUSE_UI_PANEL_TYPE && MUSE_BOARD_WAVESHARE_S3_216
         default n
+        select LV_USE_OBJ_NAME   # icon-only controls carry names (Quick Settings' quick.*)
         help
             Settings and the apps list built from one set of Wear OS
             Material 3 list elements (components/muse/muse_watch_ui.h): the

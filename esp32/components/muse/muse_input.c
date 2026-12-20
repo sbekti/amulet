@@ -97,8 +97,8 @@
 #endif
 #include "muse_state.h"
 #include "muse_ui.h"
-#if CONFIG_MUSE_WATCH_UI && CONFIG_MUSE_BENCH_IMAGE
-#include "muse_quick_ui.h"
+#if CONFIG_MUSE_BENCH_IMAGE
+#include "muse_ui_query.h"
 #endif
 #if CONFIG_MUSE_LATEST_REPLY
 #include "muse_latest_reply.h"
@@ -2149,10 +2149,6 @@ static void bench_tap_lvgl(const char *what)
         found = muse_home_bench_point(what + 5, &g);
     } else if (!strncmp(what, "set.", 4)) {
         found = muse_settings_ui_bench_point(what + 4, &g);
-#if CONFIG_MUSE_WATCH_UI && CONFIG_MUSE_BENCH_IMAGE
-    } else if (!strncmp(what, "quick.", 6)) {
-        found = muse_quick_ui_bench_point(what + 6, &g);
-#endif
     } else if (!strncmp(what, "pass.swipe.", 11)) {
         /* One stroke through the keys (the keypad's three-key swipe on
          * hardware): down on the first, through the others at a finger's
@@ -2260,17 +2256,61 @@ static void print_page(const char *arg)
     fflush(stdout);
 }
 
-static void print_find(const char *text)
+/* ui.tap=SELECTOR, on the LVGL task: a finger's tap on the first visible match. */
+static void ui_tap(const char *selector)
 {
     int x, y;
-    if (muse_ui_find(text, &x, &y)) {
-        printf("@find {\"x\":%d,\"y\":%d}\n", x, y);
+    bool found = muse_ui_query_point(selector, &x, &y);
+    if (found) {
+        muse_touch_press(x, y, x, y, MUSE_TOUCH_TAP_MS);
+        ESP_LOGI(BENCH_XY_TAG, "ui.tap at %d,%d", x, y);
+    }
+    printf("@ui.tap {\"ok\":%s}\n", found ? "true" : "false");
+    fflush(stdout);
+}
+
+/* ui.idle=MS, on the LVGL task: answers once the UI settles (muse_ui_query_idle), checking each frame, or after MS. */
+static void ui_idle(const char *ms)
+{
+    static int64_t since, until;
+    int64_t now = esp_timer_get_time();
+    if (*ms) {
+        since = now;
+        until = now + (int64_t)atoi(ms) * 1000;
+    }
+    if (muse_ui_query_idle()) {
+        printf("@ui.idle {\"ms\":%d}\n", (int)((now - since) / 1000));
+    } else if (now >= until) {
+        printf("@ui.idle {\"timeout\":true,\"animations\":%d,\"touch\":%s}\n", muse_ui_query_animations(),
+               muse_ui_query_touching() ? "true" : "false");
     } else {
-        printf("@find {}\n");
+        muse_ui_run_in_lvgl(ui_idle, "");   /* this frame's slot is free again: the next frame checks */
+        return;
     }
     fflush(stdout);
 }
+
+/* ui?, ui.tap= and ui.idle share the one LVGL-task slot with tap=; a caller retries on @ui.busy. */
+static void ui_post(void (*fn)(const char *), const char *arg)
+{
+    if (!muse_ui_run_in_lvgl(fn, arg)) {
+        printf("@ui.busy\n");
+        fflush(stdout);
+    }
+}
 #endif
+
+/* A bench press would only wake the screen: it's dark, or asleep and not dim (a dim screen is lit at its lowest,
+ * and a press there is a real case). */
+static bool bench_screen_off(void)
+{
+#if CONFIG_MUSE_AMBIENT
+    bool dim = muse_state_dim() != MUSE_DIM_NONE;
+#else
+    bool dim = false;
+#endif
+    return (muse_state_asleep() && !dim) || muse_ui_dark();
+}
 
 static bool console_command(char *line, bool whole)
 {
@@ -2485,8 +2525,22 @@ static bool console_command(char *line, bool whole)
         fflush(stdout);
         return true;
     }
-    if (!strncmp(line, "find=", 5)) {
-        muse_ui_run_in_lvgl(print_find, line + 5);   /* @find {"x":X,"y":Y}, or {} when TEXT isn't on the screen */
+    if (!strncmp(line, "ui?", 3)) {
+        ui_post(muse_ui_query_print, line + 3);   /* @ui {"w","h","items":[...]}: muse_ui_query.h */
+        return true;
+    }
+    if (!strncmp(line, "ui.tap=", 7)) {
+        muse_state_poke();
+        if (bench_screen_off()) {
+            printf("@ui.tap {\"ok\":false,\"asleep\":true}\n");   /* a tap would only wake it: wake first */
+            fflush(stdout);
+        } else {
+            ui_post(ui_tap, line + 7);
+        }
+        return true;
+    }
+    if (!strncmp(line, "ui.idle", 7)) {
+        ui_post(ui_idle, line[7] == '=' ? line + 8 : "3000");
         return true;
     }
 #endif
@@ -2502,12 +2556,7 @@ static bool console_command(char *line, bool whole)
             v[3] = v[1];
         }
         muse_state_poke();
-#if CONFIG_MUSE_AMBIENT
-        bool dim = muse_state_dim() != MUSE_DIM_NONE;   /* lit, at its lowest: a press there is a real case */
-#else
-        bool dim = false;
-#endif
-        if ((muse_state_asleep() && !dim) || muse_ui_dark()) {
+        if (bench_screen_off()) {
             ESP_LOGW("mg.bench", "press: screen asleep");
             return true;
         }

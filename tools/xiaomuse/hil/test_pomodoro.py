@@ -1,12 +1,12 @@
 """The Pomodoro app (apps/pomodoro, built and installed by `xm app apps/pomodoro/pomodoro.c`) and the speaker device."""
-import time
 from pathlib import Path
 
 import pytest
 
-from fixtures import CHECK, CLOSE, PLAY, RESET, SKIP, SWIPE_RIGHT
+from fixtures import CHECK, CLOSE, PLAY, RESET, SKIP
 from test_ambient import app_logs, hand_press, press
-from test_apps import app_line, drag, install, running
+from test_apps import app_line, install, running
+from watch import until
 
 WASM = Path(__file__).resolve().parent / "build" / "pomodoro.wasm"
 UP = 3
@@ -18,11 +18,9 @@ def pomodoro(board):
         pytest.skip("build it first: xm app apps/pomodoro/pomodoro.c")
     board.ask(">wake", "@wake")
     install(board, WASM, "bench-focus", "Focus")
-    deadline = time.monotonic() + 30   # out_of_memory just after boot: the heap settles
-    while not app_line(board, ">app.run=bench-focus").get("ok"):
-        assert time.monotonic() < deadline, "the app never started"
-        time.sleep(3)
-    time.sleep(0.5)
+    # out_of_memory just after boot, until the heap settles
+    until(lambda: app_line(board, ">app.run=bench-focus").get("ok"), 30, "the app starting", every=3)
+    board.idle()
     yield board
     app_line(board, ">app.stop")
 
@@ -31,36 +29,34 @@ def test_a_focus_phase_ends_with_the_chime(pomodoro):
     board = pomodoro
     hand_press(board, UP)        # the bench's test mode: 25 s focus, 5 s breaks
     press(board, "talk")
-    time.sleep(10)
     board.shot("pomodoro-running")
-    time.sleep(18)
-    assert app_logs(board)[-4:] == ["start", "chime down", "Short Break", "chime down"]
+    def focus_ended(logs):   # the phase-end chime; a reminder chime may follow a second later
+        return "Short Break" in logs and logs[:logs.index("Short Break") + 1][-3:] == ["start", "chime down", "Short Break"]
+
+    until(lambda: focus_ended(app_logs(board)), 40, "the focus phase ending with the chime", every=1)
     board.ask(">wake", "@wake")
-    time.sleep(0.5)
+    board.idle()
     for action in (SKIP, RESET):   # each asks first
-        board.press_text(action)
-        board.press_text(CHECK)
+        board.ui(text=action).tap()
+        board.ui(text=CHECK).tap()
     assert app_logs(board)[-2:] == ["skip", "reset"]
 
 
 def test_leave_and_resume(pomodoro):
     board = pomodoro
-    board.press_text(RESET)
+    board.ui(text=RESET).tap()
     board.shot("pomodoro-confirm")
-    board.press_text(CLOSE)
-    board.press_text(PLAY)
-    time.sleep(2)
-    assert app_logs(board)[-1] == "start"
-    drag(board, *SWIPE_RIGHT)
+    board.ui(text=CLOSE).tap()
+    board.ui(text=PLAY).tap()
+    until(lambda: app_logs(board)[-1:] == ["start"], 5, "the timer starting")
+    board.swipe("back")
     assert not running(board)
     board.send(">restart")
     board.expect(r"rst:0x[0-9a-f]+ ", 15)
     board.expect(r"hb t=\d+s setup=done", 90)
     board.ask(">wake", "@wake")
     assert app_line(board, ">app.run=bench-focus")["ok"]
-    time.sleep(1)
-    assert app_logs(board)[-1] == "restored"
+    until(lambda: app_logs(board)[-1:] == ["restored"], 5, "the paused session coming back")
     board.shot("pomodoro-resume")
     press(board, "second")
-    time.sleep(1)
-    assert not running(board)
+    until(lambda: not running(board), 5, "the app closing")

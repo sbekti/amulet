@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Frame rates of the UI's motion, on the bench host (xm fps).
+"""Frame rates of the UI's motion (xm fps).
   fps.py PORT [--daily | --full]
-Drives each scene with bench words (press= drags, page=, app.run=) and prints the board's
+Drives each scene through the watch's UI (watch.py: named gestures, taps by text) and prints the board's
 frame meter (>fps, muse_ui_fps_report) for each, one JSON line per scene. For a swipe, read
 large_fps (redraws of half the panel or more) and slow_gaps (intervals over 50 ms).
 Compare the median of each direction's three flicks. first_large_ms and last_large_ms
@@ -11,27 +11,20 @@ Uses the local HIL builds for temporary workloads. Leave the everyday Pomodoro c
 import argparse
 from contextlib import ExitStack
 import json
-import re
 import sys
 import time
 
-import serial
-
-from fixtures import BUILD, PLAY, SWIPE_DOWN, SWIPE_RIGHT, SWIPE_UP, find, inventory, scroll_to, temporary_app
+from fixtures import BUILD, PLAY, inventory, temporary_app
+from link import Link
+from watch import Watch
 
 WORKLOADS = ("timer", "hello", "stopwatch", "chat", "dashboard", "ambient-probe", "ambient-lvgl")
-DRAG_MS = 250   # a brisk flick
-TIMER_PICKER = (240, 268, 240, 190)   # a drag on the Timer example's minutes wheel: a time to count down
-
-
-def stroke(points, ms):
-    """A press= line for a stroke (x1, y1, x2, y2) taking ms."""
-    return ">press={},{},{},{},{}".format(*points, ms)
+FLICK_MS = 250   # a brisk flick
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("port")
+    parser.add_argument("port", help="the bench server, bench://127.0.0.1:PORT")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--daily", action="store_true", help="use only installed apps")
     mode.add_argument("--full", action="store_true", help="also install temporary workloads (default)")
@@ -40,64 +33,39 @@ def main():
     missing = [key for key in workloads if not (BUILD / f"{key}.wasm").is_file()]
     if missing:
         sys.exit("Build the missing workloads with xm app before benchmarking: " + ", ".join(missing))
-    serial.protocol_handler_packages.append("benchurl")
-    s = serial.serial_for_url(args.port, timeout=0.05)   # the bench server, bench://
+    link = Link(int(args.port.rpartition(":")[2]))
+    watch = Watch(link.send, link.expect)
 
-    def ask(line, tag=None, wait=0.0):
-        """Return the tagged reply as JSON or a page name, or read for wait seconds."""
-        s.reset_input_buffer()
-        s.write(line.encode() + b"\n")
-        buf, end = b"", time.monotonic() + (3 if tag else wait)
-        while time.monotonic() < end:
-            buf += s.read(4096)
-            if tag == b"page":
-                page = re.search(rb"@page (\S+)\r?\n", buf)
-                if page:
-                    return page.group(1).decode()
-                continue
-            m = tag and re.search(rb"@" + tag + rb" (\{.*\})\r?\n", buf)
-            if m:
-                return json.loads(m.group(1))
-        if tag:
-            raise TimeoutError(f"no @{tag.decode()} reply to {line}")
-        return None
+    def app(line):
+        return watch.reply(line, "app")
 
-    def expect_app(state, app=None):
-        st = ask(">app.status", b"app")["payload"]
-        if st["state"] != state or (app and st.get("id") != app):
-            raise RuntimeError(f"expected {state} {app or ''}, got {st}")
-
-    def locate(text):
-        return find(lambda line: ask(line, b"find"), text)
-
-    def on_screen(text):
-        at = locate(text)
-        if not at:
-            raise RuntimeError(f"{text!r} isn't on the screen")
-        return at
+    def expect_app(state, app_id=None):
+        st = app(">app.status")["payload"]
+        if st["state"] != state or (app_id and st.get("id") != app_id):
+            raise RuntimeError(f"expected {state} {app_id or ''}, got {st}")
 
     def expect_page(name):
-        page = ask(">page?", b"page")
+        page = watch.ask(">page?", r"@page (\S+)\r?\n").group(1)
         if page != name:
             raise RuntimeError(f"expected {name}, got {page}")
 
-    def scene(name, motion=None, settle=1.5):
+    def scene(name, action=None, window=0.0):
+        """The frame meter over ACTION (which returns once the UI settles), then over WINDOW seconds more."""
         try:
-            ask(">fps", b"fps")
+            watch.reply(">fps", "fps")
         except TimeoutError:
-            # Only a reset is safe to repeat. Reading the result clears it.
-            ask(">fps", b"fps")
-        if motion:
-            ask(motion)
-        time.sleep(settle)
-        report = ask(">fps", b"fps")
+            watch.reply(">fps", "fps")   # only a reset is safe to repeat: reading the result clears it
+        if action:
+            action()
+        time.sleep(window)
+        report = watch.reply(">fps", "fps")
         print(json.dumps({"scene": name, **report}), flush=True)
         return report
 
     def scroll(name):
         for _ in range(3):
-            for direction, points in (("up", SWIPE_UP), ("down", SWIPE_DOWN)):
-                report = scene(f"{name} {direction}", stroke(points, DRAG_MS), settle=3)
+            for direction in ("up", "down"):
+                report = scene(f"{name} {direction}", lambda: watch.swipe(direction, FLICK_MS))
                 if name == "apps":
                     expect_app("launcher")
                 else:
@@ -105,78 +73,79 @@ def main():
                 if report["large_frames"] < 2 or report["last_large_ms"] >= 2900:
                     raise RuntimeError(f"{name} {direction}: missing or incomplete scroll")
 
-    def app(line):
-        return ask(line, b"app")
+    def stop():
+        app(">app.stop")
+        watch.idle()
 
     before = inventory(app)
     fixtures = ExitStack()
     try:
-        ask(">wake", wait=1)
-        ask(">app.stop", wait=1)
-        ask(">page=face", wait=1)
-        scene("idle face", settle=3)
+        watch.ask(">wake", "@wake")
+        stop()
+        watch.go("face")
+        scene("idle face", window=3)
         for trial in range(3):
-            ask(">wake", wait=0.2)
-            scene("apps list open", stroke(SWIPE_UP, 200))
+            watch.ask(">wake", "@wake")
+            scene("apps list open", lambda: watch.swipe("up", 200))
             expect_app("launcher")
-            scene("apps list close", stroke(SWIPE_DOWN, 250))
+            scene("apps list close", lambda: watch.swipe("down", FLICK_MS))
             expect_app("idle")
-            ask(">app.launcher", wait=1)
+            app(">app.launcher")
+            watch.idle()
             expect_app("launcher")
-            x, y = scroll_to(locate, lambda: ask(stroke(SWIPE_UP, DRAG_MS), wait=1.5), "Settings")
-            scene("settings open", f">press={x},{y}")
+            scene("settings open", watch.ui(text="Settings").scroll_into_view().tap)
             expect_page("settings")
             expect_app("idle")
             if trial == 0:
                 scroll("settings")
-            x, y = on_screen("Bluetooth")
-            scene("page open", f">press={x},{y}")
+            scene("page open", watch.ui(text="Bluetooth").tap)
             expect_page("settings/bluetooth")
-            scene("page back", stroke(SWIPE_RIGHT, 250))
+            scene("page back", lambda: watch.swipe("back", FLICK_MS))
             expect_page("settings")
-            scene("settings back", stroke(SWIPE_RIGHT, 250))
+            scene("settings back", lambda: watch.swipe("back", FLICK_MS))
             expect_page("face")
-            scene("quick open", stroke(SWIPE_DOWN, 250))
+            scene("quick open", lambda: watch.swipe("down", FLICK_MS))
             expect_page("quick")
             if trial == 0:
-                scene("quick idle", settle=2)
-            scene("quick close", stroke(SWIPE_UP, 250))
+                scene("quick idle", window=2)
+            scene("quick close", lambda: watch.swipe("up", FLICK_MS))
             expect_page("face")
-            ask(">app.launcher", wait=0.6)
-            x, y = on_screen("Pomodoro")
-            scene("pomodoro open", f">press={x},{y}")
+            app(">app.launcher")
+            watch.idle()
+            scene("pomodoro open", watch.ui(text="Pomodoro").tap)
             expect_app("running", "pomodoro")
-            scene("pomodoro back", stroke(SWIPE_RIGHT, DRAG_MS))
+            scene("pomodoro back", lambda: watch.swipe("back", FLICK_MS))
             expect_app("launcher")
-            ask(">app.stop", wait=0.6)
+            stop()
             expect_app("idle")
         if args.daily:
             return
         print("Temporarily installing Focus and launcher workloads for the full benchmark", file=sys.stderr)
         with temporary_app(app, "bench-focus", "Focus", BUILD / "pomodoro.wasm"):
-            ask(">app.run=bench-focus", wait=2)
+            app(">app.run=bench-focus")
+            watch.idle()
             expect_app("running", "bench-focus")
-            x, y = on_screen(PLAY)
-            ask(f">press={x},{y}", wait=0.5)
-            scene("pomodoro", settle=3)
-            ask(">app.stop", wait=1)
+            watch.ui(text=PLAY).tap()
+            scene("pomodoro", window=3)
+            stop()
         for key in WORKLOADS:
             fixtures.enter_context(temporary_app(app, key, key.title(), BUILD / f"{key}.wasm"))
-        ask(">wake", wait=1)
-        ask(">app.launcher", wait=1)
+        watch.ask(">wake", "@wake")
+        app(">app.launcher")
+        watch.idle()
         expect_app("launcher")
         scroll("apps")
-        ask(">app.stop", wait=1)
-        ask(">app.run=timer", wait=1)
+        stop()
+        app(">app.run=timer")
+        watch.idle()
         expect_app("running", "timer")
-        ask(stroke(TIMER_PICKER, 300), wait=1)
-        x, y = on_screen("Start")
-        ask(f">press={x},{y}", wait=0.7)
-        scene("timer", settle=2)
+        watch.swipe("nudge")   # the minutes wheel: a time to count down
+        watch.ui(text="Start").tap()
+        scene("timer", window=2)
     finally:
         with fixtures:
-            ask(">app.stop", wait=1)
-            ask(">page=face", wait=0.3)
+            stop()
+            watch.go("face")
         if inventory(app) != before:
             raise RuntimeError("app inventory changed during benchmark")
 

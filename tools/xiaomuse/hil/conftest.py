@@ -5,12 +5,11 @@ hooks, as esp32/components/muse/muse_input.c reads them. pytest-embedded reads
 the bench server's socket (xm hil); Board wraps its Dut with the board's words.
 """
 from contextlib import ExitStack
-import json
 import re
 import sys
-import time
 from pathlib import Path
 
+import pexpect
 import pytest
 import serial
 
@@ -18,17 +17,15 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "esp32" / "tools" / "muse"))
 sys.path.insert(0, str(ROOT / "tools/xiaomuse/bench"))
 
-from fixtures import find as find_on_screen  # noqa: E402 (from the bench folder above)
 from link import write_png  # noqa: E402
 from snap import decode_snapshot  # noqa: E402
+from watch import Watch  # noqa: E402
 
 serial.protocol_handler_packages.append("benchurl")   # xm hil's --port bench://
 
 HEARTBEAT = (r"hb t=\d+s .*?wifi=(\w+) ws=(\w+) raw=(\w+) .*?"
              r"int=(\d+)K/(\d+)K min=(\d+)K dma=(\d+)K/(\d+)K")
 USER_SETTINGS = ("volume", "speaker", "mic_gain", "brightness", "sleep")
-RENDER_S = 1.0   # a page switch is drawn on the UI task's next frames
-PRESS_S = 0.3   # a tap takes ~80 ms; the next one sent sooner is refused as busy
 SHOT_TIMEOUT_S = 20   # 480x480 RGB565 as base64 lines: about 3 s over USB Serial/JTAG
 
 
@@ -36,60 +33,34 @@ def pytest_addoption(parser):
     parser.addoption("--out", default="hil-out", help="where screenshots go")
 
 
-class Board:
+class Board(Watch):
+    """The watch (watch.py) over pytest-embedded's dut, with the board's own reports."""
+
     def __init__(self, dut, out: Path):
+        super().__init__(dut.write, self._expect)
         self.dut = dut
         self.out = out
 
-    def send(self, line: str):
-        self.dut.write(line)
+    def _expect(self, pattern: str, timeout: float) -> re.Match:
+        try:
+            m = self.dut.expect(pattern, timeout=timeout)
+        except pexpect.TIMEOUT as e:
+            raise TimeoutError(f"no {pattern!r} within {timeout} s") from e
+        return re.search(pattern, m.group(0).decode("utf-8", "replace"))
 
-    def expect(self, pattern: str, timeout: float) -> tuple[str, re.Match]:
-        """Waits for the regex; returns the log it read through and the match, as text."""
+    def log_until(self, pattern: str, timeout: float) -> str:
+        """The log read through the first match of PATTERN, as text."""
         m = self.dut.expect(pattern, timeout=timeout)
-        text = (self.dut.pexpect_proc.before + m.group(0)).decode("utf-8", "replace")
-        return text, re.search(pattern, m.group(0).decode("utf-8", "replace"))
-
-    def ask(self, line: str, answer: str, timeout: float = 5) -> re.Match:
-        self.send(line)
-        return self.expect(answer, timeout)[1]
-
-    def go(self, page: str):
-        """page=face|settings|settings/<page>: there at once, as input for the menu's 30 s close."""
-        self.ask(f">page={page}", rf"mg.bench: page {re.escape(page)}\r?\n")
-        time.sleep(RENDER_S)
-
-    def tap(self, control: str):
-        """A named control (tap= in muse_input.c), as a finger: fails unless it was on the screen and pressed."""
-        what = "a passcode key" if control.startswith("pass.") else control   # mg.bench never names a key
-        outcome = self.ask(f">tap={control}", rf"tap {re.escape(what)}: (.+?)\r?\n").group(1)
-        assert outcome.startswith("pressed"), f"tap {control}: {outcome}"
-        time.sleep(PRESS_S)
-
-    def find(self, text: str):
-        """The centre of the row or button showing TEXT, or None when it isn't on the screen."""
-        return find_on_screen(lambda line: json.loads(self.ask(line, r"@find (\{.*\})\r?\n").group(1)), text)
-
-    def press_text(self, text: str):
-        """A finger on the row or button showing TEXT: fails unless it's on the screen."""
-        at = self.find(text)
-        assert at, f"{text!r} isn't on the screen"
-        self.press(*at)
-
-    def press(self, x: int, y: int):
-        outcome = self.ask(f">press={x},{y}", r"press \d+ ms: (.+?)\r?\n").group(1)
-        assert outcome.startswith("pressed"), f"press {x},{y}: {outcome}"
-        time.sleep(PRESS_S)
+        return (self.dut.pexpect_proc.before + m.group(0)).decode("utf-8", "replace")
 
     def heartbeat(self, timeout: float = 65) -> dict:   # every 5 s, or 60 s while unpaired
-        m = self.expect(HEARTBEAT, timeout)[1]
+        m = self.expect(HEARTBEAT, timeout)
         link = dict(zip(("wifi", "ws", "raw"), m.groups()[:3]))
         heap = zip(("int_free", "int_largest", "int_min", "dma_free", "dma_largest"), m.groups()[3:])
         return link | {k: int(v) * 1024 for k, v in heap}
 
     def status(self) -> dict:
-        # To the line's end: a line still arriving can end in "}" too.
-        return json.loads(self.ask(">status", r"@status (\{.*\})\r?\n").group(1))
+        return self.reply(">status", "status", read=True)
 
     def user_settings(self) -> dict:
         device = self.status()["device"]

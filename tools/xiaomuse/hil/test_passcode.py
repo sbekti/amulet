@@ -8,12 +8,12 @@ import time
 
 import pytest
 
-from fixtures import CENTRE
+from watch import until
 
 CODE = "1234"
 WRONG = "9999"
 FREE_TRIES = 5        # MUSE_PASS_FREE_TRIES: wrong codes in a row before the first wait
-RENDER_S = 1.0        # a page or keypad opened on the UI task's next frames
+WRONG_DOTS_S = 0.6    # T_DOTS_MS: the keypad takes no keys while a wrong code's red dots show
 SLEEP_MARGIN_S = 15
 
 
@@ -24,16 +24,14 @@ def pass_state(board) -> str:
 def enter(board, digits: str):
     for d in digits:
         board.tap(f"pass.{d}")
-    time.sleep(RENDER_S)
 
 
 def open_keypad(board):
     """A press on the locked face opens the keypad."""
     board.ask(">wake", "@wake")
-    time.sleep(RENDER_S)
+    board.idle()
     assert pass_state(board).startswith("on locked")   # so the press lands on the locked face
-    board.press(*CENTRE)
-    time.sleep(RENDER_S)
+    board.tap_screen()
 
 
 @pytest.fixture
@@ -49,7 +47,6 @@ def set_code(board):
     board.go("settings/passcode")
     board.shot("passcode-settings")
     board.tap("set.pass.on")
-    time.sleep(RENDER_S)
     enter(board, CODE)
     enter(board, CODE)   # again, to confirm
     assert pass_state(board).startswith("on unlocked"), "the code wasn't set"
@@ -72,10 +69,7 @@ def test_screen_off_locks(no_passcode):
     sleep_s = board.status()["device"]["sleep"]
     if not sleep_s:
         pytest.skip("auto-sleep is off in Settings")
-    deadline = time.monotonic() + sleep_s + SLEEP_MARGIN_S
-    while board.screen() != "asleep":
-        assert time.monotonic() < deadline, "the screen never slept"
-        time.sleep(2)
+    until(lambda: board.screen() == "asleep", sleep_s + SLEEP_MARGIN_S, "the screen sleeping", every=2)
     assert pass_state(board).startswith("on locked"), "still unlocked after the screen went off"
 
 
@@ -84,8 +78,10 @@ def test_wrong_codes_start_a_wait(no_passcode):
     set_code(board)
     board.ask(">pass lock", "@pass on locked")
     open_keypad(board)
-    for _ in range(FREE_TRIES):
+    for tries in range(1, FREE_TRIES + 1):
         enter(board, WRONG)
+        until(lambda: re.search(rf"tries={tries}\b|wait=[1-9]", pass_state(board)), 5, f"wrong code {tries} counted")
+        time.sleep(WRONG_DOTS_S)
     state = pass_state(board)
     assert state.startswith("on locked") and re.search(r"wait=[1-9]", state), state
     # The wait screen takes the keypad's place: no key to press until it ends.

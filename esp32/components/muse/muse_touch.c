@@ -171,6 +171,14 @@ bool muse_touch_press_wireless(void)
     return !s_real && s_press_wireless;
 }
 
+bool muse_touch_bench_pressing(void)
+{
+    portENTER_CRITICAL(&s_press_mux);
+    bool pressing = s_press.armed;
+    portEXIT_CRITICAL(&s_press_mux);
+    return pressing;
+}
+
 void muse_touch_attach(lv_indev_t *indev)
 {
     if (!indev || s_indev) {

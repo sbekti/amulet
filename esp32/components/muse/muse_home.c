@@ -721,6 +721,7 @@ static void build_slider(void)
     lv_obj_set_style_bg_color(s_slider_box, lv_color_black(), 0);
     lv_obj_set_style_bg_opa(s_slider_box, LV_OPA_80, 0);
     lv_obj_t *wc = s_slider_card = lv_obj_create(s_slider_box);
+    lv_obj_set_name_static(wc, "home.volume");   /* tests find the card, and its backdrop around it, by this */
     lv_obj_remove_style_all(wc);
     lv_obj_set_size(wc, s_w - 2 * (s_w * 52 / 1000), LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(wc, LV_FLEX_FLOW_COLUMN);

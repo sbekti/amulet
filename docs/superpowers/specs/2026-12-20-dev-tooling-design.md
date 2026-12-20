@@ -77,11 +77,13 @@ owns the device and many clients share it. Considered and rejected:
 LVGL has no accessibility tree, so the firmware answers queries from its widget tree, as UiAutomator, XCUITest and
 Maestro do from theirs:
 
-- `>ui?SELECTOR` returns `@ui [...]`, one JSON object per visible match: `name`, `text`, `role`, `x`, `y`, `w`, `h`
-  (the visible part, in screen coordinates), `checked` and `enabled`. Selectors are `text=` (exact), `name=`, or
-  empty for the whole visible tree. The top layer (dialogs, keypad) is searched first.
-- `>ui.tap=SELECTOR` taps the centre of the first match's visible part through the real touch path, in one round
-  trip.
+- `>ui?SELECTOR` returns `@ui {"w","h","items":[...]}`, one JSON object per visible match, topmost first: `text`,
+  `x`, `y`, `w`, `h` (the label, keyboard key or named widget as it shows, cut to its scrolled ancestors), and the
+  `name`, `role` (its LVGL class) and `checked` and `enabled` state of the widget a tap there reaches (the label's
+  nearest clickable ancestor). Selectors are `text=` (exact), `name=`, or empty for everything visible. The system
+  and top layers (dialogs, keypad) come before the screen. Code: `esp32/components/muse/muse_ui_query.c`.
+- `>ui.tap=SELECTOR` taps the centre of the first match's box through the real touch path, as a finger on that text,
+  in one round trip.
 - `>ui.idle[=MS]` answers `@idle {"ms":N}` once nothing is invalidated, no animation runs and no touch is down, or
   `@idle {"timeout":true}`. This plays the role of Espresso's idling resources
   ([Espresso idling resources](https://developer.android.com/training/testing/espresso/idling-resource)).

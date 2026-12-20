@@ -5,23 +5,26 @@ it asks for the dim state and 100 % brightness on start; the talk button toggles
 "screen N" for each EV_SCREEN and "button T" (T: when, in ms) for a click on its full-screen button.
 """
 import json
-import time
 from pathlib import Path
 
 import pytest
 
-from fixtures import CENTRE
 from test_apps import app_line, install, running
+from watch import until
 
 PROBE = Path(__file__).resolve().parent / "build" / "ambient-probe.wasm"
 LVGL_PROBE = Path(__file__).resolve().parent / "build" / "ambient-lvgl.wasm"
 SLEEP_S = 10
 PAST_TIMEOUT_S = SLEEP_S + 3   # the input task checks the timeout about once a second
-RENDER_S = 1.0
 
 
 def ambient(board) -> dict:
     return json.loads(board.ask(">ambient", r"@ambient (\{.*\})\r?\n").group(1))
+
+
+def becomes(board, screen: str, timeout: float = PAST_TIMEOUT_S) -> dict:
+    """The dim state once the screen is SCREEN (lit, dim or dark)."""
+    return until(lambda: (a := ambient(board))["screen"] == screen and a, timeout, f"the screen going {screen}")
 
 
 def app_logs(board) -> list[str]:
@@ -55,12 +58,11 @@ def probe(board):
     install(board, PROBE, "ambient-probe", "Probe")
     board.ask(f">sleep={SLEEP_S}", rf"cmd sleep={SLEEP_S} -> ok")
     board.ask(">wake", "@wake")
-    deadline = time.monotonic() + 30   # just after a boot, PSRAM is short of an app's budget for a while
-    while (r := app_line(board, ">app.run=ambient-probe")).get("error", {}).get("code") == "out_of_memory" \
-            and time.monotonic() < deadline:
-        time.sleep(5)
-    time.sleep(RENDER_S)
-    assert running(board), r
+    # just after a boot, PSRAM is short of an app's budget for a while
+    until(lambda: app_line(board, ">app.run=ambient-probe").get("error", {}).get("code") != "out_of_memory",
+          30, "memory for the probe", every=5)
+    board.idle()
+    assert running(board)
     yield board
     app_line(board, ">app.stop")
     board.ask(">wake", "@wake")
@@ -68,45 +70,37 @@ def probe(board):
 
 
 def test_opted_in_app_goes_dim(probe):
-    time.sleep(PAST_TIMEOUT_S)
-    a = ambient(probe)
-    assert (a["screen"], a["look"]) == ("dim", "app")
+    a = becomes(probe, "dim")
+    assert a["look"] == "app"
     assert a["brightness"] == a["min"]   # though the probe asked for 100 %
     assert "screen 2" in app_logs(probe)
 
 
 def test_opted_out_app_goes_dark(probe):
     press(probe, "talk")   # the probe's dim wish off
-    time.sleep(PAST_TIMEOUT_S)
-    assert ambient(probe)["screen"] == "dark"
+    becomes(probe, "dark")
 
 
 def test_opting_out_while_dim_lights_it(probe):
-    time.sleep(PAST_TIMEOUT_S)
-    assert ambient(probe)["screen"] == "dim"
+    becomes(probe, "dim")
     hand_press(probe, 1)   # the talk button's press: the probe turns its dim wish off
-    time.sleep(0.5)
-    assert ambient(probe)["screen"] == "lit"
+    becomes(probe, "lit", 3)
 
 
 def test_waking_touch_presses_nothing(probe):
-    time.sleep(PAST_TIMEOUT_S)
-    assert ambient(probe)["screen"] == "dim"
+    becomes(probe, "dim")
     before = clicks(probe)
-    probe.press(*CENTRE)   # on the probe's full-screen button
-    time.sleep(RENDER_S)
+    probe.tap_screen()   # on the probe's full-screen button
     assert ambient(probe)["screen"] == "lit"
     assert clicks(probe) == before, "the waking touch pressed the app's button"
-    probe.press(*CENTRE)   # lit now: this one does reach it (the check above can fail)
-    time.sleep(RENDER_S)
-    assert clicks(probe) != before
+    probe.tap_screen()   # lit now: this one does reach it (the check above can fail)
+    until(lambda: clicks(probe) != before, 3, "the probe's button clicked")
 
 
 def test_clock_over_a_keep_awake_app(probe):
     press(probe, "talk")     # no dim wish
     press(probe, "second")   # keep-awake on
-    time.sleep(PAST_TIMEOUT_S)
-    assert ambient(probe)["look"] == "clock"
+    assert becomes(probe, "dim")["look"] == "clock"
     probe.shot("ambient-clock")
     assert "screen 0" in app_logs(probe)   # covered: the app is told its screen is off
 
@@ -115,27 +109,22 @@ def clock_dim(probe):
     """The probe keeping the screen awake without asking for dim: the system clock at the timeout."""
     press(probe, "talk")     # no dim wish
     press(probe, "second")   # keep-awake on
-    time.sleep(PAST_TIMEOUT_S)
-    assert ambient(probe)["look"] == "clock"
+    assert becomes(probe, "dim")["look"] == "clock"
 
 
 def test_lvgl_app_survives_dim(probe):
     app_line(probe, ">app.stop")
     install(probe, LVGL_PROBE, "ambient-lvgl", "Probe LVGL")
     app_line(probe, ">app.run=ambient-lvgl")
-    time.sleep(RENDER_S)
-    time.sleep(PAST_TIMEOUT_S)
-    assert ambient(probe)["look"] == "app"
-    time.sleep(RENDER_S)
+    assert becomes(probe, "dim")["look"] == "app"
+    until(lambda: "dim drawn" in app_logs(probe), 3, "the LVGL app drawing its dim look")
     assert running(probe), "the LVGL app died going dim"
-    assert "dim drawn" in app_logs(probe)
 
 
 def test_dim_clock_ends_with_keep_awake(probe):
     clock_dim(probe)
     hand_press(probe, 2)   # the second button: keep-awake off
-    time.sleep(3)
-    assert ambient(probe)["screen"] == "dark"
+    becomes(probe, "dark", 3)
 
 
 def test_never_dims_home_until_never_ends(board):
@@ -144,14 +133,12 @@ def test_never_dims_home_until_never_ends(board):
     board.ask(">wake", "@wake")
     board.go("face")
     try:
-        time.sleep(63)   # "Never": a minute, then the home screen's idle look
-        a = ambient(board)
-        assert (a["screen"], a["look"]) == ("dim", "home")
-        assert a["brightness"] == a["min"]
+        a = becomes(board, "dim", 63)   # "Never": a minute, then the home screen's idle look
+        assert a["look"] == "home"
+        until(lambda: (a := ambient(board))["brightness"] == a["min"], 3, "the dim look fading to its lowest")
         board.shot("ambient-home")
         board.ask(f">sleep={SLEEP_S}", rf"cmd sleep={SLEEP_S} -> ok")   # the hold ends, as when unplugged
-        time.sleep(3)
-        assert ambient(board)["screen"] == "dark"
+        becomes(board, "dark", 3)
     finally:
         board.ask(">wake", "@wake")
         board.ask(f">sleep={before}", rf"cmd sleep={before} -> ok")

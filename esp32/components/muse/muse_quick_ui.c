@@ -1,7 +1,5 @@
 #include "muse_quick_ui.h"
 
-#include <string.h>
-
 #include "esp_timer.h"
 #include "muse_ble.h"
 #include "muse_board.h"
@@ -133,6 +131,12 @@ void muse_quick_ui_build(lv_obj_t *panel)
         [SLEEP] = MUSE_WATCH_ICON_BEDTIME,     [LOCK] = MUSE_WATCH_ICON_LOCK,
         [SETTINGS] = MUSE_WATCH_ICON_SETTINGS, [POWER] = MUSE_WATCH_ICON_POWER_SETTINGS_NEW,
     };
+    /* The icon buttons' names, as tests and the bench find them (>ui?name=quick.wifi). */
+    static const char *const NAMES[BUTTONS] = {
+        [WIFI] = "quick.wifi",         [BLUETOOTH] = "quick.bluetooth", [SPEAKER] = "quick.speaker",
+        [BRIGHTNESS] = "quick.brightness", [SLEEP] = "quick.sleep",     [LOCK] = "quick.lock",
+        [SETTINGS] = "quick.settings", [POWER] = "quick.power",
+    };
     muse_watch_top_bar(panel);   /* the battery is the status bar's */
     s_title = muse_watch_title(panel, TITLE);
 
@@ -151,22 +155,9 @@ void muse_quick_ui_build(lv_obj_t *panel)
             continue;   /* a board that can't cut its own power */
         }
         s_buttons[i] = muse_watch_icon_toggle(grid, ICONS[i]);
+        lv_obj_set_name_static(s_buttons[i], NAMES[i]);
         lv_obj_add_event_cb(s_buttons[i], on_button, LV_EVENT_CLICKED, (void *)(intptr_t)i);
     }
 
     muse_quick_ui_refresh();
 }
-
-#if CONFIG_MUSE_BENCH_IMAGE
-bool muse_quick_ui_bench_point(const char *button, muse_touch_gesture_t *g)
-{
-    static const char *const NAMES[BUTTONS] = { "wifi", "bluetooth", "speaker", "brightness",
-                                                "sleep", "lock", "settings", "power" };
-    for (int i = 0; i < BUTTONS; i++) {
-        if (!strcmp(button, NAMES[i])) {
-            return s_buttons[i] && lv_obj_is_visible(s_buttons[i]) && muse_touch_tap_obj(s_buttons[i], MUSE_TOUCH_TAP_MS, g);
-        }
-    }
-    return false;
-}
-#endif

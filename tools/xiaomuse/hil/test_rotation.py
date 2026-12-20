@@ -8,6 +8,8 @@ import time
 
 import pytest
 
+from watch import until
+
 EDGE_DOWN = {0: (0, 1000, 0), 1: (-1000, 0, 0), 2: (0, -1000, 0), 3: (1000, 0, 0)}
 HOLD_S = 0.6   # past MUSE_ORIENT_HOLD_MS, at the input task's 100 ms polls
 
@@ -32,6 +34,8 @@ def choose(board, row: str):
 def kept_rotation(board):
     before = rotation(board)
     yield board
+    tilt(board, 0, 0, 1000)   # face up: a face-down tilt muted the sound (Flip to Mute) until the watch turns over
+    until(lambda: '"quiet":false' in board.ask(">motion", r"@motion \{.*\}\r?\n").group(0), 5, "the sound back")
     choose(board, str(before["turn"]))
     if before["auto"]:
         tilt(board, *EDGE_DOWN[before["turn"]])  # replace the last injected tilt before enabling Auto

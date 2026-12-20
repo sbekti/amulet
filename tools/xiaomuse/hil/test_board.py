@@ -4,6 +4,10 @@ import time
 
 import pytest
 
+from fixtures import BACKSPACE, CHECK, CLOSE, DONE
+from test_apps import page
+from watch import until
+
 PANIC = r"Guru Meditation|abort\(\) was called|Backtrace:|assert failed"
 ROM_RESET = r"rst:0x[0-9a-f]+ \("   # the ROM's first line after any reset
 # link.register needs one 16 KiB DMA-capable block, or the tunnel never comes up.
@@ -11,14 +15,13 @@ DMA_LARGEST_FLOOR = 16 * 1024
 # The lowest internal free since boot: 17 KiB measured after the PSRAM move; 0 starved the link before it.
 INT_MIN_FLOOR = 8 * 1024
 SETTINGS_PAGES = ("home", "wifi", "sound", "display", "battery", "about")
-RENDER_S = 1.0   # a page switch is drawn on the UI task's next frames
 
 
 def test_boot_is_clean(board):
     board.send(">restart")
-    log = board.expect(ROM_RESET, 15)[0]
+    log = board.log_until(ROM_RESET, 15)
     for mark in ("Muse Gadget starting", "muse_ui: UI up", "muse_audio: audio ready", r"hb t=\d+s .*ws=up raw=up"):
-        log += board.expect(mark, 90)[0]
+        log += board.log_until(mark, 90)
     assert not re.search(PANIC, log), "a panic during boot"
     assert len(re.findall(ROM_RESET, log)) == 1, "the board reset again during boot"
 
@@ -45,12 +48,12 @@ def test_settings_pages_open(board):
     shots["quick"] = board.shot("quick")
     board.go("face")
     board.ask(">app.launcher", "@app ")
-    time.sleep(RENDER_S)
+    board.idle()
     try:
         shots["launcher"] = board.shot("launcher")
     finally:
         board.ask(">app.stop", "@app ")
-        time.sleep(RENDER_S)
+        board.idle()
     for page in SETTINGS_PAGES:
         board.go("settings" if page == "home" else f"settings/{page}")
         shots[page] = board.shot(f"settings-{page}")
@@ -65,197 +68,151 @@ def test_sleep_then_a_key_wakes(board):
         pytest.skip("auto-sleep is off in Settings")
     board.ask(">wake", "@wake")
     assert board.screen() == "awake"
-    deadline = time.monotonic() + sleep_s + 15
-    while board.screen() != "asleep":
-        assert time.monotonic() < deadline, f"still awake {sleep_s + 15} s after the last wake"
-        time.sleep(2)
+    until(lambda: board.screen() == "asleep", sleep_s + 15, "the screen sleeping", every=2)
     board.ask(">key=aux", "key aux pressed")
-    time.sleep(RENDER_S)
-    assert board.screen() == "awake"
+    until(lambda: board.screen() == "awake", 3, "the key waking the screen")
 
 
 def test_network_pages(board):
-    from fixtures import CLOSE, SWIPE_RIGHT
-    from test_apps import drag, page
-
     board.ask(">wake", "@wake")
-    time.sleep(RENDER_S)
     board.go("settings/wifi")
     try:
         board.tap("set.wifi.add")
-        time.sleep(RENDER_S)
         assert page(board) == "settings/add"
         board.shot("wifi-add")
-        drag(board, *SWIPE_RIGHT)
+        board.swipe("back")
         assert page(board) == "settings/wifi"
         board.tap("set.wifi.saved")
-        time.sleep(RENDER_S)
         assert page(board) == "settings/saved"
         board.shot("wifi-saved")
-        board.press_text(board.status()["device"]["wifi"]["ssid"])   # the network it's on
-        time.sleep(RENDER_S)
+        board.ui(text=board.status()["device"]["wifi"]["ssid"]).tap()   # the network it's on
         assert page(board) == "settings/network"
         board.shot("wifi-details")
-        board.press_text("Change Password")
-        time.sleep(RENDER_S)
+        board.ui(text="Change Password").tap()
         assert page(board) == "settings/text"
         board.shot("text-password")
-        board.press_text(CLOSE)
-        time.sleep(RENDER_S)
+        board.ui(text=CLOSE).tap()
         for name in ("proxy", "forget"):
             board.ask(">wake", "@wake")
             board.tap(f"set.wifi.{name}")
-            time.sleep(RENDER_S)
             assert page(board) == ("settings/proxy" if name == "proxy" else "settings/confirm")
             if name == "forget":
                 board.shot("wifi-forget")
-            drag(board, *SWIPE_RIGHT)
+            board.swipe("back")
             assert page(board) == "settings/network"
     finally:
         board.go("face")
 
 
 def test_text_entry(board):
-    from fixtures import CLOSE, SWIPE_UP, scroll_to
-    from test_apps import drag, page
-
     board.ask(">wake", "@wake")
-    time.sleep(RENDER_S)
     board.go("settings/wifi")
     try:
         board.tap("set.wifi.add")
-        time.sleep(RENDER_S)
-        board.press(*scroll_to(board.find, lambda: drag(board, *SWIPE_UP), "Other Network..."))   # under those nearby
-        time.sleep(RENDER_S)
+        board.ui(text="Other Network").scroll_into_view().tap()   # under those nearby
         assert page(board) == "settings/text"
         board.shot("text-empty")
         for key in ("q", "1#", "~", "abc", "ABC", "Q"):   # each page, by its keys' text
-            board.press_text(key)
+            board.ui(text=key).tap()
         board.shot("text-typed")
-        assert board.find("q~Q"), "the field doesn't show what was typed"
-        board.press_text(CLOSE)   # back, with nothing saved
-        time.sleep(RENDER_S)
+        assert board.ui(text="q~Q").exists(), "the field doesn't show what was typed"
+        board.ui(text=CLOSE).tap()   # back, with nothing saved
         assert page(board) == "settings/add"
     finally:
         board.go("face")
 
 
 def test_pairing_question(board):
-    from fixtures import CHECK, CLOSE
-
     board.ask(">wake", "@wake")
-    time.sleep(RENDER_S)
     try:
         for answer in (CLOSE, CHECK):   # the bench's taps count as a person's in a bench build (MUSE_NO_PERSON)
             board.ask(">pair.demo=123456", "@pair.demo ok")
-            time.sleep(RENDER_S)
-            assert board.find("123456")
+            code = board.ui(text="123456")
+            code.wait()
             board.shot("pairing")
-            board.press_text(answer)
-            time.sleep(RENDER_S)
-            assert not board.find("123456")
+            board.ui(text=answer).tap()
+            code.wait_gone()
     finally:
         board.ask(">pair.demo=0", "@pair.demo ok")
 
 
 def test_date_time(board):
-    from fixtures import CHECK, PICKER_UP, SWIPE_RIGHT, SWIPE_UP, scroll_to
-    from test_apps import drag, page
-
     def open_row(text, expected):
-        board.press(*scroll_to(board.find, lambda: drag(board, *SWIPE_UP), text))
-        time.sleep(RENDER_S)
+        board.ui(text=text).scroll_into_view().tap()
         assert page(board) == f"settings/{expected}"
 
-    def by_hand():
-        return board.find("Set by hand")
-
+    by_hand = board.ui(text="Set by hand")
     board.ask(">wake", "@wake")
-    time.sleep(RENDER_S)
     board.go("settings/datetime")
-    time.sleep(RENDER_S)
-    if by_hand():
+    if by_hand.exists():
         pytest.skip("the owner sets the clock by hand")
+    today = board.ui(text=time.strftime("%a, %b %-d, %Y"))   # this host is in the watch's time zone
     try:
         board.shot("datetime")
-        today = time.strftime("%a, %b %-d, %Y")   # this host is in the watch's time zone
-        board.press(*scroll_to(board.find, lambda: drag(board, *SWIPE_UP), today))   # automatic: nothing to set
-        time.sleep(RENDER_S)
+        today.scroll_into_view().tap()   # automatic: nothing to set
         assert page(board) == "settings/datetime"
         open_row("Time Zone", "timezone")
         board.shot("datetime-zones")
         open_row("Asia", "cities")
         board.shot("datetime-cities")
-        drag(board, *SWIPE_RIGHT)
+        board.swipe("back")
         assert page(board) == "settings/timezone"
         board.go("settings/datetime")
         open_row("Sync From", "syncfrom")
         board.shot("datetime-sync")
         board.go("settings/datetime")
-        board.press_text("Automatic")
-        time.sleep(RENDER_S)
-        assert by_hand() and not board.find("Sync From")
+        board.ui(text="Automatic").tap()
+        assert by_hand.exists() and not board.ui(text="Sync From").exists()
         board.shot("datetime-by-hand")
         for row, column in (("Date", "Day"), ("Time", "Minute")):
             open_row(row, "picker")
-            drag(board, *PICKER_UP)
-            assert board.find(column)
-            time.sleep(1)   # it settles on an option
+            board.swipe("nudge")   # the middle column, on by an option or two
+            board.ui(text=column).wait()
             board.shot(f"datetime-pick-{row.lower()}")
-            board.press_text(CHECK)
-            time.sleep(RENDER_S)
+            board.ui(text=CHECK).tap()
             assert page(board) == "settings/datetime"
         board.shot("datetime-set")
-        assert not board.find(today)
+        assert not today.exists()
     finally:
         board.go("settings/datetime")
-        time.sleep(RENDER_S)
-        if by_hand():
-            board.press_text("Automatic")
+        if by_hand.exists():
+            board.ui(text="Automatic").tap()
         board.go("face")
 
 
 def test_device_name(board):
-    from fixtures import BACKSPACE, DONE
-
     board.ask(">wake", "@wake")
-    time.sleep(RENDER_S)
     board.go("settings/bluetooth")
 
     def edit(*keys):
-        board.press_text("Name")
-        time.sleep(RENDER_S)
+        board.ui(text="Name").tap()
         for key in keys:
-            board.press_text(key)
+            board.ui(text=key).tap()
         board.shot("device-name")
-        board.press_text(DONE)
-        time.sleep(RENDER_S)
+        board.ui(text=DONE).tap()
 
     try:
         board.shot("settings-bluetooth")
         advertised = board.status()["device"]["name"]
-        if not board.find(advertised):
+        if not board.ui(text=advertised).exists():
             pytest.skip("the watch has a name of its own")
         edit("q", "q")
-        assert board.find("qq")
+        board.ui(text="qq").wait()
         edit(BACKSPACE, BACKSPACE)
-        assert board.find(advertised)
+        board.ui(text=advertised).wait()
     finally:
         board.go("face")
 
 
 def test_motion_level_reopens(board):
-    from fixtures import SWIPE_RIGHT, SWIPE_UP, scroll_to
-    from test_apps import drag, page
-
     board.ask(">wake", "@wake")
     board.go("settings/display")
     try:
-        board.press(*scroll_to(board.find, lambda: drag(board, *SWIPE_UP), "Gestures"))
+        board.ui(text="Gestures").scroll_into_view().tap()
         for _ in range(5):
-            board.press_text("Calibrate Motion")
+            board.ui(text="Calibrate Motion").tap()
             assert page(board) == "settings/motion"
-            drag(board, *SWIPE_RIGHT)
+            board.swipe("back")
             assert page(board) == "settings/gestures"
     finally:
         board.go("face")

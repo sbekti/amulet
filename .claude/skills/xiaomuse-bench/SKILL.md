@@ -12,7 +12,7 @@ the port there over SSH. Builds run in the dev container on this machine.
 
 | Command | What it does |
 |---|---|
-| `xm deploy` | build the dev profile, then flash it (verified, boot checked) |
+| `xm flash` | build the signed bench app, install it over USB into the other slot, wait for its boot |
 | `xm hil [PYTEST ARGS]` | the device tests in `tools/xiaomuse/hil`, e.g. `xm hil -k sleep`; report, logs and shots in `~/.cache/xiaomuse/hil` |
 | `xm console '>WORD'` | one console line and the board's answer |
 | `xm log [SECS]`, `xm heap` | the log for a while; the next heartbeat |
@@ -55,10 +55,12 @@ screenshot as base64 lines). Read `esp32/components/muse/muse_input.c` for the r
   `>pair.demo=0` ends it. A release build takes yes only from a real touch; bench builds take the bench's taps too.
 - `>page?` (bench builds): `@page face|settings|settings/<page>|menu`, what's on screen. With the watch UI the
   face is the only page: Settings is an app (last in the apps list, or `>page=settings`) and there's no Status.
-- `>find=TEXT` (bench builds): `@find {"x":X,"y":Y}`, the centre of the visible part of the row or button showing
-  TEXT (an app's widgets too), or `@find {}` when it isn't on the screen. Tests tap by name with it
-  (`board.press_text("Sound")`, `fixtures.scroll_to`), never by a layout's coordinates. Icon-only buttons have
-  names instead: `>tap=quick.<wifi|bluetooth|speaker|brightness|sleep|lock|settings|power>` while Quick Settings shows.
+- `>ui?text=TEXT` / `>ui?name=NAME` / `>ui?` (bench builds): `@ui {"w","h","items":[...]}`, what shows on the
+  screen (muse_ui_query.h): each label, key or named widget with its box and the tapped widget's name, role and state.
+  `>ui.tap=text=TEXT` taps it as a finger; `>ui.idle[=MS]` answers once no slide or scroll runs and nothing touches.
+  Tests use them through `tools/xiaomuse/bench/watch.py` (`board.ui(text="Sound").tap()`, `board.swipe("back")`),
+  never a layout's coordinates. Icon-only controls have names: `quick.<wifi|bluetooth|speaker|brightness|sleep|lock|
+  settings|power>` in Quick Settings, `home.volume` for the volume card.
 - `>fps` (bench builds): the frame meter since the last `>fps`, then it starts over: `@fps {"frames","fps",
   "worst_gap_ms","frame_ms","max_ms","wait_ms","kpx","large_fps","large_gap_ms","last_large_ms"}` (fps and worst
   gap while things moved, gaps over 100 ms left out; per frame: refresh to last band handed over, the wait for the

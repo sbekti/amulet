@@ -1,4 +1,4 @@
-"""Install bench apps only for the lifetime of a test or benchmark."""
+"""Apps for tests and benchmarks, installed for as long as they run, and the icon glyphs controls show."""
 import base64
 import hashlib
 from contextlib import contextmanager
@@ -6,17 +6,8 @@ from pathlib import Path
 
 BUILD = Path(__file__).resolve().parents[1] / "hil" / "build"
 
-# Strokes on the 480 x 480 screen, (x1, y1, x2, y2), named for the gesture: tests and benchmarks use these and find=,
-# never a layout's coordinates.
-SWIPE_UP = (240, 360, 240, 120)      # the face: the apps list; a list: scroll on; Quick Settings: close
-SWIPE_DOWN = (240, 120, 240, 360)    # the face: Quick Settings; the apps list at its top: close
-PICKER_UP = (240, 260, 240, 150)      # a picker's middle column: on by an option
-SWIPE_RIGHT = (30, 160, 400, 160)    # back, from the left edge
-EDGE_UP = (240, 470, 240, 300)       # up from the bottom edge: home
-CENTRE = (240, 240)                  # a tap on a full-screen target
-
-# Icon buttons, Pomodoro's and the text page's: the text find= matches is the Material icon.
-PLAY, PAUSE, SKIP, RESET, CHECK, CLOSE = "\ue037", "\ue034", "\ue044", "\uf053", "\ue5ca", "\ue5cd"
+# Icon buttons, Pomodoro's and the text page's: the text ui(text=...) matches is the Material icon.
+PLAY, SKIP, RESET, CHECK, CLOSE = "\ue037", "\ue044", "\uf053", "\ue5ca", "\ue5cd"
 DONE, BACKSPACE = "\uf00c", "\uf55a"   # the keyboard's, by the text LVGL knows them by
 
 
@@ -54,27 +45,17 @@ def _ok(reply):
         raise RuntimeError(reply)
 
 
-def install(command, app_id, name, data: bytes):
-    """Installs an app over the console: its WebAssembly in 768-character base64 lines (muse_input.c's app+=)."""
+def install(command, app_id, name, data: bytes, tries: int = 3):
+    """Installs an app over the console: its WebAssembly in 768-character base64 lines (muse_input.c's app+=). The
+    console can drop a long line's reply; app.begin starts the upload over."""
     text = base64.b64encode(data).decode()
-    _ok(command(">app.begin"))
-    for i in range(0, len(text), 768):
-        _ok(command(">app+=" + text[i:i + 768]))
-    _ok(command(f">app.install.upload={app_id} {name}"))
-
-
-def find(command, text):
-    """The centre of the row or button showing TEXT (find= in muse_input.c), or None when it isn't on the screen.
-    command sends a console line and returns its @find reply as JSON."""
-    at = command(f">find={text}")
-    return (at["x"], at["y"]) if at else None
-
-
-def scroll_to(find_text, drag, text, tries=8):
-    """Calls drag (one swipe up the list) until find_text(TEXT) finds it on the screen; returns its centre."""
-    for _ in range(tries):
-        at = find_text(text)
-        if at:
-            return at
-        drag()
-    raise AssertionError(f"{text!r} never came on the screen")
+    for attempt in range(tries):
+        try:
+            _ok(command(">app.begin"))
+            for i in range(0, len(text), 768):
+                _ok(command(">app+=" + text[i:i + 768]))
+            _ok(command(f">app.install.upload={app_id} {name}"))
+            return
+        except TimeoutError:
+            if attempt == tries - 1:
+                raise

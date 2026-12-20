@@ -2,23 +2,20 @@
 
 Needs tools/xiaomuse/hil/build/hello.wasm: xm app esp32/components/muse_apps/sdk/examples/hello.c
 """
-import json
 import time
 from pathlib import Path
 
 import pytest
 
-from fixtures import EDGE_UP, SWIPE_DOWN, SWIPE_RIGHT, SWIPE_UP, scroll_to, temporary_app
-
+from fixtures import temporary_app
 
 HELLO = Path(__file__).resolve().parent / "build" / "hello.wasm"
-RENDER_S = 1.0
+HOLD_S = 2.5   # past the buttons' long press
 
 
 def app_line(board, line: str, timeout: float = 5) -> dict:
     """One console app line and its "@app {...}" answer."""
-    board.send(line)
-    return json.loads(board.expect(r"@app (\{.*\})\r?\n", timeout)[1].group(1))
+    return board.reply(line, "app", timeout)
 
 
 def app_status(board) -> dict:
@@ -34,15 +31,22 @@ def running(board) -> bool:
     return app_status(board)["state"] == "running"
 
 
+def run(board, app_id: str):
+    assert app_line(board, f">app.run={app_id}")["ok"]
+    board.idle()
+
+
+def page(board) -> str:
+    return board.ask(">page?", r"@page (\S+)\r?\n").group(1)
+
+
+def same_place(a: dict, b: dict) -> bool:
+    """Within the pixel or two a scroll's settling rounds to."""
+    return abs(a["x"] - b["x"]) <= 2 and abs(a["y"] - b["y"]) <= 2
+
+
 def install(board, wasm: Path, app_id: str, name: str):
     board.fixtures.enter_context(temporary_app(lambda line: app_line(board, line, 30), app_id, name, wasm))
-
-
-def drag(board, x1: int, y1: int, x2: int, y2: int, ms: int = 300):
-    """A finger down at (x1, y1), moved to (x2, y2) over ms, lifted (LVGL's coordinates)."""
-    outcome = board.ask(f">press={x1},{y1},{x2},{y2},{ms}", r"press \d+ ms: (.+?)\r?\n").group(1)
-    assert outcome.startswith("pressed"), f"drag {x1},{y1} -> {x2},{y2}: {outcome}"
-    time.sleep(ms / 1000 + RENDER_S)
 
 
 @pytest.fixture
@@ -64,115 +68,99 @@ def test_apps_on_and_registered(apps):
 
 
 def test_boot_hold_closes_app_to_home(apps):
-    app_line(apps, ">app.run=hello")
-    time.sleep(RENDER_S)
-    assert running(apps)
+    run(apps, "hello")
     app_line(apps, ">app.press=second,down")
-    time.sleep(2.5)
+    time.sleep(HOLD_S)
     app_line(apps, ">app.press=second,up")
-    time.sleep(RENDER_S)
+    apps.idle()
     assert not running(apps)
     assert not launcher_open(apps)   # home, not back on the list
 
 
 def test_swipe_up_opens_list(apps):
     volume = apps.user_settings()["volume"]
-    drag(apps, *SWIPE_UP)
+    apps.swipe("up")
     assert launcher_open(apps)
     assert apps.user_settings()["volume"] == volume
 
 
 def test_edge_swipe_closes_app_to_home(apps):
-    app_line(apps, ">app.run=hello")
-    time.sleep(RENDER_S)
-    assert running(apps)
-    drag(apps, *EDGE_UP)
+    run(apps, "hello")
+    apps.swipe("home")
     assert not running(apps)
     assert not launcher_open(apps)
 
 
 def test_key3_hold_keeps_the_app(apps):
-    app_line(apps, ">app.run=hello")
-    time.sleep(RENDER_S)
+    run(apps, "hello")
     app_line(apps, ">app.press=talk,down")
-    time.sleep(2.5)
+    time.sleep(HOLD_S)
     app_line(apps, ">app.press=talk,up")
     assert running(apps)
 
 
 def test_swipe_down_closes_list(apps):
-    drag(apps, *SWIPE_UP)
+    apps.swipe("up")
     assert launcher_open(apps)
-    drag(apps, *SWIPE_DOWN)
+    apps.swipe("down")
     assert not launcher_open(apps)
 
 
 def test_tapping_a_row_opens_its_app(apps):
-    drag(apps, *SWIPE_UP)
+    apps.swipe("up")
     assert launcher_open(apps)
-    apps.press_text("Hello")
-    time.sleep(RENDER_S)
+    apps.ui(text="Hello").tap()
     assert running(apps)
 
 
 def test_settings_opens_from_the_list_and_swipes_back(apps):
-    drag(apps, *SWIPE_UP)
+    apps.swipe("up")
     assert launcher_open(apps)
-    apps.press(*scroll_to(apps.find, lambda: drag(apps, *SWIPE_UP), "Settings"))
-    time.sleep(RENDER_S)
+    apps.ui(text="Settings").scroll_into_view().tap()
     assert page(apps) == "settings"
     assert not launcher_open(apps)
-    drag(apps, *SWIPE_RIGHT)   # back, out of Settings
-    time.sleep(RENDER_S)
+    apps.swipe("back")
     assert page(apps) == "face"
-
-
-OVER_THE_CARD = (240, 200, 240, 60)   # a swipe up on the volume card's backdrop, above the card and its slider
 
 
 def test_swipe_up_over_a_card_does_nothing(apps):
     apps.tap("home.speaker")   # the volume card, on the top layer over the whole screen
-    drag(apps, *OVER_THE_CARD)
+    card = apps.ui(name="home.volume").wait()
+    x = card["x"] + card["w"] // 2
+    apps.press(x, card["y"] * 3 // 4, x, card["y"] // 4, 300)   # up the backdrop, above the card
     assert not launcher_open(apps)
-    time.sleep(3.5)   # the card closes itself
-
-
-def page(board) -> str:
-    return board.ask(">page?", r"@page (\S+)").group(1)
+    apps.ui(name="home.volume").wait_gone(5)   # the card closes itself
 
 
 def test_quick_settings_swipes_down_and_mutes(apps):
-    drag(apps, *SWIPE_DOWN)   # on the face
+    apps.swipe("down")   # on the face
     assert page(apps) == "quick"
     assert apps.user_settings()["speaker"]
-    apps.tap("quick.speaker")
-    time.sleep(RENDER_S)
+    apps.ui(name="quick.speaker").tap()
     assert not apps.user_settings()["speaker"]
-    apps.tap("quick.speaker")
-    time.sleep(RENDER_S)
+    apps.ui(name="quick.speaker").tap()
     assert apps.user_settings()["speaker"]
-    drag(apps, *SWIPE_UP)   # closes it
+    apps.swipe("up")   # closes it
     assert page(apps) == "face"
 
 
 def test_right_closes_list_and_quick_settings(apps):
-    for opening in (SWIPE_UP, SWIPE_DOWN):   # the apps list, then Quick Settings
-        drag(apps, *opening)
-        assert launcher_open(apps) if opening == SWIPE_UP else page(apps) == "quick"
-        drag(apps, *SWIPE_RIGHT)
+    for opening in ("up", "down"):   # the apps list, then Quick Settings
+        apps.swipe(opening)
+        assert launcher_open(apps) if opening == "up" else page(apps) == "quick"
+        apps.swipe("back")
         assert not launcher_open(apps) and page(apps) == "face"
 
 
 def test_settings_reopens_at_top(apps):
     apps.go("settings")
-    drag(apps, *SWIPE_UP)
-    drag(apps, *EDGE_UP)
+    apps.swipe("up")
+    apps.swipe("home")
     assert page(apps) == "face"
     apps.go("settings")
-    apps.press_text("Wi-Fi")   # Settings' first row: there only if Settings opened at its top
-    time.sleep(RENDER_S)
+    apps.ui(text="Wi-Fi").tap()   # Settings' first row: there only if Settings opened at its top
     assert page(apps) == "settings/wifi"
-    drag(apps, *SWIPE_RIGHT)
+    apps.swipe("back")
     assert page(apps) == "settings"
 
 
@@ -181,20 +169,21 @@ MID_SLIDE_S = 0.15   # after a tap is sent: the tap takes 80 ms, the page's slid
 
 def test_a_page_left_while_it_slides_in(apps):
     apps.go("settings")
-    home = apps.find("Wi-Fi")
-    apps.ask(">press={},{}".format(*home), r"press \d+ ms: pressed")
+    row = apps.ui(text="Wi-Fi").wait()
+    x, y = row["x"] + row["w"] // 2, row["y"] + row["h"] // 2
+    apps.ask(f">press={x},{y}", r"press \d+ ms: pressed")   # no idle wait: the back swipe lands mid-slide
     time.sleep(MID_SLIDE_S)
-    drag(apps, *SWIPE_RIGHT, ms=150)
+    apps.swipe("back", ms=150)
     assert page(apps) == "settings"
-    assert apps.find("Wi-Fi") == home   # at rest exactly where it was
+    assert same_place(apps.ui(text="Wi-Fi").wait(), row)   # at rest where it was
 
 
 def test_settings_comes_back_where_it_was_scrolled(apps):
     apps.go("settings")
-    at = scroll_to(apps.find, lambda: drag(apps, *SWIPE_UP), "System")
-    apps.press(*at)
-    time.sleep(RENDER_S)
+    system = apps.ui(text="System").scroll_into_view()
+    before = system.wait()
+    system.tap()
     assert page(apps) == "settings/system"
-    drag(apps, *SWIPE_RIGHT)
+    apps.swipe("back")
     assert page(apps) == "settings"
-    assert apps.find("System") == at
+    assert same_place(system.wait(), before)
