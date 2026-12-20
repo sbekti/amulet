@@ -132,6 +132,11 @@ def main():
             expect_app("idle")
             if trial == 0:
                 scroll("settings")
+            x, y = on_screen("Bluetooth")
+            scene("page open", f">press={x},{y}")
+            expect_page("settings/bluetooth")
+            scene("page back", stroke(SWIPE_RIGHT, 250))
+            expect_page("settings")
             scene("settings back", stroke(SWIPE_RIGHT, 250))
             expect_page("face")
             scene("quick open", stroke(SWIPE_DOWN, 250))
