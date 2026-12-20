@@ -656,7 +656,7 @@ static bool call_waiting(void)
     return s_call_kept || (xQueuePeek(s_queue, &ev, 0) == pdTRUE && ev.type == MUSE_PTT_CALL);
 }
 
-/* A call asked for that finds the gadget locked: dropped, with the keypad's "Unlock to call", as a call press is. */
+/* A call asked for that finds the gadget locked: dropped, with the keypad's "Unlock to Call", as a call press is. */
 static bool call_locked(void)
 {
     if (!muse_passcode_locked()) {

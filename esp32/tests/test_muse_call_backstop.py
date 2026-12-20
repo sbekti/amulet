@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""The call's connecting backstop (mgcommands.h "Live call") and the unanswered start, on a fake clock: the deadlines
+"""The call's connecting backstop (mgcommands.h "Live Call") and the unanswered start, on a fake clock: the deadlines
 in components/muse/muse_call_backstop.h, driven the way muse_call.c drives
 them (a start asked, the client's states as op_live_call hands them over,
 muse_call_poll every 100 ms), and what muse_call.c does when one is due.

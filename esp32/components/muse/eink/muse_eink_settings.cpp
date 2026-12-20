@@ -353,7 +353,7 @@ static network_proxy_config_t s_proxy_edit;
 static bool s_proxy_saving;
 
 /* Muse. */
-static char s_link_status[128], s_link_reset_lbl[24] = "Reset pairing", s_muse_status[128];
+static char s_link_status[128], s_link_reset_lbl[24] = "Reset Pairing", s_muse_status[128];
 static char s_muse_host[MUSE_HOST_MAX + 1], s_muse_vm[MUSE_VM_MAX + 1], s_muse_token[16], s_muse_sdk[24];
 static int64_t s_link_reset_armed_us, s_sdk_token_bad_us, s_host_bad_us, s_token_bad_us;
 
@@ -367,7 +367,7 @@ static bool s_speaker_on;
 
 /* Sleep. */
 static const int SLEEP_CHOICES[] = {0, 30, 60, 120, 300, 600};
-static const char *const SLEEP_NAMES[] = {"Never", "30 seconds", "1 minute", "2 minutes", "5 minutes", "10 minutes"};
+static const char *const SLEEP_NAMES[] = {"Never", "30 Seconds", "1 Minute", "2 Minutes", "5 Minutes", "10 minutes"};
 #define SLEEP_COUNT (int)(sizeof(SLEEP_CHOICES) / sizeof(SLEEP_CHOICES[0]))
 static int s_sleep_cur = -1;
 
@@ -424,7 +424,7 @@ static void show(Page p)
         s_forget_armed = -1;
     } else if (p == MUSE) {
         s_link_reset_armed_us = 0;
-        strlcpy(s_link_reset_lbl, "Reset pairing", sizeof(s_link_reset_lbl));
+        strlcpy(s_link_reset_lbl, "Reset Pairing", sizeof(s_link_reset_lbl));
     } else if (p == BATTERY) {
         s_batt_shown_us = 0;
     }
@@ -609,10 +609,10 @@ static void on_action(const ActionEvent &e, void *)
         break;
     case ACT_PROXY_FIELD:
         if (s_page != PROXY) break;
-        if (e.value == 0) open_text("Proxy server", s_proxy_edit.host, false, NETWORK_PROXY_HOST_MAX, "Host name or IP", proxy_host_done, PROXY);
-        if (e.value == 1) open_text("Proxy port", s_proxy_port, false, 5, "1-65535", proxy_port_done, PROXY);
-        if (e.value == 2) open_text("Proxy username", s_proxy_edit.username, false, NETWORK_PROXY_AUTH_MAX, "Optional", proxy_user_done, PROXY);
-        if (e.value == 3) open_text("Proxy password", s_proxy_edit.password, true, NETWORK_PROXY_AUTH_MAX, "Optional", proxy_pass_done, PROXY);
+        if (e.value == 0) open_text("Proxy Server", s_proxy_edit.host, false, NETWORK_PROXY_HOST_MAX, "Host name or IP", proxy_host_done, PROXY);
+        if (e.value == 1) open_text("Proxy Port", s_proxy_port, false, 5, "1-65535", proxy_port_done, PROXY);
+        if (e.value == 2) open_text("Proxy Username", s_proxy_edit.username, false, NETWORK_PROXY_AUTH_MAX, "Optional", proxy_user_done, PROXY);
+        if (e.value == 3) open_text("Proxy Password", s_proxy_edit.password, true, NETWORK_PROXY_AUTH_MAX, "Optional", proxy_pass_done, PROXY);
         break;
     case ACT_PROXY_SAVE:
         if (s_page != PROXY) break;
@@ -625,7 +625,7 @@ static void on_action(const ActionEvent &e, void *)
         break;
     case ACT_WIFI_OTHER:
         g_app->clearTapFlash();
-        open_text("Other network", "", false, MUSE_SSID_MAX, "Network name", on_other_ssid, WIFI);
+        open_text("Other Network", "", false, MUSE_SSID_MAX, "Network name", on_other_ssid, WIFI);
         break;
     case ACT_MUSE_RESET:
         /* Two taps within a few seconds: this wipes Wi-Fi and the Muse app pairing. */
@@ -641,7 +641,7 @@ static void on_action(const ActionEvent &e, void *)
         char host[MUSE_HOST_MAX + 1];
         muse_settings_server_host(host);
         g_app->clearTapFlash();
-        open_text("Muse server", host, false, MUSE_HOST_MAX, "Empty for the default", on_muse_host_done, MUSE);
+        open_text("Muse Server", host, false, MUSE_HOST_MAX, "Empty for the default", on_muse_host_done, MUSE);
         break;
     }
     case ACT_MUSE_VM: {
@@ -653,11 +653,11 @@ static void on_action(const ActionEvent &e, void *)
     }
     case ACT_MUSE_TOKEN:
         g_app->clearTapFlash();
-        open_text("Device token", "", true, MUSE_TOKEN_MAX, "Empty keeps the current one", on_muse_token_done, MUSE);
+        open_text("Device Token", "", true, MUSE_TOKEN_MAX, "Empty keeps the current one", on_muse_token_done, MUSE);
         break;
     case ACT_MUSE_SDK:
         g_app->clearTapFlash();
-        open_text("SDK token", "", true, 48 /* mgst_ and 43 more */, "Empty keeps the current one; a new one restarts",
+        open_text("SDK Token", "", true, 48 /* mgst_ and 43 more */, "Empty keeps the current one; a new one restarts",
                   on_muse_sdk_token_done, MUSE);
         break;
     case ACT_MUSE_TEST: muse_chat_test(); break;
@@ -844,7 +844,7 @@ static void tick_muse(void)
     bool layout_changed = SET_NOTE(s_link_status, buf);
     if (s_link_reset_armed_us && esp_timer_get_time() - s_link_reset_armed_us >= 5000000) {
         s_link_reset_armed_us = 0;
-        SET(s_link_reset_lbl, "Reset pairing");
+        SET(s_link_reset_lbl, "Reset Pairing");
     }
     muse_chat_status_t h;
     muse_chat_status(&h);
@@ -854,7 +854,7 @@ static void tick_muse(void)
     if (layout_changed) {
         navigation_changed();
         s_link_reset_armed_us = 0;
-        SET(s_link_reset_lbl, "Reset pairing");
+        SET(s_link_reset_lbl, "Reset Pairing");
     }
     char host[MUSE_HOST_MAX + 1], vm[MUSE_VM_MAX + 1];
     muse_settings_server_host(host);
@@ -1043,7 +1043,7 @@ static void page_home(Column &c)
     row(c, LV_SYMBOL_VOLUME_MAX, "Sound", s_home_sound, ACT_NAV, SOUND);
     row(c, LV_SYMBOL_EYE_CLOSE, "Sleep", s_home_sleep, ACT_NAV, SLEEP);
     row(c, LV_SYMBOL_BATTERY_FULL, "Battery", s_home_battery, ACT_NAV, BATTERY);
-    if (muse_board->power_off) row(c, LV_SYMBOL_POWER, "Power off", nullptr, ACT_NAV, POWER);
+    if (muse_board->power_off) row(c, LV_SYMBOL_POWER, "Power Off", nullptr, ACT_NAV, POWER);
     note(c, s_about);
 }
 
@@ -1051,7 +1051,7 @@ static void page_wifi(Column &c)
 {
     switch_row(c, "Wi-Fi", s_wifi_on, ACT_WIFI_SW);
     note(c, s_wifi_status);
-    if (s_saved_n > 0) note(c, "Saved networks");
+    if (s_saved_n > 0) note(c, "Saved Networks");
     for (int i = 0; i < s_saved_n; i++) {
         row(c, LV_SYMBOL_WIFI, s_saved[i].ssid, s_saved_vals[i], ACT_WIFI_SAVED, (int16_t)i);
         row(c, nullptr, "Configure Proxy", nullptr, ACT_WIFI_PROXY, (int16_t)i);
@@ -1061,14 +1061,14 @@ static void page_wifi(Column &c)
         for (int i = 0; i < s_ap_n; i++) row(c, nullptr, s_aps[i].ssid, s_ap_vals[i], ACT_WIFI_AP, (int16_t)i);
         if (s_scan_empty) note(c, "No networks found");
     }
-    row(c, LV_SYMBOL_EDIT, "Other network...", nullptr, ACT_WIFI_OTHER);
+    row(c, LV_SYMBOL_EDIT, "Other Network...", nullptr, ACT_WIFI_OTHER);
     if (!s_mac[0]) {
         uint8_t m[6];
         if (esp_read_mac(m, ESP_MAC_WIFI_STA) == ESP_OK) {
             snprintf(s_mac, sizeof(s_mac), "%02X:%02X:%02X:%02X:%02X:%02X", m[0], m[1], m[2], m[3], m[4], m[5]);
         }
     }
-    info_row(c, "MAC address", s_mac);
+    info_row(c, "MAC Address", s_mac);
     note(c, "Muse remembers up to 8 networks and joins the strongest one in range. Tap a saved one twice to forget it.");
 }
 
@@ -1092,9 +1092,9 @@ static void page_muse(Column &c)
     note(c, s_muse_status);
     row(c, nullptr, "Server", s_muse_host, ACT_MUSE_HOST);
     row(c, nullptr, "VM ID", s_muse_vm, ACT_MUSE_VM);
-    row(c, nullptr, "Device token", s_muse_token, ACT_MUSE_TOKEN);
-    row(c, nullptr, "SDK token", s_muse_sdk, ACT_MUSE_SDK);
-    button(c, "Test connection", ACT_MUSE_TEST);
+    row(c, nullptr, "Device Token", s_muse_token, ACT_MUSE_TOKEN);
+    row(c, nullptr, "SDK Token", s_muse_sdk, ACT_MUSE_SDK);
+    button(c, "Test Connection", ACT_MUSE_TEST);
     note(c, "Pair with the Muse app to use your account; a device token here overrides it, and a long one is "
             "easier to send over Bluetooth. The VM ID picks one of your VMs. The SDK token is from "
             "gadgets.muse.ai; one set here replaces the firmware's. "
@@ -1103,9 +1103,9 @@ static void page_muse(Column &c)
 
 static void page_ble(Column &c)
 {
-    switch_row(c, "Phone setup", s_ble_on, ACT_BLE_SW);
+    switch_row(c, "Phone Setup", s_ble_on, ACT_BLE_SW);
     note(c, s_ble_status);
-    button(c, "Forget paired phones", ACT_BLE_FORGET);
+    button(c, "Forget Paired Phones", ACT_BLE_FORGET);
     note(c, "When on, Muse is visible to phones nearby. Set up Wi-Fi and your Muse account in the Muse app, "
             "or open tools/muse/ble_setup.html in Chrome, connect, and enter the code Muse shows to pair.");
 }
@@ -1120,7 +1120,7 @@ static void page_sound(Column &c)
         slider(c, "Volume", v, 0, 20, s_volume / 5, ACT_VOLUME);
     }
     snprintf(v, sizeof(v), "%d dB", s_gain_db);
-    slider(c, "Mic gain", v, 0, MUSE_MIC_GAIN_MAX / 3, s_gain_db / 3, ACT_GAIN);
+    slider(c, "Mic Gain", v, 0, MUSE_MIC_GAIN_MAX / 3, s_gain_db / 3, ACT_GAIN);
 }
 
 static void page_sleep(Column &c)
@@ -1130,7 +1130,7 @@ static void page_sleep(Column &c)
         bool cur = SLEEP_CHOICES[i] == s_sleep_cur;
         row(c, nullptr, SLEEP_NAMES[i], cur ? LV_SYMBOL_OK : "", ACT_SLEEP_CHOICE, (int16_t)i, cur);
     }
-    button(c, LV_SYMBOL_EYE_CLOSE "  Sleep now", ACT_SLEEP_NOW);
+    button(c, LV_SYMBOL_EYE_CLOSE "  Sleep Now", ACT_SLEEP_NOW);
     note(c, "Tap the screen or press either button to wake.");
 }
 
@@ -1139,13 +1139,13 @@ static void page_battery(Column &c)
     note(c, s_batt_status);
     info_row(c, "Battery", s_batt_level);
     info_row(c, "Used", s_batt_drain);
-    info_row(c, "A full charge", s_batt_full);
-    info_row(c, "Screen off", s_batt_off);
-    info_row(c, "Chip asleep", s_batt_slept);
+    info_row(c, "A Full Charge", s_batt_full);
+    info_row(c, "Screen Off", s_batt_off);
+    info_row(c, "Chip Asleep", s_batt_slept);
     info_row(c, "Wakes", s_batt_wakes);
-    info_row(c, "CPU busy", s_batt_busy);
+    info_row(c, "CPU Busy", s_batt_busy);
     note(c, s_batt_awake);
-    button(c, LV_SYMBOL_REFRESH "  Start over", ACT_BATT_RESET);
+    button(c, LV_SYMBOL_REFRESH "  Start Over", ACT_BATT_RESET);
     note(c, "Measures from unplugging USB until it's plugged back in. The gauge moves in 1% steps, so give it a "
             "few hours. Chip asleep is time in light sleep; CPU busy is time a core was running a task.");
 }

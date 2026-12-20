@@ -110,31 +110,31 @@ static const char *const ITEM_NAMES[ITEM_COUNT] = {
     [ITEM_VOLUME] = "Volume",
     [ITEM_SPEAKER] = "Speaker",
     [ITEM_BRIGHTNESS] = "Brightness",
-    [ITEM_MIC] = "Mic gain",
+    [ITEM_MIC] = "Mic Gain",
 #if CONFIG_MUSE_WAKEWORD_ENABLE
-    [ITEM_WAKE] = "Wake word",
+    [ITEM_WAKE] = "Wake Word",
 #endif
     [ITEM_SLEEP] = "Auto-sleep",
 #if CONFIG_MUSE_SMALL_FULL_REPLY
-    [ITEM_TEXT] = "Text size",
+    [ITEM_TEXT] = "Text Size",
 #endif
-    [ITEM_PHONE] = "Phone setup",
+    [ITEM_PHONE] = "Phone Setup",
     [ITEM_WIFI] = "Wi-Fi",
 #if CONFIG_MUSE_VIDEO
-    [ITEM_CAMERA] = "Phone camera",
+    [ITEM_CAMERA] = "Phone Camera",
 #endif
 #if CONFIG_MUSE_GADGET_BLE_LIVE_CALL
-    [ITEM_CALL] = "Live call",
+    [ITEM_CALL] = "Live Call",
 #endif
 #if CONFIG_MUSE_APP_VIEW
-    [ITEM_APPS_ON] = "Run apps",
+    [ITEM_APPS_ON] = "Run Apps",
     [ITEM_APPS] = "Apps",
 #endif
     [ITEM_INFO] = "Status",
     [ITEM_BATTERY] = "Battery",
-    [ITEM_RESET] = "Reset pairing",
-    [ITEM_SLEEP_NOW] = "Screen off",
-    [ITEM_POWER] = "Power off",
+    [ITEM_RESET] = "Reset Pairing",
+    [ITEM_SLEEP_NOW] = "Screen Off",
+    [ITEM_POWER] = "Power Off",
     [ITEM_CLOSE] = "Close menu",
 };
 
@@ -178,7 +178,7 @@ static const int GAIN_STEPS[] = { 0, 6, 12, 18, 24, 30, 36 };
 static const int SLEEP_STEPS[] = { 0, 30, 60, 120, 300, 600 };
 static const char *const SLEEP_NAMES[] = { "Never", "30 s", "1 min", "2 min", "5 min", "10 min" };
 #if CONFIG_MUSE_SMALL_FULL_REPLY
-static const char *const TEXT_NAMES[MUSE_TEXT_SIZES] = { "Extra small", "Small", "Medium", "Large", "Extra large" };
+static const char *const TEXT_NAMES[MUSE_TEXT_SIZES] = { "Extra Small", "Small", "Medium", "Large", "Extra Large" };
 #endif
 #define COUNT(a) ((int)(sizeof(a) / sizeof((a)[0])))
 
@@ -539,15 +539,15 @@ static void show(view_t view)
                  muse_board->keyboard      ? "GO"
                  : muse_board->wake_button ? muse_board->wake_button
                                            : muse_board->aux_button);
-        set_text(s_title, "Power off");
+        set_text(s_title, "Power Off");
         set_text(s_page, text);
         set_text(s_hint_down, muse_board->keyboard ? "Esc Cancel" : "Cancel");
-        select_hint("Power off");
+        select_hint("Power Off");
         page_hint();
         break;
     }
     case VIEW_RESET:
-        set_text(s_title, "Reset pairing");
+        set_text(s_title, "Reset Pairing");
         set_text(s_page, "Forget Wi-Fi and the Muse app pairing, then restart?");
         set_text(s_hint_down, muse_board->keyboard ? "Esc Cancel" : "Cancel");
         select_hint("Reset");

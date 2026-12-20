@@ -15,7 +15,7 @@
  */
 
 /*
- * display.show_image and the "Ask Muse for an image" test (session_image.c),
+ * display.show_image and the "Ask Muse for an Image" test (session_image.c),
  * without ESP-IDF: the parameters' checks, the request the test sends Muse,
  * and the run's state and timing, for the host tests
  * (tests/test_session_image.py).

@@ -1376,7 +1376,7 @@ started covers only that request on its link, for 600 s. Forget ends the
 binding, what a press covered and the link's proof. The prompt's timeout or a
 cancel (a touch elsewhere on the card) answers rc 11 once.
 The ask wakes the screen; a passcode-locked gadget wakes to its keypad
-("Unlock to update"), and the confirm card follows the unlock within the same
+("Unlock to Update"), and the confirm card follows the unlock within the same
 30 s. A SAFE the gadget entered itself
 can't prompt (its screen is off): rc 11, the way back being the key into SAFE
 or USB recovery. Refusals are logged on `mg.ble`; reads are never asked.
@@ -1405,7 +1405,7 @@ and SHA-256 while the core holds an upload.
 **On the gadget's screen** (`components/muse/muse_ui.c`'s card, from
 `mg_smp_esp_ui()`): "Updating N%" with a neutral bar and the dim "Don't touch
 it until it's done", "Installing" with "Don't remove power" from the
-last byte on, and "Update stopped" for 4 s, its second line what the stop
+last byte on, and "Update Stopped" for 4 s, its second line what the stop
 left (`mg_smp_esp_stop_text()`): "Nothing was installed" for a stop
 before the commit (a refused file, an upload given up, or the link gone
 after the last byte but before the test: still the old version), and

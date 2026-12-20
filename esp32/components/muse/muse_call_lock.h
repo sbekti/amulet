@@ -27,7 +27,7 @@
 typedef enum {
     MUSE_CALL_START_GO = 0,
     MUSE_CALL_START_IN_CALL,   /* a call already asked or on: nothing */
-    MUSE_CALL_START_LOCKED,    /* the keypad first ("Unlock to call"), no call asked */
+    MUSE_CALL_START_LOCKED,    /* the keypad first ("Unlock to Call"), no call asked */
     MUSE_CALL_START_UI,        /* a UI stream is on */
 } muse_call_start_t;
 

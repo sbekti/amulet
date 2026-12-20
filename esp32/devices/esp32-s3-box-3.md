@@ -117,4 +117,4 @@ BOX-3. Complete these checks before treating the port as fully hardware-tested:
    microphone gain work, and the hardware mute button silences capture.
    Unmuting must restore speech without RESET; also test booting while muted.
 5. Images and settings work while the network session remains connected.
-6. Screen timeout, touch/button wake, power off and BOOT/CONFIG wake work.
+6. Screen Timeout, touch/button wake, power off and BOOT/CONFIG wake work.

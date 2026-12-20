@@ -318,7 +318,7 @@ class Wiring(unittest.TestCase):
     def test_the_locked_face_holds_back(self):
         ui = read("muse_ui.c")
         self.has("muse_passcode_screen_off(passcode_busy());", ui)   # the lock at screen-off
-        self.has("muse_passcode_screen_on();", ui)                    # "After 5 min" at the wake
+        self.has("muse_passcode_screen_on();", ui)                    # "After 5 Min" at the wake
         self.has("&& !muse_passcode_ui_locked_face()) {\n            answer = layout;", ui)   # no reply text
         self.has("if (s_image_dsc.data && !image_held_off()) {", ui)                        # no drawn files
         self.has("!call && !locked;", ui)                             # no swipes to Status / Settings
@@ -495,7 +495,7 @@ int main(int argc, char **argv)
         /* The way back: the pairing's erase (Reset pairing, from Forgot passcode on the wait screen) clears it and
          * erases the stored record; the next boot has no passcode. */
         open_err = get_err = ESP_OK;
-        muse_passcode_forget("Reset pairing"); line("reset");
+        muse_passcode_forget("Reset Pairing"); line("reset");
         boot(); line("after reset");
     } else if (!strcmp(c, "off")) {       /* turned off with its Lock choice kept: a record, never a marker */
         boot(); muse_passcode_set("1234"); muse_passcode_set_lock_mode(MUSE_PASS_LOCK_AFTER_5_MIN);

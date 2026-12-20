@@ -41,7 +41,7 @@ const char *muse_lang_status(const char *en);
 /* Captions ("CAN'T REACH MUSE"). */
 const char *muse_lang_message(const char *en);
 
-/* The button menu and the pairing card ("Volume", "Pairing code"), and on
+/* The button menu and the pairing card ("Volume", "Pairing Code"), and on
  * touch boards the settings pages. */
 const char *muse_lang_menu(const char *en);
 

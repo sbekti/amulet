@@ -344,7 +344,7 @@ static lv_obj_t *s_wake_sw;
 /* Sleep page. */
 /* The timeout choices; 2 min is the desk boards' default (muse_settings.c). */
 static const int SLEEP_CHOICES[] = { 0, 10, 30, 60, 120, 300 };
-static const char *const SLEEP_NAMES[] = { "Never", "10 seconds", "30 seconds", "1 minute", "2 minutes", "5 minutes" };
+static const char *const SLEEP_NAMES[] = { "Never", "10 Seconds", "30 Seconds", "1 Minute", "2 Minutes", "5 Minutes" };
 /* The Display row's value ("2 min"). */
 static const char *const SLEEP_SHORT[] = { "Never", "10 s", "30 s", "1 min", "2 min", "5 min" };
 #define SLEEP_COUNT (int)(sizeof(SLEEP_CHOICES) / sizeof(SLEEP_CHOICES[0]))
@@ -356,7 +356,7 @@ static const char *const CHARGED_NAMES[] = { "Always", "Never" };
 static lv_obj_t *s_chg_checks[2], *s_chg_rows[2];
 static int s_chg_shown = -1;
 /* Rotation, where the board can turn its screen (muse_board_t.set_rotation). */
-static const char *const ROTATION_NAMES[] = { "Upright", "90\xc2\xb0 clockwise", "Upside down", "90\xc2\xb0 counterclockwise" };
+static const char *const ROTATION_NAMES[] = { "Upright", "90\xc2\xb0 Clockwise", "Upside Down", "90\xc2\xb0 Counterclockwise" };
 static lv_obj_t *s_rot_checks[4], *s_rot_popup, *s_rot_btn_lbl;
 #if CONFIG_MUSE_AUTO_ROTATE
 static lv_obj_t *s_rot_auto_check;
@@ -836,7 +836,7 @@ static lv_obj_t *stacked_row(lv_obj_t *list, const char *icon, bool img, muse_ic
     lv_obj_set_style_pad_row(col, 2, 0);
     lv_obj_t *t = label(col, stacked_font(false), COLOR_TEXT, text);
     wraps(t, lv_pct(100));
-    /* "Other network..." too long for its line: the line breaks at its last space, not inside the "..." (a '.' is
+    /* "Other Network..." too long for its line: the line breaks at its last space, not inside the "..." (a '.' is
      * a place LVGL may break). */
     const char *shown = lv_label_get_text(t);
     size_t n = strlen(shown);
@@ -1793,7 +1793,7 @@ static void on_other_ssid(const char *ssid)
 static void on_wifi_other(lv_event_t *e)
 {
     (void)e;
-    open_text("Other network", "", false, MUSE_SSID_MAX, "Network name", on_other_ssid, s_add);
+    open_text("Other Network", "", false, MUSE_SSID_MAX, "Network name", on_other_ssid, s_add);
 }
 
 static void build_network(lv_obj_t *tile);
@@ -1829,7 +1829,7 @@ static void forget_network(lv_event_t *e)
 static void on_forget(lv_event_t *e)
 {
     (void)e;
-    confirm_action("Forget network?", s_network_ssid, "Forget", forget_network);
+    confirm_action("Forget Network?", s_network_ssid, "Forget", forget_network);
 }
 
 static void on_password(lv_event_t *e)
@@ -1874,10 +1874,10 @@ static void on_proxy_field(lv_event_t *e) {
     int field = (int)(intptr_t)lv_event_get_user_data(e);
     char port[6];
     snprintf(port, sizeof(port), "%u", s_proxy_edit.port);
-    if (field == 0) open_text("Proxy server", s_proxy_edit.host, false, NETWORK_PROXY_HOST_MAX, "Host name or IP", proxy_host_done, s_proxy);
-    if (field == 1) open_text("Proxy port", port, false, 5, "1-65535", proxy_port_done, s_proxy);
-    if (field == 2) open_text("Proxy username", s_proxy_edit.username, false, NETWORK_PROXY_AUTH_MAX, "Optional", proxy_user_done, s_proxy);
-    if (field == 3) open_text("Proxy password", s_proxy_edit.password, true, NETWORK_PROXY_AUTH_MAX, "Optional", proxy_pass_done, s_proxy);
+    if (field == 0) open_text("Proxy Server", s_proxy_edit.host, false, NETWORK_PROXY_HOST_MAX, "Host name or IP", proxy_host_done, s_proxy);
+    if (field == 1) open_text("Proxy Port", port, false, 5, "1-65535", proxy_port_done, s_proxy);
+    if (field == 2) open_text("Proxy Username", s_proxy_edit.username, false, NETWORK_PROXY_AUTH_MAX, "Optional", proxy_user_done, s_proxy);
+    if (field == 3) open_text("Proxy Password", s_proxy_edit.password, true, NETWORK_PROXY_AUTH_MAX, "Optional", proxy_pass_done, s_proxy);
 }
 
 static void on_proxy_save(lv_event_t *e) {
@@ -2018,18 +2018,18 @@ static void build_network(lv_obj_t *tile)
     muse_wifi_status_t w;
     muse_wifi_status(&w);
     if (w.state == MUSE_WIFI_CONNECTED && !strcmp(w.ssid, s_network_ssid)) {
-        set_text(info_row(list, "IP address"), w.ip);
+        set_text(info_row(list, "IP Address"), w.ip);
         set_val(info_row(list, "Signal"), "%d dBm", w.rssi);
     }
-    row(list, NULL, "Change password", NULL, on_password, NULL);
+    row(list, NULL, "Change Password", NULL, on_password, NULL);
     s_proxy_row = row(list, NULL, "Proxy", NULL, on_wifi_proxy, NULL);
-    s_forget_row = button(list, "Forget network", COLOR_DANGER, on_forget, NULL);
+    s_forget_row = button(list, "Forget Network", COLOR_DANGER, on_forget, NULL);
 }
 
 static void build_saved(lv_obj_t *tile)
 {
     lv_obj_t *list;
-    s_saved_page = page(tile, "Saved networks", true, &list);
+    s_saved_page = page(tile, "Saved Networks", true, &list);
     s_wifi_saved = column(list);
     s_saved_n = -1;
 }
@@ -2037,11 +2037,11 @@ static void build_saved(lv_obj_t *tile)
 static void build_add(lv_obj_t *tile)
 {
     lv_obj_t *list;
-    s_add = page(tile, "Add network", true, &list);
+    s_add = page(tile, "Add Network", true, &list);
     s_wifi_list = column(list);
     s_shown_scan_gen = UINT32_MAX;
-    s_wifi_scan_btn = button(list, "Scan again", COLOR_ACCENT, on_wifi_scan, &s_wifi_scan_lbl);
-    row(list, LV_SYMBOL_EDIT, "Other network...", NULL, on_wifi_other, NULL);
+    s_wifi_scan_btn = button(list, "Scan Again", COLOR_ACCENT, on_wifi_scan, &s_wifi_scan_lbl);
+    row(list, LV_SYMBOL_EDIT, "Other Network...", NULL, on_wifi_other, NULL);
     muse_wifi_scan();
 }
 
@@ -2049,7 +2049,7 @@ static void build_advanced(lv_obj_t *tile)
 {
     lv_obj_t *list;
     s_advanced = page(tile, "Advanced", true, &list);
-    lv_obj_t *mac = info_row(list, "MAC address");
+    lv_obj_t *mac = info_row(list, "MAC Address");
     uint8_t m[6];
     if (sta_mac(m)) {
         char buf[18];
@@ -2068,8 +2068,8 @@ static void build_wifi_page(lv_obj_t *tile)
     s_wifi = page(tile, "Wi-Fi", true, &list);
     s_wifi_sw = switch_row(list, "Wi-Fi", muse_settings_wifi_on(), on_wifi_sw);
     row(list, LV_SYMBOL_WIFI, "Connection", &s_wifi_status, on_connected, NULL);
-    s_wifi_add = row(list, LV_SYMBOL_PLUS, "Add network", NULL, on_nav, (void *)&ADD_NETWORK);
-    s_saved_row = row(list, NULL, "Saved networks", NULL, on_nav, (void *)&SAVED_NETWORKS);
+    s_wifi_add = row(list, LV_SYMBOL_PLUS, "Add Network", NULL, on_nav, (void *)&ADD_NETWORK);
+    s_saved_row = row(list, NULL, "Saved Networks", NULL, on_nav, (void *)&SAVED_NETWORKS);
     row(list, NULL, "Advanced", NULL, on_nav, (void *)&WIFI_ADVANCED);
 }
 
@@ -2086,7 +2086,7 @@ static void tick_wifi(void)
     if (s_current == s_add) {
         lv_obj_set_flag(s_wifi_scan_btn, LV_OBJ_FLAG_HIDDEN, !on);
         lv_obj_set_flag(s_wifi_list, LV_OBJ_FLAG_HIDDEN, !on);
-        set_text(s_wifi_scan_lbl, muse_wifi_scanning() ? "Scanning..." : "Scan again");
+        set_text(s_wifi_scan_lbl, muse_wifi_scanning() ? "Scanning..." : "Scan Again");
         if (rebuild_scan_list() && w.state == MUSE_WIFI_NOT_NEARBY) muse_wifi_apply();
         return;
     }
@@ -2130,7 +2130,7 @@ static void on_muse_sdk_token_done(const char *text)
 static void on_muse_sdk_token(lv_event_t *e)
 {
     (void)e;
-    open_text("SDK token", "", true, 48 /* mgst_ and 43 more */, WATCH_OR("Empty keeps it", "Empty keeps the current one; a new one restarts"),
+    open_text("SDK Token", "", true, 48 /* mgst_ and 43 more */, WATCH_OR("Empty keeps it", "Empty keeps the current one; a new one restarts"),
               on_muse_sdk_token_done, s_account);
 }
 
@@ -2139,7 +2139,7 @@ static void on_muse_host(lv_event_t *e)
     (void)e;
     char host[MUSE_HOST_MAX + 1];
     muse_settings_server_host(host);
-    open_text("Muse server", host, false, MUSE_HOST_MAX, "Empty for the default", on_muse_host_done, s_account);
+    open_text("Muse Server", host, false, MUSE_HOST_MAX, "Empty for the default", on_muse_host_done, s_account);
 }
 
 static void on_muse_vm(lv_event_t *e)
@@ -2153,7 +2153,7 @@ static void on_muse_vm(lv_event_t *e)
 static void on_muse_token(lv_event_t *e)
 {
     (void)e;
-    open_text("Device token", "", true, MUSE_TOKEN_MAX, WATCH_OR("Empty keeps it", "Empty keeps the current one"), on_muse_token_done, s_account);
+    open_text("Device Token", "", true, MUSE_TOKEN_MAX, WATCH_OR("Empty keeps it", "Empty keeps the current one"), on_muse_token_done, s_account);
 }
 
 static void on_muse_test(lv_event_t *e)
@@ -2172,7 +2172,7 @@ static void reset_pairing(lv_event_t *e)
 static void on_link_reset(lv_event_t *e)
 {
     (void)e;
-    confirm_action("Reset pairing?", "Removes Wi-Fi and your Muse pairing.", "Reset", reset_pairing);
+    confirm_action("Reset Pairing?", "Removes Wi-Fi and your Muse pairing.", "Reset", reset_pairing);
 }
 
 static void build_account(lv_obj_t *tile)
@@ -2181,8 +2181,8 @@ static void build_account(lv_obj_t *tile)
     s_account = page(tile, "Advanced", true, &list);
     row(list, NULL, "Server", &s_muse_host, on_muse_host, NULL);
     row(list, NULL, "VM ID", &s_muse_vm, on_muse_vm, NULL);
-    row(list, NULL, "Device token", &s_muse_token, on_muse_token, NULL);
-    row(list, NULL, "SDK token", &s_muse_sdk_token, on_muse_sdk_token, NULL);
+    row(list, NULL, "Device Token", &s_muse_token, on_muse_token, NULL);
+    row(list, NULL, "SDK Token", &s_muse_sdk_token, on_muse_sdk_token, NULL);
     note(list, "Pair with the Muse app to use your account; a device token here overrides it, and a long one is easier to send over Bluetooth. The VM ID picks one of your VMs. The SDK token is from gadgets.muse.ai; one set here replaces the firmware's. It shows as its length and the start of its SHA-256, never any of it. Reset pairing is on the Bluetooth page.");
 }
 
@@ -2193,13 +2193,13 @@ static void build_muse_page(lv_obj_t *tile)
     lv_obj_t *list;
     s_muse = page(tile, "Muse", true, &list);
 #if CONFIG_MUSE_WATCH_UI
-    s_link_status = info_row(list, "Muse app");
+    s_link_status = info_row(list, "Muse App");
     s_muse_status = info_row(list, "Server");
 #else
     s_link_status = note(list, "");
     s_muse_status = note(list, "");
 #endif
-    button(list, "Test connection", COLOR_ACCENT, on_muse_test, NULL);
+    button(list, "Test Connection", COLOR_ACCENT, on_muse_test, NULL);
     row(list, NULL, "Advanced", NULL, on_nav, (void *)&ACCOUNT);
 }
 
@@ -2313,14 +2313,14 @@ static void on_ble_forget(lv_event_t *e)
 static void ask_forget_phones(lv_event_t *e)
 {
     (void)e;
-    confirm_action("Forget phones?", "You will need to pair again.", "Forget", on_ble_forget);
+    confirm_action("Forget Phones?", "You will need to pair again.", "Forget", on_ble_forget);
 }
 
 static void build_ble_page(lv_obj_t *tile)
 {
     lv_obj_t *list;
     s_ble = page(tile, "Bluetooth", true, &list);
-    s_ble_sw = switch_row(list, "Phone setup", muse_settings_ble_on(), on_ble_sw);
+    s_ble_sw = switch_row(list, "Phone Setup", muse_settings_ble_on(), on_ble_sw);
 #if CONFIG_MUSE_WATCH_UI
     s_ble_status = info_row(list, "Phone");
     row(list, NULL, "Name", &s_ble_name, on_device_name, NULL);   /* a phone shows it once it connects again */
@@ -2329,8 +2329,8 @@ static void build_ble_page(lv_obj_t *tile)
     s_ble_status = note(list, "");
 #endif
     section(list, "Pairing");
-    button(list, "Reset pairing", COLOR_DANGER, on_link_reset, &s_link_reset_lbl);
-    button(list, "Forget paired phones", COLOR_DANGER, ask_forget_phones, NULL);
+    button(list, "Reset Pairing", COLOR_DANGER, on_link_reset, &s_link_reset_lbl);
+    button(list, "Forget Paired Phones", COLOR_DANGER, ask_forget_phones, NULL);
     note(list, "When on, Muse is visible to phones nearby. Set up Wi-Fi and your Muse account in the Muse app, or open tools/muse/ble_setup.html in Chrome, connect, and enter the code Muse shows to pair. Once set up, it takes Wi-Fi and account changes for 10 min after you turn it on.");
 }
 
@@ -2879,7 +2879,7 @@ static void on_test_buzzer(lv_event_t *e)
 #endif
 
 static const char *const TEXT_SIZE_NAMES[MUSE_TEXT_SIZES] = {
-    "Extra small", "Small", "Medium", "Large", "Extra large",
+    "Extra Small", "Small", "Medium", "Large", "Extra Large",
 };
 
 static void on_text_size(lv_event_t *e)
@@ -2898,7 +2898,7 @@ static void text_size_row(lv_obj_t *list)
     if (!muse_ui_text_size_applies()) {
         return;
     }
-    s_text_sl = slider(list, "Text size", MUSE_TEXT_XSMALL, MUSE_TEXT_XLARGE, muse_settings_text_size(),
+    s_text_sl = slider(list, "Text Size", MUSE_TEXT_XSMALL, MUSE_TEXT_XLARGE, muse_settings_text_size(),
                        &s_text_val, on_text_size);
     set_text(s_text_val, TEXT_SIZE_NAMES[muse_settings_text_size()]);
 }
@@ -2916,13 +2916,13 @@ static void build_sound_page(lv_obj_t *tile)
 #if CONFIG_MUSE_BOARD_WXM_WG1200
     s_sound = page(tile, "Sound", true, &list);
     s_spk_sw = switch_row(list, "Buzzer", muse_settings_speaker_on(), on_speaker_sw);
-    button(list, "Test buzzer", COLOR_ACCENT, on_test_buzzer, NULL);
+    button(list, "Test Buzzer", COLOR_ACCENT, on_test_buzzer, NULL);
     note(list, "WG1200 uses a piezo/magnetic buzzer (B1 on PCA9535 IO1_5) for UI alerts and has no hardware microphone.");
     return;
 #endif
     s_sound = page(tile, "Sound", true, &list);
 #if CONFIG_MUSE_BOARD_M5STACK_STOPWATCH_FAMILY && CONFIG_MUSE_REALTIME_VOICE
-    s_notes_sw = switch_row(list, "Voice notes", muse_settings_voice_notes(), on_notes_sw);
+    s_notes_sw = switch_row(list, "Voice Notes", muse_settings_voice_notes(), on_notes_sw);
     note(list, "Off: hold yellow to talk live, release to listen; blue ends the call. On: hold yellow to send a voice note. Applies to the next call.");
 #endif
     if (muse_board->audio_init) {
@@ -2948,14 +2948,14 @@ static void build_sound_page(lv_obj_t *tile)
         s_vol_sl = slider(list, "Volume", 0, 100, muse_settings_volume(), &s_vol_val, on_volume);
     }
     section(list, "Microphone");
-    s_gain_sl = slider(list, "Mic gain", 0, MUSE_MIC_GAIN_MAX / 3, muse_settings_mic_gain() / 3, &s_gain_val, on_gain);
+    s_gain_sl = slider(list, "Mic Gain", 0, MUSE_MIC_GAIN_MAX / 3, muse_settings_mic_gain() / 3, &s_gain_val, on_gain);
 
     lv_obj_t *meter = lv_obj_create(list);
     lv_obj_remove_style_all(meter);
     lv_obj_set_size(meter, lv_pct(100), LV_SIZE_CONTENT);
     lv_obj_set_style_pad_hor(meter, 8, 0);
     lv_obj_remove_flag(meter, LV_OBJ_FLAG_SCROLLABLE);
-    label(meter, &lv_font_montserrat_16, COLOR_DIM, "Mic level");
+    label(meter, &lv_font_montserrat_16, COLOR_DIM, "Mic Level");
     s_mic_val = label(meter, &lv_font_montserrat_16, COLOR_DIM, "");
     lv_obj_align(s_mic_val, LV_ALIGN_TOP_RIGHT, 0, 0);
     s_mic_bar = lv_bar_create(meter);
@@ -2971,15 +2971,15 @@ static void build_sound_page(lv_obj_t *tile)
     }
 
 #if CONFIG_MUSE_APP_SPEAKER
-    switch_row(list, "Tap sound", muse_settings_tap_sound(), on_tap_sound_sw);
+    switch_row(list, "Tap Sound", muse_settings_tap_sound(), on_tap_sound_sw);
     note(list, "A soft mallet note when you tap a control, or press a button in an app.");
 #endif
 #if CONFIG_MUSE_WAKEWORD_ENABLE
-    s_wake_sw = switch_row(list, "Wake word", muse_wakeword_enabled(), on_wake_sw);
+    s_wake_sw = switch_row(list, "Wake Word", muse_wakeword_enabled(), on_wake_sw);
     note(list, "Listens for \"Hey Muse\" so you can start a voice note without holding the talk button.");
 #endif
 #if CONFIG_MUSE_PHOTO_NOTES
-    switch_row(list, "Photo with voice notes", muse_settings_photo_notes(), on_photo_sw);
+    switch_row(list, "Photo with Voice Notes", muse_settings_photo_notes(), on_photo_sw);
     note(list, "Holding the talk button also takes a photo, which goes to Muse with your voice note.");
 #endif
     if (s_vol_val) set_val(s_vol_val, "%d%%", muse_settings_volume());
@@ -3160,7 +3160,7 @@ static void on_rotation_choice(lv_event_t *e)
     lv_obj_remove_flag(box, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_t *msg = note(box, prompt);
     muse_theme_set_style_text_color(msg, lv_color_hex(COLOR_TEXT), 0);
-    button(box, LV_SYMBOL_REFRESH "  Restart to rotate", COLOR_OK, on_rotation_confirm, &s_rot_btn_lbl);
+    button(box, LV_SYMBOL_REFRESH "  Restart to Rotate", COLOR_OK, on_rotation_confirm, &s_rot_btn_lbl);
     button(box, "Cancel", COLOR_TEXT, on_rotation_cancel, NULL);
 }
 
@@ -3198,14 +3198,14 @@ static void on_face_quiet_sw(lv_event_t *e)
 static void build_timeout(lv_obj_t *tile)
 {
     lv_obj_t *list;
-    s_timeout = page(tile, "Screen timeout", true, &list);
+    s_timeout = page(tile, "Screen Timeout", true, &list);
     for (int i = 0; i < SLEEP_COUNT; i++) {
         s_sleep_rows[i] = choice_row(list, SLEEP_NAMES[i], &s_sleep_checks[i], on_sleep_choice, (void *)(intptr_t)i);
     }
-    button(list, LV_SYMBOL_EYE_CLOSE "  Sleep now", COLOR_ACCENT, on_sleep_now, NULL);
+    button(list, LV_SYMBOL_EYE_CLOSE "  Sleep Now", COLOR_ACCENT, on_sleep_now, NULL);
     s_chg_shown = -1;
     if (muse_board->charged != MUSE_CHARGED_NONE) {
-        section(list, "Sleep when charged");
+        section(list, "Sleep When Charged");
         for (int i = 0; i < 2; i++) {
             s_chg_rows[i] = choice_row(list, CHARGED_NAMES[i], &s_chg_checks[i], on_charged_choice, (void *)(intptr_t)i);
         }
@@ -3255,7 +3255,7 @@ static void clear_level(lv_event_t *e)
 static void ask_clear_level(lv_event_t *e)
 {
     (void)e;
-    confirm_action("Clear offsets?", NULL, "Clear", clear_level);
+    confirm_action("Clear Offsets?", NULL, "Clear", clear_level);
 }
 
 #if CONFIG_MUSE_WATCH_UI
@@ -3352,17 +3352,17 @@ static void build_calibration(lv_obj_t *tile)
 {
     lv_obj_t *list;
 #if CONFIG_MUSE_WATCH_UI
-    s_calibration = page(tile, "Calibrate motion", true, &list);
+    s_calibration = page(tile, "Calibrate Motion", true, &list);
     build_level(list);
     s_calibration_status = note(list, "");
     button(list, "Calibrate", COLOR_ACCENT, calibrate, NULL);
-    button(list, "Clear offsets", COLOR_DANGER, ask_clear_level, NULL);
+    button(list, "Clear Offsets", COLOR_DANGER, ask_clear_level, NULL);
 #else
     s_calibration = page(tile, "Motion", true, &list);
     note(list, "Lay the screen face up on a level surface. Keep it still for one second.");
     button(list, "Calibrate", COLOR_ACCENT, calibrate, NULL);
     s_calibration_status = note(list, "");
-    button(list, "Clear offsets", COLOR_DANGER, ask_clear_level, NULL);
+    button(list, "Clear Offsets", COLOR_DANGER, ask_clear_level, NULL);
 #endif
 }
 
@@ -3374,13 +3374,13 @@ static void build_gestures(lv_obj_t *tile)
     lv_obj_t *list;
     s_gestures = page(tile, "Gestures", true, &list);
 #if CONFIG_MUSE_MOTION_GESTURES
-    switch_row(list, "Lift to wake", muse_settings_lift_wake(), on_lift_sw);
-    switch_row(list, WATCH_OR("Flip to mute", "Face-down quiet"), muse_settings_face_down_quiet(), on_face_quiet_sw);
+    switch_row(list, "Lift to Wake", muse_settings_lift_wake(), on_lift_sw);
+    switch_row(list, WATCH_OR("Flip to Mute", "Face-Down Quiet"), muse_settings_face_down_quiet(), on_face_quiet_sw);
 #if CONFIG_MUSE_BOARD_WAVESHARE_S3_216
-    row(list, NULL, "Calibrate motion", NULL, on_nav, (void *)&CALIBRATION);
+    row(list, NULL, "Calibrate Motion", NULL, on_nav, (void *)&CALIBRATION);
 #endif
     note(list, "Lift to wake: lift and tilt the screen toward you. "
-               WATCH_OR("Flip to mute", "Face-down quiet") " silences playback until you turn it back. "
+               WATCH_OR("Flip to Mute", "Face-Down Quiet") " silences playback until you turn it back. "
                "Motion controls use extra battery and cannot wake a powered-off device.");
 #endif
 }
@@ -3398,7 +3398,7 @@ static void build_sleep_page(lv_obj_t *tile)
         set_val(s_bright_val, "%d%%", muse_settings_brightness());
         text_size_row(list);
     }
-    row(list, NULL, "Screen timeout", &s_timeout_value, on_nav, (void *)&TIMEOUT);
+    row(list, NULL, "Screen Timeout", &s_timeout_value, on_nav, (void *)&TIMEOUT);
     if (muse_board->set_rotation) {
         s_rotation_row = row(list, NULL, "Rotation", &s_rotation_value, on_nav, (void *)&ROTATION);
     }
@@ -3482,7 +3482,7 @@ static void on_face_size(lv_event_t *e)
 static void build_face_page(lv_obj_t *tile)
 {
     lv_obj_t *list;
-    s_facep = page(tile, "Watch face", true, &list);
+    s_facep = page(tile, "Watch Face", true, &list);
     s_face_rows[0] = choice_row(list, "Pixel Muse", &s_face_checks[0], on_face_choice, (void *)(intptr_t)0);
     char name[48];
     muse_link_face_label(name, sizeof(name));
@@ -3508,7 +3508,7 @@ static void tick_face(void)
 
 /* ---------- Talk (screen, button or both) ---------- */
 
-static const char *const TALK_NAMES[] = { "Screen and button", "Screen only", "Button only" };
+static const char *const TALK_NAMES[] = { "Screen and Button", "Screen Only", "Button Only" };
 static lv_obj_t *s_talk_checks[3], *s_haptics_sw;
 
 static void tick_talk(void)
@@ -3544,7 +3544,7 @@ static void build_talk_page(lv_obj_t *tile)
     snprintf(text, sizeof(text), "Hold Muse on the screen, or the %s button, to talk.", muse_board->talk_button);
     note(list, text);
     if (muse_board->buzz) {
-        s_haptics_sw = switch_row(list, "Vibrate to talk", muse_settings_haptics(), on_haptics_sw);
+        s_haptics_sw = switch_row(list, "Vibrate to Talk", muse_settings_haptics(), on_haptics_sw);
         note(list, "A short buzz when Muse starts listening.");
     }
     tick_talk();
@@ -3552,7 +3552,7 @@ static void build_talk_page(lv_obj_t *tile)
 
 /* ---------- Passcode ---------- */
 
-/* Settings > Passcode: off, one card, "Turn passcode on"; on, the switch,
+/* Settings > Passcode: off, one card, "Turn Passcode On"; on, the switch,
  * Change passcode and Lock (Screen off / After 5 min). Turning it on,
  * changing it and turning it off run on the passcode's keypad (muse_passcode_ui.c); Change and Turn off
  * ask for the current code first. */
@@ -3590,7 +3590,7 @@ static const char *fit_value(const char *label_text, const char *full, const cha
 
 static const char *pass_lock_name(muse_pass_lock_t m)
 {
-    return m == MUSE_PASS_LOCK_AFTER_5_MIN ? fit_value("Lock", "After 5 min", "5 min") : fit_value("Lock", "Screen off", "Sleep");
+    return m == MUSE_PASS_LOCK_AFTER_5_MIN ? fit_value("Lock", "After 5 Min", "5 min") : fit_value("Lock", "Screen Off", "Sleep");
 }
 
 /* The page again, as the passcode now is (on, off). */
@@ -3633,7 +3633,7 @@ static void build_pass_page(lv_obj_t *tile)
     s_passp = page(tile, "Passcode", true, &list);
     s_pass_on = s_pass_sw = s_pass_change = s_pass_lock = s_pass_lock_val = NULL;
     if (!muse_passcode_on()) {
-        s_pass_on = icon_row(list, MUSE_ICON_LOCK, WATCH_OR("Set passcode", "Turn passcode on"), NULL, on_pass_on, NULL);
+        s_pass_on = icon_row(list, MUSE_ICON_LOCK, WATCH_OR("Set Passcode", "Turn Passcode On"), NULL, on_pass_on, NULL);
         if (!stacked_rows()) {
             muse_settings_ui_card_fit(s_pass_on, s_list_w, 0);   /* a stacked row's label wraps */
         }
@@ -3674,7 +3674,7 @@ static void build_pass_page(lv_obj_t *tile)
     set_watch_icon(s_pass_lock, MUSE_WATCH_ICON_LOCK);
 #endif
     set_text(s_pass_lock_val, pass_lock_name(muse_passcode_lock_mode()));
-    s_pass_change = icon_row(list, MUSE_ICON_TOUCH, fit_label("Change passcode", "Change code"), NULL, on_pass_change,
+    s_pass_change = icon_row(list, MUSE_ICON_TOUCH, fit_label("Change Passcode", "Change Code"), NULL, on_pass_change,
                              NULL);
     if (!stacked_rows()) {
         muse_settings_ui_card_fit(s_pass_change, s_list_w, 0);
@@ -3706,7 +3706,7 @@ static void build_pass_lock_page(lv_obj_t *tile)
 {
     lv_obj_t *list;
     s_pass_lockp = page(tile, "Lock", true, &list);
-    static const char *const NAMES[] = { "Screen off", "After 5 min" };
+    static const char *const NAMES[] = { "Screen Off", "After 5 Min" };
     for (int i = 0; i < 2; i++) {
         s_pass_lock_rows[i] = choice_row(list, NAMES[i], &s_pass_lock_checks[i], on_pass_lock_choice, (void *)(intptr_t)i);
     }
@@ -3732,7 +3732,7 @@ static void build_about_page(lv_obj_t *tile)
     lv_obj_add_flag(lv_obj_get_parent(s_about_fw), LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(lv_obj_get_parent(s_about_fw), on_about_fw, LV_EVENT_CLICKED, NULL);
     s_about_id = info_row(list, "ID");
-    s_about_reset = info_row(list, "Last reset");
+    s_about_reset = info_row(list, "Last Reset");
     s_about_note = note(list, about_hint());
     s_fw_taps = 0;
 }
@@ -3764,16 +3764,16 @@ static void on_battery_reset(lv_event_t *e)
 static void build_usage(lv_obj_t *tile)
 {
     lv_obj_t *list;
-    s_usage = page(tile, "Usage details", true, &list);
+    s_usage = page(tile, "Usage Details", true, &list);
     s_batt_shown_us = 0;
     s_batt_drain = info_row(list, "Used");
-    s_batt_full = info_row(list, "A full charge");
-    s_batt_off = info_row(list, "Screen off");
-    s_batt_slept = info_row(list, "Chip asleep");
+    s_batt_full = info_row(list, "A Full Charge");
+    s_batt_off = info_row(list, "Screen Off");
+    s_batt_slept = info_row(list, "Chip Asleep");
     s_batt_wakes = info_row(list, "Wakes");
-    s_batt_busy = info_row(list, "CPU busy");
+    s_batt_busy = info_row(list, "CPU Busy");
     s_batt_awake = note(list, "");
-    button(list, LV_SYMBOL_REFRESH "  Start over", COLOR_ACCENT, on_battery_reset, NULL);
+    button(list, LV_SYMBOL_REFRESH "  Start Over", COLOR_ACCENT, on_battery_reset, NULL);
     note(list, "Measures from unplugging USB until it's plugged back in. The gauge moves in 1% steps, so give it a few hours. Chip asleep is time in light sleep; CPU busy is time a core was running a task.");
 }
 
@@ -3786,7 +3786,7 @@ static void build_battery_page(lv_obj_t *tile)
     s_batt_shown_us = 0;
     s_batt_status = note(list, "");
     s_batt_level = info_row(list, "Battery");
-    row(list, NULL, "Usage details", NULL, on_nav, (void *)&USAGE);
+    row(list, NULL, "Usage Details", NULL, on_nav, (void *)&USAGE);
 }
 
 /* A per-mille figure as a percentage. */
@@ -3893,7 +3893,7 @@ static void on_power_row(lv_event_t *e)
         set_text(s_home_power, "Unplug first");
         return;
     }
-    confirm_action("Power off?", NULL, "Power off", power_off);
+    confirm_action("Power Off?", NULL, "Power Off", power_off);
 }
 
 static void on_restart_row(lv_event_t *e)
@@ -3961,8 +3961,8 @@ static void build_dev_page(lv_obj_t *tile)
     lv_obj_t *list;
     s_dev = page(tile, "Developer", true, &list);
     s_dev_tests = NULL;
-    s_dev_sw = switch_row(list, WATCH_OR("Developer", "Developer mode"), muse_settings_developer(), on_dev_sw);
-    s_dev_heap = dev_row(list, "Free memory");
+    s_dev_sw = switch_row(list, WATCH_OR("Developer", "Developer Mode"), muse_settings_developer(), on_dev_sw);
+    s_dev_heap = dev_row(list, "Free Memory");
     s_dev_up = dev_row(list, "Up");
     /* Tests: only when the gadget has one (Vibration with an actuator, Ask
      * Muse for an image with the device session's picture test). */
@@ -3973,7 +3973,7 @@ static void build_dev_page(lv_obj_t *tile)
         set_text(v, vib && img ? "2 tests" : vib ? "Vibration" : "Muse image");
     }
     if (muse_board->audio_init) {
-        button(list, "Test tone", COLOR_ACCENT, on_dev_tone, NULL);
+        button(list, "Test Tone", COLOR_ACCENT, on_dev_tone, NULL);
     }
     button(list, "Restart", COLOR_DANGER, on_restart_row, NULL);
     note(list, "Bench tools: the USB console (>status, >face=, >call, >vib=) and tools/muse/snap.py.");
@@ -4668,8 +4668,8 @@ static void build_avatar_page(lv_obj_t *tile) {
     s_avatar = page(tile, "AVATAR", true, &list);
     row(list, NULL, "Source", &s_avatar_source, on_avatar_source, NULL);
     s_avatar_status = info_row(list, "Status");
-    s_avatar_refresh = row(list, LV_SYMBOL_REFRESH, "Refresh now", NULL, on_avatar_refresh, NULL);
-    row(list, LV_SYMBOL_TRASH, "Clear saved avatar", NULL, on_avatar_clear, NULL);
+    s_avatar_refresh = row(list, LV_SYMBOL_REFRESH, "Refresh Now", NULL, on_avatar_refresh, NULL);
+    row(list, LV_SYMBOL_TRASH, "Clear Saved Avatar", NULL, on_avatar_clear, NULL);
     tick_avatar();
 }
 static const page_t AVATAR = { &s_avatar, build_avatar_page, NULL };
@@ -4700,7 +4700,7 @@ static void build_tests_page(lv_obj_t *tile)
     s_tests_vib = s_tests_img = s_tests_img_lbl = s_tests_img_note = NULL;
     bool any = false;
     if (muse_link_image_test()) {
-        s_tests_img = button(list, "Ask Muse for an image", COLOR_ACCENT, on_tests_img, &s_tests_img_lbl);
+        s_tests_img = button(list, "Ask Muse for an Image", COLOR_ACCENT, on_tests_img, &s_tests_img_lbl);
         s_tests_img_note = note(list, "");
         tick_tests();
         any = true;
@@ -4801,8 +4801,8 @@ static void build_apps(lv_obj_t *tile)
 {
     lv_obj_t *list;
     s_apps_page = page(tile, "Apps", true, &list);
-    switch_row(list, "Run apps", muse_settings_apps_on(), on_apps_sw);
-    if (muse_settings_apps_on()) row(list, LV_SYMBOL_LIST, "Open apps", NULL, on_apps, NULL);
+    switch_row(list, "Run Apps", muse_settings_apps_on(), on_apps_sw);
+    if (muse_settings_apps_on()) row(list, LV_SYMBOL_LIST, "Open Apps", NULL, on_apps, NULL);
 }
 
 static const page_t APPS = { &s_apps_page, build_apps, NULL };
@@ -4824,7 +4824,7 @@ static void build_home(lv_obj_t *tile)
 #endif
 #if CONFIG_MUSE_GADGET_BLE_LIVE_CALL && !CONFIG_MUSE_WATCH_UI   /* the watch face's call button */
     if (muse_call_supported()) {
-        icon_row(list, MUSE_ICON_CALL, "Live call", &s_home_call, on_call, NULL);
+        icon_row(list, MUSE_ICON_CALL, "Live Call", &s_home_call, on_call, NULL);
     }
 #endif
     s_home_sound = NULL;
@@ -4835,7 +4835,7 @@ static void build_home(lv_obj_t *tile)
      * with the Display icon (the Watch face row); only where the gadget
      * has more than one face (shown by tick_home once the avatar face is).
      * No value: a face's name doesn't fit beside the label on a grown list. */
-    s_home_face = icon_row(list, MUSE_ICON_DISPLAY, "Watch face", NULL, on_nav, (void *)&FACE);
+    s_home_face = icon_row(list, MUSE_ICON_DISPLAY, "Watch Face", NULL, on_nav, (void *)&FACE);
 #if CONFIG_MUSE_WATCH_UI
     set_watch_icon(s_home_face, MUSE_WATCH_ICON_WATCH);
 #endif
@@ -4872,12 +4872,12 @@ static void build_home(lv_obj_t *tile)
 #endif
 #if CONFIG_MUSE_VIDEO
     if (muse_video_supported()) {
-        icon_row(list, MUSE_ICON_VIDEOCAM, "Phone camera", &s_home_camera, on_camera, NULL);
+        icon_row(list, MUSE_ICON_VIDEOCAM, "Phone Camera", &s_home_camera, on_camera, NULL);
     }
 #endif
     icon_row(list, MUSE_ICON_INFO, "About", &s_home_about, on_nav, (void *)&ABOUT);
     if (muse_board->power_off) {
-        icon_row(list, MUSE_ICON_POWER, "Power off", &s_home_power, on_power_row, NULL);
+        icon_row(list, MUSE_ICON_POWER, "Power Off", &s_home_power, on_power_row, NULL);
         row(list, LV_SYMBOL_REFRESH, "Restart", NULL, on_restart_row, NULL);
     }
     /* Developer: only while Developer mode is on. */

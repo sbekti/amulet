@@ -397,7 +397,7 @@ bool muse_call_available(void)
 
 /*
  * A call the phone starts while the
- * gadget is locked waits behind the keypad ("Call from phone"): nothing from
+ * gadget is locked waits behind the keypad ("Call from Phone"): nothing from
  * it reaches the gadget (no phase, so no picture, subtitles, speaker audio
  * or mic) until it's unlocked, then the call view opens with the phone's
  * latest state; not unlocked within the call-setup wait (60 s), the
@@ -833,9 +833,9 @@ static void draw_icon(lv_layer_t *layer, muse_icon_t icon, int cx, int cy)
 #define COLOR_HINT_TEXT 0xf2efff
 
 #define HINT_TEXT_DEFAULT "Hold to talk " LV_SYMBOL_BULLET " tap for controls"
-#define END_TEXT "End call"
+#define END_TEXT "End Call"
 #define END_FONT (&lv_font_montserrat_20)
-#define END_GAP 8                  /* between the call_end glyph and "End call", centered together in the pill */
+#define END_GAP 8                  /* between the call_end glyph and "End Call", centered together in the pill */
 
 /* LVGL task, LVGL running: the object redraws itself (lean_draw) when what it shows changed. */
 static void render_controls(void)
@@ -969,7 +969,7 @@ typedef struct {
     uint8_t bpp;
     uint32_t rgb;            /* its color */
 } sprite_t;
-#define LEAN_SPRITES 48      /* the hint's 34 glyphs, three icons and "End call"'s 8 glyphs */
+#define LEAN_SPRITES 48      /* the hint's 34 glyphs, three icons and "End Call"'s 8 glyphs */
 static sprite_t s_spr[LEAN_SPRITES];
 static int s_nspr = -1;              /* -1: to be made */
 static bool s_spr_hint;
@@ -1615,7 +1615,7 @@ static void tap(int x, int y, bool was_up)
     }
     ESP_LOGI(XY_TAG, "tap at %d,%d", x, y);
     ESP_LOGI(TAG, "tap: %s",
-             hit == MUSE_CALL_HIT_END ? "End call" : hit == MUSE_CALL_HIT_MINUS ? "volume -" : hit == MUSE_CALL_HIT_PLUS ? "volume +" : "a hold on the picture (controls stay, 3 s from it)");
+             hit == MUSE_CALL_HIT_END ? "End Call" : hit == MUSE_CALL_HIT_MINUS ? "volume -" : hit == MUSE_CALL_HIT_PLUS ? "volume +" : "a hold on the picture (controls stay, 3 s from it)");
     switch (hit) {
     case MUSE_CALL_HIT_END:
         muse_call_end_touch("End call control", x, y, (uint32_t)((now_us() - s_press.t0_us) / 1000));
@@ -1939,7 +1939,7 @@ static void lean_draw(lv_event_t *e)
     }
     draw_rect(layer, ox + MUSE_CALL_END_X0, oy + MUSE_CALL_END_Y0, ox + MUSE_CALL_END_X1, oy + MUSE_CALL_END_Y1,
               COLOR_END, LV_RADIUS_CIRCLE);
-    /* The call_end glyph, then "End call", centered together in the pill. */
+    /* The call_end glyph, then "End Call", centered together in the pill. */
     int tw = 0;
     for (const char *t = END_TEXT; *t; t++) {
         tw += lv_font_get_glyph_width(END_FONT, (uint32_t)*t, (uint32_t)t[1]);   /* ASCII, with kerning */

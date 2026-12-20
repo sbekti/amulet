@@ -141,7 +141,7 @@ uint32_t mg_smp_esp_build_id(const uint8_t elf_sha256[32]);
  * state: the running slot's esp_ota_img_states_t; kept_ok: NVS has a
  * verdict for this bootloader digest. */
 mg_smp_rb_t mg_smp_esp_verdict(int state, bool kept_ok, mg_smp_rb_t kept);
-/* "Update stopped"'s second line: "Nothing was installed"
+/* "Update Stopped"'s second line: "Nothing was installed"
  * for a stop before the commit (still on the old version), else the image's
  * state, "Installed; restart to finish" (committed, boots at the next
  * restart). */

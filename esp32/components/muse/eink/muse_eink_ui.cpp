@@ -480,7 +480,7 @@ static void read_face(float now)
             snprintf(f.pair_hint, sizeof(f.pair_hint), "Press the %s button", muse_board->talk_button);
         }
     } else if (b.passkey) {
-        strlcpy(f.pair_title, "Pairing code", sizeof(f.pair_title));
+        strlcpy(f.pair_title, "Pairing Code", sizeof(f.pair_title));
         snprintf(f.pair_code, sizeof(f.pair_code), "%06lu", (unsigned long)b.passkey);
         strlcpy(f.pair_hint, "Enter it on your phone", sizeof(f.pair_hint));
     }

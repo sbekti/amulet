@@ -1058,7 +1058,7 @@ builds, the DevKitC-1 default included, don't have the option and don't change.
   board's press gestures, the StopWatch's push-to-talk ones included: for a
   device's own wake word, say. Ask for one with `muse_input_call()` (any
   task), which also wakes the screen and a voice task resting on battery.
-  A locked gadget starts no call: the keypad opens with "Unlock to call", as
+  A locked gadget starts no call: the keypad opens with "Unlock to Call", as
   for a call press. The call takes the speaker from a client's playback. One that comes while
   the voice task is busy (a voice-note reply, which stops for it as for a
   press once the note is with Muse, a recording, a call's tail) is kept and
@@ -2600,7 +2600,7 @@ its constants.
   the dev key is in the repo. `tests/test_mg_smp.py` runs the core with the real
   backend on the host, driven by both apps' flows. On a screen:
   "Updating N%" with the dim "Don't touch it until it's done",
-  "Installing" from the last byte on, and "Update stopped" with what the stop
+  "Installing" from the last byte on, and "Update Stopped" with what the stop
   left: "Nothing was installed" before the commit (still the old version),
   "Installed; restart to finish" for the link gone after it with no reset
   coming (the component README, Firmware update; `test_mg_smp`'s
@@ -3798,7 +3798,7 @@ For app authoring and the guide to send Muse, see
   `muse_restart_soon(why)` (`tests/test_restart_stack.py`). A reboot out of a
   failure stays unmarked: `esp_restart()` where the test allows it, or
   `muse_restart_failure_soon()` off a small stack. Settings' Restart and
-  About's "Last reset" are `muse_restart_soon()` and the chip's reset reason,
+  About's "Last Reset" are `muse_restart_soon()` and the chip's reset reason,
   or, with `CONFIG_MUSE_SETTINGS_RESTART_HOOKS`, the firmware's own
   `muse_settings_ui_restart()` and `muse_settings_ui_last_reset()` (in any of
   its files: no defaults then). Each boot logs how it began (`link.main:
@@ -4076,9 +4076,9 @@ Where the ESP32 firmware adds to or departs from the common gadget behavior:
   set, the closest font to the design's capitals: 1-2 px off the design
   on the ESP-Mosaico and the C6 1.8 (exact on the StopWatch and the
   Watcher).
-- **Settings > Passcode on the C6 1.8:** "Change code" drops its icon where
+- **Settings > Passcode on the C6 1.8:** "Change Code" drops its icon where
   the label doesn't fit beside it.
-- **Passcode and "Call from phone":** the call waits behind
+- **Passcode and "Call from Phone":** the call waits behind
   the keypad with no phase, so no picture, subtitles or mic; a sleeping
   screen wakes to the keypad, and a reply stream opened before the call
   ends (the call's own is busy until the unlock). Not yet

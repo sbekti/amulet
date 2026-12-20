@@ -699,7 +699,7 @@ class GlueMayChange(unittest.TestCase):
 
 
 class UpdateStopLine(EspServerBase):
-    """The "Update stopped" line says what the stop left,
+    """The "Update Stopped" line says what the stop left,
     from the backend's own state: "Nothing was installed" for a stop before
     the commit (still on the old version), the image's state after it."""
 

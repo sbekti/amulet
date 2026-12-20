@@ -118,7 +118,7 @@ icon under BOOT.
 - Settings > Date & Time: Automatic keeps the clock right from NTP, the phone or both (Sync From); off, the date and
   time are set by hand. The clock chip gives the time at a power-on, before Wi-Fi or a phone. A time zone chosen there
   follows daylight saving; the phone's, if Automatic, is only known while the Muse app has connected since the start.
-- The TF card is not integrated. The IMU serves Lift to wake and Flip to mute (Face-down quiet on other boards)
+- The TF card is not integrated. The IMU serves Lift to Wake and Flip to Mute (Face-Down Quiet on other boards)
   (`CONFIG_MUSE_MOTION_GESTURES`) and Settings > Display > Rotation > Auto (`CONFIG_MUSE_AUTO_ROTATE`).
 - Touch is single-point only (LVGL gesture recognition is off).
 

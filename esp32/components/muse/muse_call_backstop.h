@@ -21,7 +21,7 @@
  *
  * - No answer: a start the client never answers (still asked, nothing back)
  *   is dropped after 30 s ("No answer").
- * - The connecting backstop (mgcommands.h "Live call"): a gadget that
+ * - The connecting backstop (mgcommands.h "Live Call"): a gadget that
  *   has shown connecting
  *   for 60 s with no newer state from the client ends the call itself: it
  *   sends [live_call, end] as for the user's end, shows "Couldn't start the

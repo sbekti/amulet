@@ -272,7 +272,7 @@ static void status_page_resize(Page page, ActionId action, const std::function<v
     uint32_t shown = s_presented_epoch.load(); tap(old);
     change(); settings_tick();
     assert(s_navigation_epoch.load() == shown + 1 && s_presented_epoch.load() == shown);
-    if (page == MUSE) assert(s_link_reset_armed_us == 0 && !strcmp(s_link_reset_lbl, "Reset pairing"));
+    if (page == MUSE) assert(s_link_reset_armed_us == 0 && !strcmp(s_link_reset_lbl, "Reset Pairing"));
     during_present = [=] {
         assert(published(action).y != old.y && s_presented_epoch.load() == shown); tap(old);
     };

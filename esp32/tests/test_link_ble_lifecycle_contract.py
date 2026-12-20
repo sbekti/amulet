@@ -44,7 +44,7 @@ def _function_body(source: str, signature: str) -> str:
 class LinkBleLifecycleContractTest(unittest.TestCase):
 
     def test_forgetting_phones_leaves_nothing_of_them(self) -> None:
-        # Settings' "Forget paired phones": with the stack up, NimBLE's store and then its NVS namespace, which holds
+        # Settings' "Forget Paired Phones": with the stack up, NimBLE's store and then its NVS namespace, which holds
         # the address records (rpa_rec_*) ble_store_clear() never matches and any bond a failed delete left there.
         # With the stack still down (the lazy-BLE boards), the namespace, and the first connection clears a store a
         # racing start had already loaded.

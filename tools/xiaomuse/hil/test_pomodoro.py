@@ -34,7 +34,7 @@ def test_a_focus_phase_ends_with_the_chime(pomodoro):
     time.sleep(10)
     board.shot("pomodoro-running")
     time.sleep(18)
-    assert app_logs(board)[-4:] == ["start", "chime down", "Short break", "chime down"]
+    assert app_logs(board)[-4:] == ["start", "chime down", "Short Break", "chime down"]
     board.ask(">wake", "@wake")
     time.sleep(0.5)
     for action in (SKIP, RESET):   # each asks first

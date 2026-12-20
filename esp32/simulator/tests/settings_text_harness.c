@@ -797,9 +797,9 @@ int main(int argc, char **argv)
         lv_obj_t *list;
         lv_obj_t *p = page(s_tile, "BLUETOOTH", true, &list);
         lv_obj_remove_flag(p, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_t *mac = info_row(list, "MAC address");
+        lv_obj_t *mac = info_row(list, "MAC Address");
         set_text(mac, "02:12:34:56:78:9A");
-        info_in(mac, "MAC address", "02:12:34:56:78:9A");
+        info_in(mac, "MAC Address", "02:12:34:56:78:9A");
         lv_obj_t *batt = info_row(list, "Also kept awake by a long list of reasons");
         set_text(batt, "Wi-Fi, Bluetooth, voice, the screen and a long tail");
         info_in(batt, "Also kept awake by a long list of reasons", "Wi-Fi, Bluetooth, voice, the screen and a long tail");
@@ -836,7 +836,7 @@ int main(int argc, char **argv)
         for (uint32_t i = 0; i < lv_obj_get_child_count(list) && !mac; i++) {
             lv_obj_t *c = lv_obj_get_child(list, (int32_t)i);
             lv_obj_t *l = lv_obj_get_child_count(c) ? lv_obj_get_child(c, 0) : NULL;
-            if (l && lv_obj_check_type(l, &lv_label_class) && !strcmp(lv_label_get_text(l), "MAC address")) {
+            if (l && lv_obj_check_type(l, &lv_label_class) && !strcmp(lv_label_get_text(l), "MAC Address")) {
                 mac = lv_obj_get_child(c, 1);
             }
         }
@@ -845,7 +845,7 @@ int main(int argc, char **argv)
         lv_obj_scroll_by_bounded(list, 0, -(area(card).y1 - area(list).y1), LV_ANIM_OFF);
         lv_obj_update_layout(s_tile);
         lv_refr_now(display);
-        info_in(mac, "MAC address", "02:12:34:56:78:9A");
+        info_in(mac, "MAC Address", "02:12:34:56:78:9A");
         assert(!strcmp(lv_label_get_text(mac), "02:12:34:56:78:9A"));
         assert(lv_obj_get_height(mac) == lv_font_get_line_height(lv_obj_get_style_text_font(mac, 0)));
         if (test_board.round) {
@@ -858,12 +858,12 @@ int main(int argc, char **argv)
             screenshot(argv[6]);
         }
     } else if (!strcmp(scenario, "shot-other")) {
-        /* Wi-Fi's "Other network..." row (argv[6]: its screenshot). */
-        shot_row(display, "wifi", "Other network...", argc == 7 ? argv[6] : NULL);
+        /* Wi-Fi's "Other Network..." row (argv[6]: its screenshot). */
+        shot_row(display, "wifi", "Other Network...", argc == 7 ? argv[6] : NULL);
     } else if (!strcmp(scenario, "shot-talk")) {
-        /* Talk's longest choice, "Screen and button" (argv[6]: its screenshot). */
+        /* Talk's longest choice, "Screen and Button" (argv[6]: its screenshot). */
         test_board.talk_button = "side";
-        shot_row(display, "talk", "Screen and button", argc == 7 ? argv[6] : NULL);
+        shot_row(display, "talk", "Screen and Button", argc == 7 ? argv[6] : NULL);
     } else if (!strcmp(scenario, "sweep")) {
         /* Every Settings page as this panel draws it, with long names and values: no label cut short with "...",
          * none outside its card. */

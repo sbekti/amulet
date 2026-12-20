@@ -45,7 +45,7 @@ CONFIG_BT_NIMBLE_ATT_PREFERRED_MTU=247
 # sizes instead of LVGL's built-in Montserrat. About 134 KB of flash.
 CONFIG_MUSE_UI_PANEL_TYPE=y
 
-# The QMI8658 accelerometer: Settings > Display gains Lift to wake and Face-down quiet
+# The QMI8658 accelerometer: Settings > Display gains Lift to Wake and Face-Down Quiet
 # (off until chosen) and Rotation > Auto (on by default), which turns the screen to the
 # edge held down, at once (components/muse/muse_orient_core.h).
 CONFIG_MUSE_MOTION_GESTURES=y

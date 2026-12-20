@@ -465,7 +465,7 @@ void mg_ble_ota_log(void);
 #define MG_BLE_UPDATE_UI_ASK 4
 uint8_t mg_ble_update_ui(uint8_t *pct);
 void mg_ble_update_ui_clear(void);
-/* "Update stopped"'s second line: "Nothing was installed"
+/* "Update Stopped"'s second line: "Nothing was installed"
  * before the commit, else the image's state ("Installed; restart to
  * finish"). */
 const char *mg_ble_update_stop_text(void);

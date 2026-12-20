@@ -4051,7 +4051,7 @@ bool muse_video_tick(void)
         }
         return false;
     }
-    const char *title = s_call ? "" : s_streaming && s_ui ? "Phone screen" : "Phone camera";
+    const char *title = s_call ? "" : s_streaming && s_ui ? "Phone Screen" : "Phone Camera";
     if (strcmp(lv_label_get_text(s_title), title) != 0) {
         lv_label_set_text(s_title, title);
     }

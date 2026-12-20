@@ -268,17 +268,17 @@ static const char *purpose_prompt(void)
 {
     switch (s_purpose) {
     case P_UNLOCK:
-        return s_why == MUSE_PASS_WHY_TALK         ? "Unlock to talk"
-               : s_why == MUSE_PASS_WHY_UPDATE     ? "Unlock to update"
-               : s_why == MUSE_PASS_WHY_CALL       ? "Unlock to call"
-               : s_why == MUSE_PASS_WHY_PHONE_CALL ? "Call from phone"
-                                                   : "Enter passcode";
+        return s_why == MUSE_PASS_WHY_TALK         ? "Unlock to Talk"
+               : s_why == MUSE_PASS_WHY_UPDATE     ? "Unlock to Update"
+               : s_why == MUSE_PASS_WHY_CALL       ? "Unlock to Call"
+               : s_why == MUSE_PASS_WHY_PHONE_CALL ? "Call from Phone"
+                                                   : "Enter Passcode";
     case P_CHOOSE:
-        return "Choose a passcode";
+        return "Choose a Passcode";
     case P_CONFIRM:
-        return "Enter it again";
+        return "Enter It Again";
     default:
-        return "Enter passcode";
+        return "Enter Passcode";
     }
 }
 
@@ -598,7 +598,7 @@ static void submit(void)
         } else {
             memset(s_first, 0, sizeof(s_first));
             memset(s_entry, 0, sizeof(s_entry));
-            wrong("Didn't match", AFTER_CHOOSE);
+            wrong("Didn't Match", AFTER_CHOOSE);
         }
         return;
     }
@@ -622,10 +622,10 @@ static void submit(void)
         }
         break;
     case MUSE_PASS_WRONG:
-        wrong("Wrong passcode", AFTER_NOTHING);
+        wrong("Wrong Passcode", AFTER_NOTHING);
         break;
     case MUSE_PASS_WAIT:
-        wrong("Wrong passcode", AFTER_WAIT);
+        wrong("Wrong Passcode", AFTER_WAIT);
         break;
     case MUSE_PASS_WAITING:
         open_wait();
@@ -752,7 +752,7 @@ static void open_wait(void)
     text_at(p, s_f_small, COLOR_DIM, "Too many tries", s_g.cx, top2);
     int yc = top2 + s_small_caps + 2 * s_g.gap;
     int y58 = (int)lround(0.58 * s_g.h);
-    s_forgot_card = card_at(p, yc > y58 ? yc : y58, MUSE_ICON_INFO, COLOR_ACCENT, "Forgot passcode", NULL, on_forgot_card);
+    s_forgot_card = card_at(p, yc > y58 ? yc : y58, MUSE_ICON_INFO, COLOR_ACCENT, "Forgot Passcode", NULL, on_forgot_card);
     s_wait_shown = -1;
     wait_text();
 }
@@ -768,10 +768,10 @@ static void reset_text(bool armed)
     int colw = lv_obj_get_style_width(lv_obj_get_parent(s_reset_card), 0);   /* set, not yet laid out */
     int vgap = (int)lround(0.6 * G.icon_gap) > 6 ? (int)lround(0.6 * G.icon_gap) : 6;
     int vw = text_w(G.value, "Tap twice") + vgap;
-    bool value = text_w(G.label, "Reset pairing") <= colw - 2 * G.pad - G.icon_px - G.icon_gap - vw;
+    bool value = text_w(G.label, "Reset Pairing") <= colw - 2 * G.pad - G.icon_px - G.icon_gap - vw;
     lv_obj_set_flag(s_reset_val, LV_OBJ_FLAG_HIDDEN, !value);
     lv_label_set_text(s_reset_val, armed ? "Tap again" : "Tap twice");
-    lv_label_set_text(label, armed && !value ? "Tap again" : "Reset pairing");
+    lv_label_set_text(label, armed && !value ? "Tap again" : "Reset Pairing");
     muse_settings_ui_card_fit(s_reset_card, colw, value ? vw : 0);
 }
 
@@ -809,16 +809,16 @@ static void open_forgot(void)
     muse_settings_ui_geom_t G;
     muse_settings_ui_geom(&G);
     int tcaps = caps_of(G.title, 'H');
-    const char *title = "Forgot passcode";
+    const char *title = "Forgot Passcode";
     if (text_w(G.title, title) > room(G.title_top, tcaps) && s_g.layout == MUSE_PASS_GRID) {
-        title = "Forgot it?";
+        title = "Forgot It?";
     }
     if (s_g.layout == MUSE_PASS_RING) {
         /* Radially inset, measured on the title row's corners. */
         double r = s_g.s / 2.0 - inset();
         double dy = fmax(fabs(G.title_top - s_g.cy), fabs(G.title_top + tcaps - s_g.cy));
         double room_t = 2 * sqrt(fmax(0, r * r - dy * dy));
-        if (text_w(G.title, title) > room_t) title = "Forgot it?";   /* where the long one doesn't fit the title row */
+        if (text_w(G.title, title) > room_t) title = "Forgot It?";   /* where the long one doesn't fit the title row */
     }
     text_at(p, G.title, COLOR_ACCENT, title, s_g.cx, G.title_top);
     /* The body, wrapped inside the panel from the list's top. */
@@ -837,7 +837,7 @@ static void open_forgot(void)
     lv_obj_update_layout(body);
     int lines = (lv_obj_get_height(body) + pitch / 2) / pitch;
     int yc = G.list_top + (lines - 1) * pitch + s_small_caps + (int)lround(1.4 * s_g.gap);
-    s_reset_card = card_at(p, yc, MUSE_ICON_BLUETOOTH, COLOR_DANGER, "Reset pairing", &s_reset_val, on_reset);
+    s_reset_card = card_at(p, yc, MUSE_ICON_BLUETOOTH, COLOR_DANGER, "Reset Pairing", &s_reset_val, on_reset);
     s_reset_armed = false;
     reset_text(false);
 }
@@ -943,9 +943,9 @@ void muse_passcode_ui_build(void)
         muse_pass_geom_ring_prompt(&s_g, s_prompt_caps);
     } else {
         /* The grid never moves between prompts: fitted once for the longest. */
-        static const char *const PROMPTS[] = { "Choose a passcode", "Enter it again", "Enter passcode",
-                                               "Wrong passcode",    "Didn't match",   "Unlock to talk",
-                                               "Unlock to update",  "Unlock to call",  "Call from phone" };
+        static const char *const PROMPTS[] = { "Choose a Passcode", "Enter It Again", "Enter Passcode",
+                                               "Wrong Passcode",    "Didn't Match",   "Unlock to Talk",
+                                               "Unlock to Update",  "Unlock to Call",  "Call from Phone" };
         int top = s_g.ring + s_g.m + s_g.gap, lines = 1;
         for (size_t i = 0; i < sizeof(PROMPTS) / sizeof(PROMPTS[0]); i++) {
             if (text_w(s_f_prompt, PROMPTS[i]) > room(top, s_prompt_caps)) lines = 2;

@@ -102,7 +102,7 @@ bool muse_link_talk_press(void) { return pairing; }
 bool muse_link_confirm_press(int64_t released_us, uint32_t down_seq) { (void)released_us; (void)down_seq; return pairing; }
 uint32_t muse_link_prompt_seq(void) { return 0; }   /* the press-before-the-prompt rule: test_pairing_fresh_press */
 bool muse_menu_is_open(void) { return menu; }
-/* The passcode lock: unlocked unless a scenario locks it. lapse_due: "After 5 min" lapsed in the dark, applied at
+/* The passcode lock: unlocked unless a scenario locks it. lapse_due: "After 5 Min" lapsed in the dark, applied at
  * the next press (muse_passcode_locked_at_press) or the UI's tick. */
 static bool locked, lapse_due;
 static int keypads;
@@ -215,7 +215,7 @@ int main(int argc,char **argv) {
         pairing=false; locked=false; talk_button(0); assert(!queue.n);
         talk_button(MUSE_BTN_TALK_PRESS); assert(queue.n==1 && queue.items[0].type==MUSE_PTT_DOWN);
     } else if(scenario==24) {
-        /* "After 5 min": the screen dark that long, before the UI's tick has applied the lock, a talk press wakes it
+        /* "After 5 Min": the screen dark that long, before the UI's tick has applied the lock, a talk press wakes it
          * and opens the keypad; it never talks. */
         asleep=true; lapse_due=true; talk_button(MUSE_BTN_TALK_PRESS|MUSE_BTN_TALK_RELEASE);
         assert(!asleep && locked && !queue.n && keypads==1);
@@ -443,7 +443,7 @@ int main(int argc,char **argv) {
         assert(!asleep);
         queue_full=true; asleep=true;
         assert(!muse_input_call() && asleep && queue.n==1);
-        /* Locked: "Unlock to call" on a woken screen, as a call press, and nothing asked. */
+        /* Locked: "Unlock to Call" on a woken screen, as a call press, and nothing asked. */
         queue_full=false; locked=true; asleep=true;
         assert(!muse_input_call() && queue.n==1 && keypads==1 && !asleep);
     } else {

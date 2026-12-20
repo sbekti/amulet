@@ -43,11 +43,11 @@ extern "C" {
 
 /* What opened the keypad: its prompt says why. */
 typedef enum {
-    MUSE_PASS_WHY_TOUCH = 1,   /* "Enter passcode" */
-    MUSE_PASS_WHY_TALK,        /* "Unlock to talk" */
-    MUSE_PASS_WHY_UPDATE,      /* "Unlock to update": an update over Bluetooth asks for its confirm press */
-    MUSE_PASS_WHY_CALL,        /* "Unlock to call" */
-    MUSE_PASS_WHY_PHONE_CALL,  /* "Call from phone": the phone started a call */
+    MUSE_PASS_WHY_TOUCH = 1,   /* "Enter Passcode" */
+    MUSE_PASS_WHY_TALK,        /* "Unlock to Talk" */
+    MUSE_PASS_WHY_UPDATE,      /* "Unlock to Update": an update over Bluetooth asks for its confirm press */
+    MUSE_PASS_WHY_CALL,        /* "Unlock to Call" */
+    MUSE_PASS_WHY_PHONE_CALL,  /* "Call from Phone": the phone started a call */
 } muse_pass_why_t;
 
 #if MUSE_HOME_UI
@@ -63,7 +63,7 @@ bool muse_passcode_supported(void);
 /* Any task, cheap. */
 bool muse_passcode_on(void);
 bool muse_passcode_locked(void);
-/* A talk press (the input task): "After 5 min" applied first if it lapsed
+/* A talk press (the input task): "After 5 Min" applied first if it lapsed
  * while the screen was dark (the UI's tick or screen-on may not have run
  * yet), then whether it's locked. */
 bool muse_passcode_locked_at_press(void);

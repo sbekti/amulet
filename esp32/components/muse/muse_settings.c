@@ -67,7 +67,7 @@ static struct {
     .brightness = 100,
     .sleep_s = 120,   /* desk and dev boards: 2 min */
     .sleep_charged = true,
-    .talk = MUSE_TALK_BUTTON,   /* "Button only" by default; boards without the choice ignore it */
+    .talk = MUSE_TALK_BUTTON,   /* "Button Only" by default; boards without the choice ignore it */
     .haptics = true,
     .text_size = TEXT_SIZE_UNSET,
     .wifi_on = true,

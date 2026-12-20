@@ -38,7 +38,7 @@ bool muse_settings_ui_in_subpage(void);
 void muse_settings_ui_go_home(void);
 /* Opens a page by name ("sound", "display", "talk", "about"...): bench and renderer. */
 void muse_settings_ui_open(const char *name);
-/* About's "Last reset" and Developer's Restart: the chip's reset reason and a
+/* About's "Last Reset" and Developer's Restart: the chip's reset reason and a
  * planned restart, or, with CONFIG_MUSE_SETTINGS_RESTART_HOOKS, the firmware's
  * own (it defines both, in any of its files; no defaults then). */
 #ifdef __cplusplus

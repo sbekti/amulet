@@ -96,7 +96,7 @@ def test_network_pages(board):
         time.sleep(RENDER_S)
         assert page(board) == "settings/network"
         board.shot("wifi-details")
-        board.press_text("Change password")
+        board.press_text("Change Password")
         time.sleep(RENDER_S)
         assert page(board) == "settings/text"
         board.shot("text-password")
@@ -125,7 +125,7 @@ def test_text_entry(board):
     try:
         board.tap("set.wifi.add")
         time.sleep(RENDER_S)
-        board.press(*scroll_to(board.find, lambda: drag(board, *SWIPE_UP), "Other network..."))   # under those nearby
+        board.press(*scroll_to(board.find, lambda: drag(board, *SWIPE_UP), "Other Network..."))   # under those nearby
         time.sleep(RENDER_S)
         assert page(board) == "settings/text"
         board.shot("text-empty")
@@ -253,7 +253,7 @@ def test_motion_level_reopens(board):
     try:
         board.press(*scroll_to(board.find, lambda: drag(board, *SWIPE_UP), "Gestures"))
         for _ in range(5):
-            board.press_text("Calibrate motion")
+            board.press_text("Calibrate Motion")
             assert page(board) == "settings/motion"
             drag(board, *SWIPE_RIGHT)
             assert page(board) == "settings/gestures"

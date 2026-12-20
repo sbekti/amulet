@@ -3634,7 +3634,7 @@ static void build_overlays(void)
         s_end_hint_lbl = make_label(scr, &lv_font_montserrat_14, 0x70baff);
         lv_obj_set_style_text_align(s_talk_hint_lbl, LV_TEXT_ALIGN_CENTER, 0);
         lv_obj_set_style_text_align(s_end_hint_lbl, LV_TEXT_ALIGN_CENTER, 0);
-        lv_label_set_text(s_end_hint_lbl, "End call");
+        lv_label_set_text(s_end_hint_lbl, "End Call");
         lv_obj_add_flag(s_talk_hint_lbl, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(s_end_hint_lbl, LV_OBJ_FLAG_HIDDEN);
 #endif
@@ -3712,7 +3712,7 @@ static void build_overlays(void)
     lv_obj_remove_flag(s_pair, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_flag(s_pair, LV_OBJ_FLAG_HIDDEN);
     s_pair_title = make_label(s_pair, muse_lang_montserrat(font_pick(&lv_font_montserrat_20, FONT_COMPACT)), COLOR_LIT);
-    lv_label_set_text(s_pair_title, muse_lang_menu("Pairing code"));
+    lv_label_set_text(s_pair_title, muse_lang_menu("Pairing Code"));
     s_pair_code = make_label(s_pair, muse_lang_montserrat(font_pick(&lv_font_montserrat_28, &lv_font_montserrat_20)),
                              COLOR_ACCENT);
     lv_obj_set_style_text_letter_space(s_pair_code, s_small ? 2 : 6, 0);
@@ -4024,7 +4024,7 @@ static bool update_sleep(void)
     } else if (!asleep && s_dark) {
         s_dark = false;
         if (s_home) {
-            muse_passcode_screen_on();   /* "After 5 min": locks here once they passed, before a frame shows */
+            muse_passcode_screen_on();   /* "After 5 Min": locks here once they passed, before a frame shows */
         }
         if (muse_board->panel_sleep) {
             muse_board->panel_sleep(false);
@@ -4270,7 +4270,7 @@ static void update_chrome(float now)
     /* A firmware update says so on the screen, on the same card:
      * "Updating N%" with a neutral bar (never the red mic ring) and the dim
      * "Don't touch it until it's done", "Installing, don't remove"
-     * once checked, "Update stopped" for 4 s on an abort, a refused file or
+     * once checked, "Update Stopped" for 4 s on an abort, a refused file or
      * the link gone, with what that left: "Nothing was installed" before the
      * commit, else the image's state ("Installed; restart to finish").
      * Drawn here, at the chrome's 4 Hz, only when it changes. */
@@ -4315,7 +4315,7 @@ static void update_chrome(float now)
     }
     if (upd) {
         char code[24];
-        const char *title = ask ? "Confirm update" : upd == 1 ? "Updating" : upd == 2 ? "Installing" : "Update stopped";
+        const char *title = ask ? "Confirm Update" : upd == 1 ? "Updating" : upd == 2 ? "Installing" : "Update Stopped";
 #if CONFIG_MUSE_GADGET_BLE_AUDIO
         const char *stopped = mg_ble_update_stop_text();
 #else
@@ -4404,7 +4404,7 @@ static void update_chrome(float now)
         }
 #endif
         set_pair_ok(ok ? PAIR_OK_SETUP : b.compare ? PAIR_OK_COMPARE : PAIR_OK_NONE);
-        const char *title = confirm ? (s_small ? "Muse app" : "Pair with Muse") : b.compare ? "Pair phone?" : "Pairing code";
+        const char *title = confirm ? (s_small ? "Muse App" : "Pair with Muse") : b.compare ? "Pair Phone?" : "Pairing Code";
         const char *shown = muse_lang_menu(code), *shown_hint = muse_lang_menu(hint);
         if (strcmp(shown, lv_label_get_text(s_pair_code)) != 0 || strcmp(shown_hint, lv_label_get_text(s_pair_hint)) != 0) {
             lv_label_set_text(s_pair_code, shown);
@@ -5086,7 +5086,7 @@ void muse_ui_page_name(char *buf, size_t n)
     }
 }
 
-/* The passcode's rules, every frame, lit or dark: "After 5 min"
+/* The passcode's rules, every frame, lit or dark: "After 5 Min"
  * while dark, 5 minutes idle where the screen stays on (the timeout Never,
  * or Sleep when charged: Never holding it on USB). */
 static void passcode_rules_tick(void)

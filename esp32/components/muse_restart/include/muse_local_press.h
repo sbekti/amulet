@@ -52,7 +52,7 @@
  *     waits (rc 10, nothing shown) and the client's retries bring it up after. A new link may show it at once.
  *   - Forget (the device token erased) ends the binding, what a press covered and the prompt (the link's proof is
  *     mg_proto's, and a restart follows the erase); the wired console's arm stays.
- *   - A passcode lock asks for the passcode first: the ask wakes the gadget to its keypad ("Unlock to update"), rc 10
+ *   - A passcode lock asks for the passcode first: the ask wakes the gadget to its keypad ("Unlock to Update"), rc 10
  *     while locked, a press confirms nothing, and the confirm prompt shows once unlocked, within the same 30 s from
  *     the wake (muse_local_press_set_ui).
  *   - No press: a matched proof (the owner's app), the wired console's arm (update.arm, the USB or UART console
@@ -162,7 +162,7 @@ void muse_local_press_forget(void);
 /* The prompt shows and no passcode lock holds: the UI and the light ask for the press. Any task. */
 bool muse_local_press_prompting(void);
 /* The board's UI, if it has one: locked (muse_passcode_locked): the passcode comes before the press; wake: an update
- * started asking, so the screen wakes (to the keypad with "Unlock to update" while locked: the 30 s start at the
+ * started asking, so the screen wakes (to the keypad with "Unlock to Update" while locked: the 30 s start at the
  * wake, and the confirm prompt follows the unlock). Either may be NULL. */
 void muse_local_press_set_ui(bool (*locked)(void), void (*wake)(bool locked));
 /* The prompt is on show now: the Muse UI's update card (drawn, nothing over it), or the status light's confirm

@@ -53,7 +53,7 @@ extern "C" {
 #define MUSE_PASS_TAG "mg-passcode-v1"   /* hashed between the salt and the digits (the format tag) */
 #define MUSE_PASS_FREE_TRIES 5           /* wrong codes in a row before the first wait */
 #define MUSE_PASS_WAIT_LEVELS 5          /* 30 s, 1, 2, 4, 5 min */
-#define MUSE_PASS_AFTER_MS (5 * 60 * 1000)      /* "After 5 min": the lock this long after screen-off */
+#define MUSE_PASS_AFTER_MS (5 * 60 * 1000)      /* "After 5 Min": the lock this long after screen-off */
 #define MUSE_PASS_IDLE_MS (5 * 60 * 1000)       /* a screen that stays on: the lock after this long idle */
 #define MUSE_PASS_KEYPAD_IDLE_MS 10000          /* the keypad untouched: back to the locked face */
 
@@ -83,7 +83,7 @@ typedef struct {
     muse_pass_rec_t rec;
     bool locked;
     bool dark;               /* the screen is off */
-    bool after_due;          /* "After 5 min": a screen-off that will lock at dark_since + 5 min */
+    bool after_due;          /* "After 5 Min": a screen-off that will lock at dark_since + 5 min */
     int64_t dark_since_ms;
     int64_t wait_until_ms;   /* a wrong-code wait runs until then; 0: none */
     bool dirty;              /* rec changed: store it */
@@ -114,13 +114,13 @@ int muse_pass_wait_s(int level);
 /* The screen turned off. busy: a Live call or a talk turn is on (no lock;
  * the next screen-off after it ends locks). True if this locked it. */
 bool muse_pass_screen_off(muse_pass_t *p, int64_t now_ms, bool busy);
-/* The screen woke: "After 5 min" locks here once 5 minutes passed. True if
+/* The screen woke: "After 5 Min" locks here once 5 minutes passed. True if
  * this locked it. */
 bool muse_pass_screen_on(muse_pass_t *p, int64_t now_ms);
 /* Every frame or so. stays_on: the screen doesn't time out (USB power, or the
  * timeout Never): 5 minutes without input lock it. True if this locked it. */
 bool muse_pass_tick(muse_pass_t *p, int64_t now_ms, uint32_t idle_ms, bool stays_on, bool busy);
-/* A talk press: "After 5 min" locks here once 5 minutes passed in the dark (the
+/* A talk press: "After 5 Min" locks here once 5 minutes passed in the dark (the
  * press can come before the tick or the screen-on applies it). True if this
  * locked it. */
 bool muse_pass_press(muse_pass_t *p, int64_t now_ms);

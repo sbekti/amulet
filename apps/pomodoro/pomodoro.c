@@ -10,7 +10,7 @@ enum { NONE, RESET, SKIP };
 enum { RING = 360 };   /* a degree a step */
 
 static const int minutes[] = {25, 5, 15};
-static const char *const names[] = {"Focus", "Short break", "Long break"};
+static const char *const names[] = {"Focus", "Short Break", "Long Break"};
 
 typedef struct {
     int32_t version, phase, completed, left_ms;
@@ -94,8 +94,8 @@ static void draw(void)
     static const int colors[] = {0xff9385, 0x79dfbf, 0x91caff};
     int color = colors[session.phase];
     const char *title = names[session.phase];
-    if (confirm == RESET) title = "Reset timer?";
-    if (confirm == SKIP) title = session.phase == FOCUS ? "Go to break?" : "Go to focus?";
+    if (confirm == RESET) title = "Reset Timer?";
+    if (confirm == SKIP) title = session.phase == FOCUS ? "Go to Break?" : "Go to Focus?";
     ui_set_text(phase_label, P_TEXT, title);
     ui_set(phase_label, P_TEXT_COLOR, color);
     ui_set(time_label, P_TEXT_COLOR, dim ? 0x6e6a80 : MUSE_WATCH_ON_SURFACE);

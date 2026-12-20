@@ -566,7 +566,7 @@ class StopWatchPTT(unittest.TestCase):
         self.run_case('input', 7)
 
     def test_a_talk_press_applies_the_lock_after_5_min_dark(self):
-        # "After 5 min" lapsed with the screen dark, before the UI's tick: the press itself locks and opens the keypad.
+        # "After 5 Min" lapsed with the screen dark, before the UI's tick: the press itself locks and opens the keypad.
         self.run_case('input', 24)
         self.run_case('input', 24, board=0)
 

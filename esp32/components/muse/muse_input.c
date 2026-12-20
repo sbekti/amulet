@@ -834,7 +834,7 @@ static void talk_input(unsigned ev)
             swallow = true;
         } else if (muse_passcode_locked_at_press()) {
             /* The passcode lock: a talk press opens the keypad,
-             * "Unlock to talk", and is never replayed (a turn needs a new
+             * "Unlock to Talk", and is never replayed (a turn needs a new
              * press). A talk from a dark panel is for unlocked only, "After
              * 5 min" applied at the press itself. */
             if (muse_state_asleep()) {
@@ -1463,11 +1463,11 @@ bool muse_input_talk_choice(void)
 }
 
 /*
- * "Screen only": the talk key no longer talks. It still confirms a pairing
+ * "Screen Only": the talk key no longer talks. It still confirms a pairing
  * (the setup press) and wakes the screen, and says where talking went. A
  * release while a press is already down still goes through, so a change of
  * the setting mid-press never leaves the mic open. The screen's hold region
- * checks "Button only" itself (muse_ui.c).
+ * checks "Button Only" itself (muse_ui.c).
  */
 static unsigned talk_key_filter(unsigned ev)
 {
@@ -1703,7 +1703,7 @@ static void update_wake_take(void)
     set_asleep(false, "an update asks");
     muse_state_poke();
     if (w == 2) {
-        muse_passcode_request_keypad(MUSE_PASS_WHY_UPDATE);   /* "Unlock to update"; the confirm card follows */
+        muse_passcode_request_keypad(MUSE_PASS_WHY_UPDATE);   /* "Unlock to Update"; the confirm card follows */
     }
 }
 
@@ -3539,7 +3539,7 @@ bool muse_input_call(void)
 #if CONFIG_MUSE_REALTIME_VOICE
     if (muse_passcode_locked_at_press()) {
         muse_input_wake("call while locked");
-        muse_passcode_request_keypad(MUSE_PASS_WHY_CALL);   /* "Unlock to call", as a call press */
+        muse_passcode_request_keypad(MUSE_PASS_WHY_CALL);   /* "Unlock to Call", as a call press */
         return false;
     }
     muse_input_event_t ev = { .type = MUSE_PTT_CALL, .epoch = muse_input_call_epoch(), .at_us = esp_timer_get_time() };

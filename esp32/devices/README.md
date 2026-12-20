@@ -1238,8 +1238,8 @@ Latin-1 only.
 ## Waveshare ESP32-S3-Touch-AMOLED-1.75C motion controls
 
 The 1.75C overlay includes `CONFIG_MUSE_MOTION_GESTURES`. In Settings >
-Auto-sleep, **Lift to wake** and **Face-down quiet** are separate, saved
-opt-ins, both off initially. Lift to wake detects a tilt toward a viewing
+Auto-sleep, **Lift to Wake** and **Face-Down Quiet** are separate, saved
+opt-ins, both off initially. Lift to Wake detects a tilt toward a viewing
 position from rest, confirmed by two fresh samples at least 40 ms apart
 (polling can add latency). It also works from a face-up resting pose;
 there is no required face-down or upright step. It wakes the screen without
@@ -1252,13 +1252,13 @@ pickup, landing and repickup cycles cover the reported missed/late-wake cases.
 A downward starting impulse suppresses wake through landing. It re-arms after
 600 ms of stable acceleration and rebases to that resting orientation;
 contact or continued movement restarts that settling window.
-Face-down quiet temporarily silences playback after a settled face-down pose;
+Face-Down Quiet temporarily silences playback after a settled face-down pose;
 turning it back restores the saved speaker preference. It does not cancel a
 call, recording or reply, or disconnect the microphone.
 
 The driver reuses the BSP's I2C bus and the QMI8658 at 0x6b, using the
 accelerometer at low-power 21 Hz with the gyroscope disabled. Sampling is
-20 Hz with Lift to wake enabled, including while asleep; quiet-only uses
+20 Hz with Lift to Wake enabled, including while asleep; quiet-only uses
 10 Hz awake and 4 Hz asleep. The higher polling rate favors responsiveness
 over standby battery life. This is not interrupt-only wake and does not work
 after Settings > Power off. An I2C
@@ -1276,7 +1276,7 @@ down. The register reference is the vendor's
 Validation: ESP-IDF 6.0.3 builds with the feature on and off, and 212 related
 host tests, including sanitized classifier, runtime, I2C driver and playback
 checks. On one physical 1.75C, flashing preserved pairing and Link reconnected;
-sensor activation/deactivation worked, and Lift to wake remained enabled
+sensor activation/deactivation worked, and Lift to Wake remained enabled
 after reflashing. A live pickup woke the screen with 51 ms of detector
 confirmation (excluding panel wake); the user confirmed the response felt
 prompt. Recorded physical pickup/put-down traces pass replay tests. In a

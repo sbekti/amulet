@@ -1718,7 +1718,7 @@ int main(int argc,char **argv) {
         return 0;
     }
     if (scenario==95) {
-        /* A call asked for on a locked gadget: no call, the keypad's "Unlock to call" instead, as for a call press. */
+        /* A call asked for on a locked gadget: no call, the keypad's "Unlock to Call" instead, as for a call press. */
         pass_locked=true;
         muse_input_event_t e={.type=MUSE_PTT_CALL,.epoch=muse_input_call_epoch(),.at_us=clock_us};
         xQueueSend(&queue,&e,0);
