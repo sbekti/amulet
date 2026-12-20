@@ -118,6 +118,14 @@ class LinkOtaTest(unittest.TestCase):
     def test_watch_check_and_install(self) -> None:
         self.assertIn("OTA harness passed", self.harness(True, gadget="watch"))
 
+    def test_watch_trial_boot(self) -> None:
+        app = (ROOT / "main/app.c").read_text()
+        with tempfile.TemporaryDirectory() as name:
+            tmp = Path(name)
+            (tmp / "verify.inc").write_text("\n".join(function_source(app, signature) for signature in
+                ("static void ota_verify_task(", "static void start_ota_verifier(")))
+            self.compile_and_run([ROOT / "tests/watch_trial_harness.c"], tmp)
+
     def test_ota_disabled_and_enabled(self) -> None:
         for enabled, dev, mosaico in (
             (False, True, ""), (True, True, ""), (True, False, ""),
