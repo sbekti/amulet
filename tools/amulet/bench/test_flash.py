@@ -1,7 +1,7 @@
 import struct
 import unittest
 
-from flash import SECTOR, STATE_ABORTED, STATE_VALID, crc, entries, next_otadata
+from flash import OTADATA, SECTOR, STATE_ABORTED, STATE_INVALID, STATE_VALID, crc, entries, next_otadata
 
 
 def otadata(*slots):
@@ -19,28 +19,43 @@ def selected(data):
     return (seq - 1) % 2, sector, state
 
 
+def install(data):
+    address, block, target = next_otadata(data)
+    assert len(block) == SECTOR
+    offset = address - OTADATA
+    return data[:offset] + block + data[offset + SECTOR:], target
+
+
 class NextOtadataTest(unittest.TestCase):
     def test_erased_otadata_installs_to_ota_1(self):
-        data, slot = next_otadata(otadata())
+        data, slot = install(otadata())
         self.assertEqual(slot, 1)
         self.assertEqual(selected(data), (1, 0, STATE_VALID))
 
     def test_running_ota_1_installs_to_ota_0_in_the_other_sector(self):
-        data, slot = next_otadata(otadata((3, 2), (4, 2)))
+        data, slot = install(otadata((3, 2), (4, 2)))
         self.assertEqual(slot, 0)
         self.assertEqual(selected(data), (0, 0, STATE_VALID))
         self.assertEqual(data[SECTOR:], otadata((3, 2), (4, 2))[SECTOR:])
 
     def test_rolled_back_entry_counts_as_not_running(self):
-        data, slot = next_otadata(otadata((1, 2), (2, STATE_ABORTED)))
-        self.assertEqual(slot, 1)
-        self.assertEqual(selected(data)[:2], (1, 0))
-        self.assertGreater(max(entries(data))[0], 2)
+        for state in (STATE_ABORTED, STATE_INVALID):
+            old = otadata((1, STATE_VALID), (2, state))
+            data, slot = install(old)
+            self.assertEqual(slot, 1)
+            self.assertEqual(selected(data), (1, 1, STATE_VALID))
+            self.assertEqual(data[:SECTOR], old[:SECTOR])
+            self.assertGreater(max(entries(data))[0], 2)
+
+    def test_pending_trial_is_left_alone(self):
+        for state in (0, 1):
+            with self.assertRaises(ValueError):
+                next_otadata(otadata((1, STATE_VALID), (2, state)))
 
     def test_corrupt_entry_is_ignored(self):
         broken = bytearray(otadata((5, 2), (6, 2)))
         broken[SECTOR + 28] ^= 1
-        data, slot = next_otadata(bytes(broken))
+        data, slot = install(bytes(broken))
         self.assertEqual(slot, 1)
         self.assertEqual(selected(data), (1, 1, STATE_VALID))
 

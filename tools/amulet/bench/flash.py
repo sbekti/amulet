@@ -3,13 +3,8 @@
 
   flash.py PORT IMAGE
 
-Writes IMAGE to the other app slot and selects it as ESP-IDF's otatool.py switch_ota_partition does, with a new
-otadata entry in the other sector, but marked VALID as esp_ota_mark_app_valid_cancel_rollback() would: the
-developer chose this image, the app runs no trial for it (a trial is for updates over Wi-Fi, which amulet ota
-exercises), and Software Update, Previous Version and the resets, which wait while an image is unconfirmed, work. The running version stays as the previous one, and NVS and the
-user partitions are untouched. Only the 4 KB sectors that differ from the last image written to that slot are
-rewritten (esptool --diff-with), and esptool checks the result. Then it reads the board's log until the new
-version reports itself.
+Write and verify the inactive app before selecting it as VALID in the other otadata sector.
+Only Wi-Fi updates run a trial and record the previous image in NVS.
 """
 import binascii
 import re
@@ -47,15 +42,16 @@ def next_otadata(otadata):
     """The otadata that boots the slot not running now, and that slot. The bootloader runs the newest entry that
     wasn't rolled back (INVALID or ABORTED), or ota_0 when there is none."""
     valid = sorted(entries(otadata))
-    usable = [seq for seq, _, state in valid if state not in (STATE_INVALID, STATE_ABORTED)]
-    running = (usable[-1] - 1) % 2 if usable else 0
+    usable = [entry for entry in valid if entry[2] not in (STATE_INVALID, STATE_ABORTED)]
+    if usable and usable[-1][2] in (0, 1):
+        raise ValueError("Finish the pending firmware trial before flashing")
+    active, sector, _ = usable[-1] if usable else (1, 1, STATE_VALID)
+    running = (active - 1) % 2
     target = 1 - running
-    newest, sector = valid[-1][:2] if valid else (0, 1)
+    newest = valid[-1][0] if valid else 0
     seq = newest + 1 if newest % 2 == target else newest + 2   # slot = (seq - 1) % 2
     entry = struct.pack("<I20sII", seq, b"\xff" * 20, STATE_VALID, crc(seq))
-    out = bytearray(otadata)
-    out[(1 - sector) * SECTOR:(2 - sector) * SECTOR] = entry + b"\xff" * (SECTOR - len(entry))
-    return bytes(out), target
+    return OTADATA + (1 - sector) * SECTOR, entry.ljust(SECTOR, b"\xff"), target
 
 
 def esptool(port, *args):
@@ -67,12 +63,12 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         current = Path(tmp) / "otadata.bin"
         esptool(port, "--after", "no-reset", "read-flash", hex(OTADATA), hex(2 * SECTOR), str(current))
-        otadata, slot = next_otadata(current.read_bytes())
+        address, otadata, slot = next_otadata(current.read_bytes())
         Path(tmp, "next.bin").write_bytes(otadata)
         previous = CACHE / f"ota_{slot}.bin"
-        esptool(port, "--after", "watchdog-reset", "write-flash",
-                hex(SLOTS[slot]), str(image), hex(OTADATA), str(Path(tmp, "next.bin")),
-                "--diff-with", str(previous) if previous.exists() else "skip", "skip")
+        diff = ["--diff-with", str(previous)] if previous.exists() else []
+        esptool(port, "--after", "no-reset", "write-flash", hex(SLOTS[slot]), str(image), *diff)
+        esptool(port, "--after", "watchdog-reset", "write-flash", hex(address), str(Path(tmp, "next.bin")))
     CACHE.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(image, previous)
     version = image.read_bytes()[48:80].rstrip(b"\0").decode()   # esp_app_desc_t after the image header
