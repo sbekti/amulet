@@ -17,7 +17,7 @@
 
 /*
  * The gadget's wall clock, set by the phone (mgcommands.h, Clock: device
- * actions set_unix_time / get_unix_time). The time goes into the system clock
+ * actions set_unix_time / get_unix_time) and, where started, network time. The time goes into the system clock
  * (it keeps counting across disconnects and software restarts); the phone's
  * UTC offset and 12/24-hour choice are kept for a clock on the face and
  * persist in NVS when the caller may store them.
@@ -34,12 +34,15 @@ extern "C" {
 /* From the phone: unix_ms (UTC), and the offset / flags when it sent them.
  * store false: they apply in RAM only (an unproven central on a set-up gadget). */
 void muse_clock_set(int64_t unix_ms, bool has_offset, int16_t offset_min, bool has_flags, uint8_t flags, bool store);
+/* Keeps the time from the network too. It carries no time zone: that stays the phone's. Once, after esp_netif_init(),
+ * in a build where nothing else runs SNTP from boot. */
+void muse_clock_start_ntp(void);
 /* An owner change (main/app.c forget_owner_live(); main/owner_data.c erases the records): the live offset back to
  * UTC and the flags to their defaults, before anything could store them again. */
 void muse_clock_forget_owner(void);
 /* The time now (INT64_MIN: never set since power-on), the offset and flags. */
 void muse_clock_get(int64_t *unix_ms, int16_t *offset_min, uint8_t *flags);
-/* Local time for a face: false until the phone has set it. */
+/* Local time for a face: false until the time and a phone's time zone are known. */
 bool muse_clock_local(struct tm *out);
 /* A 24-hour clock (mg_clock_flag_24_hour). */
 bool muse_clock_24h(void);

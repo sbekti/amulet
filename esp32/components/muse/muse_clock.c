@@ -21,6 +21,7 @@
 
 #include "esp_attr.h"
 #include "esp_log.h"
+#include "esp_netif_sntp.h"
 #include "freertos/FreeRTOS.h"
 #include "nvs.h"
 
@@ -36,6 +37,7 @@ static uint8_t s_flags;
 static int16_t s_saved_offset;   /* what NVS holds */
 static uint8_t s_saved_flags;
 static bool s_loaded;
+static bool s_zone_known;   /* s_offset is a phone's, not the default */
 static portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
 
 static void load(void)
@@ -50,6 +52,7 @@ static void load(void)
         uint8_t fl;
         if (nvs_get_i16(h, MUSE_CLOCK_KEY_OFFSET, &off) == ESP_OK) {
             s_offset = s_saved_offset = off;
+            s_zone_known = true;
         }
         if (nvs_get_u8(h, "flags", &fl) == ESP_OK) {
             s_flags = s_saved_flags = fl;
@@ -68,6 +71,7 @@ void muse_clock_set(int64_t unix_ms, bool has_offset, int16_t offset_min, bool h
     }
     settimeofday(&tv, NULL);
     portENTER_CRITICAL(&s_mux);
+    s_zone_known = true;
     if (has_offset) {
         s_offset = offset_min;
     }
@@ -96,12 +100,32 @@ void muse_clock_set(int64_t unix_ms, bool has_offset, int16_t offset_min, bool h
              off, fl & 1 ? "24-hour" : "12-hour", store ? "" : " (not stored: no token proof)");
 }
 
+static void on_ntp_sync(struct timeval *tv)
+{
+    portENTER_CRITICAL(&s_mux);
+    s_synced = SYNCED_MAGIC;
+    portEXIT_CRITICAL(&s_mux);
+    ESP_LOGI(TAG, "set from the network: %lld", (long long)tv->tv_sec);
+}
+
+void muse_clock_start_ntp(void)
+{
+    esp_sntp_config_t cfg = ESP_NETIF_SNTP_DEFAULT_CONFIG("pool.ntp.org");
+    cfg.sync_cb = on_ntp_sync;
+    cfg.wait_for_sync = false;
+    esp_err_t err = esp_netif_sntp_init(&cfg);
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "network time didn't start: %s", esp_err_to_name(err));
+    }
+}
+
 void muse_clock_forget_owner(void)
 {
     load();
     portENTER_CRITICAL(&s_mux);
     s_offset = 0;
     s_flags = 0;
+    s_zone_known = false;
     s_saved_offset = 0;   /* what NVS holds once its records are erased: the next owner's are stored, any value */
     s_saved_flags = 0;
     portEXIT_CRITICAL(&s_mux);
@@ -123,7 +147,7 @@ bool muse_clock_local(struct tm *out)
     int16_t off;
     uint8_t fl;
     muse_clock_get(&ms, &off, &fl);
-    if (ms == INT64_MIN) {
+    if (ms == INT64_MIN || !s_zone_known) {
         return false;
     }
     time_t t = (time_t)(ms / 1000) + (time_t)off * 60;

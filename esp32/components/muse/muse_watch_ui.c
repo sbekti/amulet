@@ -142,7 +142,7 @@ const char *muse_watch_icon_for(int muse_icon)
 
 /* ---- The list: TimeText above it, ScrollIndicator beside it ---- */
 
-/* The phone's time, as the home shows it; nothing until the phone has set the clock. */
+/* The time, as the home shows it; nothing until the time and time zone are known. */
 static void time_tick(lv_timer_t *t)
 {
     lv_obj_t *label = lv_timer_get_user_data(t);
