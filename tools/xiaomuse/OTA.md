@@ -22,6 +22,8 @@ Tap the firmware version five times in **System → About** to reveal **Settings
 
 Turn off the custom server or Developer to use GitHub again. A bench build can return to an official version even when its version number is lower. An official build only offers newer official versions on GitHub.
 
+If the watch cannot connect, check that its Wi-Fi network can reach the computer on TCP port 8080. A phone or computer on another subnet may have different access. A successful check appears as a GET in the server terminal.
+
 ## First installation and recovery
 
 Back up flash privately. Check the board, partition table and active slot. An older image with an embedded SDK token needs its token provisioned once through the existing USB SDK token console. Keep credentials out of shell arguments and logs.

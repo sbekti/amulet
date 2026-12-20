@@ -636,6 +636,9 @@ static void download(ota_ctx_t *ctx) {
     if (err != ESP_OK) {
         char failed[64];
         snprintf(failed, sizeof(failed), "could not connect: %s", esp_err_to_name(err));
+#if CONFIG_MUSE_WATCH_OTA
+        if (ctx->watch) snprintf(failed, sizeof(failed), "Could not reach the update server.");
+#endif
         stop_reason(ctx, msg, sizeof(msg), failed);
         goto done;
     }

@@ -5090,8 +5090,8 @@ static void build_update(lv_obj_t *tile)
     lv_obj_t *list;
     s_update = page(tile, "Software Update", true, &list);
     char current[64];
-    snprintf(current, sizeof(current), "Current %s", esp_app_get_description()->version);
-    subtitle(list, current);
+    snprintf(current, sizeof(current), "Current\n%s", esp_app_get_description()->version);
+    note(list, current);
     s_update_note = note(list, "");
     s_install = button(list, "Download and Install", COLOR_ACCENT, confirm_update, NULL);
     s_check = button(list, "Check for Update", COLOR_ACCENT, check_update, NULL);
@@ -5112,7 +5112,7 @@ static void tick_update(void)
     case WATCH_CHECKING: text = "Checking..."; break;
     case WATCH_CURRENT: text = "Up to date"; break;
     case WATCH_AVAILABLE:
-        snprintf(buf, sizeof(buf), "%s%s  %u KB", status.bench ? "Developer build " : "",
+        snprintf(buf, sizeof(buf), "%s%s\n%u KB", status.bench ? "Developer build\n" : "",
                  status.version, (unsigned)(status.bytes / 1024));
         text = buf;
         break;
@@ -5121,7 +5121,9 @@ static void tick_update(void)
         text = status.percent == 100 ? "Verifying firmware..." : buf;
         break;
     case WATCH_RESTARTING: text = "Restarting..."; break;
-    case WATCH_FAILED: text = status.message; break;
+    case WATCH_FAILED:
+        if (status.action != WATCH_ERASE && status.action != WATCH_RESET_PREFS) text = status.message;
+        break;
     }
     set_text(s_update_note, text);
     lv_obj_set_hidden(s_update_note, !*text);
