@@ -3620,7 +3620,9 @@ static void tick_sleep(void)
     if (s_current == s_sleep) {
         set_text(s_timeout_value, sleep_name(cur));
         if (muse_board->set_rotation) {
-            const char *name = ROTATION_NAMES[muse_ui_rotation()];
+            int rotation = muse_ui_rotation();
+            const char *name = ROTATION_NAMES[rotation];
+            if (!stacked_rows() && rotation == 3) name = "90° Left";
 #if CONFIG_MUSE_AUTO_ROTATE
             if (muse_settings_rotation_auto()) name = "Auto";
 #endif

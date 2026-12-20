@@ -470,7 +470,8 @@ static void shot_row(lv_display_t *display, const char *page_name, const char *t
     lv_obj_add_flag(s_home, LV_OBJ_FLAG_HIDDEN);   /* the stand-ins: not in the picture */
     lv_obj_add_flag(s_wifi, LV_OBJ_FLAG_HIDDEN);
     muse_settings_ui_build(s_tile);
-    muse_settings_ui_open(page_name);
+    if (!strcmp(page_name, "add")) open_page(&ADD_NETWORK);
+    else muse_settings_ui_open(page_name);
     assert(s_current != s_home);
     lv_obj_t *list = page_list(s_current), *l = find_label(list, text);
     assert(l);
@@ -598,6 +599,11 @@ int main(int argc, char **argv)
 #endif
     if (test_board.round && test_board.height < 466) {
         s_text_scale = test_board.height;
+    }
+    if (!strcmp(scenario, "other") || !strcmp(scenario, "back") || !strcmp(scenario, "password") ||
+        !strcmp(scenario, "secure") || !strcmp(scenario, "saved")) {
+        s_add = lv_obj_create(s_tile);
+        s_current = s_add;
     }
     const bool tiny = test_board.round && test_board.width < 300;
 #if CONFIG_MUSE_AVATAR_SYNC
@@ -763,7 +769,7 @@ int main(int argc, char **argv)
         assert(!lv_textarea_get_password_mode(s_text_ta));
         key(14);
         assert(saves == 1 && !strcmp(saved_ssid, "2") && !strcmp(saved_pass, "2"));
-        assert(s_current == s_wifi);
+        assert(s_current == s_add);
     } else if (!strcmp(scenario, "secure") || !strcmp(scenario, "saved")) {
         strlcpy(s_aps[0].ssid, "A network with a long name", sizeof(s_aps[0].ssid));
         s_aps[0].secure = true;
@@ -771,7 +777,7 @@ int main(int argc, char **argv)
             s_saved_n = 1;
             strlcpy(s_saved[0].ssid, s_aps[0].ssid, sizeof(s_saved[0].ssid));
         }
-        lv_obj_t *ap = lv_button_create(s_wifi);
+        lv_obj_t *ap = lv_button_create(s_add);
         lv_obj_add_event_cb(ap, on_wifi_ap, LV_EVENT_CLICKED, (void *)(intptr_t)0);
         lv_obj_send_event(ap, LV_EVENT_CLICKED, NULL);
         check_entry();
@@ -785,20 +791,20 @@ int main(int argc, char **argv)
         enter_digit();
         lv_obj_t *ta = s_text_ta;
         lv_obj_send_event(lv_obj_get_child(s_text, 0), LV_EVENT_CLICKED, NULL);
-        assert(s_current == s_wifi && saves == 0);
+        assert(s_current == s_add && saves == 0);
         assert(!strcmp(lv_textarea_get_text(ta), ""));
     } else if (!strcmp(scenario, "password")) {
         /* A secured network on the full keyboard: the field and Show button. */
         strlcpy(s_aps[0].ssid, "A network with a long name", sizeof(s_aps[0].ssid));
         s_aps[0].secure = true;
-        lv_obj_t *ap = lv_button_create(s_wifi);
+        lv_obj_t *ap = lv_button_create(s_add);
         lv_obj_add_event_cb(ap, on_wifi_ap, LV_EVENT_CLICKED, (void *)(intptr_t)0);
         lv_obj_send_event(ap, LV_EVENT_CLICKED, NULL);
         assert(s_text_kb && !lv_obj_has_flag(s_text_show, LV_OBJ_FLAG_HIDDEN));
         assert(lv_textarea_get_password_mode(s_text_ta));
         check_entry();
         lv_obj_send_event(lv_obj_get_child(s_text, 0), LV_EVENT_CLICKED, NULL);
-        assert(s_current == s_wifi && saves == 0);
+        assert(s_current == s_add && saves == 0);
     } else if (!strcmp(scenario, "switch")) {
         /* A switch row's card: the label, then the switch, apart and inside the card. */
         lv_obj_t *list;
@@ -850,9 +856,9 @@ int main(int argc, char **argv)
          * value don't fit side by side, the address on its own line under the label, whole and on one line;
          * else one line, the address whole. argv[6]: the screenshot. */
         lv_obj_add_flag(s_home, LV_OBJ_FLAG_HIDDEN);   /* the stand-in Settings page: not in the picture */
-        build_wifi_page(s_tile);
-        show(s_wifi);
-        lv_obj_t *list = page_list(s_wifi), *mac = NULL;
+        build_advanced(s_tile);
+        show(s_advanced);
+        lv_obj_t *list = page_list(s_advanced), *mac = NULL;
         for (uint32_t i = 0; i < lv_obj_get_child_count(list) && !mac; i++) {
             lv_obj_t *c = lv_obj_get_child(list, (int32_t)i);
             lv_obj_t *l = lv_obj_get_child_count(c) ? lv_obj_get_child(c, 0) : NULL;
@@ -879,7 +885,7 @@ int main(int argc, char **argv)
         }
     } else if (!strcmp(scenario, "shot-other")) {
         /* Wi-Fi's "Other Network..." row (argv[6]: its screenshot). */
-        shot_row(display, "wifi", "Other Network...", argc == 7 ? argv[6] : NULL);
+        shot_row(display, "add", "Other Network...", argc == 7 ? argv[6] : NULL);
     } else if (!strcmp(scenario, "shot-talk")) {
         /* Talk's longest choice, "Screen and Button" (argv[6]: its screenshot). */
         test_board.talk_button = "side";
@@ -948,8 +954,9 @@ int main(int argc, char **argv)
         muse_settings_ui_open("display");
         assert(s_current == s_sleep);
         no_cut(s_sleep, "display");
+        open_page(&ROTATION);
         for (int i = 0; i < 4; i++) {
-            assert(find_label(page_list(s_sleep), ROTATION_NAMES[i]));
+            assert(find_label(page_list(s_rotation), ROTATION_NAMES[i]));
             assert(!strcmp(lv_label_get_text(s_rot_checks[i]), i == 3 ? LV_SYMBOL_OK : ""));
         }
         lv_obj_send_event(row_card(s_rot_checks[3]), LV_EVENT_CLICKED, NULL);

@@ -154,7 +154,7 @@ def check_rotation_hold(binary: Path, tmp: Path) -> None:
     env = {**os.environ, "SDL_VIDEODRIVER": "dummy", "SDL_AUDIODRIVER": "dummy", "MUSE_SIM_BOARD": "stopwatch"}
     for name, cover in covers.items():
         scenario = tmp / "rotation-hold.txt"
-        scenario.write_text("paired=true\npage=settings/display\nadvance=300\npress=rot.2\nadvance=300\n"
+        scenario.write_text("paired=true\npage=settings/display\nadvance=300\npress=rotation\nadvance=300\npress=rot.2\nadvance=300\n"
                             "hold=rot.confirm\n" + cover + "advance=400\nstroke=up\nadvance=400\ndump=1\n")
         proc = subprocess.run([str(binary), "--headless", "--scenario", str(scenario), "--run-ms", "50"],
                               env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30)
@@ -180,20 +180,19 @@ def scenario_out(binary: Path, tmp: Path, board: str | None, lines: str, env_mor
 def check_held_touch(binary: Path, tmp: Path) -> None:
     """A finger held when a card comes up presses nothing it didn't start on when it lifts. On the StopWatch, a
     finger on the passcode keypad's Cancel (233,264) when the setup prompt comes up over it: the keypad stays (a tap
-    there closes it). On the Watcher, a second press on Settings > Bluetooth > Reset pairing held when the setup
-    prompt comes up: no reset (two taps reset)."""
+    there closes it). On the Watcher, holding Reset Pairing under a new setup prompt must not open the confirmation."""
     keypad = "paired=true\npasscode=1234\npasslock=true\nadvance=300\ntap=233,300\nadvance=400\n"
     held = scenario_out(binary, tmp, "stopwatch", keypad + "stroke=233,264\nlink=confirm\nadvance=400\nstroke=up\n"
                         "advance=400\nlink=online\nadvance=400\ndump=all\n")
-    assert "@label Enter passcode\n" in held, f"held on Cancel under the setup prompt: the keypad closed\n{held}"
+    assert "@label Enter Passcode\n" in held, f"held on Cancel under the setup prompt: the keypad closed\n{held}"
     tapped = scenario_out(binary, tmp, "stopwatch", keypad + "tap=233,264\nadvance=400\ndump=all\n")
-    assert "@label Enter passcode\n" not in tapped, f"a tap on Cancel left the keypad up\n{tapped}"
-    reset = "paired=true\npage=settings/bluetooth\nadvance=300\npress=link.reset\nadvance=200\n"
+    assert "@label Enter Passcode\n" not in tapped, f"a tap on Cancel left the keypad up\n{tapped}"
+    reset = "paired=true\npage=settings/bluetooth\nadvance=300\nwhere=link.reset\nadvance=200\n"
     held = scenario_out(binary, tmp, None, reset + "hold=link.reset\nlink=confirm\nadvance=400\nstroke=up\n"
                         "advance=300\ndump=1\n")
-    assert "@hold link.reset\n" in held and "@label Tap again to reset\n" in held, f"held under a card: reset\n{held}"
+    assert "@hold link.reset\n" in held and "@page confirm\n" not in held, f"held under a card: reset\n{held}"
     tapped = scenario_out(binary, tmp, None, reset + "press=link.reset\nadvance=300\ndump=1\n")
-    assert "@label Resetting...\n" in tapped, f"two taps on Reset pairing didn't reset\n{tapped}"
+    assert "@page confirm\n" in tapped, f"Reset Pairing did not open confirmation\n{tapped}"
 
 
 def check_call_wake_tap(binary: Path, tmp: Path) -> None:
