@@ -623,9 +623,9 @@ static void download(ota_ctx_t *ctx) {
     const char *offered = NULL;
     char from[128];
     ota_url_for_log(ctx->url, from, sizeof(from));
+    int status = 0;
     if (!client || !buf) goto done;
 
-    int status = 0;
     esp_err_t err = open_following_redirects(ctx, client, &status);
     if (ctx->left_https) {
         ESP_LOGW(TAG, "Wi-Fi OTA refused: a redirect left https, from %s", from);
@@ -636,19 +636,10 @@ static void download(ota_ctx_t *ctx) {
     if (err != ESP_OK) {
         char failed[64];
         snprintf(failed, sizeof(failed), "could not connect: %s", esp_err_to_name(err));
-#if CONFIG_MUSE_WATCH_OTA
-        if (ctx->watch) snprintf(failed, sizeof(failed), "Could not reach the update server.");
-#endif
         stop_reason(ctx, msg, sizeof(msg), failed);
         goto done;
     }
     if (status != 200) {
-#if CONFIG_MUSE_WATCH_OTA
-        if (ctx->watch && status == 404) {
-            snprintf(msg, sizeof(msg), "No firmware found on this server.");
-            goto done;
-        }
-#endif
         snprintf(msg, sizeof(msg), "server answered HTTP %d", status);
         goto done;
     }
@@ -795,7 +786,20 @@ done:
     free(buf);
     if (result == OTA_RESULT_FAILED) ESP_LOGE(TAG, "%s, from %s", msg, from);
 #if CONFIG_MUSE_WATCH_OTA
-    if (ctx->watch && result != OTA_RESULT_SKIPPED) watch_result(result == OTA_RESULT_APPLIED, msg);
+    if (ctx->watch && result == OTA_RESULT_APPLIED) {
+        watch_result(true, NULL);
+    } else if (ctx->watch && result != OTA_RESULT_SKIPPED) {
+        // Keep transport and ESP-IDF diagnostics in the log.
+        const char *reason = "Couldn't install the update. Still on the current version.";
+        if (ctx->left_https) reason = "The server redirected to an insecure connection.";
+        else if (status == 404) reason = "No update published yet.";
+        else if (ctx->stop == OTA_STOP_STALLED || ctx->stop == OTA_STOP_DEADLINE) reason = "Download timed out.";
+        else if (status != 200) reason = "Can't reach the update server.";
+        else if (result == OTA_RESULT_REFUSED) reason = "This update doesn't match your watch.";
+        else if (ctx->stop == OTA_STOP_LOST || !target) reason = "Download interrupted. Check Wi-Fi.";
+        else if (!writing && written && err != ESP_OK) reason = "Update verification failed.";
+        watch_result(false, reason);
+    }
 #endif
     emit(ctx, result, msg, offered, running);
     if (result == OTA_RESULT_APPLIED) {

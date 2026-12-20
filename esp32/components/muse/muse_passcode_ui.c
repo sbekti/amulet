@@ -831,8 +831,7 @@ static void open_forgot(void)
     lv_obj_set_style_text_line_space(body, pitch - lv_font_get_line_height(s_f_small), 0);
     lv_obj_set_width(body, w);
     lv_label_set_long_mode(body, LV_LABEL_LONG_MODE_WRAP);
-    lv_label_set_text(body, "Reset pairing erases the passcode and this gadget's pairing. Then set it up again in the "
-                            "Muse app.");
+    lv_label_set_text(body, "This erases your passcode, pairing, networks, settings, apps, files and offline clips.");
     lv_obj_align(body, LV_ALIGN_TOP_MID, 0, G.list_top - muse_type_ink_top(s_f_small, 'H'));
     lv_obj_update_layout(body);
     int lines = (lv_obj_get_height(body) + pitch / 2) / pitch;

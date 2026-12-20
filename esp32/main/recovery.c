@@ -68,7 +68,7 @@ static int menu(const char *title, const char *detail, const char *const items[]
 static void info(const char *detail)
 {
     const char *items[] = {"Back"};
-    menu("DEVICE INFO", detail, items, 1);
+    menu("RECOVERY", detail, items, 1);
 }
 
 static bool confirm(const char *text, const char *action)
@@ -85,30 +85,32 @@ static void device_info(void)
     esp_ota_img_states_t state;
     esp_app_desc_t desc;
     const uint8_t *id = esp_app_get_description()->app_elf_sha256;
-    char text[200];
-    snprintf(text, sizeof(text), "%s  %02x%02x%02x%02x\nBattery %d%%  USB %s\nReset %.15s\n%s %s",
-             esp_ota_get_running_partition()->label, id[0], id[1], id[2], id[3], power.battery_pct,
+    char text[200], battery[12] = "--";
+    if (power.battery_pct >= 0) snprintf(battery, sizeof(battery), "%d%%", power.battery_pct);
+    snprintf(text, sizeof(text), "%s  %02x%02x%02x%02x\nBattery %s  USB %s\nReset %.15s\n%s %s",
+             esp_ota_get_running_partition()->label, id[0], id[1], id[2], id[3], battery,
              power.usb ? "on" : "off", reset_reason_name(esp_reset_reason()), other ? other->label : "-",
              other && esp_ota_get_state_partition(other, &state) == ESP_OK &&
              (state == ESP_OTA_IMG_ABORTED || state == ESP_OTA_IMG_INVALID) ? "rolled back" :
              other && esp_ota_get_partition_description(other, &desc) == ESP_OK ? "occupied" : "empty");
-    info(text);
+    const char *items[] = {"Back"};
+    menu("DEVICE INFO", text, items, 1);
 }
 
 static void reset_options(void)
 {
     const char *items[] = {"Back", "Reset Preferences", "Factory Reset"};
-    int choice = menu("RESET OPTIONS", "Choose a reset.", items, 3);
+    int choice = menu("RESET OPTIONS", "Factory reset erases\nall personal data.", items, 3);
     if (!choice) return;
     if (choice == 1) {
-        if (!confirm("Keep accounts, passcode,\napps, files and networks.", "Reset Preferences")) return;
+        if (!confirm("Keeps accounts, passcode,\napps, files and networks.", "Reset Preferences")) return;
         if (!watch_request_reset(WATCH_RESET_PREFS)) info("Reset failed.");
         return;
     }
 #if CONFIG_MUSE_BENCH_IMAGE
     info("Install or boot official\nfirmware before erasing.");
 #else
-    if (!confirm("Erase This Watch?\nDeletes all personal data\nand previous firmware.", "Continue")) return;
+    if (!confirm("Deletes your data, SDK\ntoken and previous\nfirmware.", "Continue")) return;
     paint("ERASE THIS WATCH?", "Hold KEY3 for 3 seconds.\nPWR cancels.", NULL, 0, -1);
     int64_t start = 0;
     for (;;) {
@@ -150,8 +152,8 @@ void watch_recovery(void)
             break;
         case 1:
             if (!*status.previous) info("No previous firmware.");
-            else if (confirm(status.previous_bench ? "Developer tools enabled.\nKeeps current data." :
-                             "Keeps current data.", "Boot Previous Firmware") && !watch_select_previous())
+            else if (confirm(status.previous_bench ? "Enables developer tools\nand USB commands.\nKeeps your data." :
+                             "Keeps your data.", "Boot Previous Firmware") && !watch_select_previous())
                 info("Firmware check failed.");
             break;
         case 2:
@@ -161,8 +163,8 @@ void watch_recovery(void)
             reset_options();
             break;
         case 4:
-            if (confirm("Enter USB download mode?\nUse a computer to flash.", "USB Recovery") &&
-                !muse_bootguard_usb_recovery()) info("Connect USB to a PC.");
+            if (confirm("Connect a computer to\ninstall firmware by USB.", "Enter USB Recovery") &&
+                !muse_bootguard_usb_recovery()) info("No USB host detected.\nCheck the cable.");
             break;
         case 5:
             if (board->power_off() != ESP_OK) info("Power off failed.");

@@ -152,7 +152,7 @@ void watch_boot(void)
         const esp_partition_t *other = esp_ota_get_next_update_partition(NULL);
         if (other && esp_ota_get_state_partition(other, &state) == ESP_OK &&
             (state == ESP_OTA_IMG_ABORTED || state == ESP_OTA_IMG_INVALID)) {
-            watch_result(false, "Startup checks failed. Restored working firmware.");
+            watch_result(false, "Update failed. Previous version restored.");
         }
     }
     if (!watch_trial()) watch_recovery();
@@ -164,12 +164,12 @@ bool watch_offer(bool install, const char *version, const uint8_t *sha, int64_t 
     bool bench = flags & MUSE_BOARD_DESC_F_BENCH;
     if (!watch_image(flags, version) || (bench && !s_custom) || bytes < 8192 ||
         bytes > 4 * 1024 * 1024 || bytes % 4096) {
-        watch_result(false, "Incompatible watch firmware.");
+        watch_result(false, "This update doesn't match your watch.");
         return false;
     }
     if (install && (memcmp(s_sha, sha, 32) || strcmp(s_status.version, version) ||
                     bytes != s_status.bytes || bench != s_status.bench)) {
-        watch_result(false, "The update changed. Check again.");
+        watch_result(false, "The update changed since your last check.");
         return false;
     }
     bool newer = memcmp(sha, running->app_elf_sha256, 32) &&
@@ -209,17 +209,17 @@ static void worker(void *arg)
     watch_action_t action = (watch_action_t)(uintptr_t)arg;
     bool gate = app_setup_gate_try();
     if (!gate || !ota_claim(OTA_OWNER_WIFI)) {
-        watch_result(false, "Watch busy. Try again.");
+        watch_result(false, "Watch busy. Wait a moment.");
     } else {
         muse_power_t power = muse_state_power();
         if (watch_trial()) {
-            watch_result(false, "Waiting for startup checks.");
+            watch_result(false, "The watch is still starting.");
         } else if (action == WATCH_PREVIOUS) {
             if (!watch_select_previous()) watch_result(false, "Previous firmware unavailable.");
         } else if (action == WATCH_ERASE || action == WATCH_RESET_PREFS) {
             if (!watch_request_reset(action)) watch_result(false, "Could not start reset.");
         } else if (!wifi_mgr_is_connected()) {
-            watch_result(false, "Connect to Wi-Fi first.");
+            watch_result(false, "Connect to Wi-Fi to update.");
         } else if (action == WATCH_INSTALL && !power.usb && power.battery_pct < 30) {
             watch_result(false, "Charge to 30% or connect USB.");
         } else {
@@ -253,7 +253,7 @@ bool watch_start(watch_action_t action)
         size_t n = strlen(server);
         snprintf(url, sizeof(url), "%s%s" ASSET, server, n && server[n - 1] == '/' ? "" : "/");
         if (!n || (action == WATCH_INSTALL && (custom != s_custom || strcmp(url, s_url)))) {
-            watch_result(false, n ? "Server changed. Check again." : "Set a server address first.");
+            watch_result(false, n ? "Update server changed." : "Enter a server address in Developer settings.");
             finish();
             return false;
         }

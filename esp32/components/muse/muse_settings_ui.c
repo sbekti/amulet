@@ -1432,6 +1432,9 @@ static void confirm_button(const char *title, const char *detail, const char *ac
     lv_obj_t *list;
     s_confirm_parent = s_current;
     s_confirm = page(s_tile, title, true, &list);
+#if CONFIG_MUSE_WATCH_UI
+    lv_obj_set_style_pad_hor(lv_obj_get_child(list, 0), muse_watch_px(6), 0);
+#endif
     if (detail) subtitle(list, detail);
 #if CONFIG_MUSE_WATCH_UI
     lv_obj_set_style_pad_bottom(list, muse_watch_px(12), 0);   /* a dialog fits its screen: nothing to scroll */
@@ -2311,7 +2314,7 @@ static void reset_pairing(lv_event_t *e)
 static void on_link_reset(lv_event_t *e)
 {
     (void)e;
-    confirm_action("Reset Pairing?", "Removes your account, Wi-Fi, settings, apps, files and offline clips.", "Reset", reset_pairing);
+    confirm_action("Reset Pairing?", "Clears pairing, Wi-Fi, passcode, settings, apps, files and clips.", "Reset", reset_pairing);
 }
 
 static void build_account(lv_obj_t *tile)
@@ -2348,7 +2351,7 @@ static void tick_muse(void)
 #if CONFIG_MUSE_WATCH_UI
     /* Paired: the link's state; else what to do. */
     strlcpy(link, T(!muse_link_vm_linked()            ? "Not paired"
-                    : muse_link_sdk_token_changed() ? "Pair again: the SDK token changed"
+                    : muse_link_sdk_token_changed() ? "SDK token changed. Pair again."
                                                     : muse_link_state_name(muse_link_state())), sizeof(link));
 #else
     const char *paired = !muse_link_vm_linked()    ? "not paired"
@@ -3548,7 +3551,7 @@ static void build_calibration(lv_obj_t *tile)
     button(list, "Clear Offsets", COLOR_DANGER, ask_clear_level, NULL);
 #else
     s_calibration = page(tile, "Motion", true, &list);
-    note(list, "Lay the watch face up on a flat surface. Hold still for a second.");
+    note(list, "Leave the watch face up on a level surface for one second.");
     button(list, "Calibrate", COLOR_ACCENT, calibrate, NULL);
     s_calibration_status = note(list, "");
     button(list, "Clear Offsets", COLOR_DANGER, ask_clear_level, NULL);
@@ -4195,13 +4198,14 @@ static void build_dev_page(lv_obj_t *tile)
 #if CONFIG_MUSE_WATCH_OTA
     s_custom_switch = switch_row(list, "Custom Update Server", watch_server_enabled(), custom_server);
     s_address_row = row(list, NULL, "Server Address", &s_address, edit_server, NULL);
+    lv_obj_set_style_text_font(s_address, muse_watch_font(MUSE_WATCH_BODY), 0);
     set_text(s_address, watch_server());
     lv_obj_set_hidden(s_address_row, !watch_server_enabled());
     s_server_note = note(list, "Enter the base URL without the filename.");
     lv_obj_set_hidden(s_server_note, !watch_server_enabled());
 #endif
     s_dev_heap = dev_row(list, "Free Memory");
-    s_dev_up = dev_row(list, "Up");
+    s_dev_up = dev_row(list, "Uptime");
     /* Tests: only when the gadget has one (Vibration with an actuator, Ask
      * Muse for an image with the device session's picture test). */
     bool vib = vib_caps(NULL), img = muse_link_image_test();
@@ -5089,7 +5093,7 @@ static void confirm_previous(lv_event_t *e)
     if (!*status.previous || watch_busy()) return;
     char detail[140];
     snprintf(detail, sizeof(detail), "%s\nKeeps your data.%s", status.previous,
-             status.previous_bench ? "\nEnables developer tools and USB commands." : "");
+             status.previous_bench ? "\nDeveloper build with USB commands." : "");
     confirm_button("Switch Version?", detail, "Restart", COLOR_ACCENT, boot_previous);
 }
 
@@ -5227,7 +5231,7 @@ static void confirm_erase(lv_event_t *e)
     lv_obj_t *list, *label;
     s_confirm_parent = s_current;
     s_confirm = page(s_tile, "Erase This Watch?", true, &list);
-    subtitle(list, "Deletes your data, SDK token and previous firmware.");
+    note(list, "Deletes your data, SDK token and previous firmware.");
     button(list, "Cancel", COLOR_TEXT, on_back, NULL);
     lv_obj_t *hold = button(list, "Hold to Erase (3 s)", COLOR_DANGER, NULL, &label);
     lv_obj_add_event_cb(hold, hold_erase, LV_EVENT_ALL, label);
