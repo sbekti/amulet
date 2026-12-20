@@ -72,6 +72,7 @@ bool muse_ui_volume_swiping(void);
 void muse_ui_show_volume_hint(int volume);
 
 #if CONFIG_MUSE_WATCH_UI && CONFIG_MUSE_BOARD_WAVESHARE_S3_216
+bool muse_ui_has_drawn(void);
 void muse_ui_power_menu_hold(bool held);
 void muse_ui_power_menu_close(void);
 bool muse_ui_power_menu_open(void);

@@ -784,6 +784,17 @@ static atomic_uint s_image_hide_ms;
 static lv_area_t s_image_area;
 static bool s_image_dirty;
 static bool s_ready;
+#if CONFIG_MUSE_WATCH_OTA
+static atomic_bool s_flushed;
+
+static void watch_flushed(lv_event_t *e)
+{
+    (void)e;
+    atomic_store(&s_flushed, true);
+}
+
+bool muse_ui_has_drawn(void) { return atomic_load(&s_flushed); }
+#endif
 /* The avatar face (muse_ui_face_bg_set): the picture under the home's
  * chrome in Pixel Muse's place. s_face_bg_buf is what LVGL draws (LVGL task
  * only); the next one waits in s_face_bg_next until the frame tick takes it. */
@@ -5222,14 +5233,14 @@ static void power_menu_tick(void)
         s_power_overlay = lv_obj_create(lv_layer_top());
         lv_obj_remove_style_all(s_power_overlay);
         lv_obj_set_size(s_power_overlay, s_w, s_h);
-        lv_obj_remove_flag(s_power_overlay, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_set_scrollable(s_power_overlay, false);
         lv_obj_set_style_bg_color(s_power_overlay, lv_color_black(), 0);
         lv_obj_set_style_bg_opa(s_power_overlay, LV_OPA_80, 0);
         lv_obj_add_event_cb(s_power_overlay, power_action, LV_EVENT_CLICKED, NULL);
         lv_obj_t *card = lv_obj_create(s_power_overlay);
         lv_obj_remove_style_all(card);
         lv_obj_set_size(card, lv_pct(90), LV_SIZE_CONTENT);
-        lv_obj_remove_flag(card, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_set_scrollable(card, false);
         lv_obj_set_flex_flow(card, LV_FLEX_FLOW_COLUMN);
         lv_obj_set_style_pad_row(card, muse_watch_px(8), 0);
         lv_obj_center(card);
@@ -5247,7 +5258,7 @@ static void power_menu_tick(void)
         snprintf(text, sizeof(text), "Force power off in %d s", seconds);
         if (strcmp(lv_label_get_text(s_power_hint), text)) lv_label_set_text(s_power_hint, text);
     } else {
-        lv_obj_add_flag(s_power_hint, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_hidden(s_power_hint, true);
         if (elapsed >= 12000) muse_ui_power_menu_close();
     }
 }
@@ -5663,6 +5674,9 @@ esp_err_t muse_ui_start(void)
 #if CONFIG_MUSE_MIRROR
     lv_indev_t *mirror_pointer = muse_mirror_start(disp);
     if (mirror_pointer) lv_indev_add_event_cb(mirror_pointer, on_any_press, LV_EVENT_PRESSED, mirror_pointer);
+#endif
+#if CONFIG_MUSE_WATCH_OTA
+    lv_display_add_event_cb(disp, watch_flushed, LV_EVENT_FLUSH_FINISH, NULL);
 #endif
     s_ready = true;
     muse_board->display_unlock();

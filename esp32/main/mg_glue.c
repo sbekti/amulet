@@ -50,6 +50,7 @@
 #include "muse_battery.h"
 #include "muse_board.h"
 #include "muse_home.h"
+#include "muse_glue.h"
 #include "muse_input.h"
 #include "muse_settings.h"
 #include "muse_spk_dsp.h"
@@ -567,9 +568,13 @@ bool mg_update_claim(bool take) {
 // own mark, the control session up (ota_verify_task), never at Bluetooth's
 // before it.
 static bool smp_keep_mark(void) {
+#if CONFIG_MUSE_WATCH_OTA
+    return muse_glue_watch_ready() && !ota_verify_recorded_for_running();
+#else
     if (noise_ctrl_is_connected()) return true;
     if (ota_verify_recorded_for_running()) return false;
     return muse_bootguard_is_healthy() && ble_server_ever_reachable();
+#endif
 }
 #endif
 #endif

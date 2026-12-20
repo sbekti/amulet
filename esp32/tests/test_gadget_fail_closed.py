@@ -59,7 +59,7 @@ class SetUpWithNoKeyFailsClosed(unittest.TestCase):
         decide = (ROOT / "main" / "setup_boot.h").read_text()
         self.assertIn("return have_wifi && !gadget_proof ? SETUP_BOOT_MARK_COMPLETE : SETUP_BOOT_CLEAR_PARTIAL;", decide)
         self.assertIn("atomic_load(&s_ota_pending_verify), wifi_skipped, GADGET_PROOF,", APP)
-        boot = APP[APP.index("    xTaskCreate(ota_verify_task, \"ota_verify\", 4096, NULL, 4, NULL);\n\n"):]
+        boot = APP[APP.index("    start_ota_verifier();\n\n"):]
         boot = boot[:boot.index("bool skip_boot_scan = false;")]
         boot.index('config_key_lookup_t proof_entry = GADGET_PROOF ? config_key_lookup("mg_proof_k") : CONFIG_KEY_FOUND;')
         boot.index("bool proof_key_gone = proof_entry == CONFIG_KEY_NOT_FOUND;")   # a read error never clears

@@ -203,9 +203,7 @@ static const char *HEARTBEAT_TAG = "link.heartbeat";
 #define PAIRING_CONFIRM_WINDOW_MS   (60 * 1000)
 #define PAIRING_CONFIRMED_IDLE_TIMEOUT_MS (120 * 1000)
 
-// OTA rollback: how long a freshly-installed (PENDING_VERIFY) image has to
-// reach the authenticated control WebSocket before the bootloader reverts it
-// (on every board; on the ESP-Mosaico, not for a Vibe Mode install).
+// Deadline for a freshly installed image to pass its startup checks.
 // An image that can't reach the control WS can't reach Muse at all, so
 // rolling back is correct.
 #define OTA_VERIFY_TIMEOUT_US (300LL * 1000000LL)
@@ -3081,6 +3079,9 @@ static bool commit_pending_image_on_this_stack(const char *reason) {
         return false;
     }
     if (!pending) return true;
+#if CONFIG_MUSE_WATCH_OTA
+    if (!muse_glue_watch_ready()) return false;
+#endif
     if (esp_ota_mark_app_valid_cancel_rollback() != ESP_OK) {
         ESP_LOGE(TAG, "could not mark the OTA image valid (%s)", reason);
         return false;
@@ -6681,20 +6682,27 @@ static void on_ws_control_status(const char *status) {
 // startup. Marking the running image valid (a) commits a PENDING_VERIFY image
 // so the bootloader stops trying to revert it, and (b) blesses a normal boot
 // so the running slot becomes a valid rollback target for the *next* OTA.
-// We gate validation on the control WS coming up: an image that can't reach
-// it can't reach Muse at all, so reverting is the way to keep the device
-// working.
+// A watch is usable offline. Settings, input and a displayed frame establish
+// local health. Other Link devices keep their authenticated session check.
 static void ota_verify_task(void *arg) {
     (void)arg;
     int64_t deadline = esp_timer_get_time() + OTA_VERIFY_TIMEOUT_US;
     while (esp_timer_get_time() < deadline) {
-        if (noise_ctrl_is_connected()) {
+#if CONFIG_MUSE_WATCH_OTA
+        bool ready = muse_glue_watch_ready();
+#else
+        bool ready = noise_ctrl_is_connected();
+#endif
+        if (ready) {
             if (esp_ota_mark_app_valid_cancel_rollback() == ESP_OK) {
                 atomic_store(&s_ota_pending_verify, false);
-                ESP_LOGI(TAG, "OTA image validated (control WS up)");
+                ESP_LOGI(TAG, "OTA image validated");
                 ota_verify_forget();
             } else {
                 ESP_LOGE(TAG, "esp_ota_mark_app_valid_cancel_rollback failed");
+#if CONFIG_MUSE_WATCH_OTA
+                if (atomic_load(&s_ota_pending_verify)) break;
+#endif
             }
             stack_monitor_record(NULL);
             vTaskDelete(NULL);
@@ -6715,11 +6723,21 @@ static void ota_verify_task(void *arg) {
         // Only returns when there is no valid partition to revert to.
         ESP_LOGE(TAG, "rollback failed: no valid partition to revert to");
     } else {
-        ESP_LOGW(TAG, "control WS did not come up within the OTA verify window");
+        ESP_LOGW(TAG, "OTA health check timed out");
     }
     if (gate) operation_gate_give();
     stack_monitor_record(NULL);
     vTaskDelete(NULL);
+}
+
+static void start_ota_verifier(void) {
+#if CONFIG_MUSE_WATCH_OTA
+    if (!atomic_load(&s_ota_pending_verify)) return;
+#endif
+    if (xTaskCreate(ota_verify_task, "ota_verify", 4096, NULL, 4, NULL) != pdPASS) {
+        ESP_LOGE(TAG, "cannot start firmware health check");
+        if (atomic_load(&s_ota_pending_verify)) esp_restart();
+    }
 }
 
 #if CONFIG_HOMEHUB_OTA_BOOT
@@ -7144,15 +7162,7 @@ void app_run(void) {
     ble_basic_register();
 #endif
 
-    // Arm OTA rollback verification. If the running image was just installed
-    // by an OTA update it boots as PENDING_VERIFY and must reach the control WS
-    // within OTA_VERIFY_TIMEOUT_US, else the bootloader reverts it on reboot.
-    // The one exception is the ESP-Mosaico in Vibe Mode: its Vibe Mode
-    // firmware installs apps itself and leaves them PENDING_VERIFY, and that
-    // is nothing to roll back (ota_installed_by_vibe_mode checks the board,
-    // the build and the flash layout). Every other PENDING_VERIFY image
-    // a Wi-Fi OTA installed is checked; a Bluetooth update's (MCUmgr SMP) is
-    // kept at SMP's own mark and never rolled back here.
+    // Arm OTA rollback verification.
     const esp_partition_t *running = esp_ota_get_running_partition();
     esp_ota_img_states_t ota_state;
     if (running && esp_ota_get_state_partition(running, &ota_state) == ESP_OK
@@ -7178,7 +7188,7 @@ void app_run(void) {
     if (!atomic_load(&s_ota_pending_verify)) {
         ota_verify_forget();   // an update that never booted
     }
-    xTaskCreate(ota_verify_task, "ota_verify", 4096, NULL, 4, NULL);
+    start_ota_verifier();
 
     // A setup marker that can't be read is neither set up nor unset: the boot holds the setup (boot_setup_reading()).
     bool setup_complete = boot_setup_reading() == CONFIG_SETUP_DONE;

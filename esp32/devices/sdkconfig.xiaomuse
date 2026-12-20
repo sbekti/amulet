@@ -80,3 +80,6 @@ CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=512
 # devices/sdkconfig.muse-hid's, whose phone bonds too: room for every bond's subscriptions.
 CONFIG_BT_NIMBLE_HOST_TASK_STACK_SIZE=8192
 CONFIG_BT_NIMBLE_MAX_CCCDS=40
+
+# A silent radio alone is not a crash. Keep the crash-loop guard and SAFE mode.
+CONFIG_MUSE_BOOTGUARD_BLE_REACHABLE=n

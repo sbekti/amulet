@@ -1234,3 +1234,10 @@ const char *muse_voice_call_device_id(void) {
 const char *muse_chat_node_id(void) {
     return identity_node_id();
 }
+
+#if CONFIG_MUSE_WATCH_OTA
+bool muse_glue_watch_ready(void)
+{
+    return s_ready && (xEventGroupGetBits(s_ready) & BIT_MUSE) && muse_ui_has_drawn();
+}
+#endif

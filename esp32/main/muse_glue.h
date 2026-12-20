@@ -33,3 +33,7 @@ void muse_glue_storage_ready(void);
 void muse_glue_link_ready(void);
 // The LED backend for Muse builds: Link's status, shown on the display.
 void muse_glue_led_state(led_state_t state);
+
+#if CONFIG_MUSE_WATCH_OTA
+bool muse_glue_watch_ready(void);
+#endif

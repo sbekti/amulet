@@ -560,7 +560,7 @@ int main(void) {
         # which is marked valid at once.
         app = (ROOT / "main/app.c").read_text()
         start = app.index("    // Arm OTA rollback verification.")
-        block = app[start : app.index("    xTaskCreate(ota_verify_task", start)]
+        block = app[start : app.index("    start_ota_verifier();", start)]
         with tempfile.TemporaryDirectory() as name:
             tmp = Path(name)
             (tmp / "sdkconfig.h").write_text("")
@@ -612,7 +612,7 @@ int main(void) {
         # and the health check never rolls it back; a Wi-Fi OTA's own still is.
         app = (ROOT / "main/app.c").read_text()
         start = app.index("    // Arm OTA rollback verification.")
-        block = app[start : app.index("    xTaskCreate(ota_verify_task", start)]
+        block = app[start : app.index("    start_ota_verifier();", start)]
         with tempfile.TemporaryDirectory() as name:
             tmp = Path(name)
             (tmp / "sdkconfig.h").write_text("#define CONFIG_MUSE_GADGET_BLE_SMP 1\n")
