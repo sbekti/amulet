@@ -5084,7 +5084,7 @@ static bool image_held_off(void)
  * volume card with the source under the level; on the compact and keys-only
  * faces (no volume card), the caption line, as their speaker key's "Speaker
  * on" / "Speaker off". muse_app.c wakes a dark panel for it. LVGL task. */
-static muse_vol_charm_t s_vol_watch;
+static muse_vol_watch_t s_vol_watch;
 
 static void volume_watch(void)
 {

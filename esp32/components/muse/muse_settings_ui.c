@@ -5109,6 +5109,7 @@ static void build_update(lv_obj_t *tile)
     lv_obj_set_style_pad_bottom(list, muse_charm_px(16), 0);
     s_update_note = wrapped(list, s_font_label, COLOR_TEXT, "");
     s_progress = lv_bar_create(list);
+    lv_obj_set_hidden(s_progress, true);
     lv_obj_set_size(s_progress, lv_pct(90), muse_charm_px(4));
     lv_obj_set_style_bg_color(s_progress, lv_color_hex(MUSE_CHARM_SURFACE_HIGH), LV_PART_MAIN);
     lv_obj_set_style_bg_color(s_progress, lv_color_hex(MUSE_CHARM_PRIMARY_DIM), LV_PART_INDICATOR);
@@ -5534,7 +5535,7 @@ static const char *const BENCH_PAGES[][2] = {
     { "home", NULL },          { "wifi", "wifi" },         { "muse", "muse" },   { "ble", "bluetooth" },
     { "bluetooth", "bluetooth" }, { "sound", "sound" },    { "sleep", "display" }, { "display", "display" },
     { "battery", "battery" },  { "talk", "talk" },         { "about", "about" }, { "developer", "developer" },
-    { "passcode", "passcode" }, { "watchface", "watchface" }, { "tests", "tests" }, { "vibration", "vibration" },
+    { "passcode", "passcode" }, { "homescreen", "homescreen" }, { "tests", "tests" }, { "vibration", "vibration" },
 #if CONFIG_MUSE_CHARM_UI
     { "datetime", "datetime" },
 #endif
@@ -5711,7 +5712,7 @@ void muse_settings_ui_open(const char *name)
     } pages[] = {
         { "sound", &SOUND }, { "display", &SLEEP }, { "talk", &TALK }, { "battery", &BATTERY },
         { "bluetooth", &BLE }, { "wifi", &WIFI }, { "muse", &MUSE }, { "about", &ABOUT }, { "developer", &DEV },
-        { "passcode", &PASS }, { "watchface", &FACE },
+        { "passcode", &PASS }, { "homescreen", &FACE },
 #if CONFIG_MUSE_CHARM_UI
         { "datetime", &DATE_TIME }, { "system", &SYSTEM }, { "microphone", &MIC },
 #endif
@@ -5807,7 +5808,7 @@ static lv_obj_t *named(const char *what)
     /* Settings > Passcode: the row, Turn on, the switch, Change, Lock and its two choices. */
     if (!strcmp(what, "passcode")) return s_home_pass;
     /* Settings > Home Screen: the row, Pixel Muse, the avatar face and its Size. */
-    if (!strcmp(what, "watchface")) return s_home_face;
+    if (!strcmp(what, "homescreen")) return s_home_face;
     if (!strcmp(what, "face.pixel")) return s_facep ? s_face_rows[0] : NULL;
     if (!strcmp(what, "face.avatar")) return s_facep ? s_face_rows[1] : NULL;
     if (!strcmp(what, "face.size")) return s_facep ? s_face_size : NULL;
@@ -5917,7 +5918,7 @@ const char *muse_settings_ui_page_name(void)
         { s_calibration, "motion" }, { s_apps_page, "apps" }, { s_account, "account" }, { s_usage, "usage" }, { s_sound, "sound" }, { s_sleep, "sleep" }, { s_battery, "battery" }, { s_confirm, "confirm" },
         { s_text, "text" }, { s_talk, "talk" }, { s_aboutp, "about" }, { s_dev, "developer" },
         { s_tests, "tests" }, { s_vib, "vibration" }, { s_passp, "passcode" }, { s_pass_lockp, "passcode_lock" },
-        { s_facep, "watchface" }, { s_proxy, "proxy" },
+        { s_facep, "homescreen" }, { s_proxy, "proxy" },
 #if CONFIG_MUSE_CHARM_UI
         { s_date_time, "datetime" }, { s_sync_from, "syncfrom" }, { s_zones, "timezone" }, { s_region, "cities" }, { s_picker, "picker" }, { s_system, "system" }, { s_micp, "microphone" },
 #if CONFIG_MUSE_CHARM_OTA

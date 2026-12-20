@@ -432,11 +432,11 @@ bool muse_bootguard_leave_safe(const char *why)
 typedef struct {
     bool (*key_down)(void);
     void (*cue)(void);
-} safe_charm_t;
+} safe_watch_t;
 
 static void safe_watch_task(void *arg)
 {
-    safe_charm_t w = *(safe_charm_t *)arg;
+    safe_watch_t w = *(safe_watch_t *)arg;
     free(arg);
     muse_bootguard_keys_t k = { 0 };
     ESP_LOGW(TAG, "SAFE mode: hold the talk key %d s to restart normally", MUSE_BOOTGUARD_SAFE_HOLD_MS / 1000);
@@ -505,7 +505,7 @@ void muse_bootguard_safe_watch(bool (*key_down)(void), void (*cue)(void))
     if (s_mode != MUSE_BOOT_SAFE || !key_down) {
         return;
     }
-    safe_charm_t *w = malloc(sizeof(*w));
+    safe_watch_t *w = malloc(sizeof(*w));
     if (!w) {
         ESP_LOGE(TAG, "SAFE mode: no memory for the key watch");
         return;

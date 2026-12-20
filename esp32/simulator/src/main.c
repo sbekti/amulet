@@ -100,7 +100,7 @@ static void usage(FILE *out, const char *argv0)
             "  avatar_face.pick=avatar|pixel  avatar_face.size=large|small (that page's state)\n"
             "  press=NAME         (a tap on a named control: about.fw, developer, dev.switch,\n"
             "                      dev.tests, tests.vibration, vib.pulse<MS>, vib.<preset>,\n"
-            "                      vib.stop, vib.minus, vib.plus, watchface, face.pixel,\n"
+            "                      vib.stop, vib.minus, vib.plus, homescreen, face.pixel,\n"
             "                      face.avatar, face.size, rot.0-rot.3, rot.confirm, link.reset)\n"
             "  hold=NAME          (a finger down on a named control, left down until stroke=up)\n"
             "  where=NAME         (where a named control is: @where NAME x,y)\n"

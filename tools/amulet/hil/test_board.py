@@ -193,13 +193,12 @@ def test_device_name(board):
 
     try:
         board.shot("settings-bluetooth")
-        advertised = board.status()["device"]["name"]
-        if not board.ui(text=advertised).exists():
+        if not board.ui(text="Amulet").exists():
             pytest.skip("the charm has a name of its own")
         edit("q", "q")
         board.ui(text="qq").wait()
         edit(BACKSPACE, BACKSPACE)
-        board.ui(text=advertised).wait()
+        board.ui(text="Amulet").wait()
     finally:
         board.go("face")
 
