@@ -58,6 +58,7 @@ class LinkOtaTest(unittest.TestCase):
              "-DLINK_FAKE_CUSTOM_CURRENT_TASK=1",
              "-I", str(include), "-I", str(ROOT / "tests/link_fakes"),
              "-I", str(ROOT / "main"), "-I", str(ROOT / "components/muse_image_id/include"),
+             "-I", str(ROOT / "components/muse"),
              *map(str, sources), "-o", str(binary)],
             capture_output=True, text=True,
         )
@@ -94,6 +95,7 @@ class LinkOtaTest(unittest.TestCase):
                    "#define CONFIG_HOMEHUB_BLE_PRODUCT_CODE \"W175\"\n"
                    "#define CONFIG_MUSE_BOARD_ID \"waveshare_s3_175c\"\n" if gadget else "")
                 + ("#define CONFIG_MUSE_GADGET_WIFI_OTA_SAME_BOARD 1\n" if gadget == "same-board" else "")
+                + ("#define CONFIG_MUSE_WATCH_OTA 1\n" if gadget == "watch" else "")
                 + ("" if gadget else "#define CONFIG_IDF_FIRMWARE_CHIP_ID 9\n")
                 + (f"#define LINK_MODEL_TEST 1\n#define MUSE_DEVICE_MODEL_HASH {model_hash(model)}\n"
                    if model else "")
@@ -105,9 +107,16 @@ class LinkOtaTest(unittest.TestCase):
                 "#define ESP_LOGW ESP_LOGI\n#define ESP_LOGE ESP_LOGI\n"
             )
             sources = [ROOT / "main/ota.c", ROOT / "tests/link_ota_harness.c"]
-            if gadget == "same-board" or (enabled and not gadget):   # a Home Link build checks the model
+            if gadget == "watch":
+                watch = (ROOT / "main/watch.c").read_text()
+                (tmp / "offer.inc").write_text("\n".join(function_source(watch, name) for name in
+                    ("static bool watch_image(", "bool watch_offer(", "void watch_progress(")))
+            if gadget in ("same-board", "watch") or (enabled and not gadget):
                 sources.append(ROOT / "components/muse_image_id/muse_image_id.c")
             return self.compile_and_run(sources, tmp)
+
+    def test_watch_check_and_install(self) -> None:
+        self.assertIn("OTA harness passed", self.harness(True, gadget="watch"))
 
     def test_ota_disabled_and_enabled(self) -> None:
         for enabled, dev, mosaico in (

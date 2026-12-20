@@ -121,6 +121,9 @@ bool config_get_str(const char *key, char *out, size_t cap) {
     return record[0] != '\0';
 }
 bool config_set_str(const char *key, const char *value) {
+#if CONFIG_MUSE_WATCH_OTA
+    if (!strcmp(key, "ota_previous")) return true;
+#endif
     assert(strcmp(key, "ota_verify") == 0);
     if (record_set_fails) return false;
     snprintf(record, sizeof(record), "%s", value);
@@ -173,7 +176,11 @@ int64_t esp_timer_get_time(void) { return now_us; }
 
 /* The image the server sends: a header naming `chip`, incoming's description
  * (version, ELF SHA-256) and a board description, or none; then filler. */
+#if CONFIG_MUSE_WATCH_OTA
+#define IMAGE_BYTES 8192
+#else
 #define IMAGE_BYTES 5000
+#endif
 static uint8_t image[IMAGE_BYTES];
 static const uint8_t *image_model;   /* the board description's device model (8 bytes), or none */
 static void make_image(uint16_t chip, const char *product, const char *board, uint8_t flags) {
@@ -1068,6 +1075,52 @@ static void check_link_model(void) {
 }
 #endif
 
+#if CONFIG_MUSE_WATCH_OTA
+#include "watch.h"
+#include "watch_version.h"
+static watch_status_t s_status;
+static bool s_custom;
+static uint8_t s_sha[32];
+#define portENTER_CRITICAL(lock) ((void)0)
+#define portEXIT_CRITICAL(lock) ((void)0)
+#define strlcpy(dst, src, cap) snprintf(dst, cap, "%s", src)
+#include "offer.inc"
+
+void watch_result(bool installed, const char *error) {
+    (void)error;
+    s_status.phase = installed ? WATCH_RESTARTING : WATCH_FAILED;
+}
+int64_t esp_http_client_get_content_length(esp_http_client_handle_t client) {
+    (void)client;
+    return IMAGE_BYTES;
+}
+static void watch_transfer(bool install) {
+    make_image(9, "W175", "waveshare_s3_175c", muse_board_desc.flags | MUSE_BOARD_DESC_F_BENCH);
+    serve((answer_t){ .status = 200 });
+    ota_watch_download("http://bench/firmware.bin", install);
+}
+static void check_watch(void) {
+    strcpy(incoming.version, "1.2.0+gdeadbeef");
+    incoming.app_elf_sha256[0] = 1;
+    watch_transfer(false);
+    assert(s_status.phase == WATCH_FAILED && begins == 0);  /* developer build on official channel */
+    s_custom = true;
+    watch_transfer(false);
+    assert(s_status.phase == WATCH_AVAILABLE && begins == 0);
+    incoming.app_elf_sha256[0]++;
+    watch_transfer(true);
+    assert(s_status.phase == WATCH_FAILED && begins == 0);  /* changed since check */
+    watch_transfer(false);
+    finish_result = ESP_FAIL;
+    watch_transfer(true);
+    assert(begins == 1 && finishes == 1 && !boots && !reboots && !record[0]);
+    finish_result = ESP_OK;
+    watch_transfer(false);
+    watch_transfer(true);
+    assert(s_status.percent == 100 && boots == 1 && reboots == 1 && record[0]);
+}
+#endif
+
 int main(void) {
 #if GADGET_REFUSES
     /* Refused at once: no task, no download, nothing written; logged. */
@@ -1079,6 +1132,9 @@ int main(void) {
     assert(strstr(last_detail, "unsupported"));
 #if CONFIG_HOMEHUB_OTA_ENABLED
     assert(!pending_task && opens == 0 && ota_owner() == OTA_OWNER_NONE);
+#if CONFIG_MUSE_WATCH_OTA
+    check_watch();
+#endif
 #endif
     ota_start("https://example.com/update.bin", false, NULL, NULL);
 #if CONFIG_HOMEHUB_OTA_BOOT
