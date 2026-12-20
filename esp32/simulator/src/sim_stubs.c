@@ -56,7 +56,7 @@ extern unsigned sim_stubs_settings_writes;
 static struct {
     int volume, mic_gain, sleep_s;
     bool sleep_never_charged;   /* Display > Sleep when charged: Never; Always by default */
-    bool ble_on, wifi_on, haptics, developer;
+    bool ble_on, wifi_on, haptics, developer, keep_unlocked;
     muse_talk_mode_t talk;
     int rotation;   /* Display > Rotation: clockwise quarter turns */
     bool clock_set, clock_24h;
@@ -143,6 +143,8 @@ void muse_settings_set_haptics(bool on) { s.haptics = on; sim_stubs_settings_wri
 unsigned sim_stubs_settings_writes;
 bool muse_settings_developer(void) { return s.developer; }
 void muse_settings_set_developer(bool on) { s.developer = on; sim_stubs_settings_writes++; printf("@developer %s\n", on ? "on" : "off"); }
+bool muse_settings_keep_unlocked(void) { return s.keep_unlocked; }
+void muse_settings_set_keep_unlocked(bool on) { s.keep_unlocked = on; sim_stubs_settings_writes++; }
 muse_talk_mode_t muse_settings_talk_mode(void) { return s.talk; }
 void muse_settings_set_talk_mode(muse_talk_mode_t mode) { s.talk = mode; sim_stubs_settings_writes++; }
 void muse_settings_server_host(char out[MUSE_HOST_MAX + 1]) { strcpy(out, "hatch.metaaivm.com"); }
@@ -296,6 +298,7 @@ esp_err_t muse_wifi_scan(void) { return ESP_OK; }
 int muse_wifi_scan_results(muse_wifi_ap_t *out, int max, uint32_t *gen) { (void)out; (void)max; if (gen) *gen = 0; return 0; }
 bool muse_wifi_scanning(void) { return false; }
 void muse_ble_forget_all(void) {}
+bool muse_ble_trusted_link(void) { return false; }   /* no phone pairs here */
 
 /* ---- Live call: the real muse_call.c over a client the scenario plays ---- */
 void mg_ble_live_call(bool start) { (void)start; }

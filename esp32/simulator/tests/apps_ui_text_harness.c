@@ -47,6 +47,7 @@ void muse_app_view_set_nav(muse_app_view_nav_fn fn) { (void)fn; }
 muse_link_state_t muse_link_state(void) { return (muse_link_state_t)0; }
 
 void muse_apps_ui_lock(void) {}
+const muse_type_t *muse_type(int s) { (void)s; return NULL; }   /* no test asks for the home screen's fonts */
 bool muse_apps_post(int type, int a, int b)
 {
     (void)type;
