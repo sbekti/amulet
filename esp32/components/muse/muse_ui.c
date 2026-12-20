@@ -5261,7 +5261,7 @@ static void power_menu_tick(void)
     if (atomic_load(&s_power_held)) {
         int seconds = elapsed < 4000 ? 4 - (int)(elapsed / 1000) : 0;
         char text[40];
-        snprintf(text, sizeof(text), "Force power off in %d s", seconds);
+        snprintf(text, sizeof(text), "Release now. Power off in %d s", seconds);
         if (strcmp(lv_label_get_text(s_power_hint), text)) lv_label_set_text(s_power_hint, text);
     } else {
         lv_obj_set_hidden(s_power_hint, true);

@@ -1268,7 +1268,8 @@ static lv_obj_t *s_rotation_row, *s_timeout_value, *s_rotation_value;
 static lv_obj_t *s_home_date, *s_date_time, *s_sync_from, *s_zones, *s_region, *s_picker, *s_system, *s_micp, *s_mic_row;
 #if CONFIG_MUSE_WATCH_OTA
 static lv_obj_t *s_update, *s_reset, *s_update_row, *s_reset_row;
-static lv_obj_t *s_check, *s_install, *s_previous, *s_update_note, *s_source;
+static lv_obj_t *s_check, *s_check_label, *s_install, *s_previous, *s_source;
+static lv_obj_t *s_update_note, *s_update_build, *s_progress;
 static lv_obj_t *s_custom_switch, *s_address_row, *s_address, *s_server_note, *s_reset_note;
 #endif
 #endif
@@ -1426,7 +1427,7 @@ static void on_nav(lv_event_t *e)
     open_page(lv_event_get_user_data(e));
 }
 
-static void confirm_action(const char *title, const char *detail, const char *action, lv_event_cb_t accept)
+static void confirm_button(const char *title, const char *detail, const char *action, uint32_t color, lv_event_cb_t accept)
 {
     lv_obj_t *list;
     s_confirm_parent = s_current;
@@ -1435,9 +1436,19 @@ static void confirm_action(const char *title, const char *detail, const char *ac
 #if CONFIG_MUSE_WATCH_UI
     lv_obj_set_style_pad_bottom(list, muse_watch_px(12), 0);   /* a dialog fits its screen: nothing to scroll */
 #endif
-    button(list, action, COLOR_DANGER, accept, NULL);
+    lv_obj_t *primary = button(list, action, color, accept, NULL);
+#if CONFIG_MUSE_WATCH_UI
+    if (color == COLOR_ACCENT) lv_obj_set_style_bg_color(primary, lv_color_hex(MUSE_WATCH_PRIMARY_CONTAINER), 0);
+#else
+    (void)primary;
+#endif
     button(list, "Cancel", COLOR_TEXT, on_back, NULL);   /* last, as people expect it in a stack */
     show(s_confirm);
+}
+
+static void confirm_action(const char *title, const char *detail, const char *action, lv_event_cb_t accept)
+{
+    confirm_button(title, detail, action, COLOR_DANGER, accept);
 }
 
 /* ---------- text entry ---------- */
@@ -1927,7 +1938,7 @@ static void on_proxy_save(lv_event_t *e) {
         return;
     }
     s_proxy_saving = muse_link_wifi_proxy_set(s_proxy_ssid, &s_proxy_edit);
-    set_text(s_proxy_status, s_proxy_saving ? "Saving..." : "Busy or network forgotten; try again");
+    set_text(s_proxy_status, s_proxy_saving ? "Saving..." : "Check the network and try again.");
 }
 
 static void on_wifi_proxy(lv_event_t *e) {
@@ -1944,7 +1955,7 @@ static void on_wifi_proxy(lv_event_t *e) {
     row(list, NULL, "Username", &s_proxy_user, on_proxy_field, (void *)2);
     row(list, NULL, "Password", &s_proxy_pass, on_proxy_field, (void *)3);
     button(list, "Save", COLOR_ACCENT, on_proxy_save, NULL);
-    s_proxy_status = note(list, "Cloud connections use this network's proxy. Local traffic stays direct.");
+    s_proxy_status = note(list, "Local connections bypass the proxy.");
     show(s_proxy);
 }
 
@@ -1965,7 +1976,7 @@ static void tick_proxy(void) {
         network_proxy_wipe(&check, sizeof(check));
         if (state != 1) {
             s_proxy_saving = false;
-            set_text(s_proxy_status, state == 0 ? "Saved" : "Save failed; try again");
+            set_text(s_proxy_status, state == 0 ? "Saved" : "Couldn't save. Try again.");
         }
     }
 }
@@ -2300,7 +2311,7 @@ static void reset_pairing(lv_event_t *e)
 static void on_link_reset(lv_event_t *e)
 {
     (void)e;
-    confirm_action("Reset Pairing?", "Deletes pairing, networks, settings, apps, files and offline clips.", "Reset", reset_pairing);
+    confirm_action("Reset Pairing?", "Removes your account, Wi-Fi, settings, apps, files and offline clips.", "Reset", reset_pairing);
 }
 
 static void build_account(lv_obj_t *tile)
@@ -2311,7 +2322,7 @@ static void build_account(lv_obj_t *tile)
     row(list, NULL, "VM ID", &s_muse_vm, on_muse_vm, NULL);
     row(list, NULL, "Device Token", &s_muse_token, on_muse_token, NULL);
     row(list, NULL, "SDK Token", &s_muse_sdk_token, on_muse_sdk_token, NULL);
-    note(list, "Pair with the Muse app to use your account; a device token here overrides it, and a long one is easier to send over Bluetooth. The VM ID picks one of your VMs. The SDK token is from gadgets.muse.ai; one set here replaces the firmware's. It shows as its length and the start of its SHA-256, never any of it. Reset pairing is on the Bluetooth page.");
+    note(list, "A device token overrides your paired account. Get an SDK token at gadgets.muse.ai.");
 }
 
 static const page_t ACCOUNT = { &s_account, build_account, &MUSE };
@@ -2459,7 +2470,7 @@ static void build_ble_page(lv_obj_t *tile)
     section(list, "Pairing");
     button(list, "Reset Pairing", COLOR_DANGER, on_link_reset, &s_link_reset_lbl);
     button(list, "Forget Paired Phones", COLOR_DANGER, ask_forget_phones, NULL);
-    note(list, "When on, Muse is visible to phones nearby. Set up Wi-Fi and your Muse account in the Muse app, or open tools/muse/ble_setup.html in Chrome, connect, and enter the code Muse shows to pair. Once set up, it takes Wi-Fi and account changes for 10 min after you turn it on.");
+    note(list, "Open the Muse app to pair. After pairing, turn on Phone Setup to change Wi-Fi or account settings within 10 minutes.");
 }
 
 static void tick_ble(void)
@@ -3080,7 +3091,7 @@ static void mic_rows(lv_obj_t *list)
     if (muse_board->epaper) {
         lv_obj_add_flag(meter, LV_OBJ_FLAG_HIDDEN);
     } else {
-        note(list, "Speak at arm's length: the bar should reach green without turning orange.");
+        note(list, "Speak at arm's length. Aim for green. Lower the gain if the bar turns orange.");
     }
     set_val(s_gain_val, "%d dB", muse_settings_mic_gain() / 3 * 3);
 }
@@ -3142,15 +3153,14 @@ static void build_sound_page(lv_obj_t *tile)
 
 #if CONFIG_MUSE_APP_SPEAKER
     switch_row(list, "Tap Sound", muse_settings_tap_sound(), on_tap_sound_sw);
-    note(list, "A soft mallet note when you tap a control, or press a button in an app.");
 #endif
 #if CONFIG_MUSE_WAKEWORD_ENABLE
     s_wake_sw = switch_row(list, "Wake Word", muse_wakeword_enabled(), on_wake_sw);
-    note(list, "Listens for \"Hey Muse\" so you can start a voice note without holding the talk button.");
+    note(list, "Say \"Hey Muse\" to start a voice note.");
 #endif
 #if CONFIG_MUSE_PHOTO_NOTES
     switch_row(list, "Photo with Voice Notes", muse_settings_photo_notes(), on_photo_sw);
-    note(list, "Holding the talk button also takes a photo, which goes to Muse with your voice note.");
+    note(list, "Hold the talk button to send a photo with your voice note.");
 #endif
     if (s_vol_val) set_val(s_vol_val, "%d%%", muse_settings_volume());
 }
@@ -3314,7 +3324,7 @@ static void on_rotation_choice(lv_event_t *e)
     static const char *const PHRASES[] = { "held upright", "turned 90\xc2\xb0 clockwise", "turned upside down",
                                            "turned 90\xc2\xb0 counterclockwise" };
     char prompt[128];
-    snprintf(prompt, sizeof(prompt), "Set up the screen for the watch %s? Confirming restarts the watch.", PHRASES[q]);
+    snprintf(prompt, sizeof(prompt), "Restart with the watch %s?", PHRASES[q]);
     /* A modal over the Display page, freed with it; the dim layer takes every touch outside the card,
      * and the screen's own overlays (the sleep cover, the passcode) stay above it. */
     s_rot_popup = lv_obj_create(s_rotation);
@@ -3390,10 +3400,9 @@ static void build_timeout(lv_obj_t *tile)
             s_chg_rows[i] = choice_row(list, CHARGED_NAMES[i], &s_chg_checks[i], on_charged_choice, (void *)(intptr_t)i);
         }
         note(list, muse_board->charged == MUSE_CHARGED_DONE
-                       ? "Never keeps a lit screen on from when the charger reports full until USB is unplugged."
-                       : "Never keeps a lit screen on while USB is in and the battery is at 90% or more.");
+                       ? "Choose Never to keep the screen on at full charge until you unplug."
+                       : "Choose Never to keep the screen on while plugged in at 90% or more.");
     }
-    note(list, "On USB the screen times out as on battery. Tap the screen, press a button or plug in USB to wake.");
 }
 
 static const page_t TIMEOUT = { &s_timeout, build_timeout, &SLEEP };
@@ -3539,7 +3548,7 @@ static void build_calibration(lv_obj_t *tile)
     button(list, "Clear Offsets", COLOR_DANGER, ask_clear_level, NULL);
 #else
     s_calibration = page(tile, "Motion", true, &list);
-    note(list, "Lay the screen face up on a level surface. Keep it still for one second.");
+    note(list, "Lay the watch face up on a flat surface. Hold still for a second.");
     button(list, "Calibrate", COLOR_ACCENT, calibrate, NULL);
     s_calibration_status = note(list, "");
     button(list, "Clear Offsets", COLOR_DANGER, ask_clear_level, NULL);
@@ -3559,9 +3568,7 @@ static void build_gestures(lv_obj_t *tile)
 #if CONFIG_MUSE_BOARD_WAVESHARE_S3_216
     row(list, NULL, "Calibrate Motion", NULL, on_nav, (void *)&CALIBRATION);
 #endif
-    note(list, "Lift to wake: lift and tilt the screen toward you. "
-               WATCH_OR("Flip to Mute", "Face-Down Quiet") " silences playback until you turn it back. "
-               "Motion controls use extra battery and cannot wake a powered-off device.");
+    note(list, "Turn the screen face up to restore sound. Motion controls use more battery.");
 #endif
 }
 
@@ -3725,7 +3732,7 @@ static void build_talk_page(lv_obj_t *tile)
     note(list, text);
     if (muse_board->buzz) {
         s_haptics_sw = switch_row(list, "Vibrate to Talk", muse_settings_haptics(), on_haptics_sw);
-        note(list, "A short buzz when Muse starts listening.");
+        note(list, "Buzzes when Muse starts listening.");
     }
     tick_talk();
 }
@@ -3865,8 +3872,7 @@ static void build_pass_page(lv_obj_t *tile)
         muse_settings_ui_card_fit(s_pass_change, s_list_w, 0);
     }
     switch_row(list, "Keep Unlocked Near iPhone", muse_settings_keep_unlocked(), on_keep_unlocked_sw);
-    note(list, "After you enter the passcode, the watch stays unlocked for up to 4 hours while your paired iPhone "
-               "is connected with the Muse app open. It locks 1 minute after the iPhone disconnects.");
+    note(list, "Keep the Muse app open. After you unlock the watch, it stays unlocked for up to 4 hours. It locks 1 minute after your iPhone disconnects.");
 }
 
 static void tick_pass(void)
@@ -3906,7 +3912,7 @@ static void build_pass_lock_page(lv_obj_t *tile)
 static lv_obj_t *s_about_fw, *s_about_id, *s_about_model, *s_about_note;
 static const char *about_hint(void)
 {
-    return muse_settings_developer() ? "Muse Gadgets. Developer mode is on." : "Muse Gadgets. Tap Firmware five times for developer mode.";
+    return muse_settings_developer() ? "Developer mode is on." : "Tap Firmware five times for developer settings.";
 }
 
 static void on_about_fw(lv_event_t *e);
@@ -3962,7 +3968,7 @@ static void build_usage(lv_obj_t *tile)
     s_batt_busy = info_row(list, "CPU Busy");
     s_batt_awake = note(list, "");
     button(list, LV_SYMBOL_REFRESH "  Start Over", COLOR_ACCENT, on_battery_reset, NULL);
-    note(list, "Measures from unplugging USB until it's plugged back in. The gauge moves in 1% steps, so give it a few hours. Chip asleep is time in light sleep; CPU busy is time a core was running a task.");
+    note(list, "Tracking starts when you unplug. Allow a few hours for a reliable estimate.");
 }
 
 static const page_t USAGE = { &s_usage, build_usage, &BATTERY };
@@ -4155,7 +4161,7 @@ static void server_done(const char *address)
 {
     if (watch_set_server(watch_server_enabled(), address)) {
         set_text(s_address, address);
-        set_text(s_server_note, "Only signed watch firmware is accepted.");
+        set_text(s_server_note, "Enter the base URL without the filename.");
     } else {
         set_text(s_server_note, watch_busy() ? "Update in progress." : "Enter an HTTP or HTTPS server address.");
     }
@@ -4176,6 +4182,7 @@ static void custom_server(lv_event_t *e)
         set_text(s_server_note, watch_busy() ? "Update in progress." : "Could not save server.");
     }
     lv_obj_set_hidden(s_address_row, !watch_server_enabled());
+    lv_obj_set_hidden(s_server_note, !watch_server_enabled() && !on);
 }
 #endif
 
@@ -4190,7 +4197,8 @@ static void build_dev_page(lv_obj_t *tile)
     s_address_row = row(list, NULL, "Server Address", &s_address, edit_server, NULL);
     set_text(s_address, watch_server());
     lv_obj_set_hidden(s_address_row, !watch_server_enabled());
-    s_server_note = note(list, "Only signed watch firmware is accepted.");
+    s_server_note = note(list, "Enter the base URL without the filename.");
+    lv_obj_set_hidden(s_server_note, !watch_server_enabled());
 #endif
     s_dev_heap = dev_row(list, "Free Memory");
     s_dev_up = dev_row(list, "Up");
@@ -4207,7 +4215,7 @@ static void build_dev_page(lv_obj_t *tile)
     }
     button(list, "Restart", COLOR_DANGER, on_restart_row, NULL);
 #if !CONFIG_MUSE_WATCH_OTA || CONFIG_MUSE_BENCH_IMAGE
-    note(list, "Bench tools: the USB console (>status, >face=, >call, >vib=) and tools/muse/snap.py.");
+    note(list, "USB console enabled. Connect only to a trusted computer.");
 #endif
 }
 
@@ -5060,10 +5068,10 @@ static void confirm_update(lv_event_t *e)
     watch_status_t status;
     watch_status(&status);
     if (status.phase != WATCH_AVAILABLE || watch_busy()) return;
-    const char *detail = status.bench ? "This build enables developer tools and USB commands." :
-                         strchr(esp_app_get_description()->version, '+') ? "Return to official firmware and remove developer tools." :
-                         "The watch will restart. Keep it powered on.";
-    confirm_action("Install Update?", detail, "Install", install_update);
+    const char *detail = status.bench ? "Enables developer tools and USB commands. The watch will restart." :
+                         strchr(esp_app_get_description()->version, '+') ? "Restarts on official firmware without developer tools." :
+                         "Keep the watch on until it restarts.";
+    confirm_button("Install Update?", detail, "Install", COLOR_ACCENT, install_update);
 }
 
 static void boot_previous(lv_event_t *e)
@@ -5082,21 +5090,30 @@ static void confirm_previous(lv_event_t *e)
     char detail[140];
     snprintf(detail, sizeof(detail), "%s\nKeeps your data.%s", status.previous,
              status.previous_bench ? "\nEnables developer tools and USB commands." : "");
-    confirm_action("Boot Previous?", detail, "Restart", boot_previous);
+    confirm_button("Switch Version?", detail, "Restart", COLOR_ACCENT, boot_previous);
 }
 
 static void build_update(lv_obj_t *tile)
 {
     lv_obj_t *list;
     s_update = page(tile, "Software Update", true, &list);
-    char current[64];
-    snprintf(current, sizeof(current), "Current\n%s", esp_app_get_description()->version);
-    note(list, current);
-    s_update_note = note(list, "");
-    s_install = button(list, "Download and Install", COLOR_ACCENT, confirm_update, NULL);
-    s_check = button(list, "Check for Update", COLOR_ACCENT, check_update, NULL);
-    s_previous = button(list, "Boot Previous Firmware", COLOR_TEXT, confirm_previous, NULL);
-    s_source = note(list, watch_server_enabled() ? watch_server() : "GitHub Releases");
+    lv_obj_set_style_pad_bottom(list, muse_watch_px(16), 0);
+    s_update_note = wrapped(list, s_font_label, COLOR_TEXT, "");
+    s_progress = lv_bar_create(list);
+    lv_obj_set_size(s_progress, lv_pct(90), muse_watch_px(4));
+    lv_obj_set_style_bg_color(s_progress, lv_color_hex(MUSE_WATCH_SURFACE_HIGH), LV_PART_MAIN);
+    lv_obj_set_style_bg_color(s_progress, lv_color_hex(MUSE_WATCH_PRIMARY_DIM), LV_PART_INDICATOR);
+    lv_obj_set_style_radius(s_progress, LV_RADIUS_CIRCLE, LV_PART_MAIN);
+    lv_obj_set_style_radius(s_progress, LV_RADIUS_CIRCLE, LV_PART_INDICATOR);
+    lv_obj_set_style_anim_duration(s_progress, 100, 0);
+    s_update_build = wrapped(list, s_font_value, COLOR_DIM, "");
+    lv_obj_set_style_pad_bottom(s_update_build, muse_watch_px(8), 0);
+    s_install = button(list, "Download & Install", COLOR_TEXT, confirm_update, NULL);
+    lv_obj_set_style_bg_color(s_install, lv_color_hex(MUSE_WATCH_PRIMARY_CONTAINER), 0);
+    s_check = button(list, "Check for Update", COLOR_ACCENT, check_update, &s_check_label);
+    s_previous = button(list, "Previous Version", COLOR_TEXT, confirm_previous, NULL);
+    s_source = note(list, watch_server_enabled() ? watch_server() : "");
+    lv_obj_set_style_pad_top(s_source, muse_watch_px(6), 0);
 }
 
 static void tick_update(void)
@@ -5105,32 +5122,52 @@ static void tick_update(void)
     watch_status(&status);
     bool busy = watch_busy();
     if (busy) lv_display_trigger_activity(NULL);
-    char buf[110];
-    const char *text = "";
+    bool writing = status.phase == WATCH_WRITING;
+    bool available = status.phase == WATCH_AVAILABLE;
+    char buf[48], build[72];
+    const char *version = esp_app_get_description()->version;
+    const char *text = "Installed version";
     switch (status.phase) {
     case WATCH_IDLE: break;
-    case WATCH_CHECKING: text = "Checking..."; break;
+    case WATCH_CHECKING: text = "Checking for updates..."; break;
     case WATCH_CURRENT: text = "Up to date"; break;
     case WATCH_AVAILABLE:
-        snprintf(buf, sizeof(buf), "%s%s\n%u KB", status.bench ? "Developer build\n" : "",
-                 status.version, (unsigned)(status.bytes / 1024));
-        text = buf;
+        text = status.bench ? "Developer build" : "Update available";
         break;
     case WATCH_WRITING:
         snprintf(buf, sizeof(buf), "Downloading %d%%", status.percent);
-        text = status.percent == 100 ? "Verifying firmware..." : buf;
+        text = status.percent == 100 ? "Verifying update..." : buf;
         break;
     case WATCH_RESTARTING: text = "Restarting..."; break;
     case WATCH_FAILED:
-        if (status.action != WATCH_ERASE && status.action != WATCH_RESET_PREFS) text = status.message;
+        if (status.action != WATCH_ERASE && status.action != WATCH_RESET_PREFS) {
+            text = status.message;
+            version = "";
+        }
         break;
     }
+    if (available || writing) {
+        unsigned tenths = (status.bytes + 50000) / 100000;
+        snprintf(build, sizeof(build), "%s   %u.%u MB", status.version, tenths / 10, tenths % 10);
+        version = build;
+    }
+    bool was_writing = !lv_obj_is_hidden(s_progress);
+    if (writing != was_writing) {
+        lv_obj_set_hidden(s_progress, !writing);
+        lv_obj_set_style_pad_top(s_update_note, writing ? muse_watch_px(38) : 0, 0);
+        lv_obj_set_style_pad_bottom(s_update_note, writing ? muse_watch_px(6) : 0, 0);
+        lv_obj_set_style_pad_top(s_update_build, writing ? muse_watch_px(6) : 0, 0);
+    }
+    if (writing && lv_bar_get_value(s_progress) != status.percent)
+        lv_bar_set_value(s_progress, status.percent, LV_ANIM_ON);
     set_text(s_update_note, text);
-    lv_obj_set_hidden(s_update_note, !*text);
-    lv_obj_set_hidden(s_install, busy || status.phase != WATCH_AVAILABLE);
+    set_text(s_update_build, version);
+    set_text(s_check_label, status.phase == WATCH_FAILED ? "Try Again" :
+             status.phase == WATCH_IDLE ? "Check for Update" : "Check Again");
+    lv_obj_set_hidden(s_install, busy || !available);
     lv_obj_set_hidden(s_check, busy);
     lv_obj_set_hidden(s_previous, busy || !*status.previous);
-    lv_obj_set_hidden(s_source, busy);
+    lv_obj_set_hidden(s_source, busy || !watch_server_enabled());
 }
 
 static void reset_preferences(lv_event_t *e)
@@ -5143,7 +5180,7 @@ static void reset_preferences(lv_event_t *e)
 static void confirm_preferences(lv_event_t *e)
 {
     (void)e;
-    if (!watch_busy()) confirm_action("Reset Preferences?", "Keeps accounts, passcode, networks, apps and files.",
+    if (!watch_busy()) confirm_action("Reset Preferences?", "Keeps your accounts, passcode, Wi-Fi, apps and files.",
                                       "Reset", reset_preferences);
 }
 
@@ -5185,12 +5222,12 @@ static void confirm_erase(lv_event_t *e)
     (void)e;
     if (watch_busy()) return;
 #if CONFIG_MUSE_BENCH_IMAGE
-    set_text(s_reset_note, "Install or boot official firmware before erasing.");
+    set_text(s_reset_note, "Switch to official firmware to erase this watch.");
 #else
     lv_obj_t *list, *label;
     s_confirm_parent = s_current;
     s_confirm = page(s_tile, "Erase This Watch?", true, &list);
-    subtitle(list, "Deletes all personal data, the SDK token and previous firmware.");
+    subtitle(list, "Deletes your data, SDK token and previous firmware.");
     button(list, "Cancel", COLOR_TEXT, on_back, NULL);
     lv_obj_t *hold = button(list, "Hold to Erase (3 s)", COLOR_DANGER, NULL, &label);
     lv_obj_add_event_cb(hold, hold_erase, LV_EVENT_ALL, label);
@@ -5223,7 +5260,7 @@ static void build_system(lv_obj_t *tile)
 #endif
     icon_row(list, MUSE_ICON_INFO, "About", &s_home_about, on_nav, (void *)&ABOUT);
 #if CONFIG_MUSE_WATCH_OTA
-    s_reset_row = row(list, NULL, "Reset Options", NULL, on_nav, (void *)&RESET_OPTIONS);
+    s_reset_row = row(list, LV_SYMBOL_TRASH, "Reset Options", NULL, on_nav, (void *)&RESET_OPTIONS);
 #endif
     if (muse_board->power_off) {
         icon_row(list, MUSE_ICON_POWER, "Power Off", &s_home_power, on_power_row, NULL);

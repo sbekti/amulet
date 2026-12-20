@@ -30,6 +30,6 @@ Back up flash privately. Check the board, partition table and active slot. An ol
 
 On a compatible dual-slot watch with rollback enabled, write the **signed** application to the active slot over USB. Keep NVS and the data partitions. The generated `flash_args` points to an unsigned intermediate. The older `xm build`, `xm flash` and `xm deploy` commands use a different profile and key.
 
-**Boot Previous Firmware** in Software Update requires a verified previous image. It keeps current user data. Keep data formats backward compatible. To enter recovery, hold the right KEY3 while powering on, then release it. BOOT moves up, KEY3 moves down and PWR selects. USB Recovery needs a computer. If the app cannot reach recovery, use the board's ROM download strap.
+**Previous Version** in Software Update requires a verified previous image. It keeps current user data. Keep data formats backward compatible. To enter recovery, hold the right KEY3 while powering on, then release it. BOOT moves up, KEY3 moves down and PWR selects. USB Recovery needs a computer. If the app cannot reach recovery, use the board's ROM download strap.
 
 **Reset Preferences** keeps accounts, networks, apps, files, calibration and the passcode. **Factory Reset** requires official firmware and a three-second hold. It erases user data, the SDK token and the other firmware slot. Keep power connected until the watch restarts. Provision the token again before pairing.
