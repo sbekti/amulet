@@ -18,7 +18,7 @@
 
 typedef enum { WIFI, BLUETOOTH, SPEAKER, BRIGHTNESS, SLEEP, LOCK, SETTINGS, POWER, BUTTONS } button_t;
 
-static lv_obj_t *s_buttons[BUTTONS], *s_battery, *s_hint;
+static lv_obj_t *s_buttons[BUTTONS], *s_hint;
 static int64_t s_power_armed_us;
 
 static void hint(const char *text)
@@ -86,26 +86,11 @@ static void on_button(lv_event_t *e)
     muse_quick_ui_refresh();
 }
 
-static void battery_line(void)
-{
-    char text[32];
-    muse_power_t p = muse_state_power();
-    if (p.battery_pct < 0) {
-        strlcpy(text, p.usb ? "USB power" : "", sizeof(text));
-    } else {
-        snprintf(text, sizeof(text), "%d%%%s", p.battery_pct, p.charging ? " \xC2\xB7 Charging" : "");
-    }
-    if (strcmp(lv_label_get_text(s_battery), text)) {
-        lv_label_set_text(s_battery, text);
-    }
-}
-
 void muse_quick_ui_refresh(void)
 {
-    if (!s_battery) {
+    if (!s_hint) {
         return;
     }
-    battery_line();
     muse_ble_status_t link;
     muse_ble_status(&link);
     bool wifi = muse_settings_wifi_on(), ble = link.state == MUSE_BLE_CONNECTED, speaker = muse_settings_speaker_on();
@@ -145,7 +130,7 @@ void muse_quick_ui_build(lv_obj_t *panel)
         [SLEEP] = MUSE_WATCH_ICON_BEDTIME,     [LOCK] = MUSE_WATCH_ICON_LOCK,
         [SETTINGS] = MUSE_WATCH_ICON_SETTINGS, [POWER] = MUSE_WATCH_ICON_POWER_SETTINGS_NEW,
     };
-    lv_obj_align(muse_watch_time(panel), LV_ALIGN_TOP_MID, 0, muse_watch_px(MUSE_WATCH_EDGE));   /* as in a list */
+    muse_watch_top_bar(panel);   /* the battery is the status bar's */
 
     int gap = muse_watch_px(8);
     lv_obj_t *column = lv_obj_create(panel);
@@ -156,12 +141,6 @@ void muse_quick_ui_build(lv_obj_t *panel)
     lv_obj_set_style_pad_row(column, gap, 0);
     lv_obj_remove_flag(column, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
     lv_obj_center(column);
-
-    s_battery = lv_label_create(column);
-    muse_watch_text(s_battery, MUSE_WATCH_TITLE);
-    lv_obj_set_style_text_color(s_battery, lv_color_hex(MUSE_WATCH_ON_SURFACE), 0);
-    lv_obj_set_style_min_height(s_battery, lv_font_get_line_height(muse_watch_font(MUSE_WATCH_TITLE)), 0);
-    lv_label_set_text(s_battery, "");
 
     lv_obj_t *grid = lv_obj_create(column);
     lv_obj_remove_style_all(grid);

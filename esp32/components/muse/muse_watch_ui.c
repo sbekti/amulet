@@ -7,11 +7,13 @@
 #include "muse_board.h"
 #include "muse_clock.h"
 #include "muse_icons.h"
+#include "muse_status_bar.h"
 #include "muse_type.h"
 #include "muse_watch_keys.h"
 
 #define REFERENCE_DP 240       /* the panel's short side, as a large watch */
 #define TITLE_PERMILLE 73      /* a header's own margins, so its text doesn't clip: 7.3 % more */
+#define EDGE 2                 /* PaddingDefaults.edgePadding: the scroll indicator's gap to the edge */
 #define TIME_COLOR 0xc6c6c6    /* OnBackground at luminance 80: the time, the indicator */
 #define TRACK_COLOR 0x303030   /* ... at 20: the indicator's track */
 #define INDICATOR_H 50         /* ScrollIndicator: its track, on a large screen */
@@ -214,13 +216,14 @@ static void on_time_deleted(lv_event_t *e)
     lv_timer_delete(lv_event_get_user_data(e));
 }
 
+#define TOP_BAND 33   /* dp: the top bar's band, the time and the status icons on its middle line */
+
 lv_obj_t *muse_watch_time(lv_obj_t *parent)
 {
     lv_obj_t *l = lv_label_create(parent);
     muse_watch_text(l, MUSE_WATCH_TIME);
     lv_obj_set_style_text_color(l, lv_color_hex(TIME_COLOR), 0);
     lv_obj_set_style_min_height(l, lv_font_get_line_height(muse_watch_font(MUSE_WATCH_TIME)), 0);
-    lv_obj_set_style_margin_top(l, muse_watch_px(MUSE_WATCH_EDGE), 0);
     lv_label_set_text(l, "");
     lv_timer_t *t = lv_timer_create(time_tick, 1000, l);
     time_tick(t);
@@ -253,7 +256,7 @@ static void add_indicator(lv_obj_t *parent, lv_obj_t *list)
     lv_obj_t *track = lv_obj_create(parent);
     lv_obj_remove_style_all(track);
     lv_obj_set_size(track, muse_watch_px(INDICATOR_W), muse_watch_px(INDICATOR_H));
-    lv_obj_align(track, LV_ALIGN_RIGHT_MID, -muse_watch_px(MUSE_WATCH_EDGE), 0);
+    lv_obj_align(track, LV_ALIGN_RIGHT_MID, -muse_watch_px(EDGE), 0);
     lv_obj_set_style_radius(track, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_bg_opa(track, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(track, lv_color_hex(TRACK_COLOR), 0);
@@ -270,6 +273,19 @@ static void add_indicator(lv_obj_t *parent, lv_obj_t *list)
     lv_obj_add_event_cb(list, on_list_scroll, LV_EVENT_LAYOUT_CHANGED, track);
 }
 
+int muse_watch_top_bar_mid(void)
+{
+    return muse_watch_px(TOP_BAND) / 2;
+}
+
+void muse_watch_top_bar(lv_obj_t *parent)
+{
+    int mid = muse_watch_top_bar_mid();
+    lv_obj_align(muse_watch_time(parent), LV_ALIGN_TOP_LEFT, muse_watch_px(MUSE_WATCH_INSET_SIDE),
+                 mid - lv_font_get_line_height(muse_watch_font(MUSE_WATCH_TIME)) / 2);
+    muse_status_bar_create(parent, mid);
+}
+
 int muse_watch_list_width(void)
 {
     /* The scrolling column fits three draw bands on the 480 px panel. */
@@ -281,7 +297,6 @@ lv_obj_t *muse_watch_list(lv_obj_t *parent)
     lv_obj_t *list = lv_obj_create(parent);
     lv_obj_remove_style_all(list);
     int gap = muse_watch_px(4);
-    int band = muse_watch_px(33);   /* the time's, at the top */
     int top = muse_watch_px(28);    /* the list's: its header's capitals 8 dp under the time's digits */
     int width = muse_watch_list_width();
     int margin = (muse_board->width - width) / 2;
@@ -294,8 +309,7 @@ lv_obj_t *muse_watch_list(lv_obj_t *parent)
     lv_obj_set_flex_align(list, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_scroll_dir(list, LV_DIR_VER);
     lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_OFF);
-    lv_obj_align(muse_watch_time(parent), LV_ALIGN_TOP_MID, 0,
-                 (band - lv_font_get_line_height(muse_watch_font(MUSE_WATCH_TIME))) / 2);
+    muse_watch_top_bar(parent);
     add_indicator(parent, list);
     return list;
 }

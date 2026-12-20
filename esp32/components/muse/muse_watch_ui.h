@@ -23,7 +23,6 @@
 #define MUSE_WATCH_ICON_LARGE 32   /* an app's */
 #define MUSE_WATCH_ICON_SPACING 6
 #define MUSE_WATCH_ICON_TOGGLE 48   /* IconToggleButton: its diameter */
-#define MUSE_WATCH_EDGE 2           /* the gap of the time and the scroll indicator to the screen's edge */
 #define MUSE_WATCH_INSET_TOP 12     /* the face's time and status icons: clear of a rounded panel's corners */
 #define MUSE_WATCH_INSET_SIDE 16
 
@@ -123,6 +122,10 @@ int muse_watch_list_width(void);
 lv_obj_t *muse_watch_list(lv_obj_t *parent);
 /* The time at the top of a screen (TimeText), kept current. */
 lv_obj_t *muse_watch_time(lv_obj_t *parent);
+/* Every screen's top bar, as iOS's: the time at the top left and the status bar (muse_status_bar.h) at the top
+ * right, both on one line, its y muse_watch_top_bar_mid(). */
+void muse_watch_top_bar(lv_obj_t *parent);
+int muse_watch_top_bar_mid(void);
 /* The list's header, its first item after the time: put its text in it. */
 lv_obj_t *muse_watch_header(lv_obj_t *list);
 /* A section's header in the list (ListSubHeader), start-aligned: put its text in it. */

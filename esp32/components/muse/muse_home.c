@@ -991,7 +991,7 @@ void muse_home_build(lv_obj_t *face, const muse_home_geom_t *g)
     int inset = muse_watch_px(MUSE_WATCH_INSET_TOP), side = muse_watch_px(MUSE_WATCH_INSET_SIDE);
     int lift = g->time_top - inset;
     lv_align_t align = LV_ALIGN_TOP_LEFT;
-    muse_status_bar_build(s_root, inset);
+    muse_status_bar_create(s_root, muse_watch_top_bar_mid());   /* where every screen has it */
 #else
     int lift = 0, side = 0;
     lv_align_t align = LV_ALIGN_TOP_MID;
@@ -1316,9 +1316,7 @@ void muse_home_tick(const muse_home_state_t *st)
     if (s_press.down && !s_talks) {
         hold_release();
     }
-#if CONFIG_MUSE_WATCH_UI
-    muse_status_bar_tick();
-#else
+#if !CONFIG_MUSE_WATCH_UI   /* the status bar keeps itself up to date */
     tick_battery();
     top_tick();
 #endif
