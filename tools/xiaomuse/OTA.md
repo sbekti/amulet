@@ -1,6 +1,6 @@
 # Watch firmware
 
-This flow targets the Waveshare S3 AMOLED 2.16 with the 16 MiB Muse partition table. Open **Settings → System → Software Update** on Wi-Fi. Check first, then choose **Download and Install**. Connect USB or charge to 30% before installing.
+This flow targets the Waveshare S3 AMOLED 2.16 with the 16 MiB Muse partition table. Open **Settings → System → Software Update** on Wi-Fi. Check first, then choose **Download & Install**. Connect USB or charge to 30% before installing.
 
 Checks read the image description and close the connection. Installation checks the version, size, board and ELF identity again. ESP-IDF verifies the signature in the inactive slot before activation. A failed download can cost the previous slot. The running image stays bootable.
 
