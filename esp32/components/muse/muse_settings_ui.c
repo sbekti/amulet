@@ -2375,8 +2375,11 @@ static const char *const SYNC_NAMES[MUSE_CLOCK_SYNC_COUNT] = { "NTP and Phone", 
 static lv_obj_t *s_auto_time_sw, *s_auto_time_val, *s_sync_row, *s_sync_val, *s_sync_checks[MUSE_CLOCK_SYNC_COUNT];
 static lv_obj_t *s_date_row, *s_date_val, *s_time_row, *s_time_val, *s_zone_val;
 static lv_obj_t *s_hours_sw, *s_auto_zone_sw, *s_auto_zone_val, *s_utc_check;
-static lv_obj_t *s_region_vals[8], *s_city_checks[32];
-static int s_region_first[8], s_regions;   /* each region's first zone in MUSE_TZ */
+/* Room for muse_tz.c's regions and the zones of its largest one; past either, the rest are left off the page. */
+#define MAX_REGIONS 8
+#define MAX_CITIES 32
+static lv_obj_t *s_region_vals[MAX_REGIONS], *s_city_checks[MAX_CITIES];
+static int s_region_first[MAX_REGIONS], s_regions;   /* each region's first zone in MUSE_TZ */
 static int s_region_shown;                 /* the one on the cities' page */
 static lv_obj_t *s_pickers[3], *s_picker_title;
 
@@ -2571,7 +2574,7 @@ static void build_zones(lv_obj_t *tile)
     s_auto_zone_val = second_line(lv_obj_get_parent(s_auto_zone_sw));
     int utc = muse_tz_find("Etc/UTC");
     s_regions = 0;
-    for (int z = 0; z < MUSE_TZ_COUNT; z++) {
+    for (int z = 0; z < MUSE_TZ_COUNT && s_regions < MAX_REGIONS; z++) {
         if (z != utc && (z == 0 || !same_region(z, z - 1))) {
             s_region_first[s_regions] = z;
             row(list, NULL, region_name(z), &s_region_vals[s_regions], on_region, (void *)(intptr_t)s_regions);
@@ -2609,12 +2612,18 @@ static void tick_zones(void)
 
 static const page_t ZONES = { &s_zones, build_zones, &DATE_TIME };
 
+/* A zone on the shown region's page: in that region, and within the checks' room. */
+static bool on_region_page(int z)
+{
+    return z < MUSE_TZ_COUNT && z - s_region_shown < MAX_CITIES && same_region(z, s_region_shown);
+}
+
 static void build_region(lv_obj_t *tile)
 {
     lv_obj_t *list;
     s_region = page(tile, region_name(s_region_shown), true, &list);
     int64_t now = utc_now();
-    for (int z = s_region_shown; z < MUSE_TZ_COUNT && same_region(z, s_region_shown); z++) {
+    for (int z = s_region_shown; on_region_page(z); z++) {
         char text[40];
         muse_tz_city(z, text, sizeof(text));
         lv_obj_t *c = choice_row(list, text, &s_city_checks[z - s_region_shown], on_city, (void *)(intptr_t)z);
@@ -2625,7 +2634,7 @@ static void build_region(lv_obj_t *tile)
 
 static void tick_region(void)
 {
-    for (int z = s_region_shown; z < MUSE_TZ_COUNT && same_region(z, s_region_shown); z++) {
+    for (int z = s_region_shown; on_region_page(z); z++) {
         set_check(s_city_checks[z - s_region_shown], z == muse_clock_zone());
     }
 }
