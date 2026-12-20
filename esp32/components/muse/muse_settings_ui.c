@@ -857,6 +857,11 @@ static lv_obj_t *stacked_row(lv_obj_t *list, const char *icon, bool img, muse_ic
     lv_obj_set_style_pad_row(col, 2, 0);
     lv_obj_t *t = label(col, stacked_font(false), COLOR_TEXT, text);
     wraps(t, lv_pct(100));
+#if CONFIG_MUSE_WATCH_UI
+    if (cb && !value_out && !watch && !icon && !img) {
+        lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_CENTER, 0);
+    }
+#endif
     /* "Other Network..." too long for its line: the line breaks at its last space, not inside the "..." (a '.' is
      * a place LVGL may break). */
     const char *shown = lv_label_get_text(t);
@@ -2169,7 +2174,11 @@ static void build_add(lv_obj_t *tile)
     s_wifi_list = column(list);
     s_shown_scan_gen = UINT32_MAX;
     s_wifi_scan_btn = button(list, "Scan Again", COLOR_ACCENT, on_wifi_scan, &s_wifi_scan_lbl);
+#if CONFIG_MUSE_WATCH_UI
+    button(list, "Other Network", COLOR_TEXT, on_wifi_other, NULL);
+#else
     row(list, LV_SYMBOL_EDIT, "Other Network...", NULL, on_wifi_other, NULL);
+#endif
     muse_wifi_scan();
 }
 

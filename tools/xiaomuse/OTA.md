@@ -30,14 +30,14 @@ Back up flash privately. Check the board, partition table and active slot. An ol
 
 On a compatible dual-slot watch with rollback enabled, write the **signed** application to the active slot over USB. Keep NVS and the data partitions. The generated `flash_args` points to an unsigned intermediate. The older `xm build`, `xm flash` and `xm deploy` commands use a different profile and key.
 
-**Previous Version** in Software Update requires a verified previous image. It keeps current user data. Keep data formats backward compatible. To enter recovery, hold the right KEY3 while powering on, then release it. BOOT moves up, KEY3 moves down and PWR selects. USB Recovery needs a computer. If the app cannot reach recovery, use the board's ROM download strap.
+**Previous Version** in Software Update requires a verified previous image. It keeps current user data. Keep data formats backward compatible. To enter recovery, hold the right button while powering on, then release it. Left moves up, middle selects and right moves down. USB Recovery needs a computer. If the app cannot reach recovery, use the board's ROM download strap.
 
 ### Check recovery without changing firmware
 
-1. On a confirmed build, open **Settings → System → Restart**. Confirm **Restart** and immediately hold KEY3 (top right) through startup.
-2. Release KEY3 when **RECOVERY MENU** appears. Use the buttons here. Touch is disabled.
-3. Press KEY3 twice to highlight **Device Info**, then press PWR. Check the running slot and battery. Press PWR again for **Back**.
-4. With **Boot Current Firmware** highlighted, press PWR. The watch should restart into the same version.
+1. On a confirmed build, open **Settings → System → Restart**. Confirm **Restart** and immediately hold the top right button through startup.
+2. Release it when **RECOVERY MENU** appears. Use the buttons here. Touch is disabled.
+3. Press right twice to highlight **Device Info**, then press middle. Check the running slot and battery. Press middle again for **Back**.
+4. With **Boot Current Firmware** highlighted, press middle. The watch should restart into the same version.
 
 ### Reset options
 

@@ -14,19 +14,22 @@
 
 static const muse_board_t *board;
 
-static void line(int y, const char *text, bool inverse)
+static lv_obj_t *line(int y, const char *text, bool inverse)
 {
     lv_obj_t *label = lv_label_create(lv_screen_active());
     lv_obj_set_pos(label, 32, y);
     lv_obj_set_width(label, 416);
-    lv_obj_set_style_text_font(label, &lv_font_unscii_16, 0);
-    lv_obj_set_style_pad_all(label, 6, 0);
+    lv_obj_set_style_text_font(label, &lv_font_montserrat_20, 0);
+    lv_obj_set_style_pad_hor(label, 6, 0);
+    lv_obj_set_style_pad_ver(label, 4, 0);
+    lv_obj_set_style_text_line_space(label, 0, 0);
     lv_obj_set_style_text_color(label, lv_color_hex(inverse ? 0x000088 : 0xffffff), 0);
     if (inverse) {
         lv_obj_set_style_bg_color(label, lv_color_hex(0xdddddd), 0);
         lv_obj_set_style_bg_opa(label, LV_OPA_COVER, 0);
     }
     lv_label_set_text(label, text);
+    return label;
 }
 
 static void paint(const char *title, const char *detail, const char *const items[], int count, int selected)
@@ -36,10 +39,10 @@ static void paint(const char *title, const char *detail, const char *const items
     lv_obj_clean(screen);
     lv_obj_set_style_bg_color(screen, lv_color_hex(0x000088), 0);
     line(32, title, true);
-    line(74, detail, false);
+    line(70, detail, false);
     for (int i = 0; i < count; i++) line(172 + i * 36, items[i], selected == i);
-    line(394, "-------------------------", false);
-    line(416, "BOOT ^  KEY3 v  PWR Enter", false);
+    lv_obj_t *keys = line(410, "Left " LV_SYMBOL_UP "      Middle OK      Right " LV_SYMBOL_DOWN, false);
+    lv_obj_set_style_text_align(keys, LV_TEXT_ALIGN_CENTER, 0);
     board->display_unlock();
 }
 
@@ -111,7 +114,7 @@ static void reset_options(void)
     info("Install or boot official\nfirmware before erasing.");
 #else
     if (!confirm("Deletes your data, SDK\ntoken and previous\nfirmware.", "Continue")) return;
-    paint("ERASE THIS WATCH?", "Hold KEY3 for 3 seconds.\nPWR cancels.", NULL, 0, -1);
+    paint("ERASE THIS WATCH?", "Hold Right for 3 seconds.\nMiddle cancels.", NULL, 0, -1);
     int64_t start = 0;
     for (;;) {
         unsigned edges = buttons();
@@ -136,7 +139,7 @@ void watch_recovery(void)
     watch_status_t status;
     watch_status(&status);
     char detail[120];
-    snprintf(detail, sizeof(detail), "Current  %s\nPrevious %s", esp_app_get_description()->version,
+    snprintf(detail, sizeof(detail), "Current  %s\nPrevious  %s", esp_app_get_description()->version,
              *status.previous ? status.previous : "unavailable");
     const char *items[] = {"Boot Current Firmware", "Boot Previous Firmware", "Device Info",
                            "Reset Options", "USB Recovery", "Power Off"};
