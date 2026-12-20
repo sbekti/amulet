@@ -166,8 +166,8 @@ lv_obj_t *muse_charm_slider(lv_obj_t *list, int lo, int hi, int value, int steps
 void muse_charm_button_enable(lv_obj_t *button, bool enabled);
 /* Wear's TimePicker and DatePicker: columns side by side, the options above and below the chosen ones fading out.
  * muse_charm_pickers() is their row; the caller places it and adds the columns, each an lv_roller, and the
- * separators. The column last touched is the active one, in full colour, and changed (if set) is called with it. */
-lv_obj_t *muse_charm_pickers(lv_obj_t *parent, int height_dp, void (*changed)(lv_obj_t *picker));
+ * separators. The row sends LV_EVENT_VALUE_CHANGED with the newly active roller as the parameter. */
+lv_obj_t *muse_charm_pickers(lv_obj_t *parent, int height_dp);
 lv_obj_t *muse_charm_picker(lv_obj_t *pickers, const char *options, bool repeat);
 void muse_charm_picker_separator(lv_obj_t *pickers, const char *text);
 void muse_charm_picker_activate(lv_obj_t *picker);

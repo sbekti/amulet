@@ -47,13 +47,13 @@ int muse_charm_px(int dp)
 
 /* ---- Type (TypeScaleTokens: Roboto Flex; sizes in sp, 1 sp = 1 dp) ---- */
 
-LV_FONT_DECLARE(muse_font_charm_title_480);
-LV_FONT_DECLARE(muse_font_charm_label_480);
-LV_FONT_DECLARE(muse_font_charm_secondary_480);
-LV_FONT_DECLARE(muse_font_charm_time_480);
-LV_FONT_DECLARE(muse_font_charm_subtitle_480);
-LV_FONT_DECLARE(muse_font_charm_picker_480);
-LV_FONT_DECLARE(muse_font_charm_body_480);
+LV_FONT_DECLARE(muse_font_charm_title_480)
+LV_FONT_DECLARE(muse_font_charm_label_480)
+LV_FONT_DECLARE(muse_font_charm_secondary_480)
+LV_FONT_DECLARE(muse_font_charm_time_480)
+LV_FONT_DECLARE(muse_font_charm_subtitle_480)
+LV_FONT_DECLARE(muse_font_charm_picker_480)
+LV_FONT_DECLARE(muse_font_charm_body_480)
 
 static const struct {
     const lv_font_t *font, *symbols;
@@ -91,15 +91,15 @@ void muse_charm_text(lv_obj_t *label, muse_charm_text_t text)
 
 /* ---- Icons ---- */
 
-LV_FONT_DECLARE(muse_font_charm_icons_480);
-LV_FONT_DECLARE(muse_font_charm_icons_button_480);
+LV_FONT_DECLARE(muse_font_charm_icons_480)
+LV_FONT_DECLARE(muse_font_charm_icons_button_480)
 
 const lv_font_t *muse_charm_icon_font(void)
 {
     return &muse_font_charm_icons_480;
 }
 
-LV_FONT_DECLARE(muse_font_charm_icons_status_480);
+LV_FONT_DECLARE(muse_font_charm_icons_status_480)
 
 const lv_font_t *muse_charm_status_font(void)
 {
@@ -894,7 +894,7 @@ static void on_picker_pressed(lv_event_t *e)
     muse_charm_picker_activate(lv_event_get_current_target(e));
 }
 
-lv_obj_t *muse_charm_pickers(lv_obj_t *parent, int height_dp, void (*changed)(lv_obj_t *picker))
+lv_obj_t *muse_charm_pickers(lv_obj_t *parent, int height_dp)
 {
     lv_obj_t *row = lv_obj_create(parent);
     lv_obj_remove_style_all(row);
@@ -902,7 +902,6 @@ lv_obj_t *muse_charm_pickers(lv_obj_t *parent, int height_dp, void (*changed)(lv
     lv_obj_set_size(row, LV_SIZE_CONTENT, muse_charm_px(height_dp));
     lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(row, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_user_data(row, (void *)changed);
     lv_obj_add_event_cb(row, on_pickers_draw, LV_EVENT_DRAW_POST_END, NULL);
     return row;
 }
@@ -948,10 +947,7 @@ void muse_charm_picker_activate(lv_obj_t *picker)
             lv_obj_set_style_text_color(c, color, LV_PART_SELECTED);
         }
     }
-    void (*changed)(lv_obj_t *) = (void (*)(lv_obj_t *))lv_obj_get_user_data(row);
-    if (changed) {
-        changed(picker);
-    }
+    lv_obj_send_event(row, LV_EVENT_VALUE_CHANGED, picker);
 }
 
 lv_obj_t *muse_charm_confirm_button(lv_obj_t *parent)

@@ -2798,8 +2798,9 @@ static const page_t REGION = { &s_region, build_region, &ZONES };
 
 static const char *const *s_picker_names;   /* s_pickers' */
 
-static void on_picker_active(lv_obj_t *picker)
+static void on_picker_active(lv_event_t *e)
 {
+    lv_obj_t *picker = lv_event_get_param(e);
     for (int i = 0; i < 3; i++) {
         if (s_pickers[i] == picker) {
             set_text(s_picker_title, s_picker_names[i]);
@@ -2820,7 +2821,8 @@ static lv_obj_t *picker_page(lv_obj_t *tile, const char *const *names, lv_event_
     s_picker_title = label(s_picker, s_font_title, MUSE_CHARM_PRIMARY, "");
     int line = lv_font_get_line_height(muse_charm_font(MUSE_CHARM_TITLE));
     lv_obj_align(s_picker_title, LV_ALIGN_TOP_MID, 0, muse_charm_px(PICKER_TITLE_Y) + (muse_charm_px(PICKER_TITLE_H) - line) / 2);
-    lv_obj_t *row = muse_charm_pickers(s_picker, PICKERS_H, on_picker_active);
+    lv_obj_t *row = muse_charm_pickers(s_picker, PICKERS_H);
+    lv_obj_add_event_cb(row, on_picker_active, LV_EVENT_VALUE_CHANGED, NULL);
     lv_obj_align(row, LV_ALIGN_TOP_MID, 0, muse_charm_px(PICKERS_Y));
     lv_obj_t *ok = muse_charm_confirm_button(s_picker);
     lv_obj_align(ok, LV_ALIGN_BOTTOM_MID, 0, -muse_charm_px(PICKER_CONFIRM_BOTTOM));
@@ -3566,21 +3568,21 @@ static void build_calibration(lv_obj_t *tile)
 static const page_t CALIBRATION = { &s_calibration, build_calibration, &GESTURES };
 #endif
 
+#if CONFIG_MUSE_MOTION_GESTURES
 static void build_gestures(lv_obj_t *tile)
 {
     lv_obj_t *list;
     s_gestures = page(tile, "Gestures", true, &list);
-#if CONFIG_MUSE_MOTION_GESTURES
     switch_row(list, "Lift to Wake", muse_settings_lift_wake(), on_lift_sw);
     switch_row(list, CHARM_OR("Flip to Mute", "Face-Down Quiet"), muse_settings_face_down_quiet(), on_face_quiet_sw);
 #if CONFIG_MUSE_BOARD_WAVESHARE_S3_216
     row(list, NULL, "Calibrate Motion", NULL, on_nav, (void *)&CALIBRATION);
 #endif
     note(list, "Turn the screen face up to restore sound. Motion controls use more battery.");
-#endif
 }
 
 static const page_t GESTURES = { &s_gestures, build_gestures, &SLEEP };
+#endif
 
 static void build_sleep_page(lv_obj_t *tile)
 {
