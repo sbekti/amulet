@@ -48,6 +48,7 @@ LV_FONT_DECLARE(muse_font_watch_label_480);
 LV_FONT_DECLARE(muse_font_watch_secondary_480);
 LV_FONT_DECLARE(muse_font_watch_time_480);
 LV_FONT_DECLARE(muse_font_watch_subtitle_480);
+LV_FONT_DECLARE(muse_font_watch_picker_480);
 
 static const struct {
     const lv_font_t *font, *symbols;
@@ -306,6 +307,11 @@ void muse_watch_icon_toggle_set(lv_obj_t *button, const char *icon, bool on)
 
 /* ---- Button, SwitchButton, RadioButton ---- */
 
+/* DisabledContainerOpacity and DisabledContentOpacity (0.12, 0.38) of OnSurface, over black: the nearest greys RGB565
+ * shows without a green tint. */
+#define DISABLED_CONTAINER 0x212021
+#define DISABLED_CONTENT 0x736973
+
 /* 52 dp, or taller when its labels wrap. LVGL tops the row of a content-sized flex row, so the
  * height is set here, after layout, rather than left to LV_SIZE_CONTENT and a minimum. */
 static void on_button_layout(lv_event_t *e)
@@ -337,6 +343,7 @@ lv_obj_t *muse_watch_button(lv_obj_t *list, int icon_dp)
     lv_obj_set_style_bg_color(b, lv_color_hex(MUSE_WATCH_SURFACE), 0);
     lv_obj_set_style_bg_color(b, lv_color_hex(MUSE_WATCH_SURFACE_HIGH), LV_STATE_PRESSED);
     lv_obj_set_style_bg_color(b, lv_color_hex(MUSE_WATCH_PRIMARY_CONTAINER), LV_STATE_CHECKED);
+    lv_obj_set_style_bg_color(b, lv_color_hex(DISABLED_CONTAINER), LV_STATE_DISABLED);
     lv_obj_set_style_pad_left(b, muse_watch_px(icon_dp >= MUSE_WATCH_ICON_LARGE ? 12 : 14), 0);
     lv_obj_set_style_pad_right(b, muse_watch_px(14), 0);
     lv_obj_set_style_pad_ver(b, muse_watch_px(6), 0);
@@ -345,6 +352,28 @@ lv_obj_t *muse_watch_button(lv_obj_t *list, int icon_dp)
     lv_obj_set_flex_align(b, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_remove_flag(b, LV_OBJ_FLAG_SCROLLABLE);
     return b;
+}
+
+static void color_labels(lv_obj_t *parent, bool enabled)
+{
+    for (uint32_t i = 0; i < lv_obj_get_child_count(parent); i++) {
+        lv_obj_t *child = lv_obj_get_child(parent, i);
+        if (!lv_obj_check_type(child, &lv_label_class)) {
+            color_labels(child, enabled);
+        } else {
+            uint32_t on = i == 0 ? MUSE_WATCH_ON_SURFACE : MUSE_WATCH_ON_SURFACE_VARIANT;   /* label, secondary label */
+            lv_obj_set_style_text_color(child, lv_color_hex(enabled ? on : DISABLED_CONTENT), 0);
+        }
+    }
+}
+
+void muse_watch_button_enable(lv_obj_t *button, bool enabled)
+{
+    if (enabled != lv_obj_has_state(button, LV_STATE_DISABLED)) {
+        return;
+    }
+    lv_obj_set_state(button, LV_STATE_DISABLED, !enabled);
+    color_labels(button, enabled);
 }
 
 /* A switch's or radio's gap to the labels before it (the button's column gap is the icon's). */
@@ -686,4 +715,111 @@ lv_obj_t *muse_watch_keyboard(lv_obj_t *parent)
     lv_obj_add_flag(kb, LV_OBJ_FLAG_SEND_DRAW_TASK_EVENTS);
     lv_obj_add_event_cb(kb, on_key_draw, LV_EVENT_DRAW_TASK_ADDED, NULL);
     return kb;
+}
+
+/* ---- Pickers (TimePicker.kt, DatePicker.kt, Picker.kt) ---- */
+
+#define PICKER_OPTION_H 46
+#define PICKER_OPTION_GAP 6
+#define PICKER_MIN_W 48        /* minimumInteractiveComponentSize */
+#define PICKER_FADE 33         /* %: GradientRatio, at the top and at the bottom */
+#define CONFIRM_W 132
+#define CONFIRM_H 56
+
+static void on_pickers_draw(lv_event_t *e)
+{
+    lv_area_t a;
+    lv_obj_get_coords(lv_event_get_current_target(e), &a);
+    int fade = lv_area_get_height(&a) * PICKER_FADE / 100;
+    lv_draw_rect_dsc_t d;
+    lv_draw_rect_dsc_init(&d);
+    d.bg_grad.dir = LV_GRAD_DIR_VER;
+    d.bg_grad.stops_count = 2;
+    d.bg_grad.stops[1].frac = 255;
+    for (int bottom = 0; bottom < 2; bottom++) {
+        lv_area_t band = { a.x1, bottom ? a.y2 - fade + 1 : a.y1, a.x2, bottom ? a.y2 : a.y1 + fade - 1 };
+        for (int i = 0; i < 2; i++) {
+            d.bg_grad.stops[i].color = lv_color_hex(MUSE_WATCH_BACKGROUND);
+            d.bg_grad.stops[i].opa = i == bottom ? LV_OPA_COVER : LV_OPA_TRANSP;
+        }
+        lv_draw_rect(lv_event_get_layer(e), &d, &band);
+    }
+}
+
+static void on_picker_pressed(lv_event_t *e)
+{
+    muse_watch_picker_activate(lv_event_get_current_target(e));
+}
+
+lv_obj_t *muse_watch_pickers(lv_obj_t *parent, int height_dp, void (*changed)(lv_obj_t *picker))
+{
+    lv_obj_t *row = lv_obj_create(parent);
+    lv_obj_remove_style_all(row);
+    lv_obj_remove_flag(row, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_size(row, LV_SIZE_CONTENT, muse_watch_px(height_dp));
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_user_data(row, (void *)changed);
+    lv_obj_add_event_cb(row, on_pickers_draw, LV_EVENT_DRAW_POST_END, NULL);
+    return row;
+}
+
+lv_obj_t *muse_watch_picker(lv_obj_t *pickers, const char *options, bool repeat)
+{
+    const lv_font_t *font = &muse_font_watch_picker_480;
+    int gap = muse_watch_px(PICKER_OPTION_H + PICKER_OPTION_GAP) - lv_font_get_line_height(font);
+    lv_obj_t *r = lv_roller_create(pickers);
+    lv_obj_remove_style_all(r);
+    lv_obj_set_style_text_font(r, font, 0);
+    lv_obj_set_style_text_font(r, font, LV_PART_SELECTED);
+    lv_obj_set_style_text_line_space(r, gap, 0);
+    lv_obj_set_style_text_line_space(r, gap, LV_PART_SELECTED);
+    lv_obj_set_style_text_align(r, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_style_text_align(r, LV_TEXT_ALIGN_CENTER, LV_PART_SELECTED);
+    lv_obj_set_style_min_width(r, muse_watch_px(PICKER_MIN_W), 0);
+    lv_obj_set_style_anim_duration(r, 200, 0);
+    lv_roller_set_options(r, options, repeat ? LV_ROLLER_MODE_INFINITE : LV_ROLLER_MODE_NORMAL);
+    lv_obj_set_height(r, lv_pct(100));
+    lv_obj_set_style_text_color(r, lv_color_hex(MUSE_WATCH_ON_SURFACE_VARIANT), 0);
+    lv_obj_set_style_text_color(r, lv_color_hex(MUSE_WATCH_ON_SURFACE_VARIANT), LV_PART_SELECTED);
+    lv_obj_add_event_cb(r, on_picker_pressed, LV_EVENT_PRESSED, NULL);
+    return r;
+}
+
+void muse_watch_picker_separator(lv_obj_t *pickers, const char *text)
+{
+    lv_obj_t *l = lv_label_create(pickers);
+    lv_obj_set_style_text_font(l, &muse_font_watch_picker_480, 0);
+    lv_obj_set_style_text_color(l, lv_color_hex(MUSE_WATCH_ON_SURFACE_VARIANT), 0);
+    lv_label_set_text(l, text);
+}
+
+void muse_watch_picker_activate(lv_obj_t *picker)
+{
+    lv_obj_t *row = lv_obj_get_parent(picker);
+    for (uint32_t i = 0; i < lv_obj_get_child_count(row); i++) {
+        lv_obj_t *c = lv_obj_get_child(row, i);
+        if (lv_obj_check_type(c, &lv_roller_class)) {
+            lv_color_t color = lv_color_hex(c == picker ? MUSE_WATCH_ON_BACKGROUND : MUSE_WATCH_ON_SURFACE_VARIANT);
+            lv_obj_set_style_text_color(c, color, 0);
+            lv_obj_set_style_text_color(c, color, LV_PART_SELECTED);
+        }
+    }
+    void (*changed)(lv_obj_t *) = (void (*)(lv_obj_t *))lv_obj_get_user_data(row);
+    if (changed) {
+        changed(picker);
+    }
+}
+
+lv_obj_t *muse_watch_confirm_button(lv_obj_t *parent)
+{
+    lv_obj_t *b = lv_button_create(parent);
+    lv_obj_remove_style_all(b);
+    lv_obj_set_size(b, muse_watch_px(CONFIRM_W), muse_watch_px(CONFIRM_H));
+    lv_obj_set_style_radius(b, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(b, lv_color_hex(MUSE_WATCH_PRIMARY_DIM), 0);
+    lv_obj_set_style_bg_color(b, lv_color_hex(MUSE_WATCH_PRIMARY), LV_STATE_PRESSED);
+    lv_obj_center(muse_watch_icon(b, MUSE_WATCH_ICON_CHECK, MUSE_WATCH_ON_PRIMARY));
+    return b;
 }

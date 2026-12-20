@@ -45,6 +45,7 @@
 #include "muse_lcd_bands.h"
 #include "muse_mem.h"
 #include "muse_pmu.h"
+#include "pcf85063.h"
 #include "muse_lvgl_hold.h"
 
 #if CONFIG_MUSE_MOTION_GESTURES
@@ -81,6 +82,11 @@ static esp_err_t init(void)
     ESP_RETURN_ON_ERROR(bsp_i2c_init(), TAG, "i2c init");
     ESP_RETURN_ON_ERROR(muse_gpio_button_init(&s_key, KEY_GPIO), TAG, "key button");
     ESP_RETURN_ON_ERROR(muse_gpio_button_init(&s_boot, GPIO_NUM_0), TAG, "boot button");
+
+    esp_err_t clock = muse_pcf85063_init(bsp_i2c_get_handle());
+    if (clock != ESP_OK) {
+        ESP_LOGW(TAG, "no clock chip: %s", esp_err_to_name(clock));
+    }
 
     /* PWR reaches only the PMU: latch its key IRQs and poll them over I2C.
      * Drain the latch; the press that turned the board on may still be held. */
@@ -501,6 +507,8 @@ static muse_board_t s_board = {
     .poll_buttons = poll_buttons,
     .wait_buttons = wait_buttons,
     .read_power = muse_pmu_read_power,
+    .clock_read = muse_pcf85063_read,
+    .clock_write = muse_pcf85063_write,
     .charged = MUSE_CHARGED_DONE,   /* the AXP2101's charge-done state */
     .power_off = muse_pmu_power_off,
 #if CONFIG_MUSE_MOTION_GESTURES

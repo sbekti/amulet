@@ -37,7 +37,7 @@ if(CONFIG_MUSE_ENABLED)
         "muse_status_conn.c"
         "muse_mic_ring.c"
         "muse_turn_dot.c"
-        "muse_clock.c"
+        "muse_clock.c" "muse_tz.c"
         "muse_audio.c"
         "muse_spk_dsp.c"        # the speech chain (muse_board_t.speaker_speech_chain)
         "muse_audio_dma.c"
@@ -179,7 +179,7 @@ if(CONFIG_MUSE_ENABLED)
     endif()
     if(CONFIG_MUSE_WATCH_UI)
         list(APPEND srcs "muse_watch_ui.c" "muse_quick_ui.c")
-        foreach(role title subtitle label secondary time icons icons_button face_time face_date digit)
+        foreach(role title subtitle label secondary time icons icons_button face_time face_date digit picker)
             list(APPEND srcs "fonts/watch/muse_font_watch_${role}_480.c")
         endforeach()
     endif()
@@ -226,7 +226,7 @@ if(CONFIG_MUSE_ENABLED)
         list(APPEND srcs "boards/board_reterminal_sticky.c")
         list(APPEND srcs "boards/board_reterminal_sticky_eink.cpp")
     elseif(CONFIG_MUSE_BOARD_WAVESHARE_S3_216)
-        list(APPEND srcs "boards/board_waveshare_s3_216.c" "boards/muse_lcd_bands.c")
+        list(APPEND srcs "boards/board_waveshare_s3_216.c" "boards/muse_lcd_bands.c" "boards/pcf85063.c")
     elseif(CONFIG_MUSE_BOARD_WAVESHARE_S3_206)
         list(APPEND srcs "boards/board_waveshare_s3_206.c" "boards/muse_lcd_bands.c")
     elseif(CONFIG_MUSE_BOARD_WAVESHARE_S3_RLCD42)

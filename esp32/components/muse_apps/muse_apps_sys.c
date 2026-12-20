@@ -48,11 +48,13 @@ int32_t gadget_sys_millis(wasm_exec_env_t env)
 }
 
 /* Device-key builds run SNTP from boot (noise_device_key_time.c); elsewhere
- * the first app that asks for the time starts it. Until it has synced (or
+ * the first app that asks for the time starts it, except on the watch, whose
+ * Settings decide (muse_clock.c). Until it has synced (or
  * something else set the clock), the answer is 0. */
 int64_t gadget_sys_time(wasm_exec_env_t env)
 {
     (void)env;
+#if !CONFIG_MUSE_WATCH_UI
     static bool sntp_started;
     if (!sntp_started) {
         sntp_started = true;
@@ -62,6 +64,7 @@ int64_t gadget_sys_time(wasm_exec_env_t env)
             muse_apps_log("sys_time: SNTP didn't start");
         }
     }
+#endif
     struct timeval tv;
     gettimeofday(&tv, NULL);
     int64_t ms = (int64_t)tv.tv_sec * 1000 + tv.tv_usec / 1000;

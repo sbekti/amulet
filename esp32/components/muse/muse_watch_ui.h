@@ -67,6 +67,7 @@
 #define MUSE_WATCH_ICON_VISIBILITY "\xEE\xA3\xB4"
 #define MUSE_WATCH_ICON_VISIBILITY_OFF "\xEE\xA3\xB5"
 #define MUSE_WATCH_ICON_KEYBOARD_CAPSLOCK "\xEE\x8C\x98"
+#define MUSE_WATCH_ICON_SCHEDULE "\xEE\xA2\xB5"
 
 typedef enum {
     MUSE_WATCH_TITLE,       /* TitleMedium: a list's header */
@@ -123,6 +124,17 @@ void muse_watch_radio_set(lv_obj_t *radio, bool selected);
  * sends it VALUE_CHANGED then READY; a drag sends VALUE_CHANGED as it moves,
  * then RELEASED. */
 lv_obj_t *muse_watch_slider(lv_obj_t *list, int lo, int hi, int value, int steps);
+/* A button that can't be used now, in Wear's disabled colours, its labels too. */
+void muse_watch_button_enable(lv_obj_t *button, bool enabled);
+/* Wear's TimePicker and DatePicker: columns side by side, the options above and below the chosen ones fading out.
+ * muse_watch_pickers() is their row; the caller places it and adds the columns, each an lv_roller, and the
+ * separators. The column last touched is the active one, in full colour, and changed (if set) is called with it. */
+lv_obj_t *muse_watch_pickers(lv_obj_t *parent, int height_dp, void (*changed)(lv_obj_t *picker));
+lv_obj_t *muse_watch_picker(lv_obj_t *pickers, const char *options, bool repeat);
+void muse_watch_picker_separator(lv_obj_t *pickers, const char *text);
+void muse_watch_picker_activate(lv_obj_t *picker);
+/* A picker's confirm button (EdgeButton, small, as a pill: this glass has no round edge to follow). */
+lv_obj_t *muse_watch_confirm_button(lv_obj_t *parent);
 /* An lv_keyboard with a phone's layout (muse_watch_keys.h) in Wear's tonal keys, done in Primary. Wear has no
  * keyboard element of its own. The caller sizes it; every key grows with it. */
 lv_obj_t *muse_watch_keyboard(lv_obj_t *parent);

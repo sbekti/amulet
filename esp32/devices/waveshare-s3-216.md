@@ -41,7 +41,8 @@ which pulls in `waveshare/esp_lcd_touch_cst9217`.
 | Audio | ES8311 speaker codec and ES7210 dual mic ADC. I2S MCLK 42, BCLK 9, LRCK 45, speaker data 8, mic data 10, amp enable 46 |
 | Power | AXP2101. DCDC1 is VCC3V3 and ALDO1 is the codecs' A3V3; the schematic leaves the other rails unconnected. Its IRQ line is not wired to the ESP32 |
 | IMU | QMI8658 at 0x6b (INT1 17, INT2 21, not used: it is polled), read only with `CONFIG_MUSE_MOTION_GESTURES` |
-| Other, not used by Muse | PCF85063 RTC (INT 13), TF slot on SPI (CMD 1, CLK 2, D0 3, CS 41) |
+| Clock chip | PCF85063A at 0x51, kept in UTC. It runs from the AXP2101's RTCLDO, so it goes on while the board is off as long as a battery, or a cell on the backup pads (VBAT2), has charge. INT 13 is not used |
+| Other, not used by Muse | TF slot on SPI (CMD 1, CLK 2, D0 3, CS 41) |
 
 ## Build and flash
 
@@ -114,7 +115,10 @@ icon under BOOT.
   Only completed focus periods count toward the long break.
 - Replies from Muse are text and show as captions; there is no spoken output
   yet (see `../README.md`, "Replies from Muse are text").
-- The RTC and TF card are not integrated. The IMU serves Lift to wake and Flip to mute (Face-down quiet on other boards)
+- Settings > Date & Time: Automatic keeps the clock right from NTP, the phone or both (Sync From); off, the date and
+  time are set by hand. The clock chip gives the time at a power-on, before Wi-Fi or a phone. A time zone chosen there
+  follows daylight saving; the phone's, if Automatic, is only known while the Muse app has connected since the start.
+- The TF card is not integrated. The IMU serves Lift to wake and Flip to mute (Face-down quiet on other boards)
   (`CONFIG_MUSE_MOTION_GESTURES`) and Settings > Display > Rotation > Auto (`CONFIG_MUSE_AUTO_ROTATE`).
 - Touch is single-point only (LVGL gesture recognition is off).
 

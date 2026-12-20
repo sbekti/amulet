@@ -10,6 +10,7 @@ BUILD = Path(__file__).resolve().parents[1] / "hil" / "build"
 # never a layout's coordinates.
 SWIPE_UP = (240, 360, 240, 120)      # the face: the apps list; a list: scroll on; Quick Settings: close
 SWIPE_DOWN = (240, 120, 240, 360)    # the face: Quick Settings; the apps list at its top: close
+PICKER_UP = (240, 260, 240, 150)      # a picker's middle column: on by an option
 SWIPE_RIGHT = (30, 160, 400, 160)    # back, from the left edge
 EDGE_UP = (240, 470, 240, 300)       # up from the bottom edge: home
 CENTRE = (240, 240)                  # a tap on a full-screen target

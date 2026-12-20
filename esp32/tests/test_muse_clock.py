@@ -22,7 +22,7 @@ class ClockTests(unittest.TestCase):
             binary = Path(tmp) / "clock"
             built = subprocess.run([
                 *shlex.split(os.environ.get("CC", "cc")), "-std=gnu11", "-Wall", "-Wextra", "-Werror",
-                *sanitizer_flags(), "-I", tmp, "-I", str(ROOT / "components/muse"), str(ROOT / "tests/muse_clock_harness.c"), "-o", str(binary),
+                *sanitizer_flags(), "-I", tmp, "-I", str(ROOT / "components/muse"), str(ROOT / "tests/muse_clock_harness.c"), str(ROOT / "components/muse/muse_tz.c"), "-o", str(binary),
             ], capture_output=True, text=True)
             self.assertEqual(built.returncode, 0, built.stderr)
             run = subprocess.run([str(binary)], capture_output=True, text=True)

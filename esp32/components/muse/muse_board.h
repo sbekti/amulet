@@ -269,6 +269,10 @@ typedef struct {
     esp_err_t (*motion_read)(muse_motion_sample_t *out);
 #endif
     esp_err_t (*read_power)(muse_power_t *out);
+    /* A clock chip that runs on while the board is off, in Unix seconds. clock_read fails when its time can't be
+     * trusted. From any task. NULL: none. */
+    esp_err_t (*clock_read)(int64_t *utc);
+    esp_err_t (*clock_write)(int64_t utc);
     /* What "charged" is for Display > Sleep when charged
      * (muse_charged.h): MUSE_CHARGED_DONE where read_power fills charge_done
      * from the charger's done or termination status, MUSE_CHARGED_PERCENT

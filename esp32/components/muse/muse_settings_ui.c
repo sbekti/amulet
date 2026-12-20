@@ -45,6 +45,7 @@
 #include "muse_board.h"
 #include "muse_touch.h"
 #include "muse_chat.h"
+#include "muse_clock.h"
 #include "muse_icons.h"
 #include "muse_input.h"
 #include "muse_lang.h"
@@ -60,6 +61,7 @@
 #include "muse_state.h"
 #include "muse_text.h"
 #include "muse_type.h"
+#include "muse_tz.h"
 #include "muse_ui.h"
 #include "muse_home.h"
 #include "muse_vol_show.h"
@@ -1241,6 +1243,9 @@ static lv_timer_t *s_level_timer;
 #endif
 static lv_obj_t *s_apps_page, *s_timeout, *s_rotation, *s_gestures, *s_account, *s_usage;
 static lv_obj_t *s_rotation_row, *s_timeout_value, *s_rotation_value;
+#if CONFIG_MUSE_WATCH_UI
+static lv_obj_t *s_home_date, *s_date_time, *s_sync_from, *s_zones, *s_region, *s_picker;
+#endif
 static page_t s_network_page;
 static char s_network_ssid[MUSE_SSID_MAX + 1];
 
@@ -1248,6 +1253,9 @@ static lv_obj_t **const s_pages[] = { &s_wifi, &s_muse, &s_ble, &s_sound, &s_sle
                                  &s_talk, &s_aboutp, &s_dev, &s_tests, &s_vib, &s_passp, &s_pass_lockp,
                                  &s_calibration, &s_apps_page, &s_timeout, &s_rotation, &s_gestures, &s_account, &s_usage,
                                  &s_facep, &s_proxy, &s_add, &s_saved_page, &s_network, &s_advanced,
+#if CONFIG_MUSE_WATCH_UI
+                                 &s_date_time, &s_sync_from, &s_zones, &s_region, &s_picker,
+#endif
 #if CONFIG_MUSE_UI_THEME
                                  &s_appearance,
 #endif
@@ -2358,6 +2366,424 @@ static void tick_ble(void)
         lv_obj_set_state(s_ble_sw, LV_STATE_CHECKED, on);
     }
 }
+
+#if CONFIG_MUSE_WATCH_UI
+/* ---------- Date & time ---------- */
+
+static const page_t DATE_TIME, SYNC_FROM, ZONES, REGION, PICK_DATE, PICK_TIME;
+static const char *const SYNC_NAMES[MUSE_CLOCK_SYNC_COUNT] = { "NTP and Phone", "NTP", "Phone" };
+static lv_obj_t *s_auto_time_sw, *s_auto_time_val, *s_sync_row, *s_sync_val, *s_sync_checks[MUSE_CLOCK_SYNC_COUNT];
+static lv_obj_t *s_date_row, *s_date_val, *s_time_row, *s_time_val, *s_zone_val;
+static lv_obj_t *s_hours_sw, *s_auto_zone_sw, *s_auto_zone_val, *s_utc_check;
+static lv_obj_t *s_region_vals[8], *s_city_checks[32];
+static int s_region_first[8], s_regions;   /* each region's first zone in MUSE_TZ */
+static int s_region_shown;                 /* the one on the cities' page */
+static lv_obj_t *s_pickers[3], *s_picker_title;
+
+/* Gives a row that has one label a second line under it, and returns that. */
+static lv_obj_t *second_line(lv_obj_t *card)
+{
+    lv_obj_t *t = lv_obj_get_child(card, 0);
+    lv_obj_t *col = lv_obj_create(card);
+    lv_obj_remove_style_all(col);
+    lv_obj_remove_flag(col, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_user_data(col, (void *)ROW_COLUMN);
+    lv_obj_set_flex_grow(col, 1);
+    lv_obj_set_height(col, LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(col, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(col, 2, 0);
+    lv_obj_move_to_index(col, 0);
+    lv_obj_set_parent(t, col);
+    lv_obj_set_flex_grow(t, 0);
+    wraps(t, lv_pct(100));
+    lv_obj_t *v = label(col, stacked_font(true), COLOR_DIM, "");
+    wraps(v, lv_pct(100));
+    lv_obj_set_user_data(v, (void *)ROW_VALUE);
+    lv_obj_add_flag(v, LV_OBJ_FLAG_HIDDEN);
+    return v;
+}
+
+static const char *const MONTHS[] = { "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                                      "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
+
+static void format_time(const struct tm *tm, char *out, size_t n)
+{
+    if (muse_clock_24h()) {
+        snprintf(out, n, "%02d:%02d", tm->tm_hour, tm->tm_min);
+    } else {
+        snprintf(out, n, "%d:%02d %s", tm->tm_hour % 12 ? tm->tm_hour % 12 : 12, tm->tm_min, tm->tm_hour < 12 ? "AM" : "PM");
+    }
+}
+
+static void format_date(const struct tm *tm, char *out, size_t n)
+{
+    static const char *const DAYS[] = { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" };
+    snprintf(out, n, "%s, %s %d, %d", DAYS[tm->tm_wday], MONTHS[tm->tm_mon], tm->tm_mday, tm->tm_year + 1900);
+}
+
+/* "GMT-5", "GMT+5:30" */
+static void format_offset(int min, char *out, size_t n)
+{
+    int len = snprintf(out, n, "GMT%c%d", min < 0 ? '-' : '+', abs(min) / 60);
+    if (min % 60) {
+        snprintf(out + len, n - len, ":%02d", abs(min) % 60);
+    }
+}
+
+static int64_t utc_now(void)
+{
+    int64_t ms;
+    int16_t off;
+    uint8_t flags;
+    muse_clock_get(&ms, &off, &flags);
+    return ms == INT64_MIN ? 0 : ms / 1000;
+}
+
+static void on_auto_time_sw(lv_event_t *e)
+{
+    muse_clock_set_automatic(lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED));
+    muse_settings_ui_tick(true);
+}
+
+static void on_hours_sw(lv_event_t *e)
+{
+    muse_clock_set_24h(lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED));
+}
+
+static void build_date_time(lv_obj_t *tile)
+{
+    lv_obj_t *list;
+    s_date_time = page(tile, "Date & Time", true, &list);
+    s_auto_time_sw = switch_row(list, "Automatic", muse_clock_automatic(), on_auto_time_sw);
+    s_auto_time_val = second_line(lv_obj_get_parent(s_auto_time_sw));
+    s_sync_row = row(list, NULL, "Sync From", &s_sync_val, on_nav, (void *)&SYNC_FROM);
+    s_date_row = row(list, NULL, "Date", &s_date_val, on_nav, (void *)&PICK_DATE);
+    s_time_row = row(list, NULL, "Time", &s_time_val, on_nav, (void *)&PICK_TIME);
+    row(list, NULL, "Time Zone", &s_zone_val, on_nav, (void *)&ZONES);
+    s_hours_sw = switch_row(list, "24-Hour Time", muse_clock_24h(), on_hours_sw);
+}
+
+static void tick_date_time(void)
+{
+    char buf[40], at[16];
+    struct tm tm;
+    bool automatic = muse_clock_automatic();
+    int64_t synced = muse_clock_synced_at();
+    if (!automatic) {
+        strlcpy(buf, T("Set by hand"), sizeof(buf));
+    } else if (synced && muse_clock_local_at(synced, &tm)) {
+        format_time(&tm, at, sizeof(at));
+        snprintf(buf, sizeof(buf), T("Synced %s"), at);
+    } else {
+        strlcpy(buf, T("Not synced yet"), sizeof(buf));
+    }
+    set_text(s_auto_time_val, buf);
+    lv_obj_set_flag(s_sync_row, LV_OBJ_FLAG_HIDDEN, !automatic);
+    set_text(s_sync_val, SYNC_NAMES[muse_clock_sync_from()]);
+    if (muse_clock_local(&tm)) {
+        format_date(&tm, buf, sizeof(buf));
+        set_text(s_date_val, buf);
+        format_time(&tm, buf, sizeof(buf));
+        set_text(s_time_val, buf);
+    } else {
+        set_text(s_date_val, "Not set");
+        set_text(s_time_val, "Not set");
+    }
+    muse_watch_button_enable(s_date_row, !automatic);
+    muse_watch_button_enable(s_time_row, !automatic);
+    int zone = muse_clock_zone();
+    if (muse_clock_zone_from_phone()) {
+        set_text(s_zone_val, "From your phone");
+    } else if (zone >= 0) {
+        muse_tz_city(zone, buf, sizeof(buf));
+        set_text(s_zone_val, buf);
+    } else {
+        set_text(s_zone_val, "Not set");
+    }
+    if (muse_clock_24h() != lv_obj_has_state(s_hours_sw, LV_STATE_CHECKED)) {
+        lv_obj_set_state(s_hours_sw, LV_STATE_CHECKED, muse_clock_24h());   /* as the phone says */
+    }
+}
+
+static const page_t DATE_TIME = { &s_date_time, build_date_time, NULL };
+
+static void on_sync_from(lv_event_t *e)
+{
+    muse_clock_set_sync_from((muse_clock_sync_t)(intptr_t)lv_event_get_user_data(e));
+    muse_settings_ui_tick(true);
+}
+
+static void build_sync_from(lv_obj_t *tile)
+{
+    lv_obj_t *list;
+    s_sync_from = page(tile, "Sync From", true, &list);
+    for (int i = 0; i < MUSE_CLOCK_SYNC_COUNT; i++) {
+        choice_row(list, SYNC_NAMES[i], &s_sync_checks[i], on_sync_from, (void *)(intptr_t)i);
+    }
+}
+
+static void tick_sync_from(void)
+{
+    for (int i = 0; i < MUSE_CLOCK_SYNC_COUNT; i++) {
+        set_check(s_sync_checks[i], i == (int)muse_clock_sync_from());
+    }
+}
+
+static const page_t SYNC_FROM = { &s_sync_from, build_sync_from, &DATE_TIME };
+
+/* Time zone: from the phone, or a city by its region (the part of its name before the '/'). */
+static bool same_region(int a, int b)
+{
+    size_t n = strcspn(MUSE_TZ[a].name, "/");
+    return !strncmp(MUSE_TZ[a].name, MUSE_TZ[b].name, n + 1);
+}
+
+static const char *region_name(int zone)
+{
+    static char name[16];
+    strlcpy(name, MUSE_TZ[zone].name, sizeof(name));
+    name[strcspn(name, "/")] = '\0';
+    return strcmp(name, "America") ? name : "Americas";
+}
+
+static void on_auto_zone_sw(lv_event_t *e)
+{
+    muse_clock_set_auto_zone(lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED));
+}
+
+static void on_region(lv_event_t *e)
+{
+    s_region_shown = s_region_first[(intptr_t)lv_event_get_user_data(e)];
+    open_page(&REGION);
+}
+
+static void on_city(lv_event_t *e)
+{
+    muse_clock_set_zone((int)(intptr_t)lv_event_get_user_data(e));
+    muse_settings_ui_tick(true);
+}
+
+static void build_zones(lv_obj_t *tile)
+{
+    lv_obj_t *list;
+    s_zones = page(tile, "Time Zone", true, &list);
+    s_auto_zone_sw = switch_row(list, "Automatic", muse_clock_auto_zone(), on_auto_zone_sw);
+    s_auto_zone_val = second_line(lv_obj_get_parent(s_auto_zone_sw));
+    int utc = muse_tz_find("Etc/UTC");
+    s_regions = 0;
+    for (int z = 0; z < MUSE_TZ_COUNT; z++) {
+        if (z != utc && (z == 0 || !same_region(z, z - 1))) {
+            s_region_first[s_regions] = z;
+            row(list, NULL, region_name(z), &s_region_vals[s_regions], on_region, (void *)(intptr_t)s_regions);
+            s_regions++;
+        }
+    }
+    choice_row(list, "UTC", &s_utc_check, on_city, (void *)(intptr_t)utc);
+}
+
+static void tick_zones(void)
+{
+    char buf[40];
+    bool on = muse_clock_auto_zone();
+    if (on != lv_obj_has_state(s_auto_zone_sw, LV_STATE_CHECKED)) {
+        lv_obj_set_state(s_auto_zone_sw, LV_STATE_CHECKED, on);
+    }
+    if (!on) {
+        buf[0] = '\0';
+    } else if (muse_clock_zone_from_phone()) {
+        strlcpy(buf, T("From your phone"), sizeof(buf));
+    } else {
+        strlcpy(buf, T("Not synced yet"), sizeof(buf));
+    }
+    set_text(s_auto_zone_val, buf);
+    int zone = muse_clock_zone();
+    for (int i = 0; i < s_regions; i++) {
+        buf[0] = '\0';
+        if (zone >= 0 && same_region(zone, s_region_first[i])) {
+            muse_tz_city(zone, buf, sizeof(buf));
+        }
+        set_text(s_region_vals[i], buf);
+    }
+    set_check(s_utc_check, zone == muse_tz_find("Etc/UTC"));
+}
+
+static const page_t ZONES = { &s_zones, build_zones, &DATE_TIME };
+
+static void build_region(lv_obj_t *tile)
+{
+    lv_obj_t *list;
+    s_region = page(tile, region_name(s_region_shown), true, &list);
+    int64_t now = utc_now();
+    for (int z = s_region_shown; z < MUSE_TZ_COUNT && same_region(z, s_region_shown); z++) {
+        char text[40];
+        muse_tz_city(z, text, sizeof(text));
+        lv_obj_t *c = choice_row(list, text, &s_city_checks[z - s_region_shown], on_city, (void *)(intptr_t)z);
+        format_offset(muse_tz_offset(z, now), text, sizeof(text));
+        set_text(second_line(c), text);
+    }
+}
+
+static void tick_region(void)
+{
+    for (int z = s_region_shown; z < MUSE_TZ_COUNT && same_region(z, s_region_shown); z++) {
+        set_check(s_city_checks[z - s_region_shown], z == muse_clock_zone());
+    }
+}
+
+static const page_t REGION = { &s_region, build_region, &ZONES };
+
+/* The date and time pickers, laid out as Wear's: the active column's name, the columns, the confirm button. A swipe
+ * right leaves without a change. */
+#define PICKER_TITLE_Y 14
+#define PICKER_TITLE_H 24
+#define PICKERS_Y 44
+#define PICKERS_H 124
+#define PICKER_CONFIRM_BOTTOM 8
+
+static const char *const *s_picker_names;   /* s_pickers' */
+
+static void on_picker_active(lv_obj_t *picker)
+{
+    for (int i = 0; i < 3; i++) {
+        if (s_pickers[i] == picker) {
+            set_text(s_picker_title, s_picker_names[i]);
+        }
+    }
+}
+
+static lv_obj_t *picker_page(lv_obj_t *tile, const char *const *names, lv_event_cb_t confirm)
+{
+    s_picker_names = names;
+    memset(s_pickers, 0, sizeof(s_pickers));
+    s_picker = lv_obj_create(tile);
+    lv_obj_remove_style_all(s_picker);
+    lv_obj_set_size(s_picker, lv_pct(100), lv_pct(100));
+    lv_obj_remove_flag(s_picker, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(s_picker, LV_OBJ_FLAG_HIDDEN);
+    catch_swipes(s_picker);
+    s_picker_title = label(s_picker, s_font_title, MUSE_WATCH_PRIMARY, "");
+    int line = lv_font_get_line_height(muse_watch_font(MUSE_WATCH_TITLE));
+    lv_obj_align(s_picker_title, LV_ALIGN_TOP_MID, 0, muse_watch_px(PICKER_TITLE_Y) + (muse_watch_px(PICKER_TITLE_H) - line) / 2);
+    lv_obj_t *row = muse_watch_pickers(s_picker, PICKERS_H, on_picker_active);
+    lv_obj_align(row, LV_ALIGN_TOP_MID, 0, muse_watch_px(PICKERS_Y));
+    lv_obj_t *ok = muse_watch_confirm_button(s_picker);
+    lv_obj_align(ok, LV_ALIGN_BOTTOM_MID, 0, -muse_watch_px(PICKER_CONFIRM_BOTTOM));
+    lv_obj_add_event_cb(ok, confirm, LV_EVENT_CLICKED, NULL);
+    return row;
+}
+
+/* first to last, one to a line */
+static const char *numbers(int first, int last, const char *fmt)
+{
+    static char text[5 * 100 + 1];
+    size_t n = 0;
+    for (int i = first; i <= last; i++) {
+        n += snprintf(text + n, sizeof(text) - n, fmt, i);
+        text[n++] = i < last ? '\n' : '\0';
+    }
+    return text;
+}
+
+/* What a picker starts from: now, or noon on a plain day while the clock isn't set. */
+static struct tm picker_start(void)
+{
+    struct tm tm = { .tm_year = 126, .tm_mday = 1, .tm_hour = 12 };
+    muse_clock_local(&tm);
+    return tm;
+}
+
+static void on_time_picked(lv_event_t *e)
+{
+    (void)e;
+    struct tm tm = picker_start();
+    tm.tm_hour = (int)lv_roller_get_selected(s_pickers[0]);
+    tm.tm_min = (int)lv_roller_get_selected(s_pickers[1]);
+    tm.tm_sec = 0;
+    if (s_pickers[2]) {
+        tm.tm_hour = (tm.tm_hour + 1) % 12 + (lv_roller_get_selected(s_pickers[2]) ? 12 : 0);
+    }
+    muse_clock_set_local(&tm);
+    go_back();
+}
+
+static void build_time_picker(lv_obj_t *tile)
+{
+    static const char *const NAMES[] = { "Hour", "Minute", "AM/PM" };
+    struct tm tm = picker_start();
+    bool h24 = muse_clock_24h();
+    lv_obj_t *row = picker_page(tile, NAMES, on_time_picked);
+    s_pickers[0] = muse_watch_picker(row, h24 ? numbers(0, 23, "%02d") : numbers(1, 12, "%d"), true);
+    lv_roller_set_selected(s_pickers[0], h24 ? tm.tm_hour : (tm.tm_hour + 11) % 12, LV_ANIM_OFF);
+    muse_watch_picker_separator(row, ":");
+    s_pickers[1] = muse_watch_picker(row, numbers(0, 59, "%02d"), true);
+    lv_roller_set_selected(s_pickers[1], tm.tm_min, LV_ANIM_OFF);
+    if (!h24) {
+        s_pickers[2] = muse_watch_picker(row, "AM\nPM", false);
+        lv_roller_set_selected(s_pickers[2], tm.tm_hour >= 12, LV_ANIM_OFF);
+        lv_obj_set_style_margin_left(s_pickers[2], muse_watch_px(6), 0);
+    }
+    muse_watch_picker_activate(s_pickers[0]);
+}
+
+#define PICKER_FIRST_YEAR 2024   /* the clock's floor */
+#define PICKER_LAST_YEAR 2099    /* the clock chip's two digits */
+
+/* The day column for the month and year chosen; the day stays, or becomes the month's last. */
+static void fit_days(lv_event_t *e)
+{
+    (void)e;
+    static int shown;
+    int month = (int)lv_roller_get_selected(s_pickers[0]) + 1;
+    int year = (int)lv_roller_get_selected(s_pickers[2]) + PICKER_FIRST_YEAR;
+    int64_t next = month == 12 ? muse_tz_seconds(year + 1, 1, 1) : muse_tz_seconds(year, month + 1, 1);
+    int days = (int)((next - muse_tz_seconds(year, month, 1)) / (24 * 3600));
+    if (e && days == shown) {
+        return;
+    }
+    uint32_t day = lv_roller_get_selected(s_pickers[1]);
+    lv_roller_set_options(s_pickers[1], numbers(1, days, "%d"), LV_ROLLER_MODE_INFINITE);
+    lv_roller_set_selected(s_pickers[1], LV_MIN(day, (uint32_t)days - 1), LV_ANIM_OFF);
+    shown = days;
+}
+
+static void on_date_picked(lv_event_t *e)
+{
+    (void)e;
+    struct tm tm = picker_start();
+    tm.tm_mon = (int)lv_roller_get_selected(s_pickers[0]);
+    tm.tm_mday = (int)lv_roller_get_selected(s_pickers[1]) + 1;
+    tm.tm_year = (int)lv_roller_get_selected(s_pickers[2]) + PICKER_FIRST_YEAR - 1900;
+    muse_clock_set_local(&tm);
+    go_back();
+}
+
+static void build_date_picker(lv_obj_t *tile)
+{
+    static const char *const NAMES[] = { "Month", "Day", "Year" };
+    struct tm tm = picker_start();
+    lv_obj_t *row = picker_page(tile, NAMES, on_date_picked);
+    lv_obj_set_style_pad_column(row, muse_watch_px(6), 0);
+    char months[sizeof(MONTHS) / sizeof(MONTHS[0]) * 4] = "";
+    for (int i = 0; i < 12; i++) {
+        strlcat(months, MONTHS[i], sizeof(months));
+        if (i < 11) strlcat(months, "\n", sizeof(months));
+    }
+    s_pickers[0] = muse_watch_picker(row, months, true);
+    lv_roller_set_selected(s_pickers[0], tm.tm_mon, LV_ANIM_OFF);
+    s_pickers[1] = muse_watch_picker(row, numbers(1, 31, "%d"), true);
+    lv_roller_set_selected(s_pickers[1], tm.tm_mday - 1, LV_ANIM_OFF);
+    s_pickers[2] = muse_watch_picker(row, numbers(PICKER_FIRST_YEAR, PICKER_LAST_YEAR, "%d"), false);
+    lv_roller_set_selected(s_pickers[2], LV_CLAMP(0, tm.tm_year + 1900 - PICKER_FIRST_YEAR,
+                                                  PICKER_LAST_YEAR - PICKER_FIRST_YEAR), LV_ANIM_OFF);
+    fit_days(NULL);
+    lv_obj_add_event_cb(s_pickers[0], fit_days, LV_EVENT_VALUE_CHANGED, NULL);
+    lv_obj_add_event_cb(s_pickers[2], fit_days, LV_EVENT_VALUE_CHANGED, NULL);
+    muse_watch_picker_activate(s_pickers[1]);
+}
+
+static const page_t PICK_DATE = { &s_picker, build_date_picker, &DATE_TIME };
+static const page_t PICK_TIME = { &s_picker, build_time_picker, &DATE_TIME };
+#endif
 
 /* ---------- Sound ---------- */
 
@@ -4383,7 +4809,7 @@ static const page_t APPS = { &s_apps_page, build_apps, NULL };
 #endif
 
 /* The rows in this order, each left out when the board lacks it:
- * Live call, Sound, Display, Talk, Battery, Bluetooth, Wi-Fi, Muse, About,
+ * Live call, Sound, Display, Date & time (watch UI), Passcode, Talk, Battery, Bluetooth, Wi-Fi, Muse, About,
  * Power off, Developer. Sound is left out with no speaker and no mic
  * (screen_only(): the brightness is on Display); with CONFIG_MUSE_APP_VIEW,
  * Apps follows Muse. */
@@ -4420,6 +4846,10 @@ static void build_home(lv_obj_t *tile)
 #endif
 #if CONFIG_MUSE_AVATAR_SYNC
     row(list, LV_SYMBOL_IMAGE, "Avatar", &s_home_avatar, on_nav, (void *)&AVATAR);
+#endif
+#if CONFIG_MUSE_WATCH_UI
+    set_watch_icon(icon_row(list, MUSE_ICON_DISPLAY, "Date & Time", &s_home_date, on_nav, (void *)&DATE_TIME),
+                   MUSE_WATCH_ICON_SCHEDULE);
 #endif
     s_home_pass = NULL;
     if (muse_passcode_supported()) {
@@ -4496,6 +4926,14 @@ static void tick_home(void)
         set_text(s_home_sound, "Muted");
     }
     set_text(s_home_sleep, sleep_name(muse_settings_sleep_s()));
+#if CONFIG_MUSE_WATCH_UI
+    struct tm tm;
+    char date[24] = "";
+    if (muse_clock_local(&tm)) {
+        format_date(&tm, date, sizeof(date));
+    }
+    set_text(s_home_date, date[0] ? date : "Not set");
+#endif
     bool faces = muse_link_face_available();
     if (faces == lv_obj_has_flag(s_home_face, LV_OBJ_FLAG_HIDDEN)) {
         lv_obj_set_flag(s_home_face, LV_OBJ_FLAG_HIDDEN, !faces);
@@ -4582,6 +5020,9 @@ static const char *const BENCH_PAGES[][2] = {
     { "bluetooth", "bluetooth" }, { "sound", "sound" },    { "sleep", "display" }, { "display", "display" },
     { "battery", "battery" },  { "talk", "talk" },         { "about", "about" }, { "developer", "developer" },
     { "passcode", "passcode" }, { "watchface", "watchface" }, { "tests", "tests" }, { "vibration", "vibration" },
+#if CONFIG_MUSE_WATCH_UI
+    { "datetime", "datetime" },
+#endif
 #if CONFIG_MUSE_UI_THEME
     { "appearance", "appearance" },
 #endif
@@ -4678,6 +5119,16 @@ void muse_settings_ui_tick(bool visible)
         tick_muse();
     } else if (s_current == s_ble) {
         tick_ble();
+#if CONFIG_MUSE_WATCH_UI
+    } else if (s_current == s_date_time) {
+        tick_date_time();
+    } else if (s_current == s_sync_from) {
+        tick_sync_from();
+    } else if (s_current == s_zones) {
+        tick_zones();
+    } else if (s_current == s_region) {
+        tick_region();
+#endif
     } else if (s_current == s_sound) {
         tick_sound();
     } else if (s_current == s_rotation) {
@@ -4730,6 +5181,9 @@ void muse_settings_ui_open(const char *name)
         { "sound", &SOUND }, { "display", &SLEEP }, { "talk", &TALK }, { "battery", &BATTERY },
         { "bluetooth", &BLE }, { "wifi", &WIFI }, { "muse", &MUSE }, { "about", &ABOUT }, { "developer", &DEV },
         { "passcode", &PASS }, { "watchface", &FACE },
+#if CONFIG_MUSE_WATCH_UI
+        { "datetime", &DATE_TIME },
+#endif
 #if CONFIG_MUSE_UI_THEME
         { "appearance", &APPEARANCE },
 #endif
@@ -4919,6 +5373,9 @@ const char *muse_settings_ui_page_name(void)
         { s_text, "text" }, { s_talk, "talk" }, { s_aboutp, "about" }, { s_dev, "developer" },
         { s_tests, "tests" }, { s_vib, "vibration" }, { s_passp, "passcode" }, { s_pass_lockp, "passcode_lock" },
         { s_facep, "watchface" }, { s_proxy, "proxy" },
+#if CONFIG_MUSE_WATCH_UI
+        { s_date_time, "datetime" }, { s_sync_from, "syncfrom" }, { s_zones, "timezone" }, { s_region, "cities" }, { s_picker, "picker" },
+#endif
 #if CONFIG_MUSE_UI_THEME
         { s_appearance, "appearance" },
 #endif

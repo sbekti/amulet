@@ -158,6 +158,63 @@ def test_pairing_question(board):
         board.ask(">pair.demo=0", "@pair.demo ok")
 
 
+def test_date_time(board):
+    from fixtures import CHECK, PICKER_UP, SWIPE_RIGHT, SWIPE_UP, scroll_to
+    from test_apps import drag, page
+
+    def open_row(text, expected):
+        board.press(*scroll_to(board.find, lambda: drag(board, *SWIPE_UP), text))
+        time.sleep(RENDER_S)
+        assert page(board) == f"settings/{expected}"
+
+    def by_hand():
+        return board.find("Set by hand")
+
+    board.ask(">wake", "@wake")
+    time.sleep(RENDER_S)
+    board.go("settings/datetime")
+    time.sleep(RENDER_S)
+    if by_hand():
+        pytest.skip("the owner sets the clock by hand")
+    try:
+        board.shot("datetime")
+        today = time.strftime("%a, %b %-d, %Y")   # this host is in the watch's time zone
+        board.press(*scroll_to(board.find, lambda: drag(board, *SWIPE_UP), today))   # automatic: nothing to set
+        time.sleep(RENDER_S)
+        assert page(board) == "settings/datetime"
+        open_row("Time Zone", "timezone")
+        board.shot("datetime-zones")
+        open_row("Asia", "cities")
+        board.shot("datetime-cities")
+        drag(board, *SWIPE_RIGHT)
+        assert page(board) == "settings/timezone"
+        board.go("settings/datetime")
+        open_row("Sync From", "syncfrom")
+        board.shot("datetime-sync")
+        board.go("settings/datetime")
+        board.press_text("Automatic")
+        time.sleep(RENDER_S)
+        assert by_hand() and not board.find("Sync From")
+        board.shot("datetime-by-hand")
+        for row, column in (("Date", "Day"), ("Time", "Minute")):
+            open_row(row, "picker")
+            drag(board, *PICKER_UP)
+            assert board.find(column)
+            time.sleep(1)   # it settles on an option
+            board.shot(f"datetime-pick-{row.lower()}")
+            board.press_text(CHECK)
+            time.sleep(RENDER_S)
+            assert page(board) == "settings/datetime"
+        board.shot("datetime-set")
+        assert not board.find(today)
+    finally:
+        board.go("settings/datetime")
+        time.sleep(RENDER_S)
+        if by_hand():
+            board.press_text("Automatic")
+        board.go("face")
+
+
 def test_device_name(board):
     from fixtures import BACKSPACE, DONE
 
