@@ -1461,7 +1461,8 @@ static void on_text_ready(lv_event_t *e)
 #define TEXT_FIELD_Y 34
 #define TEXT_FIELD_H 28
 #define TEXT_KEYS_Y 68
-#define TEXT_EDGE 5   /* the keys' margin at the screen's sides and bottom */
+#define TEXT_EDGE 5     /* the keys' margin at the screen's sides */
+#define TEXT_BOTTOM 8   /* ...and at its bottom, clear of the glass's corners (40 dp on the Waveshare 2.16) */
 #define TEXT_SHOW_W 36   /* the show button, inside the field's end */
 #define TEXT_CLOSE_W 36  /* the close button, in the top left corner */
 /* The show button's label while the password is masked, and while it shows. */
@@ -1544,7 +1545,7 @@ static void watch_text_page(void)
 
     s_text_kb = muse_watch_keyboard(s_text);
     lv_obj_set_size(s_text_kb, muse_board->width - 2 * muse_watch_px(TEXT_EDGE),
-                    muse_board->height - muse_watch_px(TEXT_KEYS_Y + TEXT_EDGE));
+                    muse_board->height - muse_watch_px(TEXT_KEYS_Y + TEXT_BOTTOM));
     lv_obj_align(s_text_kb, LV_ALIGN_TOP_MID, 0, muse_watch_px(TEXT_KEYS_Y));
     lv_obj_remove_flag(s_text_kb, LV_OBJ_FLAG_GESTURE_BUBBLE);   /* a sloppy swipe mustn't lose the text */
     lv_keyboard_set_textarea(s_text_kb, s_text_ta);

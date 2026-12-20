@@ -10,28 +10,28 @@
 
 #define KEY_CONTROL LV_KEYBOARD_CTRL_BUTTON_FLAGS                    /* changes the page, or done */
 #define KEY_BACKSPACE LV_BUTTONMATRIX_CTRL_CHECKED                   /* repeats while held */
-#define KEY_INSET (LV_BUTTONMATRIX_CTRL_HIDDEN | 1)                  /* half a key, at each end of a nine-key row */
+#define KEY_INSET (LV_BUTTONMATRIX_CTRL_HIDDEN | 1)                  /* half a key, at each end of a nine-key row and of the bottom one, clear of the glass's corners */
 #define KEY_ROW_10 2, 2, 2, 2, 2, 2, 2, 2, 2, 2
 
 static const char *const MUSE_WATCH_KEYS_LOWER[] = {
     "q", "w", "e", "r", "t", "y", "u", "i", "o", "p", "\n",
     " ", "a", "s", "d", "f", "g", "h", "j", "k", "l", " ", "\n",
     "ABC", "z", "x", "c", "v", "b", "n", "m", LV_SYMBOL_BACKSPACE, "\n",
-    "1#", ",", " ", ".", LV_SYMBOL_OK, "",
+    " ", "1#", ",", " ", ".", LV_SYMBOL_OK, " ", "",
 };
 
 static const char *const MUSE_WATCH_KEYS_UPPER[] = {
     "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "\n",
     " ", "A", "S", "D", "F", "G", "H", "J", "K", "L", " ", "\n",
     "abc", "Z", "X", "C", "V", "B", "N", "M", LV_SYMBOL_BACKSPACE, "\n",
-    "1#", ",", " ", ".", LV_SYMBOL_OK, "",
+    " ", "1#", ",", " ", ".", LV_SYMBOL_OK, " ", "",
 };
 
 static const lv_buttonmatrix_ctrl_t MUSE_WATCH_KEYS_LETTERS_CTRL[] = {
     KEY_ROW_10,
     KEY_INSET, 2, 2, 2, 2, 2, 2, 2, 2, 2, KEY_INSET,
     KEY_CONTROL | 3, 2, 2, 2, 2, 2, 2, 2, KEY_BACKSPACE | 3,
-    KEY_CONTROL | 3, 2, 10, 2, KEY_CONTROL | 3,
+    KEY_INSET, KEY_CONTROL | 3, 2, 8, 2, KEY_CONTROL | 3, KEY_INSET,
 };
 
 static const char *const MUSE_WATCH_KEYS_SYMBOLS[] = {
@@ -39,7 +39,7 @@ static const char *const MUSE_WATCH_KEYS_SYMBOLS[] = {
     "!", "@", "#", "$", "%", "^", "&", "*", "(", ")", "\n",
     "-", "_", "=", "+", "[", "]", "{", "}", ";", ":", "\n",
     "'", "\"", "\\", "|", "/", "?", "<", ">", "`", "~", "\n",
-    "abc", ",", " ", ".", LV_SYMBOL_BACKSPACE, LV_SYMBOL_OK, "",
+    " ", "abc", ",", " ", ".", LV_SYMBOL_BACKSPACE, LV_SYMBOL_OK, " ", "",
 };
 
 static const lv_buttonmatrix_ctrl_t MUSE_WATCH_KEYS_SYMBOLS_CTRL[] = {
@@ -47,5 +47,5 @@ static const lv_buttonmatrix_ctrl_t MUSE_WATCH_KEYS_SYMBOLS_CTRL[] = {
     KEY_ROW_10,
     KEY_ROW_10,
     KEY_ROW_10,
-    KEY_CONTROL | 3, 2, 7, 2, KEY_BACKSPACE | 3, KEY_CONTROL | 3,
+    KEY_INSET, KEY_CONTROL | 3, 2, 5, 2, KEY_BACKSPACE | 3, KEY_CONTROL | 3, KEY_INSET,
 };
