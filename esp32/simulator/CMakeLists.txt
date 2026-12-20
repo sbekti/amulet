@@ -712,6 +712,20 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_simulator.py
         endif()
     endforeach()
     target_compile_definitions(muse_settings_avatar_test PRIVATE CONFIG_MUSE_AVATAR_SYNC=1)
+    add_executable(amulet_settings tests/settings_text_harness.c ${muse_settings_sources}
+        "${MUSE_COMPONENT_DIR}/muse_tz.c" "${MUSE_COMPONENT_DIR}/muse_ui_query.c"
+        "../tests/link_fakes/cJSON.c"
+        "${MUSE_COMPONENT_DIR}/fonts/charm/muse_font_charm_digit_480.c"
+        "${MUSE_COMPONENT_DIR}/fonts/charm/muse_font_charm_face_time_480.c"
+        "${MUSE_COMPONENT_DIR}/fonts/charm/muse_font_charm_face_date_480.c"
+        "${MUSE_COMPONENT_DIR}/muse_charm_ui.c" ${charm_fonts})
+    foreach(prop INCLUDE_DIRECTORIES LINK_LIBRARIES COMPILE_OPTIONS LINK_OPTIONS COMPILE_DEFINITIONS)
+        get_target_property(value muse_settings_text_test ${prop})
+        if(value)
+            set_property(TARGET amulet_settings PROPERTY ${prop} "${value}")
+        endif()
+    endforeach()
+    target_compile_definitions(amulet_settings PRIVATE CONFIG_MUSE_CHARM_UI=1 CONFIG_MUSE_CHARM_OTA=1)
     add_test(NAME muse_settings_avatar_466 COMMAND muse_settings_avatar_test 466 466 1 1.75 avatar)
     add_test(NAME muse_settings_avatar_240 COMMAND muse_settings_avatar_test 240 240 1 1.28 avatar)
     set_tests_properties(muse_settings_avatar_466 muse_settings_avatar_240 PROPERTIES

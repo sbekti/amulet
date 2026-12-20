@@ -40,6 +40,7 @@ Run from the repository root as `tools/amulet/amulet COMMAND`.
 | `mem [--json]` | Memory pools and task stack headroom |
 | `app SRC.c [--install]` | A WebAssembly app into `tools/amulet/hil/build/`, and onto the board |
 | `test PATTERN` | Host tests in `esp32/tests` (`test_*.py`: all, about an hour) |
+| `test-ui [--update-goldens]` | Compare the 480 px Settings screens or refresh reviewed screenshots. The clock is fixed and the live status icons are hidden. |
 | `backup` | The whole flash, kept privately on both machines |
 
 Profiles: bench builds (`build-amulet-bench`) have the bench console, automation and USB commands; release builds
@@ -47,7 +48,7 @@ Profiles: bench builds (`build-amulet-bench`) have the bench console, automation
 `amulet-s3-216.bin`, never the unsigned app that `flash_args` lists.
 
 `amulet flash` writes the other app slot and selects it as confirmed (as `otatool.py` and a finished update would), so the running version
-becomes the previous version and NVS and user data stay. It rewrites only the 4 KB sectors that changed since the
+remains in flash and NVS and user data stay. Only OTA records the identity required by Previous Version. USB rewrites only the 4 KB sectors that changed since the
 last image written there. Builds are incremental unless an overlay or Kconfig file changed. Building bench and
 release in turn rewrites `esp32/managed_components/` and makes the next build of the other profile a full one.
 

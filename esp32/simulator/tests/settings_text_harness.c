@@ -95,7 +95,13 @@ void muse_settings_set_text_size(int v) { (void)v; abort(); }
 bool muse_settings_speaker_on(void) { return true; }
 int muse_settings_volume(void) { return volume_setting; }
 bool muse_settings_wifi_on(void) { return false; }
-void muse_wifi_status(muse_wifi_status_t *out) { *out = (muse_wifi_status_t){.state=MUSE_WIFI_OFF}; }
+void muse_wifi_status(muse_wifi_status_t *out) {
+#if CONFIG_MUSE_CHARM_UI
+    *out = (muse_wifi_status_t){.state=MUSE_WIFI_CONNECTED};
+#else
+    *out = (muse_wifi_status_t){.state=MUSE_WIFI_OFF};
+#endif
+}
 void muse_ble_status(muse_ble_status_t *out) { *out = (muse_ble_status_t){.state=MUSE_BLE_OFF}; }
 void muse_chat_status(muse_chat_status_t *out) { *out = (muse_chat_status_t){0}; }
 const char *muse_chat_state_name(muse_chat_state_t state) { (void)state; return "Offline"; }
@@ -134,7 +140,7 @@ void muse_ui_preview_brightness(int v) { if (!sliding && v >= 0) abort(); previe
 void muse_ui_show_face(void) { abort(); }
 bool muse_ui_text_size_applies(void) { return true; }
 void muse_voice_request_chirp(void) { abort(); }
-esp_err_t muse_wifi_scan(void) { abort(); }
+esp_err_t muse_wifi_scan(void) { SWEEP_ONLY(); return ESP_OK; }
 esp_err_t esp_read_mac(uint8_t *mac, int type)
 {
     (void)type;
@@ -547,6 +553,10 @@ static void enter_digit(void)
     assert(!strcmp(lv_textarea_get_text(s_text_ta), "2"));
 }
 
+#if CONFIG_MUSE_CHARM_UI
+#include "charm_settings.inc"
+#endif
+
 int main(int argc, char **argv)
 {
     assert(argc == 6 || argc == 7);   /* argv[6]: a scenario's screenshot (PPM) */
@@ -578,6 +588,14 @@ int main(int argc, char **argv)
     s_current = s_wifi;
     /* As muse_settings_ui_build: the card list's geometry and fonts for this panel. */
     scale_geometry();
+#if CONFIG_MUSE_CHARM_UI
+    assert(argc == 7);
+    charm_snapshot(display, scenario, argv[6]);
+    free(s_frame);
+    free(buffer);
+    lv_deinit();
+    return 0;
+#endif
     if (test_board.round && test_board.height < 466) {
         s_text_scale = test_board.height;
     }
@@ -884,7 +902,7 @@ int main(int argc, char **argv)
         muse_settings_ui_tick(true);
         no_cut(s_home, "home");
         const char *pages[] = { "sound", "display", "talk", "battery", "bluetooth", "wifi", "muse", "about",
-                                "developer", "passcode", "watchface", "tests",
+                                "developer", "passcode", "homescreen", "tests",
 #if CONFIG_MUSE_UI_THEME
                                 "appearance",
 #endif

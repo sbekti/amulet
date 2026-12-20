@@ -6,6 +6,7 @@
 #   amulet flash [--release]           build, then install it over USB into the other app slot (bench/flash.py)
 #   amulet ota [--release]             build, then serve it to the charm's Software Update over HTTP
 #   amulet test PATTERN                esp32 host tests matching PATTERN (test_*.py: all, ~1 h)
+#   amulet test-ui [--update-goldens]  compare or refresh the Settings screenshots
 #   amulet sim SCENARIO OUT.png [BOARD]  one UI simulator screenshot
 #                                  (esp32/simulator/README.md: scenario keys, boards)
 #   amulet idf ARGS...                 idf.py in esp32/
@@ -148,6 +149,11 @@ test)
     # host-tests configure, and each module runs under the freeze watchdog.
     run bash -c 'idf.py -B build-host-tests -DSDKCONFIG=build-host-tests/sdkconfig -DIDF_TARGET=esp32c5 reconfigure > /dev/null &&
         python tools/stuck_watch.py --cap 900 -- python -m unittest discover -s tests -p "$1" -v' _ "$1"
+    ;;
+test-ui)
+    run bash -ec 'cmake -S simulator -B simulator/build -G Ninja -DCMAKE_BUILD_TYPE=Debug &&
+        cmake --build simulator/build --target amulet_settings &&
+        python ../tools/amulet/test_ui.py "$@"' _ "$@"
     ;;
 sim)
     [ $# -ge 2 ] || usage

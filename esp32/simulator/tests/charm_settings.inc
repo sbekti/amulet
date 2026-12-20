@@ -1,0 +1,84 @@
+/* Deterministic device services for the 480 px Settings layout tests. */
+#include "muse_ui_query.h"
+
+static charm_status_t update = {.version="1.1.0", .bytes=3500000, .percent=42};
+void charm_status(charm_status_t *out) { *out = update; }
+bool charm_busy(void) { return update.phase == CHARM_WRITING; }
+bool charm_start(charm_action_t action) { (void)action; abort(); }
+void charm_forget_offer(void) {}
+const char *charm_server(void) { return "http://192.0.2.1:8080"; }
+bool charm_server_enabled(void) { return true; }
+bool charm_set_server(bool on, const char *url) { (void)on; (void)url; abort(); }
+void muse_settings_device_name(char out[MUSE_DEVICE_NAME_MAX + 1]) { *out = 0; }
+void muse_settings_set_device_name(const char *name) { (void)name; abort(); }
+size_t muse_sim_strlcat(char *dst, const char *src, size_t size)
+{
+    size_t n = strnlen(dst, size);
+    return n + muse_sim_strlcpy(dst + n, src, size - n);
+}
+lv_obj_t *muse_status_bar_create(lv_obj_t *parent, int mid)
+{
+    lv_obj_t *bar = lv_obj_create(parent);
+    lv_obj_set_hidden(bar, true);
+    (void)mid;
+    return bar;
+}
+bool muse_clock_local(struct tm *out) { *out = (struct tm){.tm_hour=9,.tm_min=41}; return true; }
+bool muse_clock_24h(void) { return true; }
+bool muse_clock_automatic(void) { return true; }
+bool muse_clock_auto_zone(void) { return true; }
+bool muse_clock_zone_from_phone(void) { return false; }
+int muse_clock_zone(void) { return 0; }
+int64_t muse_clock_synced_at(void) { return 0; }
+muse_clock_sync_t muse_clock_sync_from(void) { return 0; }
+bool muse_clock_local_at(int64_t t, struct tm *out) { (void)t; return muse_clock_local(out); }
+void muse_clock_get(int64_t *t, int16_t *offset, uint8_t *flags) { (void)t; (void)offset; (void)flags; abort(); }
+void muse_clock_set_24h(bool on) { (void)on; abort(); }
+void muse_clock_set_automatic(bool on) { (void)on; abort(); }
+void muse_clock_set_auto_zone(bool on) { (void)on; abort(); }
+void muse_clock_set_zone(int zone) { (void)zone; abort(); }
+void muse_clock_set_local(const struct tm *t) { (void)t; abort(); }
+void muse_clock_set_sync_from(muse_clock_sync_t from) { (void)from; abort(); }
+
+static void charm_snapshot(lv_display_t *display, const char *scenario, const char *path)
+{
+    sweep = true;
+    test_board.name = "Amulet";
+    test_board.power_off = fake_mic_init;
+    test_board.audio_init = fake_audio_init;
+    test_board.mic_init = fake_mic_init;
+    lv_obj_delete(s_wifi);
+    lv_obj_delete(s_home);
+    s_wifi = s_home = s_current = NULL;
+    muse_settings_ui_build(s_tile);
+    if (!strcmp(scenario, "settings")) muse_settings_ui_tick(true);
+    else if (!strcmp(scenario, "wifi")) open_page(&ADD_NETWORK);
+    else if (!strcmp(scenario, "display")) open_page(&SLEEP);
+    else if (!strcmp(scenario, "developer")) open_page(&DEV);
+    else if (!strcmp(scenario, "reset")) {
+        open_page(&RESET_OPTIONS);
+        confirm_preferences(NULL);
+    } else {
+        if (!strcmp(scenario, "available")) update.phase = CHARM_AVAILABLE;
+        else if (!strcmp(scenario, "download")) update.phase = CHARM_WRITING;
+        else if (!strcmp(scenario, "verify")) { update.phase = CHARM_WRITING; update.percent = 100; }
+        else if (!strcmp(scenario, "current")) update.phase = CHARM_CURRENT;
+        else if (!strcmp(scenario, "failed")) {
+            update.phase = CHARM_FAILED;
+            strcpy(update.message, "Connect to Wi-Fi to update.");
+        } else abort();
+        open_page(&UPDATE);
+    }
+    for (int i = 0; i < 30; i++) {
+        lv_tick_inc(10);
+        lv_timer_handler();
+    }
+    lv_refr_now(display);
+    screenshot(path);
+    char command[256];
+    while (fgets(command, sizeof(command), stdin)) {
+        command[strcspn(command, "\r\n")] = 0;
+        assert(!strncmp(command, ">ui?", 4));
+        muse_ui_query_print(command + 4);
+    }
+}

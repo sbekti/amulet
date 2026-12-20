@@ -15,5 +15,8 @@
  */
 #pragma once
 
-/* network_proxy.h names cJSON in prototypes the simulator never calls. */
+#if CONFIG_MUSE_CHARM_UI
+#include "../../tests/link_fakes/cJSON.h"
+#else
 typedef struct cJSON cJSON;
+#endif
