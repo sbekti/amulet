@@ -12,7 +12,8 @@ short slide shows the direction: each screen enters from the side it is swiped b
 
 - The direction of a screen's entrance teaches the swipe that leaves it.
 - The first frame after a press comes as soon as it did with the cut.
-- Slides run at 28 fps or more on lists and 25 fps or more on full screens.
+- Slides run at 28 fps or more on lists. Full screens aim for 25; apps slide even below that, so that every
+  screen moves the same way.
 - One mechanism for every screen.
 
 ## Non-goals
@@ -39,7 +40,9 @@ slide, and a new change replaces one still running.
 
 `muse_watch_slide_in()` (`muse_watch_ui.c`) animates the screen object's scroll offset to zero. Scrolling
 moves the children without a layout pass and leaves the background in place. Children with
-`LV_OBJ_FLAG_FLOATING`, the top bar and the scroll indicator, don't move.
+`LV_OBJ_FLAG_FLOATING`, the top bar and the scroll indicator, don't move. LVGL would redraw the whole screen for
+each step, so the helper redraws only the children that move. Movement starts 35 ms in, once the first frame is
+drawn. The avatar pauses while the face slides, as it does when the face is swiped.
 
 An app's first frame is its own: the apps list stays on screen until the app's `on_start` has drawn.
 
@@ -49,3 +52,20 @@ An app's first frame is its own: the apps list stays on screen until the app's `
 2. **A full slide of both screens.** Two screens are drawn per frame, about 20 fps on this board. Saved
    pictures of both would need about 900 KB of PSRAM, which apps need (`muse_apps.c`, `RESERVE_BYTES`).
 3. **Screens that follow the finger.** Two screens per frame again, and new gesture handling.
+
+## Measured
+
+`xm fps`, medians of three. The rate covers the slide's frames, first to last.
+
+| Change | Slide, fps | First frame after the press, ms (with the cut) |
+|---|---|---|
+| Apps list opens | 31 | 131 (130) |
+| Settings opens | 31 | 127 (128) |
+| A Settings page opens, goes back | 32, 31 | 168, 84 (167, 85) |
+| Quick Settings opens | 34 | 115 (124) |
+| Back to the face from the apps list, Settings, Quick Settings | 22, 23, 24 | 126, 81, 111 (126, 81, 111) |
+| Pomodoro opens, goes back to the list | 21, 27 | 198, 79 (128, 79) |
+
+The face and Pomodoro redraw the whole screen each frame, and Pomodoro's frames take about 10 ms longer than the
+face's. Pomodoro's first large frame is now its own. With the cut it was the apps list, redrawn to show the
+"Opening" note, which no longer redraws the list.

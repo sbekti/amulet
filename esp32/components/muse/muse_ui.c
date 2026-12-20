@@ -2556,9 +2556,11 @@ static void build_screen(void)
             lv_obj_set_style_bg_color(s_status, lv_color_black(), 0);
             lv_obj_set_style_bg_opa(s_status, LV_OPA_COVER, 0);
         }
-        /* It never scrolls, but LVGL would size its scrollbars from all its
-         * children every time it draws any part of it. */
+        /* It never shows a scrollbar, but LVGL would size its scrollbars from all its
+         * children every time it draws any part of it, and the theme would fade them,
+         * redrawing all of it, as it slides in (muse_watch_slide_in). */
         lv_obj_set_scrollbar_mode(s_face, LV_SCROLLBAR_MODE_OFF);
+        lv_obj_remove_style(s_face, NULL, LV_PART_SCROLLBAR | LV_STATE_ANY);
         /* Match the avatar's black canvas; the tile's theme background otherwise
          * shows as a different-coloured square around the character. */
         muse_theme_set_style_bg_color(s_face, lv_color_black(), 0);
@@ -5282,8 +5284,9 @@ static void frame_tick_body(void)
     if (s_image_dsc.data && !image_held_off()) {
         return;   /* the image covers the face */
     }
-    if (s_tv && (!s_face_active || lv_obj_get_scroll_x(s_tv) != lv_obj_get_x(s_face))) {
-        /* A watch panel covers the face without moving the tile. */
+    if (s_tv && (!s_face_active || lv_obj_get_scroll_x(s_tv) != lv_obj_get_x(s_face) ||
+                 lv_obj_get_scroll_x(s_face) || lv_obj_get_scroll_y(s_face))) {
+        /* A watch panel covers the face without moving the tile; the face slides in on its own (show_panel). */
         return;
     }
 

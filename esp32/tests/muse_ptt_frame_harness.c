@@ -56,6 +56,7 @@ static void volume_watch(void) {}   /* The outside volume overlay */
 static void volume_hint_sync(void) {}
 static bool muse_menu_tick(float now) { (void)now; return false; }
 static int lv_obj_get_scroll_x(void *obj) { (void)obj; return 0; }
+static int lv_obj_get_scroll_y(void *obj) { (void)obj; return 0; }
 static int lv_obj_get_x(void *obj) { (void)obj; return 0; }   /* the home tile's place in the tileview */
 static void invalidate_muse(void) {}
 static void update_status(muse_mode_t m,float now) { (void)now; assert(m==mode); }

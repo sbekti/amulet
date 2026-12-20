@@ -592,18 +592,6 @@ bool muse_apps_launcher_show(bool back)
 #endif
         build_rows();
 
-        /* A note at the bottom: "Removed Timer", "Timer stopped". */
-        s_note = label(s_screen, L.small ? FONT_SMALL : &lv_font_montserrat_14, COLOR_TEXT, "");
-        lv_obj_set_style_bg_color(s_note, lv_color_hex(COLOR_CHIP), 0);
-        lv_obj_set_style_bg_opa(s_note, LV_OPA_COVER, 0);
-        lv_obj_set_style_radius(s_note, LV_RADIUS_CIRCLE, 0);
-        lv_obj_set_style_pad_hor(s_note, L.pad * 2, 0);
-        lv_obj_set_style_pad_ver(s_note, L.small ? 1 : L.pad / 2, 0);
-        lv_obj_set_style_max_width(s_note, L.w - 2 * (L.inset + L.pad), 0);
-        lv_label_set_long_mode(s_note, LV_LABEL_LONG_MODE_DOTS);
-        lv_obj_align(s_note, LV_ALIGN_BOTTOM_MID, 0, -(L.round ? L.inset / 3 : hint_h + L.pad));
-        lv_obj_add_flag(s_note, LV_OBJ_FLAG_HIDDEN);
-
         build_ask();
         if (!L.touch) {
             const muse_button_hint_t *talk = &muse_board->talk_hint, *aux = &muse_board->aux_hint;
@@ -618,6 +606,18 @@ bool muse_apps_launcher_show(bool back)
             align_on_bar(s_hint_select, select);
             set_hints();
         }
+        /* A note at the bottom: "Removed Timer", "Timer stopped". Last, so over the rest. */
+        s_note = label(s_screen, L.small ? FONT_SMALL : &lv_font_montserrat_14, COLOR_TEXT, "");
+        lv_obj_set_style_bg_color(s_note, lv_color_hex(COLOR_CHIP), 0);
+        lv_obj_set_style_bg_opa(s_note, LV_OPA_COVER, 0);
+        lv_obj_set_style_radius(s_note, LV_RADIUS_CIRCLE, 0);
+        lv_obj_set_style_pad_hor(s_note, L.pad * 2, 0);
+        lv_obj_set_style_pad_ver(s_note, L.small ? 1 : L.pad / 2, 0);
+        lv_obj_set_style_max_width(s_note, L.w - 2 * (L.inset + L.pad), 0);
+        lv_label_set_long_mode(s_note, LV_LABEL_LONG_MODE_DOTS);
+        lv_obj_align(s_note, LV_ALIGN_BOTTOM_MID, 0, -(L.round ? L.inset / 3 : hint_h + L.pad));
+        lv_obj_add_flag(s_note, LV_OBJ_FLAG_HIDDEN);
+
         show_selection();
         muse_watch_slide_in(s_screen, back ? LV_DIR_LEFT : LV_DIR_BOTTOM);
     }
@@ -636,7 +636,6 @@ static void note_locked(const char *text)
     shown_name(text, shown, sizeof(shown));
     lv_label_set_text(s_note, shown);
     lv_obj_remove_flag(s_note, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_move_foreground(s_note);
     s_note_until = (uint32_t)(esp_timer_get_time() / 1000) + NOTE_MS;
     if (!s_note_until) {
         s_note_until = 1;
