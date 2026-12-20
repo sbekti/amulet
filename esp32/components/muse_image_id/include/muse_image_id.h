@@ -54,6 +54,8 @@ extern "C" {
 
 #define MUSE_BOARD_DESC_F_GADGET 0x01u    /* built with musegadgets BLE audio */
 #define MUSE_BOARD_DESC_F_BLE_SMP 0x02u   /* takes updates over BLE (MCUmgr SMP, the BLE recovery tier) */
+#define MUSE_BOARD_DESC_F_WATCH 0x08u     /* signed, token-free watch profile */
+#define MUSE_BOARD_DESC_F_BENCH 0x10u     /* watch developer tools enabled */
 #define MUSE_BOARD_DESC_F_MODEL 0x04u     /* model_hash holds this build's device model */
 
 typedef struct {

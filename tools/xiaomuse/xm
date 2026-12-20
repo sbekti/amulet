@@ -2,6 +2,7 @@
 # xm: build, test and simulate xiaomuse in the development container
 # (.devcontainer/Dockerfile), and flash and drive the board on the bench host.
 #
+#   xm ota [--build-only]          build a signed, token-free bench app and serve it over HTTP
 #   xm build [--release]           firmware for the Waveshare S3 AMOLED-2.16;
 #                                  dev (default) has the bench console
 #   xm test PATTERN                esp32 host tests matching PATTERN (test_*.py: all, ~1 h)
@@ -59,7 +60,7 @@ run() {
     docker build -q -t "$image" "$root/.devcontainer" > /dev/null
     local tty=()
     [ -t 0 ] && [ -t 1 ] && tty=(-it)
-    [ -d "$HOME/.config/muse-gadgets" ] && mounts+=(-v "$HOME/.config/muse-gadgets:/home/xm/.config/muse-gadgets:ro")
+    [ "$cmd" != ota ] && [ -d "$HOME/.config/muse-gadgets" ] && mounts+=(-v "$HOME/.config/muse-gadgets:/home/xm/.config/muse-gadgets:ro")
     docker run --rm "${tty[@]}" -u "$(id -u):$(id -g)" -e HOME=/home/xm -v "$home:/home/xm" \
         -v "$root:$root" "${mounts[@]}" -w "$root/esp32" "$image" "$@"
 }
@@ -114,6 +115,19 @@ check() { if eval "$2" > /dev/null 2>&1; then echo "ok    $1"; else echo "FAIL  
 cmd=${1:-}
 [ $# -gt 0 ] && shift
 case $cmd in
+ota)
+    [[ $# == 0 || ( $# == 1 && $1 == --build-only ) ]] || usage
+    key=$HOME/.config/xiaomuse/signing.pem
+    [[ -r $key ]] || { echo "Missing $key" >&2; exit 1; }
+    b=$root/esp32/build-xiaomuse-bench
+    run python ../tools/xiaomuse/firmware.py bench
+    docker run --rm --network none -u "$(id -u):$(id -g)" -e HOME=/tmp \
+        -v "$key:/signing.pem:ro" -v "$root/tools/xiaomuse/sign.sh:/sign.sh:ro" \
+        -v "$b:/build" "$image" bash /sign.sh /signing.pem /build/muse-gadget.bin /build/xiaomuse-s3-216.bin
+    if [[ $# == 0 ]]; then
+        exec python3 "$root/tools/xiaomuse/serve.py" "$b/xiaomuse-s3-216.bin"
+    fi
+    ;;
 build)
     profile "$@"
     # board.sh configures a build (overlays, token) and builds, but first deletes

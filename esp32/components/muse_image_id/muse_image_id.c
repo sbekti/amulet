@@ -71,7 +71,14 @@ _Static_assert(sizeof(CONFIG_MUSE_BOARD_ID) <= 32, "board id fits muse_board_des
 const muse_board_desc_t muse_board_desc BOARD_DESC_SECTION = {
     .magic = MUSE_BOARD_DESC_MAGIC,
     .layout = MUSE_BOARD_DESC_LAYOUT,
-    .flags = FLAG_GADGET | FLAG_BLE_SMP | FLAG_MODEL,
+    .flags = FLAG_GADGET | FLAG_BLE_SMP | FLAG_MODEL
+#if CONFIG_MUSE_WATCH_OTA
+             | MUSE_BOARD_DESC_F_WATCH
+#if CONFIG_MUSE_BENCH_IMAGE
+             | MUSE_BOARD_DESC_F_BENCH
+#endif
+#endif
+             ,
     .chip_id = CONFIG_IDF_FIRMWARE_CHIP_ID,
     .product_code = CONFIG_HOMEHUB_BLE_PRODUCT_CODE,
     .board_id = CONFIG_MUSE_BOARD_ID,
