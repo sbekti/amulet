@@ -65,6 +65,8 @@ static void ask_to_pair(uint16_t conn) { (void)conn; }
 static uint16_t s_conn = BLE_HS_CONN_HANDLE_NONE;
 static volatile uint32_t s_passkey;
 static volatile bool s_compare, s_secure, s_forget_pending;
+static atomic_bool s_trusted;
+static bool link_ok(uint16_t conn) { (void)conn; return true; }
 static portMUX_TYPE s_compare_mux;
 static bool s_write_lost;
 static atomic_uint s_conn_gen, s_ended_gen;

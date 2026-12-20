@@ -81,6 +81,7 @@ static const char *esp_err_to_name(esp_err_t e) { (void)e; return "err"; }
 static bool started, s_forget_pending;
 static int ram_bonds, nvs_bonds, nvs_addr_records, ram_addr_records, erase_fails;
 static bool muse_link_ble_started(void) { return started; }
+static void muse_passcode_trust_end(void) {}
 /* IDF v6.0.1: the bonds from RAM and their NVS copies; never the address records. */
 static int ble_store_clear(void) { ram_bonds = 0; nvs_bonds = 0; return 0; }
 static esp_err_t nvs_open(const char *ns, nvs_open_mode_t mode, nvs_handle_t *h) {
