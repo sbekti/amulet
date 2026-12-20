@@ -672,6 +672,7 @@ menu "Muse"
 
     config MUSE_WATCH_OTA
         bool "Watch software updates and recovery"
+        depends on MUSE_BOARD_WAVESHARE_S3_216 && MUSE_BOOTGUARD
         depends on MUSE_WATCH_UI && HOMEHUB_OTA_ENABLED && BOOTLOADER_APP_ROLLBACK_ENABLE
         depends on SECURE_SIGNED_ON_UPDATE_NO_SECURE_BOOT && MUSE_GADGET_BLE_SMP
         default n

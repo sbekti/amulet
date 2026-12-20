@@ -34,7 +34,7 @@ static const char *TAG __attribute__((unused)) = "link.ota";   // a build may co
 #else
 #define OTA_GADGET_REFUSES 0
 #endif
-#if CONFIG_MUSE_GADGET_BLE_AUDIO && CONFIG_MUSE_GADGET_WIFI_OTA_SAME_BOARD && CONFIG_HOMEHUB_OTA_ENABLED
+#if CONFIG_MUSE_GADGET_BLE_AUDIO && (CONFIG_MUSE_GADGET_WIFI_OTA_SAME_BOARD || CONFIG_MUSE_WATCH_OTA) && CONFIG_HOMEHUB_OTA_ENABLED
 #define OTA_SAME_BOARD 1
 #else
 #define OTA_SAME_BOARD 0
@@ -218,6 +218,9 @@ bool ota_installed_by_vibe_mode(void) {
 }
 
 #if CONFIG_HOMEHUB_OTA_ENABLED
+#if CONFIG_MUSE_WATCH_OTA
+#include "watch.h"
+#endif
 #include "stack_monitor.h"
 #include "config_store.h"
 #include "esp_ota_ops.h"
@@ -273,6 +276,9 @@ enum { OTA_STOP_NONE, OTA_STOP_STALLED, OTA_STOP_DEADLINE, OTA_STOP_LOST, OTA_ST
 typedef struct {
     char *url;
     bool force;
+#if CONFIG_MUSE_WATCH_OTA
+    bool watch, install;
+#endif
     ota_status_cb cb;
     void *user;
     bool left_https;        // a redirect went somewhere other than https
@@ -437,6 +443,27 @@ void ota_verify_forget(void) {
     config_erase_key(OTA_VERIFY_KEY);
 }
 
+#if CONFIG_MUSE_WATCH_OTA
+// A failed download may have overwritten a slot whose otadata still says VALID.
+// Only offer the image we actually ran before the last switch.
+bool ota_watch_previous_matches(const esp_partition_t *target, const uint8_t *sha) {
+    char want[OTA_VERIFY_LEN + 1], have[OTA_VERIFY_LEN + 2];
+    ota_verify_format(target->address, sha, want);
+    return config_get_str("ota_previous", have, sizeof(have)) && !strcmp(have, want);
+}
+
+bool ota_watch_select(const esp_partition_t *target, const uint8_t *sha) {
+    char record[OTA_VERIFY_LEN + 1];
+    ota_verify_format(esp_ota_get_running_partition()->address, esp_app_get_description()->app_elf_sha256, record);
+    if (!config_set_str("ota_previous", record)) return false;
+    ota_verify_format(target->address, sha, record);
+    if (!config_set_str(OTA_VERIFY_KEY, record)) return false;
+    if (esp_ota_set_boot_partition(target) == ESP_OK) return true;
+    ota_verify_forget();
+    return false;
+}
+#endif
+
 // esp_app_desc_t's version and ELF SHA-256 in the image's first bytes.
 #ifdef ESP_PLATFORM
 _Static_assert(offsetof(esp_app_desc_t, version) == 16, "esp_app_desc_t.version");
@@ -558,8 +585,7 @@ static void stop_reason(const ota_ctx_t *ctx, char *msg, size_t cap, const char 
 // writes. Reads the image's first bytes, checks them and the version, then
 // writes, verifies, installs and reboots. Every way out reports once and frees
 // the update slot, except an installed update's, which the restart ends.
-static void ota_task(void *arg) {
-    ota_ctx_t *ctx = (ota_ctx_t *)arg;
+static void download(ota_ctx_t *ctx) {
     char running[sizeof(esp_app_get_description()->version) + 1];
     memcpy(running, esp_app_get_description()->version, sizeof(running) - 1);
     running[sizeof(running) - 1] = '\0';
@@ -580,6 +606,10 @@ static void ota_task(void *arg) {
         .event_handler = ota_http_event_handler,
         .user_data = ctx,
     };
+#if CONFIG_MUSE_WATCH_OTA
+    if (ctx->watch && !is_https(ctx->url)) http_cfg.crt_bundle_attach = NULL;
+    size_t written = 0;
+#endif
     esp_http_client_handle_t client = esp_http_client_init(&http_cfg);
     char *buf = malloc(OTA_CHUNK_BYTES);
     const esp_partition_t *target = NULL;
@@ -673,6 +703,15 @@ static void ota_task(void *arg) {
         goto done;
     }
 
+#if CONFIG_MUSE_WATCH_OTA
+    if (ctx->watch) {
+        int64_t bytes = esp_http_client_get_content_length(client);
+        if (!watch_offer(ctx->install, raw_version, new_sha, bytes, (uint8_t)buf[MUSE_IMAGE_BOARD_DESC_OFFSET + 5])) {
+            result = OTA_RESULT_SKIPPED;
+            goto done;
+        }
+    }
+#endif
     if (!ctx->force && !version_is_newer(raw_version, running)) {
         ESP_LOGW(TAG, "skipping: %s not newer than %s", new_version, running);
         result = OTA_RESULT_SKIPPED;
@@ -696,6 +735,12 @@ static void ota_task(void *arg) {
             snprintf(msg, sizeof(msg), "write failed: %s", esp_err_to_name(err));
             goto done;
         }
+#if CONFIG_MUSE_WATCH_OTA
+        if (ctx->watch) {
+            written += n;
+            watch_progress(written);
+        }
+#endif
         vTaskDelay(pdMS_TO_TICKS(1));   // yield between chunks
     }
     if (ctx->stop != OTA_STOP_NONE || !esp_http_client_is_complete_data_received(client)) {
@@ -703,6 +748,18 @@ static void ota_task(void *arg) {
         goto done;
     }
 
+#if CONFIG_MUSE_WATCH_OTA
+    if (ctx->watch) {
+        err = esp_ota_end(update);
+        writing = false;
+        if (err != ESP_OK || !ota_watch_select(target, new_sha)) {
+            snprintf(msg, sizeof(msg), "Firmware verification or activation failed.");
+            goto done;
+        }
+        result = OTA_RESULT_APPLIED;
+        goto done;
+    }
+#endif
     // The next boot holds this image to the health check (app.c), so record it
     // before the boot partition is switched.
     char record[OTA_VERIFY_LEN + 1];
@@ -728,6 +785,9 @@ done:
     if (client) esp_http_client_cleanup(client);
     free(buf);
     if (result == OTA_RESULT_FAILED) ESP_LOGE(TAG, "%s, from %s", msg, from);
+#if CONFIG_MUSE_WATCH_OTA
+    if (ctx->watch && result != OTA_RESULT_SKIPPED) watch_result(result == OTA_RESULT_APPLIED, msg);
+#endif
     emit(ctx, result, msg, offered, running);
     if (result == OTA_RESULT_APPLIED) {
         // Let any status notification flush before the reboot tears down the
@@ -736,6 +796,20 @@ done:
         stack_monitor_record(NULL);
         muse_restart(MUSE_RESTART_OTA);
     }
+}
+
+#if CONFIG_MUSE_WATCH_OTA
+void ota_watch_download(const char *url, bool install) {
+    // The caller owns both the setup gate and OTA slot. watch_offer applies
+    // the watch version policy before writing the first byte.
+    ota_ctx_t ctx = { .url = (char *)url, .force = true, .watch = true, .install = install };
+    download(&ctx);
+}
+#endif
+
+static void ota_task(void *arg) {
+    ota_ctx_t *ctx = arg;
+    download(ctx);
     ota_release(OTA_OWNER_WIFI);   // a failed or skipped download: the slot is free again
     free(ctx->url);
     free(ctx);

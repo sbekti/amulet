@@ -43,6 +43,7 @@ from host_sanitizers import sanitizer_flags  # noqa: E402
 ROOT = Path(__file__).resolve().parent.parent
 
 BUILDS = {
+    "watch reset": ["CONFIG_MUSE_WATCH_OTA"],
     "apps off": [],
     "apps on": ["CONFIG_MUSE_WASM_APPS"],
     "BLE audio": ["CONFIG_MUSE_GADGET_BLE_AUDIO"],
@@ -55,7 +56,7 @@ BUILDS = {
 
 HEADERS = ["esp_log.h", "esp_partition.h", "nvs.h", "freertos/FreeRTOS.h", "freertos/task.h", "muse_apps.h",
            "mg_glue.h", "muse_avatar.h", "wg1200_weather.h", "muse_wakeword_glue.h", "muse_settings.h",
-           "muse_restart.h"]
+           "muse_restart.h", "esp_ota_ops.h"]
 
 # The partitions an owner change erases: the owner's. Any other a table holds is the unit's or a vendor's
 # (MUSE_KEEP_PARTITIONS, or firmware state and NVS by subtype).

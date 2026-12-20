@@ -1,0 +1,172 @@
+#include "watch.h"
+
+#include <stdio.h>
+#include <string.h>
+#include "esp_app_desc.h"
+#include "esp_ota_ops.h"
+#include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "muse_board.h"
+#include "muse_bootguard.h"
+#include "muse_restart.h"
+#include "reset_reason.h"
+
+static const muse_board_t *board;
+
+static void line(int y, const char *text, bool inverse)
+{
+    lv_obj_t *label = lv_label_create(lv_screen_active());
+    lv_obj_set_pos(label, 32, y);
+    lv_obj_set_width(label, 416);
+    lv_obj_set_style_text_font(label, &lv_font_unscii_16, 0);
+    lv_obj_set_style_pad_all(label, 6, 0);
+    lv_obj_set_style_text_color(label, lv_color_hex(inverse ? 0x000088 : 0xffffff), 0);
+    if (inverse) {
+        lv_obj_set_style_bg_color(label, lv_color_hex(0xdddddd), 0);
+        lv_obj_set_style_bg_opa(label, LV_OPA_COVER, 0);
+    }
+    lv_label_set_text(label, text);
+}
+
+static void paint(const char *title, const char *detail, const char *const items[], int count, int selected)
+{
+    if (!board->display_lock(-1)) return;
+    lv_obj_t *screen = lv_screen_active();
+    lv_obj_clean(screen);
+    lv_obj_set_style_bg_color(screen, lv_color_hex(0x000088), 0);
+    line(32, title, true);
+    line(74, detail, false);
+    for (int i = 0; i < count; i++) line(172 + i * 36, items[i], selected == i);
+    line(394, "-------------------------", false);
+    line(416, "BOOT ^  KEY3 v  PWR Enter", false);
+    board->display_unlock();
+}
+
+static unsigned buttons(void)
+{
+    vTaskDelay(pdMS_TO_TICKS(10));
+    return board->poll_buttons();
+}
+
+static int menu(const char *title, const char *detail, const char *const items[], int count)
+{
+    int index = 0;
+    bool pressed = false;
+    paint(title, detail, items, count, index);
+    for (;;) {
+        unsigned edges = buttons();
+        if (edges & MUSE_BTN_POWER_PRESS) pressed = true;
+        if (pressed && (edges & MUSE_BTN_POWER_RELEASE)) return index;
+        if (edges & (MUSE_BTN_AUX_PRESS | MUSE_BTN_TALK_PRESS)) {
+            index = (index + (edges & MUSE_BTN_AUX_PRESS ? count - 1 : 1)) % count;
+            paint(title, detail, items, count, index);
+        }
+    }
+}
+
+static void info(const char *detail)
+{
+    const char *items[] = {"Back"};
+    menu("DEVICE INFO", detail, items, 1);
+}
+
+static bool confirm(const char *text, const char *action)
+{
+    const char *items[] = {"Cancel", action};
+    return menu("CONFIRM", text, items, 2) == 1;
+}
+
+static void device_info(void)
+{
+    muse_power_t power = {.battery_pct = -1};
+    board->read_power(&power);
+    const esp_partition_t *other = esp_ota_get_next_update_partition(NULL);
+    esp_ota_img_states_t state;
+    esp_app_desc_t desc;
+    const uint8_t *id = esp_app_get_description()->app_elf_sha256;
+    char text[200];
+    snprintf(text, sizeof(text), "%s  %02x%02x%02x%02x\nBattery %d%%  USB %s\nReset %.15s\n%s %s",
+             esp_ota_get_running_partition()->label, id[0], id[1], id[2], id[3], power.battery_pct,
+             power.usb ? "on" : "off", reset_reason_name(esp_reset_reason()), other ? other->label : "-",
+             other && esp_ota_get_state_partition(other, &state) == ESP_OK &&
+             (state == ESP_OTA_IMG_ABORTED || state == ESP_OTA_IMG_INVALID) ? "rolled back" :
+             other && esp_ota_get_partition_description(other, &desc) == ESP_OK ? "occupied" : "empty");
+    info(text);
+}
+
+static void reset_options(void)
+{
+    const char *items[] = {"Back", "Reset Preferences", "Factory Reset"};
+    int choice = menu("RESET OPTIONS", "Choose a reset.", items, 3);
+    if (!choice) return;
+    if (choice == 1) {
+        if (!confirm("Keep accounts, passcode,\napps, files and networks.", "Reset Preferences")) return;
+        if (!watch_request_reset(WATCH_RESET_PREFS)) info("Reset failed.");
+        return;
+    }
+#if CONFIG_MUSE_BENCH_IMAGE
+    info("Install or boot official\nfirmware before erasing.");
+#else
+    if (!confirm("Erase This Watch?\nDeletes all personal data\nand previous firmware.", "Continue")) return;
+    paint("ERASE THIS WATCH?", "Hold KEY3 for 3 seconds.\nPWR cancels.", NULL, 0, -1);
+    int64_t start = 0;
+    for (;;) {
+        unsigned edges = buttons();
+        if (edges & (MUSE_BTN_POWER_RELEASE | MUSE_BTN_AUX_PRESS | MUSE_BTN_TALK_RELEASE)) return;
+        if (edges & MUSE_BTN_TALK_PRESS) start = esp_timer_get_time();
+        if (start && esp_timer_get_time() - start >= 3000000) {
+            if (!watch_request_reset(WATCH_ERASE)) info("Reset failed.");
+            return;
+        }
+    }
+#endif
+}
+
+void watch_recovery(void)
+{
+    board = muse_board_get();
+    if (!board->safe_key()) return;
+    vTaskDelay(pdMS_TO_TICKS(80));
+    if (!board->safe_key()) return;
+    if (board->init() != ESP_OK || !board->display_start(NULL)) muse_restart(MUSE_RESTART_OTHER);
+    board->set_brightness(50);
+    watch_status_t status;
+    watch_status(&status);
+    char detail[120];
+    snprintf(detail, sizeof(detail), "Current  %s\nPrevious %s", esp_app_get_description()->version,
+             *status.previous ? status.previous : "unavailable");
+    const char *items[] = {"Boot Current Firmware", "Boot Previous Firmware", "Device Info",
+                           "Reset Options", "USB Recovery", "Power Off"};
+    paint("RECOVERY MENU", detail, items, 6, 0);
+    /* Drain the power-on press and the KEY3 hold that opened recovery. */
+    do {
+        for (int i = 0; i < 15; i++) buttons();
+    } while (board->safe_key());
+    for (;;) {
+        switch (menu("RECOVERY MENU", detail, items, 6)) {
+        case 0:
+            muse_restart(MUSE_RESTART_OTHER);
+            break;
+        case 1:
+            if (!*status.previous) info("No previous firmware.");
+            else if (confirm(status.previous_bench ? "Developer tools enabled.\nKeeps current data." :
+                             "Keeps current data.", "Boot Previous Firmware") && !watch_select_previous())
+                info("Firmware check failed.");
+            break;
+        case 2:
+            device_info();
+            break;
+        case 3:
+            reset_options();
+            break;
+        case 4:
+            if (confirm("Enter USB download mode?\nUse a computer to flash.", "USB Recovery") &&
+                !muse_bootguard_usb_recovery()) info("Connect USB to a PC.");
+            break;
+        case 5:
+            if (board->power_off() != ESP_OK) info("Power off failed.");
+            break;
+        }
+    }
+}

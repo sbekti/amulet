@@ -26,6 +26,9 @@
 #include "config_store.h"
 #include "esp_log.h"
 #include "esp_partition.h"
+#if CONFIG_MUSE_WATCH_OTA
+#include "esp_ota_ops.h"
+#endif
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "muse_owner_keys.h"
@@ -227,13 +230,30 @@ static bool listed(const owner_key_t *list, size_t n, const char *ns, const char
     return false;
 }
 
-enum { EARLY, LATE, LATE_BONDS, WIFI_ONLY };   /* before the pairing's erase, or once it is verified (with no phone
+enum { EARLY, LATE, LATE_BONDS, WIFI_ONLY, PREFS, FACTORY };   /* before the pairing's erase, or once it is verified (with no phone
                                                 * to keep); WIFI_ONLY: the Wi-Fi driver's and Muse's copies alone */
 
 /* Whether a sweep erases an entry: anything not kept, in its phase. Link's own pairing is config_store.c's; the BLE
  * stack's bonds are ble_server.c's, but for a late part with no phone to keep, whose mark stays until they're gone. */
 static bool swept(const char *ns, const char *key, int phase, bool forget_wifi)
 {
+#if CONFIG_MUSE_WATCH_OTA
+    if (phase == PREFS) {
+        static const owner_key_t keep[] = {
+            {MUSE_SETTINGS_NS, MUSE_SETTINGS_KEY_PASSCODE}, {MUSE_SETTINGS_NS, MUSE_SETTINGS_KEY_PASSCODE_SET},
+            {MUSE_SETTINGS_NS, MUSE_SETTINGS_KEY_SSID}, {MUSE_SETTINGS_NS, MUSE_SETTINGS_KEY_PASS},
+            {MUSE_SETTINGS_NS, MUSE_SETTINGS_KEY_HOST}, {MUSE_SETTINGS_NS, MUSE_SETTINGS_KEY_VM},
+            {MUSE_SETTINGS_NS, MUSE_SETTINGS_KEY_TOKEN}, {MUSE_SETTINGS_NS, "level_xy"},
+        };
+        return !strcmp(ns, MUSE_CLOCK_NS) || (!strcmp(ns, MUSE_SETTINGS_NS) && !listed(keep, COUNT(keep), ns, key));
+    }
+    if (phase == FACTORY) {
+        static const owner_key_t keep[] = {
+            {"phy", NULL}, {"muse_spk", NULL}, {MUSE_SETTINGS_NS, "level_xy"}, {"owner_data", "watch_reset"},
+        };
+        return !listed(keep, COUNT(keep), ns, key);
+    }
+#endif
     if (phase == WIFI_ONLY) return listed(k_keep_wifi, COUNT(k_keep_wifi), ns, key);
     if (listed(k_own, COUNT(k_own), ns, key)) return phase == LATE_BONDS;
     if (phase == LATE_BONDS) phase = LATE;
@@ -244,10 +264,16 @@ static bool swept(const char *ns, const char *key, int phase, bool forget_wifi)
 }
 
 /* One entry, erased: ESP_ERR_NVS_NOT_FOUND already is. */
-static bool erase_entry(const char *ns, const char *key)
+static bool erase_entry(const char *ns, const char *key, bool purge)
 {
     nvs_handle_t h;
-    esp_err_t err = nvs_open(ns, NVS_READWRITE, &h);
+    int mode = NVS_READWRITE;
+#if CONFIG_MUSE_WATCH_OTA
+    if (purge) mode = NVS_READWRITE_PURGE;
+#else
+    (void)purge;
+#endif
+    esp_err_t err = nvs_open(ns, mode, &h);
     if (err == ESP_OK) err = commit(h, nvs_erase_key(h, key)) ? ESP_OK : ESP_FAIL;
     if (err != ESP_OK && err != ESP_ERR_NVS_NOT_FOUND) {
         ESP_LOGE(TAG, "the last owner's %s/%s wasn't erased (%d)", ns, key, err);
@@ -295,7 +321,7 @@ static bool sweep(int phase, bool forget_wifi)
             break;
         }
         bool erased = true;
-        for (size_t i = 0; i < n; i++) erased = erase_entry(batch[i].ns, batch[i].key) && erased;
+        for (size_t i = 0; i < n; i++) erased = erase_entry(batch[i].ns, batch[i].key, phase == FACTORY) && erased;
         if (!erased) break;
     }
     free(batch);
@@ -335,6 +361,32 @@ static bool erase(const esp_partition_t *p, unsigned *erased, uint32_t *buf)
     }
     return ok;
 }
+
+#if CONFIG_MUSE_WATCH_OTA
+bool owner_data_watch_reset(bool factory)
+{
+    if (!factory) return sweep(PREFS, false);
+    if (!sweep(FACTORY, true)) return false;
+    /* Also discard obsolete copies that predate purge-on-erase. */
+    const char *names[] = {MUSE_LINK_NS, MUSE_SETTINGS_NS, "nvs.net80211", "nimble_bond", "mg", "mg_face"};
+    for (size_t i = 0; i < COUNT(names); i++) {
+        nvs_handle_t h;
+        esp_err_t err = nvs_open(names[i], NVS_READWRITE, &h);
+        if (err != ESP_OK || !commit(h, nvs_purge_all(h))) return false;
+    }
+    /* The S3-216 has exactly three user partitions. The other slot may
+     * contain a developer console or an older image with credentials. */
+    const char *labels[] = {"apps", "files", "mg_queue"};
+    uint32_t buf[BUF_WORDS];
+    unsigned erased = 0;
+    for (size_t i = 0; i < COUNT(labels); i++) {
+        const esp_partition_t *p = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_ANY, labels[i]);
+        if (!p || !erase(p, &erased, buf)) return false;
+    }
+    const esp_partition_t *other = esp_ota_get_next_update_partition(NULL);
+    return other && other != esp_ota_get_running_partition() && erase(other, &erased, buf);
+}
+#endif
 
 /* Every data partition erased raw (not_raw()), each mark cleared once it's blank; marked: only those whose mark is
  * owed (a boot finishing a wipe; a mark it can't read is owed), so a table read that failed then never takes an
@@ -536,7 +588,7 @@ bool owner_data_forget_late(bool bonds)
             esp_err_t err = nvs_open(k_late[i].ns, NVS_READONLY, &h);
             if (err == ESP_ERR_NVS_NOT_FOUND) continue;   /* never written: opening it to write would take an entry */
             if (err == ESP_OK) nvs_close(h);
-            ok = (err == ESP_OK && erase_entry(k_late[i].ns, k_late[i].key)) && ok;
+            ok = (err == ESP_OK && erase_entry(k_late[i].ns, k_late[i].key, false)) && ok;
         }
     }
     ok = sweep(bonds ? LATE_BONDS : LATE, false) && ok;

@@ -214,6 +214,7 @@ static lv_display_t *display_start(lv_indev_t **touch)
         return NULL;
     }
     lv_display_add_event_cb(disp, round_area, LV_EVENT_INVALIDATE_AREA, NULL);
+    if (!touch) return esp_lv_adapter_start() == ESP_OK ? disp : NULL;
 
     /* As the BSP's own bsp_display_start() maps touch at ROTATE_0. */
     const bsp_display_cfg_t touch_cfg = {

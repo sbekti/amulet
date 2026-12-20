@@ -81,6 +81,11 @@ bool owner_data_late_owed(void);
  * last run left marked starts again. */
 void owner_data_resume(void);
 
+#if CONFIG_MUSE_WATCH_OTA
+/* At boot only, before any partition is mounted. */
+bool owner_data_watch_reset(bool factory);
+#endif
+
 /* True when the last forget failed only because NVS had no room for a mark: erasing more of the last owner's
  * entries (the pairing's credentials) makes it. */
 bool owner_data_short_of_room(void);

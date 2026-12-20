@@ -73,7 +73,12 @@ esp_err_t esp_partition_read(const esp_partition_t *p, size_t offset, void *dst,
 esp_err_t esp_partition_erase_range(const esp_partition_t *p, size_t offset, size_t size);
 
 typedef int nvs_handle_t;
-typedef enum { NVS_READONLY, NVS_READWRITE } nvs_open_mode_t;
+typedef enum { NVS_READONLY, NVS_READWRITE, NVS_READWRITE_PURGE } nvs_open_mode_t;
+esp_err_t nvs_purge_all(nvs_handle_t h);
+const esp_partition_t *esp_ota_get_running_partition(void);
+const esp_partition_t *esp_ota_get_next_update_partition(const esp_partition_t *start);
+const esp_partition_t *esp_partition_find_first(esp_partition_type_t type, esp_partition_subtype_t subtype,
+                                                 const char *label);
 typedef enum {
     NVS_TYPE_U8 = 0x01, NVS_TYPE_U32 = 0x04, NVS_TYPE_STR = 0x21, NVS_TYPE_BLOB = 0x42, NVS_TYPE_ANY = 0xff
 } nvs_type_t;

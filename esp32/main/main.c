@@ -15,6 +15,9 @@
  */
 
 #include "muse_restart.h"
+#if CONFIG_MUSE_WATCH_OTA
+#include "watch.h"
+#endif
 #include "muse_bootguard.h"
 #include "app.h"
 #include "esp_log.h"
@@ -167,6 +170,9 @@ void app_main(void) {
     return;
 #endif
     muse_boot_mark("guard");
+#if CONFIG_MUSE_WATCH_OTA
+    watch_boot();   /* before muse_glue_start mounts the owner's files */
+#endif
 #if CONFIG_MUSE_ENABLED
     muse_glue_start();   /* the board's SAFE key watch first (muse_bootguard_entry_watch) */
 #else

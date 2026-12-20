@@ -5186,11 +5186,17 @@ static void volume_watch(void)
 
 #if CONFIG_MUSE_WATCH_UI && CONFIG_MUSE_BOARD_WAVESHARE_S3_216
 /* The input task posts the long-press time. Only LVGL owns the overlay. */
+#if CONFIG_MUSE_WATCH_OTA
+#include "muse_watch_update.h"
+#endif
 static atomic_bool s_power_menu, s_power_held;
 static lv_obj_t *s_power_overlay, *s_power_hint;
 
 void muse_ui_power_menu_hold(bool held)
 {
+#if CONFIG_MUSE_WATCH_OTA
+    if (held && watch_busy()) return;
+#endif
     atomic_store(&s_power_held, held);
     if (held) atomic_store(&s_power_menu, true);
 }

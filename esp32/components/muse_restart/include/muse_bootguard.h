@@ -20,6 +20,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#if CONFIG_MUSE_WATCH_OTA
+bool muse_bootguard_usb_recovery(void);
+#endif
+
 #ifdef __cplusplus
 extern "C" {
 #endif

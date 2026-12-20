@@ -79,6 +79,16 @@ static bool usb_host_present(void)
 #endif
 }
 
+#if CONFIG_MUSE_WATCH_OTA
+bool muse_bootguard_usb_recovery(void)
+{
+    if (!usb_host_present()) return false;
+    DOWNLOAD_BOOT();
+    esp_restart();
+    return true;
+}
+#endif
+
 static bool nvs_ready(void)
 {
     /* Before Link's config store: initializing twice is harmless, and a

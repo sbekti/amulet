@@ -1,14 +1,40 @@
 import hashlib
 import http.client
+from pathlib import Path
+import subprocess
+import tempfile
 import threading
 import unittest
 from http.server import ThreadingHTTPServer
 
-from firmware import ASSET, check_tag, validate
+from firmware import ASSET, ESP, check_tag, validate
 from serve import FirmwareHandler
 
 
 class FirmwareTest(unittest.TestCase):
+    def test_watch_upgrade_policy(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            binary = Path(tmp) / "versions"
+            subprocess.run(["cc", "-std=c11", "-Wall", "-Werror", "-I", ESP / "main",
+                            "-x", "c", "-", "-o", binary], text=True, check=True, input=r"""
+#include "watch_version.h"
+#include <assert.h>
+int main(void) {
+    assert(watch_upgrade("1.9.0", "1.10.0", false));
+    assert(!watch_upgrade("1.0.0", "1.0.0", false));
+    assert(!watch_upgrade("2.0.0", "1.99.99", false));
+    assert(watch_upgrade("2.0.0+g0123abcd.dirty", "1.0.0", false));
+    assert(watch_upgrade("2.0.0", "1.0.0+g0123abcd", true));
+    assert(!watch_upgrade("1.0.0", "2.0.0+g0123abcd", false));
+    assert(!watch_upgrade("1.0.0", "2.0.0", true));
+    assert(!watch_upgrade("1.0.0", "2.0.0+g0123abc", true));
+    assert(!watch_upgrade("1.0.0", "2.0.0-rc1", false));
+    assert(!watch_upgrade("1.0.0", "2.0.01", false));
+    assert(!watch_upgrade("1.0.0", "4294967296.0.0", false));
+}
+""")
+            subprocess.run([binary], check=True)
+
     def test_release_tag(self):
         check_tag("v1.10.0", "1.10.0", ["v1.9.9", "other"])
         for tag, releases in [("v1.10.0-beta", []), ("v1.9.9", []),

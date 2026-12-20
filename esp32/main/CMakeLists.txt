@@ -163,6 +163,10 @@ else()
     list(APPEND GADGET_SRCS "led_status.c")
 endif()
 
+if(CONFIG_MUSE_WATCH_OTA)
+    list(APPEND GADGET_SRCS "watch.c" "recovery.c")
+endif()
+
 if(CONFIG_MUSE_ENABLED)
     list(APPEND GADGET_SRCS "muse_glue.c")
 endif()
