@@ -24,6 +24,8 @@
 #define MUSE_WATCH_ICON_SPACING 6
 #define MUSE_WATCH_ICON_TOGGLE 48   /* IconToggleButton: its diameter */
 #define MUSE_WATCH_EDGE 2           /* the gap of the time and the scroll indicator to the screen's edge */
+#define MUSE_WATCH_INSET_TOP 12     /* the face's time and status icons: clear of a rounded panel's corners */
+#define MUSE_WATCH_INSET_SIDE 16
 
 /* Icons: Material Icons' codepoints in the watch icon font (fonts/watch). */
 #define MUSE_WATCH_ICON_CALL "\xEE\x82\xB0"
@@ -70,6 +72,11 @@
 #define MUSE_WATCH_ICON_VISIBILITY_OFF "\xEE\xA3\xB5"
 #define MUSE_WATCH_ICON_KEYBOARD_CAPSLOCK "\xEE\x8C\x98"
 #define MUSE_WATCH_ICON_SCHEDULE "\xEE\xA2\xB5"
+#define MUSE_WATCH_ICON_WIFI_1_BAR "\xEE\x93\x8A"
+#define MUSE_WATCH_ICON_WIFI_2_BAR "\xEE\x93\x99"
+#define MUSE_WATCH_ICON_PHONELINK_LOCK "\xEE\x83\x9C"
+#define MUSE_WATCH_ICON_CLOUD_OFF "\xEE\x8B\x81"
+#define MUSE_WATCH_ICON_POWER "\xEE\x98\xBC"
 
 typedef enum {
     MUSE_WATCH_TITLE,       /* TitleMedium: a list's header */
@@ -77,6 +84,7 @@ typedef enum {
     MUSE_WATCH_SECONDARY,   /* LabelSmall: its secondary label */
     MUSE_WATCH_TIME,        /* ArcMedium: the time above a list (digits and ':' only) */
     MUSE_WATCH_SUBTITLE,    /* TitleSmall: a section's header in a list */
+    MUSE_WATCH_BODY,        /* BodySmall: a note or explanation under a control */
 } muse_watch_text_t;
 
 /* dp in this panel's pixels. */
@@ -90,6 +98,15 @@ void muse_watch_text(lv_obj_t *label, muse_watch_text_t text);
 
 /* The icons' font (MUSE_WATCH_ICON_*), 24 dp: an app's FONT_ICON. */
 const lv_font_t *muse_watch_icon_font(void);
+/* The status bar's icons: 18 dp (wifi, its bars, bluetooth, phonelink_lock, power, bolt, cloud_off, volume_off). */
+const lv_font_t *muse_watch_status_font(void);
+
+/* Wi-Fi signal as iOS draws it: the bars it has over a dim full fan. Levels: 1-3 bars, 0 the dim fan alone (not
+ * connected), -1 Wi-Fi off. In font (the icon or status font) and color. */
+lv_obj_t *muse_watch_wifi_bars(lv_obj_t *parent, const lv_font_t *font, uint32_t color);
+void muse_watch_wifi_bars_set(lv_obj_t *bars, int level);
+/* The bars for a signal: 3 from -60 dBm, 2 from -70, else 1. */
+int muse_watch_wifi_level(int rssi);
 /* An icon (MUSE_WATCH_ICON_*) in its 24 dp box, in color. */
 lv_obj_t *muse_watch_icon(lv_obj_t *parent, const char *icon, uint32_t color);
 /* An icon toggle button (IconToggleButton, small: 48 dp, its icon 24 dp): CLICKABLE, its icon child 0. */

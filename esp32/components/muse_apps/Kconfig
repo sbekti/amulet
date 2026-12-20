@@ -59,7 +59,7 @@ menu "Muse apps"
             On touch boards with the v1.0 home: a swipe up on the home screen
             opens the apps list; a swipe up from the bottom edge, or the second
             button held 2 s, closes the list or the app and goes home (never
-            back to the list). Run apps starts on until the person turns it off.
+            back to the list). Apps are always on: no Run Apps switch.
 
     config MUSE_AMBIENT
         bool "Always-on dim look"

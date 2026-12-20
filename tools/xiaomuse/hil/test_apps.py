@@ -169,8 +169,8 @@ def test_settings_reopens_at_top(apps):
     drag(apps, *EDGE_UP)
     assert page(apps) == "face"
     apps.go("settings")
-    apps.press_text("Sound")   # Settings' first row: there only if Settings opened at its top
+    apps.press_text("Wi-Fi")   # Settings' first row: there only if Settings opened at its top
     time.sleep(RENDER_S)
-    assert page(apps) == "settings/sound"
+    assert page(apps) == "settings/wifi"
     drag(apps, *SWIPE_RIGHT)
     assert page(apps) == "settings"

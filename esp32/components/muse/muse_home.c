@@ -71,6 +71,7 @@
 #define COLOR_BATTERY_LOW 0xe53935
 #define COLOR_ACCENT 0xa77dff
 #if CONFIG_MUSE_WATCH_UI
+#include "muse_status_bar.h"
 #include "muse_watch_ui.h"
 #endif
 
@@ -981,30 +982,45 @@ void muse_home_build(lv_obj_t *face, const muse_home_geom_t *g)
     lv_obj_add_flag(s_root, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_EVENT_BUBBLE | LV_OBJ_FLAG_GESTURE_BUBBLE);
     lv_obj_add_event_cb(s_root, on_home_tap, LV_EVENT_SHORT_CLICKED, NULL);
 
-    build_top_row(s_root);
-
     /* The time and the date placed by their ink: the digits' top at time_top,
-     * the capitals' at date_top, in the panel's type set. */
+     * the capitals' at date_top, in the panel's type set. The watch UI: iOS's
+     * layout, both left-aligned and moved up into the top row's band, the
+     * status bar at their right. */
     const muse_type_t *type = muse_type(g->short_side);
+#if CONFIG_MUSE_WATCH_UI
+    int inset = muse_watch_px(MUSE_WATCH_INSET_TOP), side = muse_watch_px(MUSE_WATCH_INSET_SIDE);
+    int lift = g->time_top - inset;
+    lv_align_t align = LV_ALIGN_TOP_LEFT;
+    muse_status_bar_build(s_root, inset);
+#else
+    int lift = 0, side = 0;
+    lv_align_t align = LV_ALIGN_TOP_MID;
+    build_top_row(s_root);
+#endif
     s_time = lv_label_create(s_root);
     lv_obj_set_style_text_font(s_time, type->time, 0);
     lv_obj_set_style_text_color(s_time, lv_color_hex(COLOR_TEXT), 0);
     lv_label_set_text(s_time, "");
-    lv_obj_align(s_time, LV_ALIGN_TOP_MID, 0, g->time_top - muse_type_ink_top(type->time, '0'));
+    lv_obj_align(s_time, align, side, g->time_top - lift - muse_type_ink_top(type->time, '0'));
 
-    int line_top = g->date_top - muse_type_ink_top(type->date, 'H');
+    int line_top = g->date_top - lift - muse_type_ink_top(type->date, 'H');
     s_line = lv_label_create(s_root);
     s_line_color = UINT32_MAX;
     lv_obj_set_style_text_font(s_line, type->date, 0);
     lv_obj_set_style_text_color(s_line, lv_color_hex(COLOR_DIM), 0);
+#if CONFIG_MUSE_WATCH_UI
+    lv_obj_set_style_text_align(s_line, LV_TEXT_ALIGN_LEFT, 0);
+    lv_obj_set_width(s_line, s_w - 2 * side);
+#else
     lv_obj_set_style_text_align(s_line, LV_TEXT_ALIGN_CENTER, 0);
     /* Between the StopWatch's rim key icons (+-144 px at 466) where it has them. */
     lv_obj_set_width(s_line, (int)lroundf((muse_board->rim_controls ? 240 : 330) * k));
+#endif
     lv_obj_set_height(s_line, lv_font_get_line_height(type->date));   /* one line, never wrapping into Muse */
     lv_label_set_long_mode(s_line, LV_LABEL_LONG_MODE_DOTS);
-    s_line_caps_top = g->date_top;
+    s_line_caps_top = g->date_top - lift;
     lv_label_set_text(s_line, "");
-    lv_obj_align(s_line, LV_ALIGN_TOP_MID, 0, line_top);
+    lv_obj_align(s_line, align, side, line_top);
     s_line_y = line_top + lv_font_get_line_height(type->date) / 2 - s_h / 2;
 
     /* Not set up: "Open Muse app" in the
@@ -1283,7 +1299,8 @@ static void fit_label(lv_obj_t *l, const char *text, int caps_top)
     if (lv_obj_get_style_text_font(l, 0) != f) {
         lv_obj_set_style_text_font(l, f, 0);
         lv_obj_set_height(l, lv_font_get_line_height(f));
-        lv_obj_align(l, LV_ALIGN_TOP_MID, 0, caps_top - muse_type_ink_top(f, 'H'));
+        /* its own alignment and x kept: centred, or the watch UI's left */
+        lv_obj_align(l, lv_obj_get_style_align(l, 0), lv_obj_get_style_x(l, 0), caps_top - muse_type_ink_top(f, 'H'));
     }
     set_label(l, text);
 }
@@ -1299,8 +1316,12 @@ void muse_home_tick(const muse_home_state_t *st)
     if (s_press.down && !s_talks) {
         hold_release();
     }
+#if CONFIG_MUSE_WATCH_UI
+    muse_status_bar_tick();
+#else
     tick_battery();
     top_tick();
+#endif
 
     /* The time, once the phone has set the clock (hidden until then), and
      * never while the gadget isn't set up (the name stands in). */

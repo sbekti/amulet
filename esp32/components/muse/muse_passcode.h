@@ -94,6 +94,8 @@ void muse_passcode_lock_now(void);
 void muse_passcode_trust(bool on, bool phone);
 /* Any task: the paired phone was forgotten; it keeps nothing unlocked until the next entry. */
 void muse_passcode_trust_end(void);
+/* Any task: unlocked, and the paired phone keeps it so (Keep Unlocked Near iPhone in force). */
+bool muse_passcode_trusted(void);
 /* Any task: the pairing's erase (Reset pairing, the app's Forget over a
  * proven link, a setup reset, a completed Link setup, a factory reset):
  * the passcode lives and dies with the pairing. */
@@ -151,6 +153,7 @@ static inline void muse_passcode_trust(bool on, bool phone)
     (void)phone;
 }
 static inline void muse_passcode_trust_end(void) {}
+static inline bool muse_passcode_trusted(void) { return false; }
 static inline void muse_passcode_forget(const char *why) { (void)why; }
 static inline bool muse_passcode_store_clean(void) { return true; }
 static inline void muse_passcode_clear(void) {}

@@ -241,6 +241,14 @@ void muse_passcode_trust_end(void)
     give();
 }
 
+bool muse_passcode_trusted(void)
+{
+    take();
+    bool trusted = s_p.rec.on && !s_p.locked && muse_pass_trusted(&s_p, now_ms());
+    give();
+    return trusted;
+}
+
 void muse_passcode_forget(const char *why)
 {
     take();

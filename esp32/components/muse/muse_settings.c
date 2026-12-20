@@ -500,7 +500,14 @@ void muse_settings_set_voice_notes(bool on)
 }
 
 #if CONFIG_MUSE_APP_VIEW
-bool muse_settings_apps_on(void) { return s_apps_on; }
+bool muse_settings_apps_on(void)
+{
+#if CONFIG_MUSE_APPS_NAV
+    return true;   /* the apps list is part of the watch's navigation: always on */
+#else
+    return s_apps_on;
+#endif
+}
 
 void muse_settings_set_apps_on(bool on)
 {

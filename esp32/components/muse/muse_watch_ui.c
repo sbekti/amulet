@@ -48,6 +48,7 @@ LV_FONT_DECLARE(muse_font_watch_secondary_480);
 LV_FONT_DECLARE(muse_font_watch_time_480);
 LV_FONT_DECLARE(muse_font_watch_subtitle_480);
 LV_FONT_DECLARE(muse_font_watch_picker_480);
+LV_FONT_DECLARE(muse_font_watch_body_480);
 
 static const struct {
     const lv_font_t *font, *symbols;
@@ -58,6 +59,7 @@ static const struct {
     [MUSE_WATCH_SECONDARY] = { &muse_font_watch_secondary_480, &lv_font_montserrat_20, 16 },
     [MUSE_WATCH_TIME] = { &muse_font_watch_time_480, NULL, 18 },
     [MUSE_WATCH_SUBTITLE] = { &muse_font_watch_subtitle_480, &lv_font_montserrat_28, 16 },
+    [MUSE_WATCH_BODY] = { &muse_font_watch_body_480, &lv_font_montserrat_20, 16 },
 };
 
 const lv_font_t *muse_watch_font(muse_watch_text_t text)
@@ -90,6 +92,56 @@ LV_FONT_DECLARE(muse_font_watch_icons_button_480);
 const lv_font_t *muse_watch_icon_font(void)
 {
     return &muse_font_watch_icons_480;
+}
+
+LV_FONT_DECLARE(muse_font_watch_icons_status_480);
+
+const lv_font_t *muse_watch_status_font(void)
+{
+    return &muse_font_watch_icons_status_480;
+}
+
+#define WIFI_FAN_OPA LV_OPA_30   /* the bars a signal hasn't: iOS's dim arcs */
+
+lv_obj_t *muse_watch_wifi_bars(lv_obj_t *parent, const lv_font_t *font, uint32_t color)
+{
+    lv_obj_t *fan = lv_label_create(parent);
+    lv_obj_set_style_text_font(fan, font, 0);
+    lv_obj_set_style_text_color(fan, lv_color_hex(color), 0);
+    lv_obj_remove_flag(fan, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_t *bars = lv_label_create(fan);   /* the same glyph box, drawn over the fan */
+    lv_obj_set_style_text_font(bars, font, 0);
+    lv_obj_set_style_text_color(bars, lv_color_hex(color), 0);
+    lv_obj_set_style_text_opa(bars, LV_OPA_COVER, 0);   /* text opacity inherits: never the fan's */
+    lv_obj_remove_flag(bars, LV_OBJ_FLAG_CLICKABLE);
+    lv_label_set_text(fan, "");
+    lv_label_set_text(bars, "");
+    muse_watch_wifi_bars_set(fan, 0);
+    return fan;
+}
+
+static void set_glyph(lv_obj_t *label, const char *glyph)
+{
+    if (strcmp(lv_label_get_text(label), glyph)) {
+        lv_label_set_text(label, glyph);
+    }
+}
+
+void muse_watch_wifi_bars_set(lv_obj_t *fan, int level)
+{
+    static const char *const BARS[] = { "", MUSE_WATCH_ICON_WIFI_1_BAR, MUSE_WATCH_ICON_WIFI_2_BAR, MUSE_WATCH_ICON_WIFI };
+    level = level > 3 ? 3 : level;
+    set_glyph(fan, level < 0 ? MUSE_WATCH_ICON_WIFI_OFF : MUSE_WATCH_ICON_WIFI);
+    lv_opa_t opa = level < 0 ? LV_OPA_COVER : WIFI_FAN_OPA;
+    if (lv_obj_get_style_text_opa(fan, 0) != opa) {
+        lv_obj_set_style_text_opa(fan, opa, 0);
+    }
+    set_glyph(lv_obj_get_child(fan, 0), BARS[level < 0 ? 0 : level]);
+}
+
+int muse_watch_wifi_level(int rssi)
+{
+    return rssi >= -60 ? 3 : rssi >= -70 ? 2 : 1;
 }
 
 lv_obj_t *muse_watch_icon(lv_obj_t *parent, const char *icon, uint32_t color)

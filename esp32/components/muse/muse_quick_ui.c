@@ -114,6 +114,9 @@ void muse_quick_ui_refresh(void)
                                ble);
     muse_watch_icon_toggle_set(s_buttons[SPEAKER], speaker ? MUSE_WATCH_ICON_VOLUME_UP : MUSE_WATCH_ICON_VOLUME_OFF,
                                speaker);
+    /* The phone keeping the watch unlocked (Keep Unlocked Near iPhone): its lock shows the phone's link. */
+    muse_watch_icon_toggle_set(s_buttons[LOCK], muse_passcode_trusted() ? MUSE_WATCH_ICON_PHONELINK_LOCK
+                                                                         : MUSE_WATCH_ICON_LOCK, false);
     lv_opa_t opacity = muse_passcode_on() ? LV_OPA_COVER : LV_OPA_40;
     if (lv_obj_get_style_opa(s_buttons[LOCK], 0) != opacity) {
         lv_obj_set_style_opa(s_buttons[LOCK], opacity, 0);

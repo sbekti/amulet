@@ -312,6 +312,9 @@ static lv_obj_t *s_home_call;
 
 /* Wi-Fi page. */
 static lv_obj_t *s_wifi_sw, *s_wifi_status, *s_wifi_add, *s_wifi_saved, *s_wifi_scan_btn, *s_wifi_scan_lbl, *s_wifi_list;
+#if CONFIG_MUSE_WATCH_UI
+static lv_obj_t *s_wifi_signal;   /* the Connection row's bars */
+#endif
 static uint32_t s_shown_scan_gen = UINT32_MAX;
 static muse_wifi_ap_t s_aps[MAX_APS];
 static muse_wifi_saved_t s_saved[MUSE_WIFI_SAVED_MAX];
@@ -486,6 +489,7 @@ static lv_obj_t *label(lv_obj_t *parent, const lv_font_t *font, uint32_t color, 
     muse_watch_text(l, font == s_font_title                         ? MUSE_WATCH_TITLE
                        : font == s_font_value                       ? MUSE_WATCH_SECONDARY
                        : font == muse_watch_font(MUSE_WATCH_SUBTITLE) ? MUSE_WATCH_SUBTITLE
+                       : font == muse_watch_font(MUSE_WATCH_BODY)     ? MUSE_WATCH_BODY
                                                                     : MUSE_WATCH_LABEL);
     lv_obj_set_style_text_font(l, font, 0);   /* a symbol font stays itself */
 #endif
@@ -519,13 +523,23 @@ static void set_text(lv_obj_t *l, const char *text)
     }
 }
 
-static lv_obj_t *note(lv_obj_t *list, const char *text)
+static lv_obj_t *wrapped(lv_obj_t *list, const lv_font_t *font, uint32_t color, const char *text)
 {
-    lv_obj_t *l = label(list, &lv_font_montserrat_16, COLOR_DIM, text);
+    lv_obj_t *l = label(list, font, color, text);
     lv_obj_set_width(l, lv_pct(100));
     lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_WRAP);
     lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
     return l;
+}
+
+/* An explanation under a control: on the watch, smaller and dimmer than the rows (Wear's BodySmall in Outline). */
+static lv_obj_t *note(lv_obj_t *list, const char *text)
+{
+#if CONFIG_MUSE_WATCH_UI
+    return wrapped(list, muse_watch_font(MUSE_WATCH_BODY), MUSE_WATCH_OUTLINE, text);
+#else
+    return wrapped(list, &lv_font_montserrat_16, COLOR_DIM, text);
+#endif
 }
 
 /* A line under a page's title, as a Wear dialog's: in its header, 4 dp below. Else the list's first note. */
@@ -535,7 +549,7 @@ static lv_obj_t *subtitle(lv_obj_t *list, const char *text)
     list = lv_obj_get_child(list, 0);
     lv_obj_set_style_pad_row(list, muse_watch_px(4), 0);
 #endif
-    return note(list, text);
+    return wrapped(list, &lv_font_montserrat_16, COLOR_DIM, text);
 }
 
 /* A section's title in a list: Wear's sub-header, or a note. */
@@ -1236,7 +1250,7 @@ static void forget_controls(lv_obj_t *p);
 
 static lv_obj_t *s_confirm_parent, *s_saved_row, *s_proxy_row, *s_forget_row;
 static lv_obj_t *s_add, *s_saved_page, *s_network, *s_advanced;
-static const page_t WIFI, SLEEP, MUSE, BATTERY;
+static const page_t WIFI, SLEEP, MUSE, BATTERY, SOUND;
 static lv_obj_t *s_calibration;
 #if CONFIG_MUSE_MOTION_GESTURES && CONFIG_MUSE_BOARD_WAVESHARE_S3_216 && CONFIG_MUSE_WATCH_UI
 static lv_timer_t *s_level_timer;
@@ -1244,7 +1258,7 @@ static lv_timer_t *s_level_timer;
 static lv_obj_t *s_apps_page, *s_timeout, *s_rotation, *s_gestures, *s_account, *s_usage;
 static lv_obj_t *s_rotation_row, *s_timeout_value, *s_rotation_value;
 #if CONFIG_MUSE_WATCH_UI
-static lv_obj_t *s_home_date, *s_date_time, *s_sync_from, *s_zones, *s_region, *s_picker;
+static lv_obj_t *s_home_date, *s_date_time, *s_sync_from, *s_zones, *s_region, *s_picker, *s_system, *s_micp, *s_mic_row;
 #endif
 static page_t s_network_page;
 static char s_network_ssid[MUSE_SSID_MAX + 1];
@@ -1254,7 +1268,7 @@ static lv_obj_t **const s_pages[] = { &s_wifi, &s_muse, &s_ble, &s_sound, &s_sle
                                  &s_calibration, &s_apps_page, &s_timeout, &s_rotation, &s_gestures, &s_account, &s_usage,
                                  &s_facep, &s_proxy, &s_add, &s_saved_page, &s_network, &s_advanced,
 #if CONFIG_MUSE_WATCH_UI
-                                 &s_date_time, &s_sync_from, &s_zones, &s_region, &s_picker,
+                                 &s_date_time, &s_sync_from, &s_zones, &s_region, &s_picker, &s_system, &s_micp,
 #endif
 #if CONFIG_MUSE_UI_THEME
                                  &s_appearance,
@@ -1266,6 +1280,12 @@ static lv_obj_t **const s_pages[] = { &s_wifi, &s_muse, &s_ble, &s_sound, &s_sle
                                  &s_weather, &s_weatherxm,
 #endif
     };
+
+/* The page with the mic gain and level meter: its own on the watch, else Sound. */
+static lv_obj_t *mic_page(void)
+{
+    return WATCH_OR(s_micp, s_sound);
+}
 
 static void drop(lv_obj_t *p)
 {
@@ -1282,11 +1302,14 @@ static void drop(lv_obj_t *p)
     if (p == s_sound && s_vol_live) {   /* ...and a volume or mic gain drag is put back */
         muse_audio_set_volume(muse_settings_volume());
     }
-    if (p == s_sound && s_gain_live) {
+    if (p == mic_page() && s_gain_live) {
         muse_audio_set_mic_gain(muse_audio_mic_gain());
     }
     if (p == s_sound) {
-        s_vol_live = s_gain_live = false;
+        s_vol_live = false;
+    }
+    if (p == mic_page()) {
+        s_gain_live = false;
     }
     forget_controls(p);   /* the bench's named controls never point into a freed page */
     for (size_t i = 0; i < sizeof(s_pages) / sizeof(s_pages[0]); i++) {
@@ -1319,7 +1342,7 @@ static void show(lv_obj_t *p)
     if (prev) {
         lv_obj_add_flag(prev, LV_OBJ_FLAG_HIDDEN);
     }
-    if (prev == s_sound) {
+    if (prev && prev == mic_page()) {
         muse_voice_set_monitor(false);
     }
     if (prev && prev == s_vib) {
@@ -1327,7 +1350,7 @@ static void show(lv_obj_t *p)
     }
     lv_obj_remove_flag(p, LV_OBJ_FLAG_HIDDEN);
     s_current = p;
-    if (p == s_sound && !muse_board->epaper && !screen_only()) {   /* as in the tick: no meter */
+    if (p == mic_page() && !muse_board->epaper && !screen_only()) {   /* as in the tick: no meter */
         muse_voice_set_monitor(true);
     }
     muse_ui_set_swipe_enabled(p == s_home);
@@ -1963,6 +1986,70 @@ static void tick_saved_list(const muse_wifi_status_t *w)
     }
 }
 
+#if CONFIG_MUSE_WATCH_UI
+/* ---------- Wi-Fi signal: iOS's bars, or dBm after a tap on them ---------- */
+
+#define SIGNAL_TARGET 48   /* dp: the bars' own tap target, apart from their row's: the icon and its extended area */
+static const char ROW_SIGNAL[] = "row signal";
+static bool s_signal_dbm;   /* every signal on the page as dBm; a page built afresh shows bars */
+
+static void signal_mode(lv_obj_t *box)
+{
+    lv_obj_t *bars = lv_obj_get_child(box, 0), *dbm = lv_obj_get_child(box, 1);
+    if (s_signal_dbm != lv_obj_has_flag(bars, LV_OBJ_FLAG_HIDDEN)) {
+        lv_obj_set_flag(bars, LV_OBJ_FLAG_HIDDEN, s_signal_dbm);
+        lv_obj_set_flag(dbm, LV_OBJ_FLAG_HIDDEN, !s_signal_dbm);
+    }
+}
+
+static void signals_mode(lv_obj_t *obj)
+{
+    for (uint32_t i = 0; i < lv_obj_get_child_count(obj); i++) {
+        lv_obj_t *c = lv_obj_get_child(obj, i);
+        if (lv_obj_get_user_data(c) == (void *)ROW_SIGNAL) {
+            signal_mode(c);
+        } else {
+            signals_mode(c);
+        }
+    }
+}
+
+static void on_signal(lv_event_t *e)
+{
+    (void)e;
+    s_signal_dbm = !s_signal_dbm;
+    signals_mode(s_current);
+}
+
+static void signal_set(lv_obj_t *box, int rssi)
+{
+    muse_watch_wifi_bars_set(lv_obj_get_child(box, 0), muse_watch_wifi_level(rssi));
+    set_val(lv_obj_get_child(box, 1), "%d\ndBm", rssi);   /* two short lines: about the bars' width */
+    signal_mode(box);
+}
+
+/* A network's signal at its row's end. */
+static lv_obj_t *signal(lv_obj_t *row, int rssi)
+{
+    lv_obj_t *box = lv_obj_create(row);
+    lv_obj_remove_style_all(box);
+    lv_obj_set_size(box, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(box, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(box, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_ext_click_area(box, muse_watch_px(SIGNAL_TARGET - MUSE_WATCH_ICON) / 2);
+    lv_obj_set_user_data(box, (void *)ROW_SIGNAL);
+    lv_obj_remove_flag(box, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(box, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(box, on_signal, LV_EVENT_CLICKED, NULL);
+    muse_watch_wifi_bars(box, muse_watch_icon_font(), MUSE_WATCH_ON_SURFACE);
+    lv_obj_t *dbm = label(box, muse_watch_font(MUSE_WATCH_BODY), COLOR_DIM, "");
+    lv_obj_set_style_text_align(dbm, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_add_flag(dbm, LV_OBJ_FLAG_HIDDEN);
+    signal_set(box, rssi);
+    return box;
+}
+#endif
+
 /* Returns true when fresh results include a saved network. */
 static bool rebuild_scan_list(void)
 {
@@ -1977,16 +2064,23 @@ static bool rebuild_scan_list(void)
     lv_obj_clean(s_wifi_list);
     for (int i = 0; i < n; i++) {
         lv_obj_t *v;
-        row(s_wifi_list, NULL, s_aps[i].ssid, &v, on_wifi_ap, (void *)(intptr_t)i);
+        lv_obj_t *r = row(s_wifi_list, NULL, s_aps[i].ssid, &v, on_wifi_ap, (void *)(intptr_t)i);
         bool saved = is_saved(s_aps[i].ssid);
         saved_seen |= saved;
+#if CONFIG_MUSE_WATCH_UI
+        set_text(v, saved ? "Saved" : s_aps[i].secure ? "Secured" : "Open");
+        signal(r, s_aps[i].rssi);   /* the signal as bars at the row's end */
+#else
+        (void)r;
+        const char *kind = saved ? "saved" : s_aps[i].secure ? "secured" : "open";
         char buf[24];
         if (muse_board->epaper) {
-            snprintf(buf, sizeof(buf), "%s", T(saved ? "saved" : s_aps[i].secure ? "secured" : "open"));
+            snprintf(buf, sizeof(buf), "%s", T(kind));
         } else {
-            snprintf(buf, sizeof(buf), "%s  %d dBm", T(saved ? "saved" : s_aps[i].secure ? "secured" : "open"), s_aps[i].rssi);
+            snprintf(buf, sizeof(buf), "%s  %d dBm", T(kind), s_aps[i].rssi);
         }
         set_text(v, buf);
+#endif
     }
     if (gen && !n) {
         note(s_wifi_list, "No networks found");
@@ -2038,6 +2132,9 @@ static void build_add(lv_obj_t *tile)
 {
     lv_obj_t *list;
     s_add = page(tile, "Add Network", true, &list);
+#if CONFIG_MUSE_WATCH_UI
+    s_signal_dbm = false;
+#endif
     s_wifi_list = column(list);
     s_shown_scan_gen = UINT32_MAX;
     s_wifi_scan_btn = button(list, "Scan Again", COLOR_ACCENT, on_wifi_scan, &s_wifi_scan_lbl);
@@ -2067,7 +2164,12 @@ static void build_wifi_page(lv_obj_t *tile)
     lv_obj_t *list;
     s_wifi = page(tile, "Wi-Fi", true, &list);
     s_wifi_sw = switch_row(list, "Wi-Fi", muse_settings_wifi_on(), on_wifi_sw);
+#if CONFIG_MUSE_WATCH_UI
+    s_signal_dbm = false;
+    s_wifi_signal = signal(row(list, NULL, "Connection", &s_wifi_status, on_connected, NULL), 0);
+#else
     row(list, LV_SYMBOL_WIFI, "Connection", &s_wifi_status, on_connected, NULL);
+#endif
     s_wifi_add = row(list, LV_SYMBOL_PLUS, "Add Network", NULL, on_nav, (void *)&ADD_NETWORK);
     s_saved_row = row(list, NULL, "Saved Networks", NULL, on_nav, (void *)&SAVED_NETWORKS);
     row(list, NULL, "Advanced", NULL, on_nav, (void *)&WIFI_ADVANCED);
@@ -2100,6 +2202,15 @@ static void tick_wifi(void)
     default: status = w.detail[0] ? w.detail : "Connection failed"; break;
     }
     set_text(s_wifi_status, status);
+#if CONFIG_MUSE_WATCH_UI
+    bool connected = w.state == MUSE_WIFI_CONNECTED;
+    if (connected == lv_obj_has_flag(s_wifi_signal, LV_OBJ_FLAG_HIDDEN)) {
+        lv_obj_set_flag(s_wifi_signal, LV_OBJ_FLAG_HIDDEN, !connected);
+    }
+    if (connected) {
+        signal_set(s_wifi_signal, w.rssi);
+    }
+#endif
     lv_obj_set_state(s_wifi_sw, LV_STATE_CHECKED, on);
     lv_obj_set_flag(s_wifi_add, LV_OBJ_FLAG_HIDDEN, !on);
 }
@@ -2370,7 +2481,7 @@ static void tick_ble(void)
 #if CONFIG_MUSE_WATCH_UI
 /* ---------- Date & time ---------- */
 
-static const page_t DATE_TIME, SYNC_FROM, ZONES, REGION, PICK_DATE, PICK_TIME;
+static const page_t SYSTEM, DATE_TIME, SYNC_FROM, ZONES, REGION, PICK_DATE, PICK_TIME;
 static const char *const SYNC_NAMES[MUSE_CLOCK_SYNC_COUNT] = { "NTP and Phone", "NTP", "Phone" };
 static lv_obj_t *s_auto_time_sw, *s_auto_time_val, *s_sync_row, *s_sync_val, *s_sync_checks[MUSE_CLOCK_SYNC_COUNT];
 static lv_obj_t *s_date_row, *s_date_val, *s_time_row, *s_time_val, *s_zone_val;
@@ -2508,7 +2619,7 @@ static void tick_date_time(void)
     }
 }
 
-static const page_t DATE_TIME = { &s_date_time, build_date_time, NULL };
+static const page_t DATE_TIME = { &s_date_time, build_date_time, &SYSTEM };
 
 static void on_sync_from(lv_event_t *e)
 {
@@ -2919,6 +3030,55 @@ static void on_tap_sound_sw(lv_event_t *e)
 }
 #endif
 
+/* The mic gain, the live level and how to read it: on Sound, or the watch's Microphone page. */
+static void mic_rows(lv_obj_t *list)
+{
+#if !CONFIG_MUSE_WATCH_UI
+    section(list, "Microphone");   /* the watch: the page's own title */
+#endif
+    s_gain_sl = slider(list, "Mic Gain", 0, MUSE_MIC_GAIN_MAX / 3, muse_settings_mic_gain() / 3, &s_gain_val, on_gain);
+
+    lv_obj_t *meter = lv_obj_create(list);
+    lv_obj_remove_style_all(meter);
+    lv_obj_set_size(meter, lv_pct(100), LV_SIZE_CONTENT);
+    lv_obj_set_style_pad_hor(meter, 8, 0);
+    lv_obj_remove_flag(meter, LV_OBJ_FLAG_SCROLLABLE);
+    label(meter, &lv_font_montserrat_16, COLOR_DIM, "Mic Level");
+    s_mic_val = label(meter, &lv_font_montserrat_16, COLOR_DIM, "");
+    lv_obj_align(s_mic_val, LV_ALIGN_TOP_RIGHT, 0, 0);
+    s_mic_bar = lv_bar_create(meter);
+#if CONFIG_MUSE_WATCH_UI
+    /* Under the labels, as Wear's LinearProgressIndicator: a 4 dp bar on a SurfaceContainer track. */
+    lv_obj_set_size(s_mic_bar, lv_pct(100), muse_watch_px(4));
+    lv_obj_align(s_mic_bar, LV_ALIGN_TOP_MID, 0,
+                 lv_font_get_line_height(lv_obj_get_style_text_font(s_mic_val, 0)) + muse_watch_px(6));
+    muse_theme_set_style_bg_color(s_mic_bar, lv_color_hex(MUSE_WATCH_SURFACE), LV_PART_MAIN);
+#else
+    lv_obj_set_size(s_mic_bar, lv_pct(94), 10);
+    lv_obj_align(s_mic_bar, LV_ALIGN_TOP_MID, 0, 26);
+    muse_theme_set_style_bg_color(s_mic_bar, lv_color_hex(0x2a2345), LV_PART_MAIN);
+#endif
+    lv_bar_set_range(s_mic_bar, 0, 60);   /* -70..-10 dBFS */
+    lv_obj_set_style_anim_duration(s_mic_bar, 80, 0);
+    if (muse_board->epaper) {
+        lv_obj_add_flag(meter, LV_OBJ_FLAG_HIDDEN);
+    } else {
+        note(list, "Speak at arm's length: the bar should reach green without turning orange.");
+    }
+    set_val(s_gain_val, "%d dB", muse_settings_mic_gain() / 3 * 3);
+}
+
+#if CONFIG_MUSE_WATCH_UI
+static void build_mic_page(lv_obj_t *tile)
+{
+    lv_obj_t *list;
+    s_micp = page(tile, "Microphone", true, &list);
+    mic_rows(list);
+}
+
+static const page_t MIC = { &s_micp, build_mic_page, &SOUND };
+#endif
+
 static void build_sound_page(lv_obj_t *tile)
 {
     lv_obj_t *list;
@@ -2956,28 +3116,12 @@ static void build_sound_page(lv_obj_t *tile)
                         !muse_vol_muted(muse_settings_speaker_on(), muse_settings_volume()));
         s_vol_sl = slider(list, "Volume", 0, 100, muse_settings_volume(), &s_vol_val, on_volume);
     }
-    section(list, "Microphone");
-    s_gain_sl = slider(list, "Mic Gain", 0, MUSE_MIC_GAIN_MAX / 3, muse_settings_mic_gain() / 3, &s_gain_val, on_gain);
-
-    lv_obj_t *meter = lv_obj_create(list);
-    lv_obj_remove_style_all(meter);
-    lv_obj_set_size(meter, lv_pct(100), LV_SIZE_CONTENT);
-    lv_obj_set_style_pad_hor(meter, 8, 0);
-    lv_obj_remove_flag(meter, LV_OBJ_FLAG_SCROLLABLE);
-    label(meter, &lv_font_montserrat_16, COLOR_DIM, "Mic Level");
-    s_mic_val = label(meter, &lv_font_montserrat_16, COLOR_DIM, "");
-    lv_obj_align(s_mic_val, LV_ALIGN_TOP_RIGHT, 0, 0);
-    s_mic_bar = lv_bar_create(meter);
-    lv_obj_set_size(s_mic_bar, lv_pct(94), 10);
-    lv_obj_align(s_mic_bar, LV_ALIGN_TOP_MID, 0, 26);
-    lv_bar_set_range(s_mic_bar, 0, 60);   /* -70..-10 dBFS */
-    muse_theme_set_style_bg_color(s_mic_bar, lv_color_hex(0x2a2345), LV_PART_MAIN);
-    lv_obj_set_style_anim_duration(s_mic_bar, 80, 0);
-    if (muse_board->epaper) {
-        lv_obj_add_flag(meter, LV_OBJ_FLAG_HIDDEN);
-    } else {
-        note(list, "Talk at arm's length: the bar should reach green (-30 to -15 dBFS) without going orange.");
-    }
+#if CONFIG_MUSE_WATCH_UI
+    s_mic_row = NULL;
+    icon_row(list, MUSE_ICON_MIC, "Microphone", &s_mic_row, on_nav, (void *)&MIC);
+#else
+    mic_rows(list);
+#endif
 
 #if CONFIG_MUSE_APP_SPEAKER
     switch_row(list, "Tap Sound", muse_settings_tap_sound(), on_tap_sound_sw);
@@ -2992,8 +3136,9 @@ static void build_sound_page(lv_obj_t *tile)
     note(list, "Holding the talk button also takes a photo, which goes to Muse with your voice note.");
 #endif
     if (s_vol_val) set_val(s_vol_val, "%d%%", muse_settings_volume());
-    set_val(s_gain_val, "%d dB", muse_settings_mic_gain() / 3 * 3);
 }
+
+static void tick_mic(void);
 
 static void tick_sound(void)
 {
@@ -3027,6 +3172,15 @@ static void tick_sound(void)
 #if CONFIG_MUSE_BOARD_WXM_WG1200
     return;
 #endif
+#if CONFIG_MUSE_WATCH_UI
+    set_val(s_mic_row, "%d dB", muse_settings_mic_gain() / 3 * 3);
+#else
+    tick_mic();
+#endif
+}
+
+static void tick_mic(void)
+{
     if (muse_board->epaper) return;
     float db = muse_voice_monitor_db();
     int v = (int)(db + 70.0f);
@@ -4772,7 +4926,7 @@ static const page_t SLEEP = { &s_sleep, build_sleep_page, NULL };
 static const page_t FACE = { &s_facep, build_face_page, NULL };
 static const page_t BATTERY = { &s_battery, build_battery_page, NULL };
 static const page_t TALK = { &s_talk, build_talk_page, NULL };
-static const page_t ABOUT = { &s_aboutp, build_about_page, NULL };
+static const page_t ABOUT = { &s_aboutp, build_about_page, WATCH_OR(&SYSTEM, NULL) };
 #if CONFIG_MUSE_BOARD_WXM_WG1200
 static const page_t WEATHER = { &s_weather, build_weather_page, NULL };
 static const page_t WEATHERXM = { &s_weatherxm, build_weatherxm_page, NULL };
@@ -4801,7 +4955,7 @@ static void on_call(lv_event_t *e)
 }
 #endif
 
-#if CONFIG_MUSE_APP_VIEW
+#if CONFIG_MUSE_APP_VIEW && !CONFIG_MUSE_APPS_NAV
 /* Apps: the launcher of the apps installed on the gadget (muse_app_view.h). */
 static void on_apps(lv_event_t *e)
 {
@@ -4825,8 +4979,64 @@ static void build_apps(lv_obj_t *tile)
 static const page_t APPS = { &s_apps_page, build_apps, NULL };
 #endif
 
-/* The rows in this order, each left out when the board lacks it:
- * Live call, Sound, Display, Date & time (watch UI), Passcode, Talk, Battery, Bluetooth, Wi-Fi, Muse, About,
+#if CONFIG_MUSE_WATCH_UI
+/* System (Wear OS's own): the date and time, About, and turning the watch off. */
+static void build_system(lv_obj_t *tile)
+{
+    lv_obj_t *list;
+    s_system = page(tile, "System", true, &list);
+    set_watch_icon(icon_row(list, MUSE_ICON_DISPLAY, "Date & Time", &s_home_date, on_nav, (void *)&DATE_TIME),
+                   MUSE_WATCH_ICON_SCHEDULE);
+    icon_row(list, MUSE_ICON_INFO, "About", &s_home_about, on_nav, (void *)&ABOUT);
+    if (muse_board->power_off) {
+        icon_row(list, MUSE_ICON_POWER, "Power Off", &s_home_power, on_power_row, NULL);
+        row(list, LV_SYMBOL_REFRESH, "Restart", NULL, on_restart_row, NULL);
+    }
+    s_about = note(list, "");
+}
+
+static const page_t SYSTEM = { &s_system, build_system, NULL };
+
+/* Wear OS's order: connections, the watch, security and battery, then System; each row left out when the board
+ * lacks it. */
+static void home_rows(lv_obj_t *list)
+{
+#if !CONFIG_MUSE_GADGET_BLE_STANDALONE
+    if (muse_home_wifi_build()) {
+        icon_row(list, MUSE_ICON_WIFI, "Wi-Fi", &s_home_wifi, on_nav, (void *)&WIFI);
+    }
+#endif
+    icon_row(list, MUSE_ICON_BLUETOOTH, "Bluetooth", &s_home_ble, on_nav, (void *)&BLE);
+    icon_row(list, MUSE_ICON_HOME, "Muse", &s_home_muse, on_nav, (void *)&MUSE);
+    s_home_face = icon_row(list, MUSE_ICON_DISPLAY, "Watch Face", NULL, on_nav, (void *)&FACE);
+    set_watch_icon(s_home_face, MUSE_WATCH_ICON_WATCH);
+    lv_obj_set_flag(s_home_face, LV_OBJ_FLAG_HIDDEN, !muse_link_face_available());
+    icon_row(list, MUSE_ICON_DISPLAY, "Display", &s_home_sleep, on_nav, (void *)&SLEEP);
+    s_home_sound = NULL;
+    if (!screen_only()) {
+        icon_row(list, MUSE_ICON_VOLUME_UP, "Sound", &s_home_sound, on_nav, (void *)&SOUND);
+    }
+    if (muse_input_talk_choice()) {
+        icon_row(list, MUSE_ICON_MIC, "Talk", &s_home_talk, on_nav, (void *)&TALK);
+    }
+    s_home_pass = NULL;
+    if (muse_passcode_supported()) {
+        s_home_pass = icon_row(list, MUSE_ICON_LOCK, "Passcode", &s_home_pass_val, on_nav, (void *)&PASS);
+    }
+    icon_row(list, MUSE_ICON_BATTERY, "Battery", &s_home_battery, on_nav, (void *)&BATTERY);
+#if CONFIG_MUSE_VIDEO
+    if (muse_video_supported()) {
+        icon_row(list, MUSE_ICON_VIDEOCAM, "Phone Camera", &s_home_camera, on_camera, NULL);
+    }
+#endif
+    set_watch_icon(icon_row(list, MUSE_ICON_INFO, "System", NULL, on_nav, (void *)&SYSTEM), MUSE_WATCH_ICON_SETTINGS);
+    s_home_dev = icon_row(list, MUSE_ICON_DEVELOPER, "Developer", NULL, on_nav, (void *)&DEV);
+    lv_obj_set_flag(s_home_dev, LV_OBJ_FLAG_HIDDEN, !muse_settings_developer());
+}
+#endif
+
+/* The rows in this order, each left out when the board lacks it (the watch UI: home_rows):
+ * Live call, Sound, Display, Passcode, Talk, Battery, Bluetooth, Wi-Fi, Muse, About,
  * Power off, Developer. Sound is left out with no speaker and no mic
  * (screen_only(): the brightness is on Display); with CONFIG_MUSE_APP_VIEW,
  * Apps follows Muse. */
@@ -4835,11 +5045,14 @@ static void build_home(lv_obj_t *tile)
     lv_obj_t *list;
     s_home = page(tile, "Settings", false, &list);
     s_home_list = list;
+#if CONFIG_MUSE_WATCH_UI
+    home_rows(list);
+#else
 #if CONFIG_MUSE_BOARD_WXM_WG1200
     row(list, LV_SYMBOL_EYE_OPEN, "Weather", &s_home_weather, on_nav, (void *)&WEATHER);
     row(list, LV_SYMBOL_POWER, "WeatherXM", &s_home_weatherxm, on_nav, (void *)&WEATHERXM);
 #endif
-#if CONFIG_MUSE_GADGET_BLE_LIVE_CALL && !CONFIG_MUSE_WATCH_UI   /* the watch face's call button */
+#if CONFIG_MUSE_GADGET_BLE_LIVE_CALL
     if (muse_call_supported()) {
         icon_row(list, MUSE_ICON_CALL, "Live Call", &s_home_call, on_call, NULL);
     }
@@ -4853,9 +5066,6 @@ static void build_home(lv_obj_t *tile)
      * has more than one face (shown by tick_home once the avatar face is).
      * No value: a face's name doesn't fit beside the label on a grown list. */
     s_home_face = icon_row(list, MUSE_ICON_DISPLAY, "Watch Face", NULL, on_nav, (void *)&FACE);
-#if CONFIG_MUSE_WATCH_UI
-    set_watch_icon(s_home_face, MUSE_WATCH_ICON_WATCH);
-#endif
     lv_obj_set_flag(s_home_face, LV_OBJ_FLAG_HIDDEN, !muse_link_face_available());
     icon_row(list, MUSE_ICON_DISPLAY, "Display", &s_home_sleep, on_nav, (void *)&SLEEP);
 #if CONFIG_MUSE_UI_THEME
@@ -4863,10 +5073,6 @@ static void build_home(lv_obj_t *tile)
 #endif
 #if CONFIG_MUSE_AVATAR_SYNC
     row(list, LV_SYMBOL_IMAGE, "Avatar", &s_home_avatar, on_nav, (void *)&AVATAR);
-#endif
-#if CONFIG_MUSE_WATCH_UI
-    set_watch_icon(icon_row(list, MUSE_ICON_DISPLAY, "Date & Time", &s_home_date, on_nav, (void *)&DATE_TIME),
-                   MUSE_WATCH_ICON_SCHEDULE);
 #endif
     s_home_pass = NULL;
     if (muse_passcode_supported()) {
@@ -4884,7 +5090,7 @@ static void build_home(lv_obj_t *tile)
     }
 #endif
     icon_row(list, MUSE_ICON_HOME, "Muse", &s_home_muse, on_nav, (void *)&MUSE);
-#if CONFIG_MUSE_APP_VIEW
+#if CONFIG_MUSE_APP_VIEW && !CONFIG_MUSE_APPS_NAV
     row(list, LV_SYMBOL_LIST, "Apps", NULL, on_nav, (void *)&APPS);
 #endif
 #if CONFIG_MUSE_VIDEO
@@ -4902,6 +5108,25 @@ static void build_home(lv_obj_t *tile)
     s_home_dev = dev;
     lv_obj_set_flag(dev, LV_OBJ_FLAG_HIDDEN, !muse_settings_developer());
     s_about = note(list, "");
+#endif
+}
+
+/* About's version and the IP under it, and on the watch Date & Time's date: on the System page (watch UI), else on
+ * Settings itself. */
+static void tick_system(void)
+{
+#if CONFIG_MUSE_WATCH_UI
+    struct tm tm;
+    char date[24] = "";
+    if (muse_clock_local(&tm)) {
+        format_date(&tm, date, sizeof(date));
+    }
+    set_text(s_home_date, date[0] ? date : "Not set");
+#endif
+    set_text(s_home_about, esp_app_get_description()->version);
+    muse_wifi_status_t w;
+    muse_wifi_status(&w);
+    set_text(s_about, s_home_wifi && w.state == MUSE_WIFI_CONNECTED ? w.ip : "");
 }
 
 static void tick_home(void)
@@ -4943,14 +5168,6 @@ static void tick_home(void)
         set_text(s_home_sound, "Muted");
     }
     set_text(s_home_sleep, sleep_name(muse_settings_sleep_s()));
-#if CONFIG_MUSE_WATCH_UI
-    struct tm tm;
-    char date[24] = "";
-    if (muse_clock_local(&tm)) {
-        format_date(&tm, date, sizeof(date));
-    }
-    set_text(s_home_date, date[0] ? date : "Not set");
-#endif
     bool faces = muse_link_face_available();
     if (faces == lv_obj_has_flag(s_home_face, LV_OBJ_FLAG_HIDDEN)) {
         lv_obj_set_flag(s_home_face, LV_OBJ_FLAG_HIDDEN, !faces);
@@ -5006,12 +5223,9 @@ static void tick_home(void)
         }
     }
 #endif
-    set_text(s_home_about, esp_app_get_description()->version);
-    if (s_home_wifi && w.state == MUSE_WIFI_CONNECTED) {
-        set_text(s_about, w.ip);
-    } else {
-        set_text(s_about, "");
-    }
+#if !CONFIG_MUSE_WATCH_UI
+    tick_system();   /* its rows are on Settings itself */
+#endif
 }
 
 /* ---------- public ---------- */
@@ -5113,7 +5327,7 @@ void muse_settings_ui_tick(bool visible)
     if (visible != was_visible) {
         was_visible = visible;
         /* Only listen to the mic while the Sound page is actually on screen. */
-        muse_voice_set_monitor(visible && s_current == s_sound && !muse_board->epaper && !screen_only());
+        muse_voice_set_monitor(visible && s_current == mic_page() && !muse_board->epaper && !screen_only());
     }
     if (!visible) {
         return;
@@ -5137,6 +5351,8 @@ void muse_settings_ui_tick(bool visible)
     } else if (s_current == s_ble) {
         tick_ble();
 #if CONFIG_MUSE_WATCH_UI
+    } else if (s_current == s_system) {
+        tick_system();
     } else if (s_current == s_date_time) {
         tick_date_time();
     } else if (s_current == s_sync_from) {
@@ -5148,6 +5364,10 @@ void muse_settings_ui_tick(bool visible)
 #endif
     } else if (s_current == s_sound) {
         tick_sound();
+#if CONFIG_MUSE_WATCH_UI
+    } else if (s_current == s_micp) {
+        tick_mic();
+#endif
     } else if (s_current == s_rotation) {
         tick_rotation();
     } else if (s_current == s_sleep || s_current == s_timeout) {
@@ -5199,7 +5419,7 @@ void muse_settings_ui_open(const char *name)
         { "bluetooth", &BLE }, { "wifi", &WIFI }, { "muse", &MUSE }, { "about", &ABOUT }, { "developer", &DEV },
         { "passcode", &PASS }, { "watchface", &FACE },
 #if CONFIG_MUSE_WATCH_UI
-        { "datetime", &DATE_TIME },
+        { "datetime", &DATE_TIME }, { "system", &SYSTEM }, { "microphone", &MIC },
 #endif
 #if CONFIG_MUSE_UI_THEME
         { "appearance", &APPEARANCE },
@@ -5391,7 +5611,7 @@ const char *muse_settings_ui_page_name(void)
         { s_tests, "tests" }, { s_vib, "vibration" }, { s_passp, "passcode" }, { s_pass_lockp, "passcode_lock" },
         { s_facep, "watchface" }, { s_proxy, "proxy" },
 #if CONFIG_MUSE_WATCH_UI
-        { s_date_time, "datetime" }, { s_sync_from, "syncfrom" }, { s_zones, "timezone" }, { s_region, "cities" }, { s_picker, "picker" },
+        { s_date_time, "datetime" }, { s_sync_from, "syncfrom" }, { s_zones, "timezone" }, { s_region, "cities" }, { s_picker, "picker" }, { s_system, "system" }, { s_micp, "microphone" },
 #endif
 #if CONFIG_MUSE_UI_THEME
         { s_appearance, "appearance" },
