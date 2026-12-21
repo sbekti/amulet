@@ -67,7 +67,7 @@ static bool wanted(uint32_t *token)
     return s_connected;
 }
 
-bool muse_wireless_write(const void *data, size_t len)
+static bool muse_wireless_write(const void *data, size_t len)
 {
     if (!s_connected) return false;
     if (xRingbufferSend(s_out, data, len, 0) == pdTRUE) return true;
@@ -118,6 +118,25 @@ static bool send_all(esp_tls_t *tls, const char *bytes, size_t len)
         bytes += n;
         len -= n;
     }
+    return true;
+}
+
+/* Batch the short USB-format lines into TLS records on the socket task. */
+static struct {
+    esp_tls_t *tls;
+    char *data;
+    size_t used;
+} s_shot;
+
+static bool snapshot_line(const void *data, size_t len)
+{
+    if (!s_connected || muse_passcode_locked() || len > 4096) return false;
+    if (s_shot.used + len > 4096) {
+        if (!send_all(s_shot.tls, s_shot.data, s_shot.used)) return false;
+        s_shot.used = 0;
+    }
+    memcpy(s_shot.data + s_shot.used, data, len);
+    s_shot.used += len;
     return true;
 }
 
@@ -244,7 +263,12 @@ static void command(esp_tls_t *tls, const char *line)
         return;
     }
     if (!strcmp(line, "p")) {
-        if (!muse_ui_run_in_lvgl(muse_ui_wireless_snapshot, "")) muse_bench_printf("@ui.busy\n");
+        s_shot.tls = tls;
+        s_shot.data = heap_caps_malloc(4096, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+        s_shot.used = 0;
+        if (!s_shot.data || !muse_ui_wireless_snapshot(snapshot_line)) muse_bench_printf("@ui.busy\n");
+        else if (s_connected && !muse_passcode_locked() && !send_all(tls, s_shot.data, s_shot.used)) s_connected = false;
+        free(s_shot.data);
         return;
     }
     if (!strcmp(line, ">speaker=1") || !strcmp(line, ">speaker=0")) {
@@ -382,8 +406,7 @@ static void start(bool pair)
     if (!n || n >= sizeof(s_host)) return;
     memcpy(s_host, host, n);
     s_host[n] = 0;
-    /* One whole 480x480 RGB565 snapshot in base64, with room for concurrent log lines. */
-    if (!s_out) s_out = xRingbufferCreateWithCaps(672 * 1024, RINGBUF_TYPE_BYTEBUF, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!s_out) s_out = xRingbufferCreateWithCaps(32 * 1024, RINGBUF_TYPE_BYTEBUF, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     if (!s_out || !log_tee_add(&sink) ||
         (!s_task && xTaskCreate(wireless_task, "charm_wifi", 8192, NULL, 4, &s_task) != pdPASS)) {
         s_error = "Low memory. Restart and try again.";

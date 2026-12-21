@@ -4979,23 +4979,23 @@ static void blend_top_layer(lv_draw_buf_t *screen)
 }
 #endif
 
-/* Streams the screen over the USB cable as base64 RGB565 (bench testing; needs
- * LV_USE_SNAPSHOT, which devices/sdkconfig.muse-bench turns on). */
-static void send_snapshot(bool (*write_line)(const void *, size_t))
-{
 #if LV_USE_SNAPSHOT
+static lv_draw_buf_t *capture_snapshot(void)
+{
     lv_draw_buf_t *buf = lv_snapshot_take(lv_screen_active(), LV_COLOR_FORMAT_RGB565);
-    if (!buf) {
-        return;
-    }
-    blend_top_layer(buf);
+    if (buf) blend_top_layer(buf);
+    return buf;
+}
+
+static bool send_snapshot(const lv_draw_buf_t *buf, bool (*write_line)(const void *, size_t))
+{
     enum { RAW = 144 };   /* lines must fit the driver's 256-byte TX ring */
     char hdr[48];
     int n = snprintf(hdr, sizeof(hdr), "\nSNAP BEGIN %d %d %d\n", (int)buf->header.w, (int)buf->header.h, RAW);
     if (!write_line(hdr, n)) {
-        goto done;
+        return false;
     }
-    static unsigned char b64[4 * RAW / 3 + 4];
+    unsigned char b64[4 * RAW / 3 + 4];
     for (uint32_t y = 0; y < buf->header.h; y++) {
         const unsigned char *p = buf->data + y * buf->header.stride;
         size_t left = buf->header.w * 2;
@@ -5004,25 +5004,45 @@ static void send_snapshot(bool (*write_line)(const void *, size_t))
             mbedtls_base64_encode(b64, sizeof(b64), &olen, p, chunk);
             b64[olen++] = '\n';
             if (!write_line(b64, olen)) {
-                goto done;
+                return false;
             }
             p += chunk;
             left -= chunk;
         }
     }
-    write_line("SNAP END\n", 9);
-done:
-    lv_draw_buf_destroy(buf);
-#else
-    write_line("\nSNAP OFF\n", 10);   /* so snap.py can say why */
-#endif
+    return write_line("SNAP END\n", 9);
 }
+#endif
 
 #if CONFIG_MUSE_CHARM_WIRELESS_BENCH
-void muse_ui_wireless_snapshot(const char *arg)
+/* Only LVGL creates and destroys the buffer. The TLS task borrows it read-only. */
+enum { SHOT_IDLE, SHOT_REQUESTED, SHOT_READY, SHOT_RELEASE };
+static atomic_int s_shot_state;
+static lv_draw_buf_t *s_shot;
+
+static void wireless_snapshot_tick(void)
 {
-    (void)arg;
-    send_snapshot(muse_wireless_write);
+    if (s_shot_state == SHOT_REQUESTED) {
+        s_shot = capture_snapshot();
+        int expected = SHOT_REQUESTED;
+        atomic_compare_exchange_strong(&s_shot_state, &expected, SHOT_READY);
+    }
+    if (s_shot_state == SHOT_RELEASE) {
+        if (s_shot) lv_draw_buf_destroy(s_shot);
+        s_shot = NULL;
+        s_shot_state = SHOT_IDLE;
+    }
+}
+
+bool muse_ui_wireless_snapshot(bool (*write_line)(const void *, size_t))
+{
+    if (s_shot_state != SHOT_IDLE) return false;
+    s_shot_state = SHOT_REQUESTED;
+    int64_t deadline = esp_timer_get_time() + 2000000;
+    while (s_shot_state == SHOT_REQUESTED && esp_timer_get_time() < deadline) vTaskDelay(1);
+    bool ok = s_shot_state == SHOT_READY && s_shot && send_snapshot(s_shot, write_line);
+    s_shot_state = SHOT_RELEASE;
+    return ok;
 }
 #endif
 
@@ -5242,9 +5262,20 @@ static void frame_tick_body(void)
     muse_latest_reply_tick();
 #endif
     update_control_hints(muse_state_mode(NULL));
+#if CONFIG_MUSE_CHARM_WIRELESS_BENCH
+    wireless_snapshot_tick();
+#endif
     if (s_snapshot) {
         s_snapshot = false;
-        send_snapshot(muse_console_write);
+#if LV_USE_SNAPSHOT
+        lv_draw_buf_t *buf = capture_snapshot();
+        if (buf) {
+            send_snapshot(buf, muse_console_write);
+            lv_draw_buf_destroy(buf);
+        }
+#else
+        muse_console_write("\nSNAP OFF\n", 10);
+#endif
     }
     image_sync();
 #if CONFIG_MUSE_BOARD_WXM_WG1200
