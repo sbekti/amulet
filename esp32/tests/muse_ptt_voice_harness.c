@@ -727,7 +727,7 @@ bool mg_voice_begin(mg_route_t route, bool from_client) {
     ++mg_begins; mg_begun = route; return true;
 }
 static bool turn_on;
-/* Scenario 55: chunks that went up with the mic open, before Muse's reply (frames 10-99), in it, while a talk hold
+/* Scenarios 55 and 56: chunks that went up with the mic open, before Muse's reply (frames 10-99), in it, while a talk hold
  * interrupts it, once let go, and after it. */
 static int open_frames[5];
 static bool turn_heard_silence;   /* a chunk went up silent during the hold's turn */
@@ -735,7 +735,7 @@ static bool turn_heard_silence;   /* a chunk went up silent during the hold's tu
 bool mg_voice_audio(const int16_t *pcm, size_t frames) {
     bool open = pcm[0] != 0;
     assert(muse_mic_ring_on() == open); mg_frames += (int)frames;
-    if (scenario == 55) {
+    if (scenario == 55 || scenario == 56) {
         if (open) ++open_frames[frame < 10 ? 0 : frame >= 100 ? 4 : turn_on ? 2 : frame < 50 ? 1 : 3];
         turn_heard_silence |= turn_on && !open;
     }
@@ -790,7 +790,7 @@ static bool client_audible;   /* ...and audio in it playing (mg_play_audible); u
 static bool audible_set;
 bool mg_voice_playing(void) { return client_playing; }
 bool mg_voice_audible(void) {
-    if (scenario == 55) return frame >= 10 && frame < 100;
+    if (scenario == 55 || scenario == 56) return frame >= 10 && frame < 100;
     return audible_set ? client_audible : client_playing;
 }
 static bool call_on_screen;
@@ -1476,14 +1476,16 @@ int main(int argc,char **argv) {
         assert(mode == MUSE_MODE_SPEAKING && muse_voice_reply_holds_panel());
         return 0;
     }
-    if (scenario==55) {
+    if (scenario==55 || scenario==56) {
         client_ready = true; call_on_screen = true;
+        speaker_off = scenario==56;   /* the reply is read, not heard: the mic stays open through it */
         reply_on = true;
         mg_audio_fail_at = 120;   /* the call ends */
         down_at_frame = 50; down_up_after = 30;
         mg_turn(MG_ROUTE_BLE, true, false, false);
         assert(claims == 1 && !turn_heard_silence && gestures_down == 0);
-        assert(open_frames[0] && !open_frames[1] && open_frames[2] && !open_frames[3] && open_frames[4]);
+        assert(open_frames[0] && open_frames[2] && open_frames[4]);
+        assert(!open_frames[1] == !speaker_off && !open_frames[3] == !speaker_off);
         assert(mode != MUSE_MODE_LISTENING);
         return 0;
     }

@@ -2786,7 +2786,7 @@ static void mg_turn(mg_route_t route, bool from_client, bool barge_in, bool wake
         }
         s_chunk_us = esp_timer_get_time();   /* muse_voice_capture_stalled */
         /* Taking turns: while Muse is audible, silence goes up, or it would hear itself. */
-        bool shut = open_mic && !talk_held && mg_voice_audible();
+        bool shut = open_mic && !talk_held && muse_settings_speaker_on() && mg_voice_audible();
         muse_mic_ring_set(!shut);
         if (shut) {
             memset(s_chunk, 0, sizeof(s_chunk));

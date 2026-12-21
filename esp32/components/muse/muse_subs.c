@@ -400,6 +400,7 @@ static bool setup_geometry(void)
     int avg = measure(NULL, "abcdefghijklmnopqrstuvwxyz ", 27) / 27;
     s_caps = (mg_subs_caps_t){
         .flags = (1u << 3)   /* ms timing */
+                 | (1u << 1) /* wants_audio_too: with captions always on, the Muse app sends no voice without it */
 #if CONFIG_MUSE_VIDEO
                  | (1u << 2) /* frame timing */
 #endif
