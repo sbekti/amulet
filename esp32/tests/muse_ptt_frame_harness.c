@@ -33,6 +33,7 @@ static struct { void *data; } s_image_dsc;
 static void *s_tv, *s_face;
 static bool s_face_active = true;
 static void send_snapshot(void) {}
+static bool muse_console_write(const void *buf, size_t n) { (void)buf; (void)n; return true; }
 static void image_sync(void) {}
 static void face_bg_sync(void) {}
 static bool face_bg_up(void) { return false; }   /* the avatar face (mg_face.h): off here */
