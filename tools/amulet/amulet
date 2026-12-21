@@ -20,7 +20,7 @@
 #   amulet log [SECS]                  the board's log for SECS (10)
 #   amulet console LINE                send one console line, print the reply
 #   amulet [--wifi] mem [--json]       memory pools and task stack headroom
-#   amulet size [--release]            signed image and ELF section sizes in bytes
+#   amulet size [--tailnet] [--release] image, XIP and ELF sizes (tailnet is unsigned)
 #   amulet fps [--daily|--full]        installed apps only unless --full is specified
 #   amulet tap CONTROL | press X,Y[,X2,Y2,MS] | key NAME[,MS]   inject input (bench builds)
 #   amulet shot OUT.png                the panel as it is (bench builds)
@@ -152,7 +152,11 @@ pair | connect | devices | disconnect | forget)
 wireless) exec python3 "$root/tools/amulet/bench/wireless.py" "$@" ;;
 power) exec python3 "$root/tools/amulet/bench/power.py" "$bench_host" "$bench_repo" "$@" ;;
 build) profile "$@"; build ;;
-size) profile "$@"; exec python3 "$root/tools/amulet/firmware.py" --size "$profile" ;;
+size)
+    size_args=()
+    if [[ ${1:-} == --tailnet ]]; then size_args+=(--tailnet); shift; fi
+    profile "$@"
+    exec python3 "$root/tools/amulet/firmware.py" --size "$profile" "${size_args[@]}" ;;
 flash)
     profile "$@"
     image=$(build)

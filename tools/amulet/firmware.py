@@ -60,17 +60,24 @@ def validate(image, expected):
     check(not re.search(rb"mgst_[A-Za-z0-9_-]{43}", image), "Embedded SDK token")
 
 
-def sizes(profile):
-    target = ESP / ("build-amulet-" + profile)
+def sizes(profile, tailnet=False):
+    target = ESP / ("build-amulet-" + profile + ("-tailnet" if tailnet else ""))
     elf = target / "muse-gadget.elf"
-    image = (target / ASSET).read_bytes()
-    check(image[176:208] == hashlib.sha256(elf.read_bytes()).digest(), "Signed image and ELF differ")
+    image = (target / ("muse-gadget.bin" if tailnet else ASSET)).read_bytes()
+    check(image[176:208] == hashlib.sha256(elf.read_bytes()).digest(), "Image and ELF differ")
     sections = subprocess.check_output(["size", "-A", elf], text=True)
     sizes = {name: int(n) for name, n in re.findall(r"^(\.\S+)\s+(\d+)", sections, re.M)}
-    return dict(profile=profile, signed_bytes=len(image), slot_free_bytes=4 * 1024**2 - len(image),
-                sections_bytes={name: sizes[name] for name in (
-                    ".flash.text", ".flash.rodata", ".iram0.text", ".iram0.vectors",
-                    ".dram0.data", ".dram0.bss", ".ext_ram.bss")})
+    # The S3 XIP linker reserves whole 64 KiB pages before external BSS.
+    page = 64 * 1024
+    mapped = (sizes[".ext_ram.dummy"] + page - 1) // page * page
+    report = dict(profile=profile, xip_reserved_bytes=mapped, sections_bytes={name: sizes[name] for name in (
+        ".flash.text", ".flash.rodata", ".iram0.text", ".iram0.vectors",
+        ".dram0.data", ".dram0.bss", ".ext_ram.bss")})
+    if tailnet:
+        report.update(tailnet=True, unsigned_bytes=len(image), projected_slot_free_bytes=0x3ff000 - len(image))
+    else:
+        report.update(signed_bytes=len(image), slot_free_bytes=4 * 1024**2 - len(image))
+    return report
 
 
 def microlink(target):
@@ -164,7 +171,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     profile = args.profile
     if args.size:
-        print(json.dumps(sizes(profile)))
+        print(json.dumps(sizes(profile, args.tailnet)))
     elif profile == "check-tag":
         check_tag(os.environ["GITHUB_REF_NAME"], version("release"), sys.stdin)
     else:

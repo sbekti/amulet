@@ -8,11 +8,32 @@ import unittest
 from unittest.mock import Mock, patch
 from http.server import ThreadingHTTPServer
 
-from firmware import ASSET, ESP, check_tag, check_tailnet, validate
+from firmware import ASSET, ESP, check_tag, check_tailnet, sizes, validate
 from serve import FirmwareHandler, install
 
 
 class FirmwareTest(unittest.TestCase):
+    def test_tailnet_sizes_use_matching_unsigned_image_and_reserve_signature(self):
+        with tempfile.TemporaryDirectory() as tmp, patch("firmware.ESP", Path(tmp)):
+            target = Path(tmp) / "build-amulet-bench-tailnet"
+            target.mkdir()
+            elf = target / "muse-gadget.elf"
+            elf.write_bytes(b"probe")
+            image = bytearray(65536)
+            image[176:208] = hashlib.sha256(elf.read_bytes()).digest()
+            (target / "muse-gadget.bin").write_bytes(image)
+            sections = ".ext_ram.dummy 131040 0\n" + "".join(
+                f".{s} 16 0\n" for s in ("flash.text", "flash.rodata", "iram0.text", "iram0.vectors",
+                                        "dram0.data", "dram0.bss", "ext_ram.bss"))
+            with patch("firmware.subprocess.check_output", return_value=sections):
+                report = sizes("bench", tailnet=True)
+            self.assertEqual(report["xip_reserved_bytes"], 131072)
+            self.assertEqual(report["projected_slot_free_bytes"], 4194304 - len(image) - 4096)
+            self.assertNotIn("signed_bytes", report)
+            elf.write_bytes(b"new build")
+            with self.assertRaises(SystemExit):
+                sizes("bench", tailnet=True)
+
     def test_tailnet_rejects_debug_logging_and_insecure_configuration(self):
         required = {"CONFIG_ML_CTRL_TLS=y", "CONFIG_ML_CTRL_TLS_VERIFY_CERT=y",
                     "CONFIG_ML_PACKET_FILTER_ENFORCE=y", "CONFIG_ML_DERP_VERIFY_CERT=y",
