@@ -2,6 +2,7 @@
 #include "../../esp32/components/muse_apps/sdk/charm.h"
 
 GADGET_MANIFEST("{\"api\":\"1.6\",\"name\":\"clawdmeter\",\"title\":\"Clawdmeter\","
+                "\"description\":\"Preview Claude and Codex usage limits with sample data.\","
                 "\"icon\":\"chart\",\"color\":\"orange\",\"uses\":[\"battery\"]}");
 
 enum { CLAUDE, CODEX };

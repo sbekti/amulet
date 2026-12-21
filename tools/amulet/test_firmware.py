@@ -134,7 +134,7 @@ int main(void) {
 
     def test_serve_only_app(self):
         with ThreadingHTTPServer(("127.0.0.1", 0), FirmwareHandler) as server:
-            server.image = b"firmware"
+            server.files = {"/" + ASSET: b"firmware"}
             thread = threading.Thread(target=server.serve_forever)
             thread.start()
             try:
@@ -144,7 +144,7 @@ int main(void) {
                     response = client.getresponse()
                     self.assertEqual(response.status, status)
                     if status == 200:
-                        self.assertEqual(response.read(), server.image)
+                        self.assertEqual(response.read(), b"firmware")
                     client.close()
             finally:
                 server.shutdown()

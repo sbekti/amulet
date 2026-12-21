@@ -38,6 +38,17 @@ where needed. Point the last variable at the existing key. App source now uses `
 
 Only the signed application belongs in the release. Keep the RSA-3072 private key outside the checkout with a protected offline backup. Protect release tags and the signing environment. Anyone with the key can authorize firmware. These builds use [ESP-IDF signed updates without hardware Secure Boot](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/security/secure-boot-v2.html). Physical USB reflashing remains possible.
 
+## Publish apps
+
+The charm's App Store lists the apps in [`apps/`](../../apps). They are published on their own, without a firmware release.
+
+1. Put each app in `apps/<name>/`. Its manifest needs `title`, `icon`, `color` and a one-line `description` of at most 95 bytes.
+2. Merge it into `main`, then run the [Publish Apps workflow](../../.github/workflows/amulet-apps.yml) from GitHub's Actions page. It builds every app and uploads the new ones, then `apps.json`, to the [`apps` release](https://github.com/sbekti/amulet/releases/tag/apps).
+
+An app that needs a newer app API than the charm's firmware can't be installed until the charm is updated, so release that firmware first. Keep `apps` a prerelease: the charm takes its firmware from the latest release. Keep GitHub's immutable releases off, because `apps.json` is replaced in place.
+
+To try apps before publishing them, run `tools/amulet/amulet apps --serve` and turn on **Custom Update Server** as described below. It serves the apps only, so Software Update finds nothing there.
+
 ## Local development
 
 Run `tools/amulet/amulet ota` with Docker and the matching key at `~/.config/amulet/signing.pem`. `amulet build` only builds and signs; `amulet flash` also installs over USB into the slot the charm isn't running. The image is `esp32/build-amulet-bench/amulet-s3-216.bin`, and `amulet ota` serves only that file on port 8080. Use a trusted LAN. Bench images enable automation and USB commands.

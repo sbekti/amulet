@@ -1,4 +1,4 @@
-"""Serve a single immutable firmware snapshot until Ctrl-C."""
+"""Serve one snapshot, of the firmware or of the App Store's files, until Ctrl-C."""
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -12,17 +12,17 @@ from firmware import ASSET
 
 class FirmwareHandler(BaseHTTPRequestHandler):
     def do_GET(self):
-        if self.path != "/" + ASSET:
+        body = self.server.files.get(self.path)
+        if body is None:
             self.send_error(404)
             return
-        image = self.server.image
         self.send_response(200)
         self.send_header("Content-Type", "application/octet-stream")
-        self.send_header("Content-Length", str(len(image)))
+        self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         try:
-            self.wfile.write(image)
+            self.wfile.write(body)
         except (BrokenPipeError, ConnectionResetError):
             pass  # Update checks close after the first image header.
 
@@ -78,8 +78,13 @@ def install(image, query):
 
 if __name__ == "__main__":
     with ThreadingHTTPServer(("", 8080), FirmwareHandler) as server:
-        server.image = Path(sys.argv[1]).read_bytes()
-        print(f"Bench firmware on all interfaces. Set Server Address to http://{address()}:8080", flush=True)
+        source = Path(sys.argv[1])
+        if source.is_dir():
+            server.files = {"/" + f.name: f.read_bytes() for f in source.iterdir()}
+        else:
+            server.files = {"/" + ASSET: source.read_bytes()}
+        print(f"{'Apps' if source.is_dir() else 'Bench firmware'} on all interfaces. "
+              f"Set Server Address to http://{address()}:8080", flush=True)
         if sys.argv[2:] == ["wifi"]:
             sys.path.insert(0, str(Path(__file__).parent / "bench"))
             from link import wireless_query
@@ -87,7 +92,7 @@ if __name__ == "__main__":
             thread = threading.Thread(target=server.serve_forever)
             thread.start()
             try:
-                status = install(server.image, wireless_query)
+                status = install(server.files["/" + ASSET], wireless_query)
                 print(f"Confirmed {status['version']} {status['sha']}")
             except (OSError, RuntimeError) as error:
                 sys.exit(str(error))

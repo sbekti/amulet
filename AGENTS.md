@@ -38,6 +38,7 @@ Run from the repository root as `tools/amulet/amulet COMMAND`.
 | `fps [--daily\|--full]` | Measure frame rates with installed apps. Only `--full` installs temporary workloads. |
 | `mem [--json]` | Memory pools and task stack headroom |
 | `app SRC.c [--install]` | A WebAssembly app into `tools/amulet/hil/build/`, and onto the board |
+| `apps [--serve]` | Every app in `apps/` and the App Store's list, into `build/apps/`; `--serve` offers them on port 8080 to the charm's Custom Update Server |
 | `test PATTERN` | Host tests in `esp32/tests` (`test_*.py`: all, about an hour) |
 | `test-ui SCREEN...` | Compare named 480 px screens. Use `--update-goldens` with reviewed screen names, or `--release` to compare all. |
 | `backup` | The whole flash, kept privately on both machines |

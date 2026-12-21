@@ -1,0 +1,59 @@
+name: Publish Apps
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+concurrency:
+  group: amulet-apps
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'sbekti/amulet' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Build the apps and their list
+        run: |
+          python3 -m unittest discover -s tools/amulet -p test_apps.py
+          python3 -m venv "$RUNNER_TEMP/sdk"
+          "$RUNNER_TEMP/sdk/bin/pip" install --require-hashes -r esp32/components/muse_apps/sdk/zig.txt
+          "$RUNNER_TEMP/sdk/bin/python" tools/amulet/apps.py build/apps
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: apps
+          path: build/apps
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: apps
+          path: apps
+      # A prerelease: the charm's firmware follows the latest release, which a prerelease never is.
+      - name: Create the release the first time
+        run: |
+          gh release view apps > /dev/null 2>&1 ||
+            gh release create apps --prerelease --latest=false --target "$GITHUB_SHA" \
+              --title "Apps" --notes "The apps in the charm's App Store. The charm downloads them from here."
+      # The list goes last, so it never names an app that isn't there. Older apps stay for charms with an older list.
+      - name: Publish new apps, then the list
+        run: |
+          gh release view apps --json assets --jq '.assets[].name' > "$RUNNER_TEMP/published"
+          for app in apps/*.wasm; do
+            grep -qxF "$(basename "$app")" "$RUNNER_TEMP/published" || gh release upload apps "$app"
+          done
+          gh release upload apps apps/apps.json --clobber

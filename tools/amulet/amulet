@@ -13,6 +13,8 @@
 #   amulet idf ARGS...                 idf.py in esp32/
 #   amulet app SRC.c [--install]       a WebAssembly app (the SDK's build.py), to
 #                                  tools/amulet/hil/build/; --install puts it on the board
+#   amulet apps [--serve]              the App Store's list and apps, to build/apps/; --serve offers
+#                                  them to the charm's Custom Update Server over HTTP
 #   amulet shell [ARGS...]             a shell (bash ARGS) in the container
 #
 #   amulet setup                       the Python environments, here and on the bench host
@@ -127,6 +129,14 @@ link() {
     ssh "${ssh_opts[@]}" -O forward -L "127.0.0.1:$link_port:127.0.0.1:$link_port" "$bench_host" 2> /dev/null || true
 }
 
+# The SDK's Python, with its pinned Zig (sdk/zig.txt), in a venv in the container's HOME.
+sdk_python() {
+    run bash -c 'v=$HOME/sdk-venv
+        [ -x "$v/bin/python" ] || { python3 -m venv "$v" &&
+            "$v/bin/pip" install -q --require-hashes -r components/muse_apps/sdk/zig.txt; } &&
+        exec "$v/bin/python" "$@"' _ "$@"
+}
+
 console() {
     local rc=0
     if [[ $transport == wifi ]]; then
@@ -236,15 +246,16 @@ app)
     src=$(realpath "$1")
     out=$root/tools/amulet/hil/build
     mkdir -p "$out"
-    # The SDK's pinned Zig (sdk/zig.txt), in a venv in the container's HOME.
-    run bash -c 'v=$HOME/sdk-venv
-        [ -x "$v/bin/python" ] || { python3 -m venv "$v" &&
-            "$v/bin/pip" install -q --require-hashes -r components/muse_apps/sdk/zig.txt; } &&
-        "$v/bin/python" components/muse_apps/sdk/build.py "$1" -o "$2"' _ "$src" "$out/$(basename "${src%.c}").wasm"
+    sdk_python components/muse_apps/sdk/build.py "$src" -o "$out/$(basename "${src%.c}").wasm"
     if [ "${2:-}" = --install ]; then
         id=$(basename "${src%.c}")
         console install "$out/$id.wasm" "$id" "${id^}"
     fi
+    ;;
+apps)
+    [ $# -eq 0 ] || { [ $# -eq 1 ] && [ "$1" = --serve ]; } || usage
+    sdk_python ../tools/amulet/apps.py "$root/build/apps"
+    [ $# -eq 0 ] || exec python3 "$root/tools/amulet/serve.py" "$root/build/apps"
     ;;
 shell) run bash "$@" ;;
 setup)

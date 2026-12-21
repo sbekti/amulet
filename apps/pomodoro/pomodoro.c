@@ -2,7 +2,7 @@
 #include "../../esp32/components/muse_apps/sdk/charm.h"
 
 GADGET_MANIFEST("{\"api\":\"1.7\",\"name\":\"pomodoro\",\"title\":\"Pomodoro\",\"icon\":\"timer\",\"color\":\"red\","
-                "\"uses\":[\"speaker\"]}");
+                "\"description\":\"Focus for 25 minutes, then take a break.\",\"uses\":[\"speaker\"]}");
 
 enum { FOCUS, SHORT_BREAK, LONG_BREAK };
 enum { TICK = 1 };
