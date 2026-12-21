@@ -2328,8 +2328,18 @@ static void test_reply_outbox(void)
     proof_have_key = false;
 }
 
-/* The live call features line lists failure_reason (2), and a failed state
+/* The live call features line lists hands_free (1) where the device is, and failure_reason (2). A failed state
  * may carry why: [85 04 reason]; setup_required (1) is kept for the device to show. */
+static bool call_features_are(mg_proto_t *p, const char *line)
+{
+    clear_notes();
+    write_hex(p, MG_CH_CONTROL, "0a");
+    for (int i = 0; i < nnotes; i++) {
+        if (note_is(i, MG_CH_CONTROL, line)) return true;
+    }
+    return false;
+}
+
 static void test_call_failure_reason(void)
 {
     mg_proto_config_t cfg = { .live_call = true };
@@ -2340,11 +2350,10 @@ static void test_call_failure_reason(void)
     mg_proto_set_mtu(&p, 247);
     mg_proto_subscribe(&p, MG_CH_CONTROL, true);
     mg_proto_subscribe(&p, MG_CH_DATA, true);
-    clear_notes();
-    write_hex(&p, MG_CH_CONTROL, "0a");
-    bool listed = false;
-    for (int i = 0; i < nnotes; i++) listed |= note_is(i, MG_CH_CONTROL, "10 fe 85 02");
-    CHECK(listed);
+    CHECK(call_features_are(&p, "10 fe 85 02"));
+    p.cfg.hands_free = true;
+    CHECK(call_features_are(&p, "10 fe 85 01 02"));
+    p.cfg.hands_free = false;
     mg_proto_live_call_request(&p, true);
     clear_notes();
     write_hex(&p, MG_CH_CONTROL, "85 04 01");   /* failed: setup_required */
@@ -8300,6 +8309,76 @@ static void test_press_for_mic(void)
     if (!failures) printf("PASS press for mic\n");
 }
 
+/* A hands-free call (cfg.hands_free): the press that started the call opens start_mic for as long as the call is on,
+ * and the call's end closes the mic whoever ends it. */
+static void hf_call(mg_proto_t *p, mg_proto_config_t *cfg, uint8_t press)
+{
+    now += 10000;   /* any earlier press is long gone */
+    og_setup(p, true, cfg);
+    og_prove(p, true);
+    mg_proto_press(p, press);
+    mg_proto_live_call_request(p, true);
+    write_hex(p, MG_CH_CONTROL, "85 01");
+    now += MG_PRESS_WINDOW_MS + 1;   /* the phone took its time */
+    write_hex(p, MG_CH_CONTROL, "85 02");
+    write_hex(p, MG_CH_CONTROL, "01 01");
+}
+
+static void test_hands_free_call(void)
+{
+    static mg_proto_t p;
+    mg_proto_config_t cfg = { .live_call = true, .hands_free = true, .press_gate = true };
+
+    hf_call(&p, &cfg, MG_PRESS_SRC_PANEL);
+    CHECK(capturing);
+    write_hex(&p, MG_CH_CONTROL, "02");
+    CHECK(!capturing);
+    write_hex(&p, MG_CH_CONTROL, "01 01");   /* the same call again */
+    CHECK(capturing);
+    write_hex(&p, MG_CH_CONTROL, "85 03");   /* the phone ends it, with no stop_mic */
+    CHECK(!capturing);
+    write_hex(&p, MG_CH_CONTROL, "01 01");   /* a late start: ignored */
+    CHECK(!capturing);
+
+    hf_call(&p, &cfg, MG_PRESS_SRC_PANEL);
+    mg_proto_live_call_request(&p, false);   /* the gadget ends it */
+    CHECK(!capturing);
+    now += 10000;
+    CHECK(!og_mic(&p) && og_error_is(cs_nctl - 1, mg_command_start_mic, mg_error_code_press_required));
+
+    hf_call(&p, &cfg, MG_PRESS_SRC_PANEL);
+    mg_proto_disconnect(&p);
+    CHECK(!capturing);
+
+    /* A console's start, or a call the phone starts: no press, no open mic. */
+    hf_call(&p, &cfg, MG_PRESS_SRC_INJECTED);
+    CHECK(!capturing && og_error_is(cs_nctl - 1, mg_command_start_mic, mg_error_code_press_required));
+    og_setup(&p, true, &cfg);
+    og_prove(&p, true);
+    write_hex(&p, MG_CH_CONTROL, "85 02");
+    CHECK(!og_mic(&p) && og_error_is(cs_nctl - 1, mg_command_start_mic, mg_error_code_press_required));
+
+    /* An unproven central's call, or one waiting behind the keypad: not even within the press window. */
+    og_setup(&p, true, &cfg);
+    mg_proto_press(&p, MG_PRESS_SRC_KEY);
+    write_hex(&p, MG_CH_CONTROL, "85 02");
+    CHECK(!og_mic(&p));
+    og_setup(&p, true, &cfg);
+    og_prove(&p, true);
+    mg_proto_press(&p, MG_PRESS_SRC_KEY);
+    write_hex(&p, MG_CH_CONTROL, "85 02");
+    write_hex(&p, MG_CH_CONTROL, "01 01");
+    CHECK(capturing);
+    mg_proto_live_call_held(&p, true);
+    CHECK(!capturing && !og_mic(&p));
+
+    cfg.hands_free = false;
+    hf_call(&p, &cfg, MG_PRESS_SRC_PANEL);
+    CHECK(!capturing);
+    mg_proto_disconnect(&p);
+    if (!failures) printf("PASS hands-free call: the mic follows the call its press started\n");
+}
+
 /* The owner's content on a release build (mg-session-v1.json settings "the owner's content without the proof, release
  * build", byte for byte): on a set-up gadget's release build (cfg.proof_inputs) get_settings answers without
  * client_name/client_app, then proof_required once; get_unix_time is proof_required; writes are taken; after this
@@ -9308,6 +9387,7 @@ int main(int argc, char **argv)
     test_battery_power();
     test_destructive_needs_proof();
     test_press_for_mic();
+    test_hands_free_call();
     test_owner_reads();
     test_owner_ok();
     test_stored_settings_need_proof();

@@ -627,6 +627,7 @@ class MgBleTest(unittest.TestCase):
                              "press for mic: an automation build takes the proof alone",
                              "press for mic: a press 2^32 ms back is never taken again",
                              "PASS press for mic",
+                             "PASS hands-free call: the mic follows the call its press started",
                              # A parked command never runs on the voice task (its stack can be in PSRAM).
                              "PASS waiting commands: a parked set_settings never runs on the voice task's audio path, only on the worker's pump",
                              # The mute switch discards a turn still waiting on the proof.

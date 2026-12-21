@@ -287,6 +287,7 @@ typedef struct {
      * on (automation builds; mgcommands.h, Token proof). A release build takes them only after the proof. */
     bool bench_streams;
     bool live_call;              /* the user can start a live call: mg_command_live_call */
+    bool hands_free;             /* ...and the mic is open for the whole call, on the client's start_mic */
     /* mg_command_ui_input: a bit (1 << mg_ui_input_feature_t) for each part
      * offered (touch events, the HID modes); 0: not offered. */
     uint8_t ui_input;
@@ -818,6 +819,7 @@ typedef struct {
         bool owner_on;
         bool unproven;
         bool own_start;          /* the call on is the one this connection's own pending start began */
+        bool mic_granted;        /* hands_free: a press started this call, so start_mic needs no newer one */
         bool held;               /* the UI holds the call behind the passcode keypad: its reply audio waits */
     } call;
 
@@ -1276,6 +1278,8 @@ void mg_proto_video_tick(mg_proto_t *p);
 void mg_proto_live_call_request(mg_proto_t *p, bool start);
 /* The call's state as the client last reported it (idle with no client). */
 uint8_t mg_proto_live_call_state(const mg_proto_t *p);
+/* A call is connecting or live. */
+bool mg_proto_in_call(const mg_proto_t *p);
 /* Why the last failed state came (mg_live_call_failure_reason_t): 0 when the client said nothing. */
 uint8_t mg_proto_live_call_failure_reason(const mg_proto_t *p);
 /* The last live_call state came from a central without this connection's token proof, and wasn't the answer to

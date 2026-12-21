@@ -1256,11 +1256,15 @@ static void send_features(mg_proto_t *p)
     }
 
     /* The live call features: the device shows why a
-     * call failed (failure_reason). Hands-free isn't claimed. */
+     * call failed (failure_reason). */
     if (p->cfg.live_call) {
-        const uint8_t lc[4] = { mg_command_supported_features, mg_command_sub_feature, mg_command_live_call,
-                                mg_live_call_feature_failure_reason };
-        send_control(p, lc, sizeof(lc));
+        uint8_t lc[5] = { mg_command_supported_features, mg_command_sub_feature, mg_command_live_call };
+        size_t k = 3;
+        if (p->cfg.hands_free) {
+            lc[k++] = mg_live_call_feature_hands_free;
+        }
+        lc[k++] = mg_live_call_feature_failure_reason;
+        send_control(p, lc, k);
     }
 
     /* Device actions: every one the device implements, the
@@ -1698,6 +1702,7 @@ static void reset_connection(mg_proto_t *p)
     p->call.mic_taken = false;   /* the link's end stops the client's capture (mg_proto_disconnect) */
     /* A call lives on the client: it's over when the client goes (a pending start stays). */
     p->call.owner_on = p->call.own_start = p->call.held = false;
+    p->call.mic_granted = p->call.mic_granted && p->call.pending;
     if (p->call.state != mg_live_call_state_idle) {
         p->call.state = mg_live_call_state_idle;
         p->call.unproven = false;   /* the device's own end of it, not a central's report */
@@ -4630,12 +4635,12 @@ static bool press_ok(const mg_proto_t *p)
 /* During a call (started, connecting or live)
  * and for 3 s after it ends, a client's start_mic is ignored: no capture, no
  * ring, no answer; its stop_mic likewise. The user's talk hold carries the
- * call (walkie-talkie). */
+ * call (walkie-talkie). A hands_free device takes it in the owner's call. */
 #define CALL_TAIL_MS 3000
 static bool call_mic_ignored(const mg_proto_t *p)
 {
-    if (p->call.pending || p->call.state == mg_live_call_state_connecting || p->call.state == mg_live_call_state_live) {
-        return true;
+    if (p->call.pending || mg_proto_in_call(p)) {
+        return !(p->cfg.hands_free && p->call.owner_on && !p->call.held);
     }
     return p->call.ended && (uint32_t)(now_ms(p) - p->call.ended_ms) < CALL_TAIL_MS;
 }
@@ -4671,7 +4676,7 @@ static void cmd_start_mic(mg_proto_t *p, const uint8_t *a, size_t n)
         send_error(p, mg_command_start_mic, mg_error_code_proof_required);
         return;
     }
-    if (!press_ok(p)) {
+    if (!press_ok(p) && !p->call.mic_granted) {
         /* No press of the device's own lately: no capture, no mic ring. */
         send_error(p, mg_command_start_mic, mg_error_code_press_required);
         return;
@@ -4683,7 +4688,7 @@ static void cmd_start_mic(mg_proto_t *p, const uint8_t *a, size_t n)
     }
 }
 
-/* A call starts: a capture the client's start_mic began before it ends (the call's own mic is the gadget's press). */
+/* A capture the client's start_mic began ends where a call starts, ends or waits behind the keypad. */
 static void call_mic_end(mg_proto_t *p)
 {
     if (p->call.mic_taken) {
@@ -4922,7 +4927,7 @@ static void cmd_live_call(mg_proto_t *p, const uint8_t *a, size_t n)
         p->call.ended = true;   /* start_mic stays ignored for 3 s more */
         p->call.ended_ms = now_ms(p);
     }
-    if (now_on && !was_on) {
+    if (now_on != was_on) {
         call_mic_end(p);
     }
     mg_play_t *pl = p->cfg.play;
@@ -4938,6 +4943,7 @@ static void cmd_live_call(mg_proto_t *p, const uint8_t *a, size_t n)
     p->call.owner_on = now_on && (!unproven || (was_on && p->call.owner_on));
     p->call.held = p->call.held && now_on;   /* (the hold goes with the call) */
     p->call.own_start = now_on && (own_answer || (was_on && p->call.own_start));
+    p->call.mic_granted = p->call.mic_granted && (now_on || p->call.pending);
     if (p->ops.live_call) {
         p->ops.live_call(p->ops.ctx, a[0]);   /* no reply */
     }
@@ -4957,9 +4963,9 @@ void mg_proto_live_call_request(mg_proto_t *p, bool start)
     if (!start && !had) {
         return;   /* nothing to end */
     }
-    if (start) {
-        call_mic_end(p);
-    } else if (in_call) {
+    call_mic_end(p);
+    p->call.mic_granted = start && press_ok(p);
+    if (!start && in_call) {
         /* The gadget ends it: over here at once, not when the client's ended comes (a client that never answers
          * would leave the reply stream open, start_mic ignored and LC3 turns for good). Its ended is still
          * taken, and changes nothing. */
@@ -4998,6 +5004,7 @@ void mg_proto_live_call_held(mg_proto_t *p, bool held)
         /* A reply stream opened before the call ends too: nothing reaches the gadget's speaker behind the
          * keypad (the client's next start is busy until the unlock). */
         stream_abort(p, p->connected && mg_proto_ready(p));
+        call_mic_end(p);
     }
     p->call.held = held;
 }
@@ -5005,6 +5012,11 @@ void mg_proto_live_call_held(mg_proto_t *p, bool held)
 uint8_t mg_proto_live_call_state(const mg_proto_t *p)
 {
     return p->call.state;
+}
+
+bool mg_proto_in_call(const mg_proto_t *p)
+{
+    return p->call.state == mg_live_call_state_connecting || p->call.state == mg_live_call_state_live;
 }
 
 uint8_t mg_proto_turn_codec(const mg_proto_t *p)
