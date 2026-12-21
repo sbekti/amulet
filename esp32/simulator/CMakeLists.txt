@@ -733,6 +733,10 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_simulator.py
     if(AMULET_TAILNET)
         target_compile_definitions(amulet_settings PRIVATE CONFIG_MUSE_CHARM_TAILNET=1)
         target_sources(amulet_settings PRIVATE "${MUSE_COMPONENT_DIR}/muse_status_bar.c")
+        foreach(scene tailnet connected login crowded)
+            add_test(NAME amulet_settings_${scene}
+                     COMMAND amulet_settings 480 480 0 2.16 ${scene} ${scene}.ppm)
+        endforeach()
     endif()
     add_test(NAME muse_settings_avatar_466 COMMAND muse_settings_avatar_test 466 466 1 1.75 avatar)
     add_test(NAME muse_settings_avatar_240 COMMAND muse_settings_avatar_test 240 240 1 1.28 avatar)

@@ -115,9 +115,8 @@ static void tick_battery(lv_obj_t *bar)
     }
     int pct = p.battery_pct > 100 ? 100 : p.battery_pct;
     lv_obj_t *fill = lv_obj_get_child(battery, 0);
-    int w = lv_obj_get_content_width(battery) * pct / 100;
-    if (lv_obj_get_width(fill) != w) {
-        lv_obj_set_width(fill, w);
+    if (lv_obj_get_style_width(fill, 0) != lv_pct(pct)) {
+        lv_obj_set_width(fill, lv_pct(pct));
     }
     uint32_t color = p.charging ? CHARGING : !p.usb && pct <= BATTERY_LOW ? MUSE_CHARM_ERROR : MUSE_CHARM_ON_SURFACE;
     if (!lv_color_eq(lv_obj_get_style_bg_color(fill, 0), lv_color_hex(color))) {

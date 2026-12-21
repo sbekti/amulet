@@ -100,7 +100,33 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
         lv_timer_handler();
     }
     lv_refr_now(display);
+#if CONFIG_MUSE_CHARM_TAILNET
+    if (crowded_bar) {
+        lv_area_t clock, bar;
+        lv_obj_get_coords(lv_obj_get_child(s_home, 1), &clock);
+        lv_obj_get_coords(lv_obj_get_child(s_home, 2), &bar);
+        assert(clock.x2 < bar.x1);
+    } else if (s_login) {
+        assert(muse_settings_private_screen());
+        assert(lv_obj_is_visible(s_login_code));
+    } else if (s_tailnet) {
+        assert(lv_obj_has_state(s_tailnet_switch, LV_STATE_CHECKED) == tailnet.enabled);
+        assert(lv_obj_is_visible(s_tailnet_ip) == (tailnet.ip != 0));
+        if (tailnet.ip) assert(!strcmp(lv_label_get_text(s_tailnet_ip), "100.64.18.34"));
+    }
+#endif
     screenshot(path);
+#if CONFIG_MUSE_CHARM_TAILNET
+    if (!strcmp(scenario, "tailnet")) {
+        assert(!tailnet.enabled);
+        lv_obj_add_state(s_tailnet_switch, LV_STATE_CHECKED);
+        lv_obj_send_event(s_tailnet_switch, LV_EVENT_VALUE_CHANGED, NULL);
+        assert(tailnet.enabled);
+        lv_obj_remove_state(s_tailnet_switch, LV_STATE_CHECKED);
+        lv_obj_send_event(s_tailnet_switch, LV_EVENT_VALUE_CHANGED, NULL);
+        assert(!tailnet.enabled);
+    }
+#endif
     char command[256];
     while (fgets(command, sizeof(command), stdin)) {
         command[strcspn(command, "\r\n")] = 0;
