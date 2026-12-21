@@ -6,6 +6,7 @@ import getpass
 import json
 import os
 from pathlib import Path
+import socket
 import ssl
 import subprocess
 import sys
@@ -104,6 +105,12 @@ class Bridge:
         try:
             if not greeted and await asyncio.wait_for(reader.readline(), 5) != b"AMULET/1\n":
                 return
+            # A DHCP change can leave the old session blocking a new connection.
+            sock = board.get_extra_info("socket")
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
+            sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPIDLE, 90)
+            sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPINTVL, 10)
+            sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPCNT, 3)
             if self.pairing:
                 save_key(self.key)
                 self.pairing = False

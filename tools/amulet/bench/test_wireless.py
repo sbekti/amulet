@@ -57,6 +57,32 @@ class WirelessTest(unittest.IsolatedAsyncioTestCase):
                 await wireless.pair("127.0.0.1", self.key)
                 self.assertEqual(self.keyfile.read_bytes(), self.key)
 
+    async def test_host_initiated_console_closes_on_disconnect(self):
+        async def charm(reader, writer):
+            writer.write(b"AMULET/1\n")
+            writer.write(await reader.readline())
+            await writer.drain()
+            writer.close()
+
+        async with asyncio.timeout(5), await asyncio.start_server(
+            charm, "127.0.0.1", 0, ssl=wireless.context_for(self.key, server=True)
+        ) as server:
+            with patch.object(wireless, "PORT", server.sockets[0].getsockname()[1]):
+                task = asyncio.create_task(wireless.maintain("127.0.0.1", self.key))
+                try:
+                    while not self.path.exists():
+                        await asyncio.sleep(0)
+                    reader, client = await asyncio.open_unix_connection(self.path)
+                    client.write(b">status\n")
+                    self.assertEqual(await reader.read(), b">status\n")
+                    client.close()
+                    await client.wait_closed()
+                    self.assertFalse(self.path.exists())
+                finally:
+                    task.cancel()
+                    with self.assertRaises(asyncio.CancelledError):
+                        await task
+
     async def test_wrong_key_never_opens_the_console(self):
         loop = asyncio.get_running_loop()
         loop.set_exception_handler(lambda loop, ctx: None)  # expected failed server handshake

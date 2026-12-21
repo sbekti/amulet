@@ -147,6 +147,7 @@ cmd=${1:-}
 [ $# -gt 0 ] && shift
 case $cmd in
 pair | connect | devices | disconnect | forget)
+    if [ "$cmd" = pair ] && [ "$#" -ne 1 ]; then usage; fi
     exec python3 "$root/tools/amulet/bench/wireless.py" "$cmd" "$@" ;;
 wireless) exec python3 "$root/tools/amulet/bench/wireless.py" "$@" ;;
 power) exec python3 "$root/tools/amulet/bench/power.py" "$bench_host" "$bench_repo" "$@" ;;
