@@ -15,6 +15,7 @@
  */
 
 #include <assert.h>
+#include <math.h>
 #include <limits.h>
 #include <stdio.h>
 #include <string.h>
@@ -114,18 +115,29 @@ static void dwell(muse_motion_core_t *s, muse_motion_sample_t a, uint32_t start,
     }
 }
 
+/* Holds a every 50 ms for a second; returns when it woke, or 0. It wakes once at most. */
+static uint32_t hold(muse_motion_core_t *s, muse_motion_sample_t a, uint32_t start)
+{
+    uint32_t woke = 0;
+    for (uint32_t i = 0; i < 20; i++) {
+        if (muse_motion_update(s, a, start + i*50)) {
+            assert(!woke);
+            woke = start + i*50;
+        }
+    }
+    return woke;
+}
+
 static void core_test(void)
 {
     muse_motion_core_t s = {0};
     dwell(&s, up, 0, 20);                         /* no wake on boot or repeated pose */
     assert(s.pose == MUSE_POSE_UP);
-    /* A normal pickup can start face up and settle at a viewing angle. */
+    /* Picked up from a table and held to read (37 degrees): wakes once, soon after it holds steady. */
     muse_motion_sample_t tilted = {600, 0, 800};
-    assert(!muse_motion_update(&s, tilted, 2000));
-    assert(!muse_motion_update(&s, tilted, 2039));
-    assert(muse_motion_update(&s, tilted, 2040)); /* two fresh sensor frames */
-    dwell(&s, tilted, 2400, 8);                   /* one event, not repeated */
-    dwell(&s, down, 3200, 7);
+    uint32_t woke = hold(&s, tilted, 2000);
+    assert(woke >= 2150 && woke <= 2300);
+    dwell(&s, down, 3200, 7);                     /* turning face down never wakes */
     assert(s.pose == MUSE_POSE_DOWN);
     muse_motion_sample_t edge = {700, 0, -700};
     dwell(&s, edge, 3900, 8);                    /* hysteresis avoids chatter */
@@ -133,44 +145,47 @@ static void core_test(void)
     /* Saturation/freefall cannot arm a lift. */
     assert(!muse_motion_update(&s, (muse_motion_sample_t){INT16_MIN,INT16_MIN,INT16_MIN}, 4700));
     dwell(&s, down, 4800, 5);
-    muse_motion_reset(&s);
-    dwell(&s, upright, 0, 7);
-    dwell(&s, up, 2000, 5);                      /* stale history cannot trigger */
-    muse_motion_reset(&s);
-    dwell(&s, down, UINT32_MAX-800, 7);
-    assert(!muse_motion_update(&s, up, UINT32_MAX-20));
-    assert(!muse_motion_update(&s, up, UINT32_MAX));
-    assert(muse_motion_update(&s, up, 19));       /* clock rollover */
-    muse_motion_reset(&s);
-    for (int i = 0; i < 30; i++)
-        assert(!muse_motion_update(&s, i%2 ? down : up, i*100));
-    assert(s.pose == MUSE_POSE_UNKNOWN);         /* rapid flipping never settles */
-
-    /* Regression: intermediate angles must not discard the pickup. */
+    /* Picked up from face down to read. */
+    assert(hold(&s, (muse_motion_sample_t){400,500,760}, 5300));
+    /* Laid flat again, or within 30 degrees of flat, it is resting, not being read. */
     muse_motion_reset(&s);
     dwell(&s, down, 0, 7);
-    assert(!muse_motion_update(&s, (muse_motion_sample_t){600,500,-620}, 700));
-    assert(!muse_motion_update(&s, (muse_motion_sample_t){600,600,500}, 800));
-    assert(muse_motion_update(&s, (muse_motion_sample_t){400,500,760}, 900));
-    assert(!muse_motion_update(&s, (muse_motion_sample_t){400,500,760}, 950));
-    assert(!muse_motion_update(&s, (muse_motion_sample_t){400,500,760}, 1000));
-    /* Two upward-impulse samples wake a readable device without mistaking
-     * its later braking phase for a new put-down. */
+    assert(!hold(&s, up, 700));
+    assert(!hold(&s, (muse_motion_sample_t){400,0,916}, 1700));
+    /* Hanging from a corner strap, screen tilted down or up, then raised to read. */
     muse_motion_reset(&s);
-    dwell(&s, up, 0, 7);
-    assert(!muse_motion_update(&s, (muse_motion_sample_t){0,0,1200}, 700));
-    assert(muse_motion_update(&s, (muse_motion_sample_t){0,0,1200}, 750));
-    assert(!muse_motion_update(&s, up, 800));
-    assert(!muse_motion_update(&s, up, 850));
-    assert(!muse_motion_update(&s, up, 900));
-    assert(!muse_motion_update(&s, (muse_motion_sample_t){0,0,800}, 950));
-    assert(!s.lowering);                         /* upward braking is not a put-down */
-    /* Low-rate replay also detects a gradual pickup. */
+    dwell(&s, (muse_motion_sample_t){700,-500,-400}, 0, 7);
+    assert(hold(&s, (muse_motion_sample_t){0,-500,750}, 700));
+    muse_motion_reset(&s);
+    dwell(&s, (muse_motion_sample_t){700,-600,300}, 0, 7);
+    assert(hold(&s, (muse_motion_sample_t){0,-700,700}, 700));
+    /* Still, it is sampled every 250 ms; the pickup is followed at 20 Hz once seen. */
     muse_motion_reset(&s);
     for (int t = 0; t <= 750; t += 250) assert(!muse_motion_update(&s, down, t));
     assert(!muse_motion_update(&s, (muse_motion_sample_t){500,500,-700}, 1000));
-    assert(!muse_motion_update(&s, tilted, 1250));
-    assert(muse_motion_update(&s, tilted, 1500));
+    assert(hold(&s, tilted, 1050));
+    /* A sampling gap starts over: history from before it cannot wake. */
+    muse_motion_reset(&s);
+    dwell(&s, up, 0, 7);
+    assert(!muse_motion_update(&s, tilted, 700));
+    assert(!hold(&s, up, 2000));
+    /* Clock rollover. */
+    muse_motion_reset(&s);
+    dwell(&s, down, UINT32_MAX-1000, 7);
+    assert(hold(&s, upright, UINT32_MAX-300));
+    /* Rapid flipping never settles a pose or wakes. */
+    muse_motion_reset(&s);
+    for (int i = 0; i < 30; i++)
+        assert(!muse_motion_update(&s, i%2 ? down : up, i*100));
+    assert(s.pose == MUSE_POSE_UNKNOWN);
+    /* A turn that keeps going (a flip) is not a hold: 15 degrees per sample through every readable angle. */
+    muse_motion_reset(&s);
+    dwell(&s, up, 0, 7);
+    for (int i = 1; i <= 12; i++) {
+        float r = 3.14159265f * i / 12;
+        assert(!muse_motion_update(&s, (muse_motion_sample_t){(int16_t)(1000*sinf(r)), 0, (int16_t)(1000*cosf(r))},
+                                   700 + i*50));
+    }
     /* Stationary sensor noise must not look like a pickup. */
     muse_motion_reset(&s);
     for (int t = 0; t < 30000; t += 250) {
@@ -191,15 +206,15 @@ static void runtime_test(void)
     quiet = false;
     lift = true;                                 /* keep hardware active, unmute */
     assert(!muse_motion_tick(900) && !muse_motion_quiet());
-    sample = up;
-    assert(!muse_motion_tick(1000));
-    assert(muse_motion_tick(1050));
-    assert(!muse_motion_tick(1100));
+    sample = (muse_motion_sample_t){400,500,760};
+    int wakes = 0;
+    for (int t = 1000; t <= 1300; t += 50) wakes += muse_motion_tick(t);
+    assert(wakes == 1);
     asleep = true;
     int previous = reads;
     assert(muse_motion_poll_ms() == 50);
-    assert(!muse_motion_tick(1110) && reads == previous);
-    assert(!muse_motion_tick(1150) && reads == previous + 1);
+    assert(!muse_motion_tick(1310) && reads == previous);
+    assert(!muse_motion_tick(1350) && reads == previous + 1);
     lift = false;
     assert(!muse_motion_tick(1600));
     assert(!enabled && !muse_motion_active() && !muse_motion_quiet());
@@ -298,11 +313,13 @@ static void sleep_test(void)
     assert(!muse_motion_tick(800));
     for (int t = 950; t <= 1450; t += 250) assert(!muse_motion_tick(t));
     sample = upright;                           /* a new pickup wakes once */
-    assert(!muse_motion_tick(1700));
-    assert(muse_motion_tick(1750));
-    assert(!muse_motion_tick(1800));
-    assert(!muse_motion_tick(2200));
-    assert(!muse_motion_tick(2450));
+    int wakes = 0;
+    for (int t = 1700; t <= 2450; t += 50) wakes += muse_motion_tick(t);
+    assert(wakes == 1);
+    assert(muse_motion_poll_ms() == 250);        /* still: the slow cadence */
+    sample = (muse_motion_sample_t){300,950,0};
+    assert(!muse_motion_tick(2700));
+    assert(muse_motion_poll_ms() == 50);         /* moving: 20 Hz again */
     muse_motion_status();
 }
 
@@ -317,15 +334,14 @@ static void lowering_test(void)
     for (unsigned i = 0; i < sizeof(lowering)/sizeof(*lowering); i++)
         assert(!muse_motion_update(&s, lowering[i], 700+i*50));
     dwell(&s, up, 1100, 5);
-    /* Lowering then braking/landing cannot be mistaken for an upward impulse. */
+    /* Braking, landing and a lone bump while resting are not a pickup. */
     assert(!muse_motion_update(&s, (muse_motion_sample_t){0,0,850}, 1600));
     assert(!muse_motion_update(&s, (muse_motion_sample_t){0,0,1200}, 1650));
     assert(!muse_motion_update(&s, (muse_motion_sample_t){0,0,1200}, 1700));
     dwell(&s, up, 1750, 5);
-    /* A lone bump while resting is not a vertical pickup. */
     assert(!muse_motion_update(&s, (muse_motion_sample_t){0,0,1200}, 2300));
     dwell(&s, up, 2350, 5);
-    /* Start lifting, then reverse before confirmation: do not wake on landing. */
+    /* Start lifting, then put it back before it holds: no wake on landing. */
     muse_motion_reset(&s);
     dwell(&s, up, 0, 7);
     assert(!muse_motion_update(&s, (muse_motion_sample_t){600,0,800}, 700));
@@ -333,20 +349,13 @@ static void lowering_test(void)
     assert(!muse_motion_update(&s, (muse_motion_sample_t){400,0,916}, 800));
     assert(!muse_motion_update(&s, (muse_motion_sample_t){200,0,980}, 850));
     for (int t = 900; t <= 1600; t += 50) assert(!muse_motion_update(&s, up, t));
-    /* The next real pickup still wakes promptly. */
-    assert(!muse_motion_update(&s, (muse_motion_sample_t){600,0,800}, 1700));
-    assert(muse_motion_update(&s, (muse_motion_sample_t){600,0,800}, 1750));
-    assert(!muse_motion_update(&s, (muse_motion_sample_t){600,0,800}, 1800));
-    /* Downward acceleration followed by a tilted landing must rebase, not
-     * produce a postponed wake once its suppression period ends. */
+    /* The next real pickup still wakes. */
+    assert(hold(&s, (muse_motion_sample_t){600,0,800}, 1700));
+    /* Set down on a surface tilted less than 30 degrees, after an impact: resting, not read. */
     muse_motion_reset(&s);
     dwell(&s, up, 0, 7);
     assert(!muse_motion_update(&s, (muse_motion_sample_t){240,90,705}, 700));
-    for (int t = 750; t <= 1700; t += 50)
-        assert(!muse_motion_update(&s, (muse_motion_sample_t){600,0,800}, t));
-    for (int t = 1750; t <= 2300; t += 50) assert(!muse_motion_update(&s, up, t));
-    assert(!muse_motion_update(&s, (muse_motion_sample_t){600,0,800}, 2350));
-    assert(muse_motion_update(&s, (muse_motion_sample_t){600,0,800}, 2400));
+    assert(!hold(&s, (muse_motion_sample_t){450,0,900}, 750));
 }
 
 static void calibration_test(void)

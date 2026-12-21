@@ -28,7 +28,7 @@ class OrientTests(unittest.TestCase):
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
             for line in ("each edge down: its turn after the hold", "brief tilt: no turn", "flat keeps the turn",
                          "diagonal: no turn", "interrupted hold starts again", "gap: the hold starts again",
-                         "clock wrap", "reset to the turn on show"):
+                         "clock wrap", "pickup: the turn at once", "reset to the turn on show"):
                 self.assertIn(line, run.stdout)
 
 

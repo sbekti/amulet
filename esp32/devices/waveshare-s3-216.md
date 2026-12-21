@@ -138,7 +138,10 @@ icon under BOOT.
   With `CONFIG_MUSE_AUTO_ROTATE` a turn applies at once, without the restart.
 - The QMI8658's axes match the motion frame as mounted (+x right, +y up, +z out
   of the face, with rotation 0 upright), so the board passes its readings
-  through unchanged.
+  through unchanged. One board read 0.895 g face up and 1.111 g face down: a
+  -108 mg z offset, within the part's ±100 mg and ±6 % tolerance. Lift to Wake
+  compares only directions, so such offsets do not stop it (`../README.md`,
+  "motion controls").
 - The CO5300 needs even-aligned update windows. Brightness is the panel's
   command `0x51`; sleep is plain `SLPIN`/`SLPOUT` (`0x10`/`0x11`), because the
   driver's own sleep enters deep standby and its wake pulses the reset line,

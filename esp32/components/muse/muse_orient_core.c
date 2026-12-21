@@ -41,6 +41,15 @@ int muse_orient_update(muse_orient_t *o, muse_motion_sample_t a, uint32_t now_ms
     if (now_ms - o->since_ms < MUSE_ORIENT_HOLD_MS) {
         return -1;
     }
+    return muse_orient_settle(o, a);
+}
+
+int muse_orient_settle(muse_orient_t *o, muse_motion_sample_t a)
+{
+    int edge = lowest_edge(a);
+    if (edge < 0 || edge == o->turn) {
+        return -1;
+    }
     o->turn = edge;
     o->candidate = -1;
     return edge;

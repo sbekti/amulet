@@ -29,16 +29,13 @@ typedef enum {
 typedef struct {
     muse_motion_pose_t pose, candidate;
     uint32_t since_ms, last_ms;
-    uint32_t moved_ms, settled_ms;
+    uint32_t moved_ms, view_since_ms;
     uint32_t bad_ms;
-    uint32_t lowering_ms;
-    uint32_t rise_ms;
     uint32_t wake_ms;
-    muse_motion_sample_t reference, previous, filtered, landing_reference;
-    int32_t best_progress;
-    int8_t direction;
-    bool have_sample, have_reference, moving, settling, filter_valid, bad, rebase, lowering;
-    bool rise_pending, rising, rise_woke, woke;
+    uint32_t still_ms;
+    muse_motion_sample_t reference, filtered, still_reference;
+    bool have_sample, have_reference, filter_valid, bad, woke;
+    bool still;   /* no 60 mg change for 600 ms: nothing to wake for until it moves */
 } muse_motion_core_t;
 
 /* Returns true once after a pickup/tilt followed by a settled viewing pose.

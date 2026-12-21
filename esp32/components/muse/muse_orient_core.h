@@ -39,6 +39,8 @@ typedef struct {
 void muse_orient_reset(muse_orient_t *o, int turn);
 /* The quarter turn to show now when it changes, else -1. */
 int muse_orient_update(muse_orient_t *o, muse_motion_sample_t a, uint32_t now_ms);
+/* The same, without the hold: a pickup shows the right way up as the screen wakes. */
+int muse_orient_settle(muse_orient_t *o, muse_motion_sample_t a);
 
 #ifdef __cplusplus
 }

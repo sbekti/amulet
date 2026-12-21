@@ -1239,28 +1239,27 @@ Latin-1 only.
 
 The 1.75C overlay includes `CONFIG_MUSE_MOTION_GESTURES`. In Settings >
 Auto-sleep, **Lift to Wake** and **Face-Down Quiet** are separate, saved
-opt-ins, both off initially. Lift to Wake detects a tilt toward a viewing
-position from rest, confirmed by two fresh samples at least 40 ms apart
-(polling can add latency). It also works from a face-up resting pose;
-there is no required face-down or upright step. It wakes the screen without
-starting a recording. Tilting back toward a face-up resting position cancels
-the pending pickup. Normalized, filtered gravity supplies tilt direction;
-two samples of an upward starting impulse also wake a readable device.
-That upward motion's braking phase is not treated as a new put-down.
-Single-sample impacts do not establish an upward start. Replayed physical
-pickup, landing and repickup cycles cover the reported missed/late-wake cases.
-A downward starting impulse suppresses wake through landing. It re-arms after
-600 ms of stable acceleration and rebases to that resting orientation;
-contact or continued movement restarts that settling window.
+opt-ins, both off initially. Lift to Wake wakes the screen, without starting
+a recording, when the direction of gravity has turned at least 35 degrees from
+where the device last rested (600 ms still), as Android's tilt detector does,
+and then holds steady for 150 ms at a readable angle: not facing down, and
+more than 30 degrees from lying flat. It works from any resting pose: face up,
+face down, or hanging from a strap whichever way it faces. A flip keeps
+turning and a landing ends flat, so neither wakes it. Only directions are
+compared, so the sensor's offset (up to 100 mg per axis) does not matter.
+With Auto-rotate on, a pickup applies the matching turn at once. Replayed
+physical recordings from both boards cover pickups, flips, put-downs, nudges
+and strap swings (`tests/motion_*_capture.csv`).
 Face-Down Quiet temporarily silences playback after a settled face-down pose;
 turning it back restores the saved speaker preference. It does not cancel a
 call, recording or reply, or disconnect the microphone.
 
 The driver reuses the BSP's I2C bus and the QMI8658 at 0x6b, using the
-accelerometer at low-power 21 Hz with the gyroscope disabled. Sampling is
-20 Hz with Lift to Wake enabled, including while asleep; quiet-only uses
-10 Hz awake and 4 Hz asleep. The higher polling rate favors responsiveness
-over standby battery life. This is not interrupt-only wake and does not work
+accelerometer at low-power 21 Hz with the gyroscope disabled. With Lift to
+Wake enabled, sampling is 20 Hz while the device moves, including while
+asleep. Once it has been still for 600 ms, and always for quiet-only, it is
+10 Hz awake and 4 Hz asleep: a pickup is noticed at the next slow sample and
+followed at 20 Hz from there. This is not interrupt-only wake and does not work
 after Settings > Power off. An I2C
 failure or a second without fresh samples disables gestures and clears the
 temporary mute. Turn both controls off and back on to retry.

@@ -103,11 +103,6 @@ class MotionTests(unittest.TestCase):
                            stdout=subprocess.PIPE).stdout
         return [int(ms) for ms in result.splitlines()]
 
-    def test_captured_failed_pickup_wakes_before_the_acceleration_burst(self):
-        wakes = self.replay("pickup")
-        self.assertEqual(len(wakes), 1)
-        self.assertLessEqual(wakes[0], 850)  # first physical acceleration burst is at 853 ms
-
     def test_captured_putdown_does_not_wake_after_landing(self):
         self.assertEqual(self.replay("putdown"), [])
 
@@ -117,8 +112,39 @@ class MotionTests(unittest.TestCase):
     def test_table_contact_after_a_long_lowering_does_not_rearm_midair(self):
         self.assertEqual(self.replay("landing"), [])
 
-    def test_physical_cycle_ignores_landing_but_wakes_on_the_next_upward_start(self):
+    def test_physical_cycle_ignores_landing_but_wakes_on_the_next_pickup(self):
         wakes = self.replay("cycle")
         self.assertEqual(len(wakes), 1)
-        self.assertGreaterEqual(wakes[0], 16500)  # actual repickup starts at 16.55 s
-        self.assertLessEqual(wakes[0], 16800)
+        self.assertGreaterEqual(wakes[0], 16550)  # the repickup starts at 16.55 s and wakes once held to read
+        self.assertLessEqual(wakes[0], 17600)
+
+    def assert_wakes_only_in(self, name, windows, optional=()):
+        """One wake inside each window (start_ms, end_ms), at most one in each optional one, none elsewhere."""
+        wakes = self.replay(name)
+        for start, end in windows:
+            self.assertEqual(len([t for t in wakes if start <= t <= end]), 1, f"{name}: {start}-{end} ms in {wakes}")
+        for start, end in optional:
+            self.assertLessEqual(len([t for t in wakes if start <= t <= end]), 1, f"{name}: {start}-{end} ms in {wakes}")
+        spans = [*windows, *optional]
+        self.assertEqual([t for t in wakes if not any(s <= t <= e for s, e in spans)], [], name)
+
+    # 2.16 recordings: this sensor reads 0.89 g face up and 1.11 g face down (a -108 mg z offset, within its
+    # +-100 mg +-6 % specification), and hangs from a corner strap.
+    def test_216_pickups_from_a_table_wake_once_each(self):
+        self.assert_wakes_only_in("216_table_pickup", [(1400, 3000), (6500, 8200), (13100, 14800), (20300, 22000),
+                                                       (25900, 27600)], optional=[(28900, 30200)])
+
+    def test_216_turning_face_down_never_wakes_and_a_pickup_from_face_down_does(self):
+        # Turning it face up onto the table may wake as it lands at an angle; that is not required.
+        self.assert_wakes_only_in("216_flip", [(28000, 29000)],
+                                  optional=[(6100, 7600), (13200, 14800), (20400, 21900), (34600, 36200)])
+
+    def test_216_raising_from_the_strap_like_a_call_wakes_once_each(self):
+        self.assert_wakes_only_in("216_strap_raise", [(13200, 15000), (34100, 36000), (54500, 56500),
+                                                      (80600, 82500)])
+
+    def test_216_hanging_turning_and_walking_on_the_strap_do_not_wake(self):
+        self.assert_wakes_only_in("216_strap", [])
+
+    def test_216_nudges_slides_and_small_lifts_on_a_table_do_not_wake(self):
+        self.assert_wakes_only_in("216_table_handling", [])

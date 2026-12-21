@@ -80,6 +80,14 @@ int main(void)
     assert(hold(&o, at(1000, 0, 0), &t, 400) == 3);
     printf("clock wrap\n");
 
+    /* A pickup applies the turn at once, unless flat or on the diagonal. */
+    muse_orient_reset(&o, 0);
+    assert(muse_orient_settle(&o, at(-100, -700, 650)) == 2 && o.turn == 2);
+    assert(muse_orient_settle(&o, at(-100, -700, 650)) == -1);
+    assert(muse_orient_settle(&o, at(100, 100, 990)) == -1 && muse_orient_settle(&o, at(600, 600, 500)) == -1);
+    assert(o.turn == 2);
+    printf("pickup: the turn at once\n");
+
     /* A reset to the turn on show (a fixed turn chosen in Settings) holds from there. */
     muse_orient_reset(&o, 2);
     t = 0;

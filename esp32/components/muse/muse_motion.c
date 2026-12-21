@@ -48,14 +48,14 @@ void muse_motion_override(int x, int y, int z)
     atomic_store(&s_override_until, (uint32_t)(esp_timer_get_time() / 1000) + OVERRIDE_MS);
 }
 
-static void orient(muse_motion_sample_t a, uint32_t now)
+static void orient(muse_motion_sample_t a, uint32_t now, bool picked_up)
 {
     bool on = muse_settings_rotation_auto();
     if (on && !s_orienting) {
         muse_orient_reset(&s_orient, muse_ui_rotation());
     }
     s_orienting = on;
-    int turn = on ? muse_orient_update(&s_orient, a, now) : -1;
+    int turn = !on ? -1 : picked_up ? muse_orient_settle(&s_orient, a) : muse_orient_update(&s_orient, a, now);
     if (turn >= 0) {
         muse_ui_request_turn(turn);
     }
@@ -148,9 +148,10 @@ bool muse_motion_quiet(void) { return atomic_load(&s_quiet); }
 uint32_t muse_motion_poll_ms(void)
 {
     int state = atomic_load(&s_level);
-    return (state == LEVEL_START || state == LEVEL_SAMPLING || muse_settings_lift_wake() || viewed()) ? 50
-           : muse_state_asleep()                                                                        ? 250
-                                                                                                        : 100;
+    bool lifting = muse_settings_lift_wake() && !s_core.still;   /* still, a slow sample is enough to see it move */
+    return (state == LEVEL_START || state == LEVEL_SAMPLING || lifting || viewed()) ? 50
+           : muse_state_asleep()                                                  ? 250
+                                                                                  : 100;
 }
 
 static void clear_state(void)
@@ -179,10 +180,8 @@ bool muse_motion_tick(uint32_t now)
     if (asleep && !s_was_asleep) {
         /* A movement made before pressing Sleep must not immediately undo
          * that explicit action. Start the next pickup from the current pose. */
-        s_core.moving = s_core.settling = false;
-        s_core.rising = s_core.rise_pending = s_core.rise_woke = false;
         s_core.woke = false;
-        if (s_core.have_reference) s_core.rebase = true;
+        if (s_core.have_reference) s_core.reference = s_core.filtered;
     }
     s_was_asleep = asleep;
     static bool loaded;
@@ -211,7 +210,7 @@ bool muse_motion_tick(uint32_t now)
         if (measuring) atomic_store(&s_level, LEVEL_FAILED);
         return false;
     }
-    /* Lift wake follows the 21 Hz sensor at 20 Hz; quiet-only keeps its
+    /* Lift wake follows the 21 Hz sensor at 20 Hz while it moves; still, and quiet-only, keep the
      * slower cadence. The input wait uses this same interval. */
     uint32_t interval = muse_motion_poll_ms();
     if (s_polled && (uint32_t)(now - s_last_poll) < interval) return false;
@@ -246,7 +245,7 @@ bool muse_motion_tick(uint32_t now)
     atomic_store(&s_z, a.z);
     bool wake = muse_motion_update(&s_core, a, now);
 #if CONFIG_MUSE_AUTO_ROTATE
-    orient(a, now);
+    orient(a, now, wake);
 #endif
     atomic_store(&s_pose, s_core.pose);
     atomic_store(&s_quiet, muse_settings_face_down_quiet() && s_core.pose == MUSE_POSE_DOWN);
