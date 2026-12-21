@@ -423,7 +423,7 @@ int muse_charm_content_top(void)
            muse_charm_px(TITLE_GAP + ITEM_GAP);
 }
 
-lv_obj_t *muse_charm_header(lv_obj_t *list)
+lv_obj_t *muse_charm_header(lv_obj_t *list, const char *title)
 {
     lv_obj_t *h = lv_obj_create(list);
     lv_obj_remove_style_all(h);
@@ -434,6 +434,12 @@ lv_obj_t *muse_charm_header(lv_obj_t *list)
     lv_obj_set_flex_align(h, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_text_align(h, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_remove_flag(h, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_t *l = lv_label_create(h);
+    muse_charm_text(l, MUSE_CHARM_TITLE);
+    lv_obj_set_style_text_color(l, lv_color_hex(MUSE_CHARM_ON_BACKGROUND), 0);
+    lv_obj_set_width(l, lv_pct(100));
+    lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_WRAP);
+    lv_label_set_text(l, title);
     return h;
 }
 
@@ -525,6 +531,24 @@ lv_obj_t *muse_charm_button(lv_obj_t *list, int icon_dp)
     lv_obj_set_flex_flow(b, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(b, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_remove_flag(b, LV_OBJ_FLAG_SCROLLABLE);
+    return b;
+}
+
+lv_obj_t *muse_charm_text_button(lv_obj_t *list, const char *icon, const char *text, uint32_t color)
+{
+    lv_obj_t *b = muse_charm_button(list, icon ? MUSE_CHARM_ICON : 0);
+    if (icon) {
+        muse_charm_icon(b, icon, color);
+    }
+    lv_obj_t *l = lv_label_create(b);
+    muse_charm_text(l, MUSE_CHARM_LABEL);
+    lv_obj_set_style_text_color(l, lv_color_hex(color), 0);
+    lv_obj_set_flex_grow(l, 1);
+    lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_WRAP);
+    if (!icon) {
+        lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);   /* Wear's Button: a label alone is centred */
+    }
+    lv_label_set_text(l, text);
     return b;
 }
 

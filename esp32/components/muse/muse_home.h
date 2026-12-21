@@ -31,6 +31,8 @@
 #include "lvgl.h"
 #include "muse_touch.h"
 
+#define MUSE_HOME_CAPTION_MS 3000   /* a caption holds the state line this long */
+
 #ifdef __cplusplus
 extern "C" {
 #endif

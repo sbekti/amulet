@@ -145,14 +145,16 @@ static inline void muse_charm_slide_in(lv_obj_t *screen, lv_dir_t from)
 lv_obj_t *muse_charm_title(lv_obj_t *parent, const char *text);
 /* Where such a screen's content starts: a list's first item's top, under its one-line title. */
 int muse_charm_content_top(void);
-/* The list's header, its first item after the time: put its text in it. */
-lv_obj_t *muse_charm_header(lv_obj_t *list);
+/* The list's header, its first item after the time: its title, and room for text under that. */
+lv_obj_t *muse_charm_header(lv_obj_t *list, const char *title);
 /* A section's header in the list (ListSubHeader), start-aligned: put its text in it. */
 lv_obj_t *muse_charm_subheader(lv_obj_t *list);
 /* A button: the full-width pill, a row of its icon (icon_dp, 0 for none) and
  * labels, with a pressed look and an on look (LV_STATE_CHECKED). The caller
  * adds the icon, the labels and the click. */
 lv_obj_t *muse_charm_button(lv_obj_t *list, int icon_dp);
+/* A button with one label, its last child: after icon, or centred when that's NULL. Both in color. */
+lv_obj_t *muse_charm_text_button(lv_obj_t *list, const char *icon, const char *text, uint32_t color);
 /* sw, an lv_switch at the end of button, as SwitchButton's: a tap anywhere on
  * the button turns it, and the button takes the on look while it's on. */
 void muse_charm_switch(lv_obj_t *button, lv_obj_t *sw);

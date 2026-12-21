@@ -281,6 +281,7 @@ static void layout(void)
 #if CONFIG_MUSE_APPS_NAV
     if (LIST_NAV) {
         L.disc = muse_charm_px(MUSE_CHARM_ICON_LARGE);   /* each app's disc: Wear's large icon */
+        L.font = muse_charm_font(MUSE_CHARM_LABEL);
     }
 #endif
 }
@@ -370,10 +371,7 @@ static void build_rows(void)
     lv_obj_clean(s_list);
 #if CONFIG_MUSE_APPS_NAV
     if (LIST_NAV) {   /* Settings' header, so every list screen opens the same way */
-        lv_obj_t *title = lv_label_create(muse_charm_header(s_list));
-        muse_charm_text(title, MUSE_CHARM_TITLE);
-        lv_obj_set_style_text_color(title, lv_color_hex(MUSE_CHARM_ON_BACKGROUND), 0);
-        lv_label_set_text(title, "Apps");
+        muse_charm_header(s_list, "Apps");
     }
 #endif
     if (!s_count && !LIST_NAV) {
@@ -460,6 +458,27 @@ static void set_hints(void)
     }
 }
 
+#if CONFIG_MUSE_APPS_NAV
+/* As Settings' confirm pages: the question, what it's about, the action, then Cancel. */
+static void build_charm_ask(void)
+{
+    lv_obj_add_flag(s_ask, LV_OBJ_FLAG_HIDDEN | LV_OBJ_FLAG_CLICKABLE);   /* takes the taps meant for the list */
+    lv_obj_t *list = muse_charm_list(s_ask), *header = muse_charm_header(list, "Remove App?");
+    lv_obj_set_style_pad_row(header, muse_charm_px(4), 0);
+    lv_obj_set_style_pad_bottom(list, muse_charm_px(12), 0);   /* it fits its screen: nothing to scroll */
+    s_ask_name = label(header, L.font, MUSE_CHARM_ON_SURFACE_VARIANT, "");
+    muse_charm_text(s_ask_name, MUSE_CHARM_SECONDARY);
+    lv_obj_set_width(s_ask_name, lv_pct(100));
+    lv_obj_set_style_text_align(s_ask_name, LV_TEXT_ALIGN_CENTER, 0);
+    lv_label_set_long_mode(s_ask_name, LV_LABEL_LONG_MODE_DOTS);
+    for (int which = 1; which >= 0; which--) {
+        lv_obj_t *b = which ? muse_charm_text_button(list, NULL, "Remove", MUSE_CHARM_ERROR)
+                            : muse_charm_text_button(list, NULL, "Cancel", MUSE_CHARM_ON_SURFACE);
+        lv_obj_add_event_cb(b, on_answer, LV_EVENT_SHORT_CLICKED, (void *)(intptr_t)which);
+    }
+}
+#endif
+
 static void build_ask(void)
 {
     s_ask = lv_obj_create(s_screen);
@@ -467,6 +486,12 @@ static void build_ask(void)
     lv_obj_set_size(s_ask, L.w, L.h);
     lv_obj_set_style_bg_color(s_ask, lv_color_black(), 0);
     lv_obj_set_style_bg_opa(s_ask, LV_OPA_COVER, 0);
+#if CONFIG_MUSE_APPS_NAV
+    if (LIST_NAV) {
+        build_charm_ask();
+        return;
+    }
+#endif
     lv_obj_set_style_pad_all(s_ask, L.inset + L.pad, 0);
     lv_obj_set_style_pad_row(s_ask, L.pad * 2, 0);
     lv_obj_set_flex_flow(s_ask, LV_FLEX_FLOW_COLUMN);
@@ -612,6 +637,13 @@ bool muse_apps_launcher_show(bool back)
         lv_obj_set_style_bg_opa(s_note, LV_OPA_COVER, 0);
         lv_obj_set_style_radius(s_note, LV_RADIUS_CIRCLE, 0);
         lv_obj_set_style_pad_hor(s_note, L.pad * 2, 0);
+#if CONFIG_MUSE_APPS_NAV
+        if (LIST_NAV) {
+            muse_charm_text(s_note, MUSE_CHARM_SECONDARY);
+            lv_obj_set_style_text_color(s_note, lv_color_hex(MUSE_CHARM_ON_SURFACE), 0);
+            lv_obj_set_style_bg_color(s_note, lv_color_hex(MUSE_CHARM_SURFACE_HIGH), 0);
+        }
+#endif
         lv_obj_set_style_pad_ver(s_note, L.small ? 1 : L.pad / 2, 0);
         lv_obj_set_style_max_width(s_note, L.w - 2 * (L.inset + L.pad), 0);
         lv_label_set_long_mode(s_note, LV_LABEL_LONG_MODE_DOTS);

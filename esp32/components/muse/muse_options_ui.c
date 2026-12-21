@@ -124,21 +124,10 @@ static void fill(bool have)
 {
     lv_obj_clean(s_panel);
     if (!have) return;
-    lv_obj_t *question = lv_label_create(muse_charm_header(s_panel));
-    muse_charm_text(question, MUSE_CHARM_TITLE);
-    lv_obj_set_style_text_color(question, lv_color_hex(MUSE_CHARM_ON_BACKGROUND), 0);
-    lv_obj_set_width(question, lv_pct(100));
-    lv_label_set_long_mode(question, LV_LABEL_LONG_MODE_WRAP);
-    lv_label_set_text(question, s_view->question[0] ? s_view->question : "Choose an option");
+    muse_charm_header(s_panel, s_view->question[0] ? s_view->question : "Choose an option");
     for (int i = 0; i < s_view->count; ++i) {
-        lv_obj_t *button = muse_charm_button(s_panel, 0);
+        lv_obj_t *button = muse_charm_text_button(s_panel, NULL, s_view->labels[i], MUSE_CHARM_ON_SURFACE);
         lv_obj_set_state(button, LV_STATE_CHECKED, i == s_view->selected);
-        lv_obj_t *l = lv_label_create(button);
-        muse_charm_text(l, MUSE_CHARM_LABEL);
-        lv_obj_set_style_text_color(l, lv_color_hex(MUSE_CHARM_ON_SURFACE), 0);
-        lv_obj_set_flex_grow(l, 1);
-        lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_WRAP);
-        lv_label_set_text(l, s_view->labels[i]);
         lv_obj_add_event_cb(button, select_option, LV_EVENT_ALL, (void *)(intptr_t)i);
         if (s_view->status != MUSE_OPTIONS_READY) {
             lv_obj_add_state(button, LV_STATE_DISABLED);

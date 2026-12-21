@@ -77,7 +77,6 @@
 
 #define CALL_HOLD_MS 600        /* a long press starts (or ends) a Live call */
 #define TALK_HOLD_MS 250        /* the hold threshold, as muse_voice.c's */
-#define CAPTION_SHOW_MS 3000    /* a caption holds the state line this long */
 #define SLIDER_SHOW_MS 3000     /* the volume slider closes this long after the last touch */
 #define LOW_BATTERY_WARN 15     /* the battery icon turns red */
 
@@ -725,7 +724,7 @@ static void build_slider(void)
     lv_obj_set_name_static(wc, "home.volume");
 #endif
     lv_obj_remove_style_all(wc);
-    lv_obj_set_size(wc, s_w - 2 * (s_w * 52 / 1000), LV_SIZE_CONTENT);
+    lv_obj_set_size(wc, muse_charm_list_width(), LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(wc, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(wc, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_row(wc, muse_charm_px(8), 0);
@@ -1395,7 +1394,7 @@ void muse_home_tick(const muse_home_state_t *st)
     bool no_sdk_token = !muse_link_sdk_token();
     /* Locked, no reply text on the screen; low battery and the
      * rest of the captions still show. */
-    if (s_caption[0] && lv_tick_diff(now, s_caption_at) < CAPTION_SHOW_MS && !(s_locked && s_caption_turn)) {
+    if (s_caption[0] && lv_tick_diff(now, s_caption_at) < MUSE_HOME_CAPTION_MS && !(s_locked && s_caption_turn)) {
         line = s_caption;
         color = COLOR_TEXT;
         if (st->on_show) {

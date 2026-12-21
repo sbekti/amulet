@@ -145,7 +145,11 @@ bool muse_wifi_scanning(void) { SWEEP_ONLY(); return false; }
 void muse_state_set_asleep(bool v) { (void)v; abort(); }
 void muse_ui_preview_brightness(int v) { if (!sliding && v >= 0) abort(); previewed = v; }   /* < 0: ends one */
 void muse_ui_show_face(void) { abort(); }
+#if CONFIG_MUSE_CHARM_UI
+bool muse_ui_text_size_applies(void) { return false; }
+#else
 bool muse_ui_text_size_applies(void) { return true; }
+#endif
 void muse_voice_request_chirp(void) { abort(); }
 esp_err_t muse_wifi_scan(void) { SWEEP_ONLY(); return ESP_OK; }
 esp_err_t esp_read_mac(uint8_t *mac, int type)

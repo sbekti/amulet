@@ -106,6 +106,7 @@ extern uint16_t muse_pixel_cell_rgb565(int x, int y) __attribute__((weak));
 #include "muse_settings.h"
 #include "muse_settings_ui.h"
 #include "muse_charm_ui.h"
+#include "muse_type.h"
 #if CONFIG_MUSE_CHARM_UI
 LV_FONT_DECLARE(muse_font_charm_face_date_480);
 #endif
@@ -1357,7 +1358,9 @@ static const lv_font_t *latin_caption_font(void)
  * cells wide. */
 static const lv_font_t *caption_font(void)
 {
-#if CONFIG_MUSE_CJK_FONT || CONFIG_MUSE_EMOJI
+#if CONFIG_MUSE_CHARM_UI
+    return muse_charm_font(MUSE_CHARM_LABEL);
+#elif CONFIG_MUSE_CJK_FONT || CONFIG_MUSE_EMOJI
     static lv_font_t font;
     if (!font.get_glyph_dsc) {
         font = lv_font_unscii_16;
@@ -2032,7 +2035,8 @@ static const lv_font_t *reply_font(const lv_font_t *base, lv_font_t *copy)
  * The read layout for Text size `size`: the biggest page of reply text that
  * fits inside the ring under Muse and the speaker button. Extra large is
  * unscii-16, doubled on screens 400 px and wider, as replies were before the
- * setting; the others are Montserrat 14, 16, 20 and 28.
+ * setting; the others are Montserrat 14, 16, 20 and 28. The charm UI has no such
+ * setting: its label type.
  */
 static void layout_read(int size)
 {
@@ -2045,14 +2049,21 @@ static void layout_read(int size)
     };
     answer_layout_t *l = &s_answers[ANSWER_READ];
     s_read_size = size;
+#if CONFIG_MUSE_CHARM_UI
+    size = MUSE_TEXT_XLARGE;
+#endif
     l->own_font = size < MUSE_TEXT_XLARGE;
     if (l->own_font) {
         l->font = reply_font(SIZES[size], &copies[size]);
         l->scale = 1;
     } else {
         l->font = caption_font();
+#if CONFIG_MUSE_CHARM_UI
+        l->scale = 1;
+#else
         /* Rim hints fix a narrow reading column; doubled letters wouldn't fit it. */
         l->scale = s_w >= 400 && !muse_board->rim_controls ? 2 : 1;
+#endif
     }
     int ring_in = s_ring_in, top = s_read_top;
     int cw = lv_font_get_glyph_width(l->font, 'M', ' ') * l->scale;
@@ -3953,7 +3964,11 @@ static void dim_clock_show(bool on)
         lv_obj_set_style_bg_opa(s_dim_clock, LV_OPA_COVER, 0);
         lv_obj_remove_flag(s_dim_clock, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
         s_dim_time = lv_label_create(s_dim_clock);
+#if CONFIG_MUSE_CHARM_UI
+        lv_obj_set_style_text_font(s_dim_time, muse_type(s_w < s_h ? s_w : s_h)->time, 0);
+#else
         lv_obj_set_style_text_font(s_dim_time, &lv_font_montserrat_48, 0);
+#endif
         lv_obj_set_style_text_color(s_dim_time, lv_color_white(), 0);
         lv_obj_set_style_text_opa(s_dim_time, LV_OPA_60, 0);
         lv_label_set_text(s_dim_time, "");
@@ -4800,8 +4815,8 @@ static void update_status(muse_mode_t mode, float now)
             answer = layout;   /* no reply text on the locked face */
         }
 #if CONFIG_MUSE_GADGET_BLE_LIVE_CALL
-        if (MUSE_CALL_ON_HOME && muse_call_active()) {
-            answer = -1;   /* the reply's words are subtitles: the home stays, End Call on it */
+        if (MUSE_CALL_ON_HOME && (muse_call_active() || muse_call_ended_within(MUSE_HOME_CAPTION_MS))) {
+            answer = -1;   /* the reply's words are subtitles: the home stays, End Call and then "Call ended" on it */
         }
 #endif
 #if CONFIG_MUSE_BOARD_SENSECAP_WATCHER
@@ -5186,13 +5201,8 @@ static void power_action(lv_event_t *e)
 
 static void power_choice(lv_obj_t *card, bool off)
 {
-    lv_obj_t *b = muse_charm_button(card, MUSE_CHARM_ICON);
-    uint32_t color = off ? MUSE_CHARM_ERROR : MUSE_CHARM_PRIMARY;
-    muse_charm_icon(b, off ? MUSE_CHARM_ICON_POWER_SETTINGS_NEW : MUSE_CHARM_ICON_RESTART_ALT, color);
-    lv_obj_t *text = lv_label_create(b);
-    muse_charm_text(text, MUSE_CHARM_LABEL);
-    lv_obj_set_style_text_color(text, lv_color_hex(color), 0);
-    lv_label_set_text(text, off ? "Power Off" : "Restart");
+    lv_obj_t *b = off ? muse_charm_text_button(card, MUSE_CHARM_ICON_POWER_SETTINGS_NEW, "Power Off", MUSE_CHARM_ERROR)
+                      : muse_charm_text_button(card, MUSE_CHARM_ICON_RESTART_ALT, "Restart", MUSE_CHARM_PRIMARY);
     lv_obj_add_event_cb(b, power_action, LV_EVENT_CLICKED, (void *)(uintptr_t)off);
 }
 
@@ -5750,6 +5760,9 @@ void muse_ui_app_brightness(int pct)
 
 bool muse_ui_text_size_applies(void)
 {
+#if CONFIG_MUSE_CHARM_UI
+    return false;   /* one type everywhere */
+#endif
 #if CONFIG_MUSE_SMALL_FULL_REPLY
     if (s_small && !s_long) {
         return true;

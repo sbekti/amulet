@@ -627,10 +627,7 @@ static lv_obj_t *page(lv_obj_t *tile, const char *title, bool back, lv_obj_t **l
     lv_obj_add_flag(wp, LV_OBJ_FLAG_HIDDEN);
     catch_swipes(wp);
     lv_obj_t *wlist = muse_charm_list(wp);
-    lv_obj_t *header = muse_charm_header(wlist);
-    lv_obj_t *wt = label(header, s_font_title, MUSE_CHARM_ON_BACKGROUND, title);
-    lv_obj_set_width(wt, lv_pct(100));
-    lv_label_set_long_mode(wt, LV_LABEL_LONG_MODE_WRAP);
+    lv_obj_t *header = muse_charm_header(wlist, T(title));
     if (back) {
         lv_obj_add_flag(header, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_add_event_cb(header, on_back, LV_EVENT_CLICKED, NULL);
@@ -1050,22 +1047,16 @@ static lv_obj_t *button(lv_obj_t *list, const char *text, uint32_t color, lv_eve
 {
 #if CONFIG_MUSE_CHARM_UI
     /* Wear's button: the symbol it leads with as its icon, then its label. */
-    lv_obj_t *wb = card(list, true);
     size_t n;
     const char *icon = charm_symbol(text, &n);
     if (icon) {
-        muse_charm_icon(wb, icon, color == COLOR_ACCENT ? COLOR_ACCENT : color);
         text += n;
         while (*text == ' ') {
             text++;
         }
     }
-    lv_obj_t *wl = label(wb, s_font_label, color == COLOR_ACCENT ? COLOR_TEXT : color, text);
-    lv_obj_set_flex_grow(wl, 1);
-    wraps(wl, 1);
-    if (!icon) {
-        lv_obj_set_style_text_align(wl, LV_TEXT_ALIGN_CENTER, 0);   /* Wear's Button: a label alone is centred */
-    }
+    lv_obj_t *wb = muse_charm_text_button(list, icon, T(text), color), *wl = lv_obj_get_child(wb, -1);
+    if (color == COLOR_ACCENT) lv_obj_set_style_text_color(wl, lv_color_hex(COLOR_TEXT), 0);
     if (cb) lv_obj_add_event_cb(wb, cb, LV_EVENT_CLICKED, NULL);
     if (label_out) {
         *label_out = wl;
