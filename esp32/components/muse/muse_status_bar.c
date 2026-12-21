@@ -6,6 +6,7 @@
 #include "muse_ble.h"
 #include "muse_chat.h"
 #include "muse_home.h"
+#include "muse_motion.h"
 #include "muse_passcode.h"
 #include "muse_settings.h"
 #include "muse_state.h"
@@ -111,7 +112,8 @@ static void tick_battery(lv_obj_t *bar)
 
 static void tick(lv_obj_t *bar)
 {
-    shown(lv_obj_get_child(bar, MUTED), muse_vol_muted(muse_settings_speaker_on(), muse_settings_volume()));
+    bool speaker = muse_settings_speaker_on() && !muse_motion_quiet();   /* face down mutes too (Flip to Mute) */
+    shown(lv_obj_get_child(bar, MUTED), muse_vol_muted(speaker, muse_settings_volume()));
 
     muse_chat_status_t chat;
     muse_chat_status(&chat);
