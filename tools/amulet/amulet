@@ -19,7 +19,8 @@
 #   amulet backup                      the board's whole flash, to the bench host and here
 #   amulet log [SECS]                  the board's log for SECS (10)
 #   amulet console LINE                send one console line, print the reply
-#   amulet mem [--json]                memory pools and task stack headroom
+#   amulet [--wifi] mem [--json]       memory pools and task stack headroom
+#   amulet size [--release]            signed image and ELF section sizes in bytes
 #   amulet fps [--daily|--full]        installed apps only unless --full is specified
 #   amulet tap CONTROL | press X,Y[,X2,Y2,MS] | key NAME[,MS]   inject input (bench builds)
 #   amulet shot OUT.png                the panel as it is (bench builds)
@@ -52,7 +53,7 @@ venv=$HOME/$bench_venv                 # here, the same requirements
 link_port=${AMULET_LINK_PORT:-4555}
 ssh_opts=(-o BatchMode=yes -o ControlMaster=auto -o "ControlPath=$cache/ssh-%C" -o ControlPersist=30m)
 
-usage() { sed -n '5,31s/^# \{0,1\}//p' "$0" >&2; exit 2; }
+usage() { sed -n '5,32s/^# \{0,1\}//p' "$0" >&2; exit 2; }
 
 mount_dir() { mounts+=(-v "$1:$1"); }
 
@@ -138,7 +139,7 @@ if [[ ${1:-} == --wifi ]]; then
     shift
     transport=wifi
     case ${1:-} in
-        console | log | tap | press | key | shot | hil | ota) ;;
+        console | log | tap | press | key | shot | hil | ota | mem) ;;
         *) usage ;;
     esac
 fi
@@ -148,6 +149,7 @@ case $cmd in
 wireless) exec python3 "$root/tools/amulet/bench/wireless.py" "$@" ;;
 power) exec python3 "$root/tools/amulet/bench/power.py" "$bench_host" "$bench_repo" "$@" ;;
 build) profile "$@"; build ;;
+size) profile "$@"; exec python3 "$root/tools/amulet/firmware.py" --size "$profile" ;;
 flash)
     profile "$@"
     image=$(build)
@@ -244,6 +246,9 @@ console) [ $# -eq 1 ] || usage; console console "$1" ;;
 tap | press | key) [ $# -eq 1 ] || usage; console console ">$cmd=$1" ;;
 heap) console console '>wake?' --until 'hb t=' --secs 40 ;;
 fps | mem)
+    if [[ $transport == wifi ]]; then
+        exec "$venv/bin/python" "$root/tools/amulet/bench/mem.py" wifi "$@"
+    fi
     link
     "$venv/bin/python" "$root/tools/amulet/bench/$cmd.py" "bench://127.0.0.1:$link_port" "$@"
     ;;

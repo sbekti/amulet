@@ -253,7 +253,7 @@ static void command(esp_tls_t *tls, const char *line)
         return;
     }
     static const char *const words[] = {
-        ">status", ">power", ">ambient", ">page?", ">page=face", ">wake", ">wake?", ">key=aux", ">ui?", ">ui.idle"
+        ">status", ">tasks", ">power", ">ambient", ">page?", ">page=face", ">wake", ">wake?", ">key=aux", ">ui?", ">ui.idle"
     };
     static const char *const prefixes[] = {
         ">press=", ">tap=home.", ">tap=set.", ">ui?name=", ">ui?text=", ">ui.tap=name=", ">ui.tap=text=", ">ui.idle="

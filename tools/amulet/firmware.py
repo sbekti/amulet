@@ -2,6 +2,7 @@
 
 import argparse
 import hashlib
+import json
 import os
 from pathlib import Path
 import re
@@ -55,6 +56,19 @@ def validate(image, expected):
     check(not re.search(rb"mgst_[A-Za-z0-9_-]{43}", image), "Embedded SDK token")
 
 
+def sizes(profile):
+    target = ESP / ("build-amulet-" + profile)
+    elf = target / "muse-gadget.elf"
+    image = (target / ASSET).read_bytes()
+    check(image[176:208] == hashlib.sha256(elf.read_bytes()).digest(), "Signed image and ELF differ")
+    sections = subprocess.check_output(["size", "-A", elf], text=True)
+    sizes = {name: int(n) for name, n in re.findall(r"^(\.\S+)\s+(\d+)", sections, re.M)}
+    return dict(profile=profile, signed_bytes=len(image), slot_free_bytes=4 * 1024**2 - len(image),
+                sections_bytes={name: sizes[name] for name in (
+                    ".flash.text", ".flash.rodata", ".iram0.text", ".iram0.vectors",
+                    ".dram0.data", ".dram0.bss", ".ext_ram.bss")})
+
+
 def build(profile):
     bench = profile == "bench"
     target = ESP / ("build-amulet-" + profile)
@@ -91,8 +105,12 @@ if __name__ == "__main__":
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("profile", choices=("bench", "release", "check-tag"))
-    profile = parser.parse_args().profile
-    if profile == "check-tag":
+    parser.add_argument("--size", action="store_true")
+    args = parser.parse_args()
+    profile = args.profile
+    if args.size:
+        print(json.dumps(sizes(profile)))
+    elif profile == "check-tag":
         check_tag(os.environ["GITHUB_REF_NAME"], version("release"), sys.stdin)
     else:
         build(profile)

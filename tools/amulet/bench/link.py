@@ -19,7 +19,7 @@ import time
 import zlib
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "esp32/tools/muse"))
+sys.path.append(str(Path(__file__).resolve().parents[3] / "esp32/tools/muse"))
 from snap import decode_snapshot  # noqa: E402
 from fixtures import install  # noqa: E402
 

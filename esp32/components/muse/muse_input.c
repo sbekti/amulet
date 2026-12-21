@@ -3176,7 +3176,17 @@ static bool console_command(char *line, bool whole)
     if (!strcmp(line, "tasks")) {
         /* Bench: each task's stack low-water mark (bytes never used) and where
          * the stack is, to size stacks from measurements (internal RAM). */
-        enum { MAX_T = 40 };
+#if CONFIG_MUSE_CHARM_WIRELESS_BENCH
+        const unsigned caps[] = {MALLOC_CAP_INTERNAL, MALLOC_CAP_DMA, MALLOC_CAP_SPIRAM};
+        const char *names[] = {"internal", "dma", "psram"};
+        for (unsigned i = 0; i < 3; i++) {
+            multi_heap_info_t info;
+            heap_caps_get_info(&info, caps[i] | MALLOC_CAP_8BIT);
+            muse_bench_printf("@heap %s %u %u %u\n", names[i], (unsigned)info.total_free_bytes,
+                              (unsigned)info.minimum_free_bytes, (unsigned)info.largest_free_block);
+        }
+#endif
+        enum { MAX_T = 48 };
         TaskStatus_t *st = heap_caps_malloc(MAX_T * sizeof(TaskStatus_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
         if (!st) st = malloc(MAX_T * sizeof(TaskStatus_t));
         UBaseType_t n = st ? uxTaskGetSystemState(st, MAX_T, NULL) : 0;
@@ -3190,11 +3200,11 @@ static bool console_command(char *line, bool whole)
                                 ? ((unsigned)((uint8_t *)snap.pxEndOfStack - (uint8_t *)st[i].pxStackBase) + 16u) & ~15u
                                 : 0;
             if (size > 65536) size = 0;   /* a task deleted since the list: no size */
-            printf("@task %-16s prio %2u free %5u of %5u %s %c\n", st[i].pcTaskName,
+            muse_bench_printf("@task %s prio %u free %u of %u %s %c\n", st[i].pcTaskName,
                    (unsigned)st[i].uxCurrentPriority, (unsigned)st[i].usStackHighWaterMark, size,
                    ext ? "psram" : "internal", STATE[state]);
         }
-        printf("@tasks %u; internal %u free, largest %u, lowest %u\n", (unsigned)n,
+        muse_bench_printf("@tasks %u; internal %u free, largest %u, lowest %u\n", (unsigned)n,
                (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
                (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
                (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL));
