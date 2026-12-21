@@ -28,6 +28,7 @@
 #   amulet hil --release              run every hardware journey, including restart
 #   amulet wireless pair|start|status|forget   authenticated Wi-Fi bench
 #   amulet --wifi console|log|tap|press|key|shot|hil ...   use the wireless bench
+#   amulet power run|compare ...      guarded battery-only measurements
 #
 # The container runs as you (user amulet), with the repository at its own path and
 # HOME in ~/.cache/amulet/home (ccache, component cache).
@@ -51,7 +52,7 @@ venv=$HOME/$bench_venv                 # here, the same requirements
 link_port=${AMULET_LINK_PORT:-4555}
 ssh_opts=(-o BatchMode=yes -o ControlMaster=auto -o "ControlPath=$cache/ssh-%C" -o ControlPersist=30m)
 
-usage() { sed -n '5,30s/^# \{0,1\}//p' "$0" >&2; exit 2; }
+usage() { sed -n '5,31s/^# \{0,1\}//p' "$0" >&2; exit 2; }
 
 mount_dir() { mounts+=(-v "$1:$1"); }
 
@@ -145,6 +146,7 @@ cmd=${1:-}
 [ $# -gt 0 ] && shift
 case $cmd in
 wireless) exec python3 "$root/tools/amulet/bench/wireless.py" "$@" ;;
+power) exec python3 "$root/tools/amulet/bench/power.py" "$bench_host" "$bench_repo" "$@" ;;
 build) profile "$@"; build ;;
 flash)
     profile "$@"

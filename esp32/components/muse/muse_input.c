@@ -1289,7 +1289,7 @@ static bool update_wifi_nap(TickType_t now, bool paused)
     bool nap = paused && !muse_voice_notes_waiting()
                && (s_nap_now || (s_cpu_low && now - low_since >= pdMS_TO_TICKS(WIFI_NAP_MS)));
 #if CONFIG_MUSE_CHARM_WIRELESS_BENCH
-    if (muse_wireless_enabled()) nap = false;
+    if (paused && !muse_voice_notes_waiting()) nap = muse_wireless_nap(nap);
 #endif
     if (nap != napping) {
         napping = nap;

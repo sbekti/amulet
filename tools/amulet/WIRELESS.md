@@ -34,3 +34,30 @@ The bridge fans out replies to all local clients. Use one command driver at a ti
 custom server also revokes access. Stop the bridge and run `tools/amulet/amulet wireless forget` to remove
 the computer's copy. Stopping the bridge alone leaves the charm looking for it and interferes with power tests.
 Never attach USB to the charm while the PPK2 lead is connected. Follow the [fixture procedure](../../esp32/docs/power/ppk2.md).
+
+## Timed battery measurements
+
+Before starting the owner, use `amulet setup` to sync the bench tools. Follow the Amulet battery-header
+procedure above and verify READY. Keep the owner terminal open. The measurement client sends only status
+and timed begin requests to that owner over SSH. It cannot enable or cut power. Use the absolute control
+directory on the bench host. Leave the bridge running, the charm on the face and the screen asleep.
+
+```sh
+tools/amulet/amulet power run wifi-on  --control-dir "$CONTROL" > before.json
+tools/amulet/amulet power run wifi-nap --control-dir "$CONTROL" > nap.json
+tools/amulet/amulet power run wifi-on  --control-dir "$CONTROL" > after.json
+tools/amulet/amulet power compare before.json nap.json after.json
+```
+
+Use `idle` for normal nap policy. `wifi-on` keeps the station connected. `wifi-nap` requests the existing
+disconnect as soon as the input task allows it. All three close TLS after acknowledging a unique run ID.
+The default 60-second PPK2 window (`--seconds 10..3600`) starts at least 10 seconds after acknowledgment.
+The charm samples its battery counters after 5 seconds and again 15 seconds beyond the requested duration
+from that first reading. These counters include guards. Current and sampled charge cover the inner window.
+Wi-Fi timestamps describe the endpoints. They cannot rule out every interior transition.
+
+The client rejects late starts, lost data, sample coverage outside 99–101%, wakes and mismatched results.
+Treat A/B/A differences within reference drift as unresolved. Repeat with the same phone, apps and settings.
+The result excludes reconnect energy. Include it separately when estimating whole-day charge.
+On timeout or interruption leave the supply alone. Inspect owner status and JSONL. After reconnect
+`tools/amulet/amulet --wifi console '>measure?'` returns the last counters until reboot or the next arm.

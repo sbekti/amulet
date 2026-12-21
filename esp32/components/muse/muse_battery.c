@@ -243,6 +243,24 @@ static void accrue(int64_t now)
     s_last_us = now;
 }
 
+#if CONFIG_MUSE_CHARM_WIRELESS_BENCH
+muse_battery_counters_t muse_battery_counters(void)
+{
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    int64_t now = esp_timer_get_time();
+    accrue(now);
+    muse_battery_counters_t counters = { .at_us = now, .off_us = s_off_us, .rest_us = s_rest_us };
+#if CONFIG_PM_LIGHT_SLEEP_CALLBACKS
+    portENTER_CRITICAL(&s_sleep_lock);
+    counters.slept_us = s_slept_us;
+    counters.sleeps = s_sleeps;
+    portEXIT_CRITICAL(&s_sleep_lock);
+#endif
+    xSemaphoreGive(s_lock);
+    return counters;
+}
+#endif
+
 static void persist(bool flash);
 
 /*

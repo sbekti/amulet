@@ -90,6 +90,16 @@ void muse_battery_reset(void);
 
 void muse_battery_read(muse_battery_t *out);
 
+#if CONFIG_MUSE_CHARM_WIRELESS_BENCH
+typedef struct {
+    int64_t at_us, off_us, rest_us, slept_us;
+    uint32_t sleeps;
+} muse_battery_counters_t;
+
+/* Absolute counters for subtraction without resetting the owner's battery meter. */
+muse_battery_counters_t muse_battery_counters(void);
+#endif
+
 /* Once the gauge has moved, after at least 10 minutes: the drain in tenths of a
  * percent an hour, and how many hours a full charge lasts at that rate. */
 bool muse_battery_drain(const muse_battery_t *b, int *rate10, int *full_h);

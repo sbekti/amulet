@@ -9,7 +9,7 @@ void muse_wireless_init(void);
 void muse_wireless_pair(void);
 void muse_wireless_forget(void);
 void muse_wireless_note(char *out, size_t len);
-bool muse_wireless_enabled(void);
+bool muse_wireless_nap(bool normal);
 bool muse_wireless_snapshot(const void *data, size_t len);
 void muse_ui_wireless_snapshot(const char *arg);
 void muse_bench_printf(const char *format, ...) __attribute__((format(printf, 1, 2)));

@@ -15,6 +15,7 @@
 #include "nvs.h"
 #include "charm.h"
 #include "log_tee.h"
+#include "muse_battery.h"
 #include "muse_input.h"
 #include "muse_console.h"
 #include "muse_owner_keys.h"
@@ -38,9 +39,23 @@ static uint8_t s_key[16];
 static int64_t s_deadline;
 static const char *s_error;
 
-bool muse_wireless_enabled(void)
+enum profile { DEBUGGING, IDLE, WIFI_ON, WIFI_NAP };
+static const char *const profiles[] = { "debug", "idle", "wifi-on", "wifi-nap" };
+static _Atomic enum profile s_profile;
+static struct {
+    char id[17];
+    enum profile profile;
+    int seconds;
+    int64_t armed_us, wifi_start_us, wifi_end_us;
+    muse_battery_counters_t start, end;
+    bool valid;
+} s_run;
+
+bool muse_wireless_nap(bool normal)
 {
-    return s_enabled;
+    enum profile profile = s_profile;
+    if (!s_enabled || profile == IDLE) return normal;
+    return profile == WIFI_NAP;
 }
 
 static bool wanted(uint32_t *token)
@@ -98,10 +113,78 @@ static bool send_all(esp_tls_t *tls, const char *bytes, size_t len)
     return true;
 }
 
-static void command(const char *line)
+static bool idle_on_battery(void)
+{
+    return muse_state_on_battery_real() && muse_state_asleep() && muse_state_mode(NULL) == MUSE_MODE_IDLE &&
+           !charm_busy() && !charm_trial() && !muse_passcode_locked();
+}
+
+/* One in-memory result, owned by the socket task. Only a complete ACK arms the timer. */
+static void arm(esp_tls_t *tls, const char *args)
+{
+    char id[17], name[16], extra;
+    int seconds;
+    enum profile profile = DEBUGGING;
+    if (sscanf(args, "%16[0-9a-f],%15[a-z-],%4d%c", id, name, &seconds, &extra) == 3 &&
+        strlen(id) == 16 && seconds >= 10 && seconds <= 3600 && idle_on_battery()) {
+        for (int i = IDLE; i <= WIFI_NAP; i++) {
+            if (!strcmp(name, profiles[i])) profile = i;
+        }
+    }
+    if (!profile || !strcmp(id, s_run.id)) {
+        muse_bench_printf("@armed {\"error\":\"Require new ID, supported profile, confirmed idle asleep on battery\"}\n");
+        return;
+    }
+    char ack[96];
+    int len = snprintf(ack, sizeof(ack), "@armed {\"id\":\"%s\",\"seconds\":%d}\n", id, seconds);
+    int64_t now = esp_timer_get_time();
+    if (send_all(tls, ack, len)) {
+        memset(&s_run, 0, sizeof(s_run));
+        strcpy(s_run.id, id);
+        s_run.profile = profile;
+        s_run.seconds = seconds;
+        s_run.armed_us = now;
+        s_profile = profile;
+    }
+    s_connected = false;
+}
+
+static void measure(void)
+{
+    vTaskDelay(pdMS_TO_TICKS(5000));   /* allow the station to leave before taking the first snapshot */
+    s_run.wifi_start_us = wifi_mgr_connected_at_us();
+    s_run.valid = idle_on_battery();
+    s_run.start = muse_battery_counters();
+    vTaskDelay(pdMS_TO_TICKS((s_run.seconds + 15) * 1000));
+    s_run.end = muse_battery_counters();
+    s_run.wifi_end_us = wifi_mgr_connected_at_us();
+    s_run.valid &= idle_on_battery() && s_enabled;
+    s_profile = DEBUGGING;
+}
+
+static void result(void)
+{
+    muse_battery_counters_t a = s_run.start, b = s_run.end;
+    muse_bench_printf("@measure {\"id\":\"%s\",\"profile\":\"%s\",\"valid\":%s,\"armed_us\":%lld,"
+                      "\"start_us\":%lld,\"end_us\":%lld,\"wifi_start_us\":%lld,\"wifi_end_us\":%lld,"
+                      "\"off_us\":%lld,\"rest_us\":%lld,\"slept_us\":%lld,\"sleeps\":%lu}\n",
+                      s_run.id, profiles[s_run.profile], s_run.valid ? "true" : "false", s_run.armed_us,
+                      a.at_us, b.at_us, s_run.wifi_start_us, s_run.wifi_end_us, b.off_us - a.off_us,
+                      b.rest_us - a.rest_us, b.slept_us - a.slept_us, (unsigned long)(b.sleeps - a.sleeps));
+}
+
+static void command(esp_tls_t *tls, const char *line)
 {
     if (muse_passcode_locked()) {
         muse_bench_printf("@error locked\n");
+        return;
+    }
+    if (!strncmp(line, ">measure=", 9)) {
+        arm(tls, line + 9);
+        return;
+    }
+    if (!strcmp(line, ">measure?")) {
+        result();
         return;
     }
     if (!strcmp(line, ">bench?")) {
@@ -167,7 +250,7 @@ static void session(esp_tls_t *tls)
         for (int i = 0; i < n && s_connected; i++) {
             if (buf[i] == '\n') {
                 line[used] = 0;
-                command(line);
+                command(tls, line);
                 used = 0;
             } else if (!buf[i] || buf[i] == '\r' || used == sizeof(line) - 1) {
                 return;
@@ -236,6 +319,10 @@ static void wireless_task(void *arg)
             if (tls) esp_tls_conn_destroy(tls);
         }
         explicit_bzero(key, sizeof(key));
+        if (s_profile != DEBUGGING) {
+            measure();
+            continue;
+        }
         ulTaskNotifyTake(pdTRUE, enabled ? pdMS_TO_TICKS(3000) : portMAX_DELAY);
     }
 }
