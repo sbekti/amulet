@@ -27,6 +27,7 @@ QUIET_S = 0.3
 FIRST_S = 2   # for a reply to start
 NO_LINK = 75   # exit status when no bench server answers: nothing was sent, so amulet starts it and retries
 SHOT_TIMEOUT_S = 20   # 480x480 RGB565 as base64 lines: about 3 s over USB Serial/JTAG
+WIRELESS_SOCKET = Path.home() / ".cache/amulet/wireless/console"
 
 
 def write_png(path: Path, w: int, h: int, rgb565: bytes):
@@ -43,14 +44,23 @@ def write_png(path: Path, w: int, h: int, rgb565: bytes):
 
 
 class Link:
-    def __init__(self, port: int):
-        self.sock = socket.create_connection(("127.0.0.1", port), timeout=5)
+    def __init__(self, port: int | str):
+        if port == "wifi":
+            self.sock = socket.socket(socket.AF_UNIX)
+            self.sock.settimeout(5)
+            try:
+                self.sock.connect(str(WIRELESS_SOCKET))
+            except OSError:
+                self.sock.close()
+                raise ConnectionRefusedError("No wireless charm. Run amulet wireless start.") from None
+        else:
+            self.sock = socket.create_connection(("127.0.0.1", int(port)), timeout=5)
         self.buf = b""
         self.pending = []   # lines received and not yet read: a caller can stop at any line
         self.heard = False
 
     def send(self, data: str):
-        self.sock.sendall(data.encode() + (b"\n" if data.startswith(">") else b""))
+        self.sock.sendall(data.encode() + (b"\n" if data.startswith(">") or self.sock.family == socket.AF_UNIX else b""))
 
     def lines(self, secs: float, quiet: float | None = None):
         """The board's lines for up to SECS, or until it has been quiet for QUIET seconds after it first spoke (or
@@ -114,7 +124,7 @@ class Link:
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("port", type=int)
+    ap.add_argument("port", help="forwarded USB port or wifi")
     sub = ap.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("console")
     c.add_argument("line")
@@ -129,7 +139,9 @@ def main():
     a = ap.parse_args()
     try:
         return run(a)
-    except ConnectionRefusedError:
+    except ConnectionRefusedError as error:
+        if a.port == "wifi":
+            sys.exit(str(error))
         return NO_LINK
 
 
