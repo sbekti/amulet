@@ -380,7 +380,8 @@ bool mg_voice_capture_requested(void)
     /* Armed by a start_mic that rode on a press (mg_proto press_ok): a capture that hasn't begun within the press's
      * window never begins (the link wasn't ready, the voice task was busy): the client asks again after a new
      * press. On the 64-bit clock, so it never comes back around. */
-    bool stale = req->requested && esp_timer_get_time() - req->armed_us > MG_PRESS_WINDOW_MS * 1000LL;
+    bool stale = req->requested && s_route == MG_ROUTE_NONE &&
+                 esp_timer_get_time() - req->armed_us > MG_PRESS_WINDOW_MS * 1000LL;
     if (stale) {
         req->requested = false;
     }

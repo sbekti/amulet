@@ -837,6 +837,52 @@ class MgBleTest(unittest.TestCase):
         proto = (MG / "mg_proto.h").read_text()
         self.assertIn("int64_t press_ms;", proto)
 
+    def test_a_begun_client_capture_outlives_the_press_window(self) -> None:
+        # Only a capture that hasn't begun goes stale: a call's open mic runs for as long as the call.
+        voice = (MG / "mg_voice.c").read_text()
+        req = voice[voice.index("bool mg_voice_capture_requested(void)"):]
+        driver = r"""
+#include <assert.h>
+#include <stdbool.h>
+#include <stdint.h>
+#define MG_PRESS_WINDOW_MS 5000
+#define ESP_LOGI(...) ((void)0)
+typedef enum { MG_ROUTE_NONE, MG_ROUTE_BLE } mg_route_t;
+typedef struct { bool requested; int64_t armed_us; } mg_capture_req_t;
+static mg_capture_req_t s_req;
+static mg_route_t s_route;
+static int64_t s_now;
+static int64_t esp_timer_get_time(void) { return s_now; }
+static mg_capture_req_t *mg_capture_req(void) { return &s_req; }
+static bool mg_active(void) { return true; }
+static void mg_lock(void) {}
+static void mg_unlock(void) {}
+static void *mg_proto_get(void) { return 0; }
+static bool mg_proto_ready(void *p) { return !p; }
+""" + req[:req.index("\n}\n") + 3] + r"""
+int main(void)
+{
+    s_req.requested = true;
+    s_now = 1000000;
+    assert(mg_voice_capture_requested());
+    s_route = MG_ROUTE_BLE;
+    s_now = 60000000;
+    assert(mg_voice_capture_requested() && s_req.requested);
+    s_route = MG_ROUTE_NONE;
+    assert(!mg_voice_capture_requested() && !s_req.requested);
+    return 0;
+}
+"""
+        with tempfile.TemporaryDirectory() as d:
+            src, exe = Path(d) / "capture.c", Path(d) / "capture"
+            src.write_text(driver)
+            cc = shlex.split(os.environ.get("CC", "cc"))
+            r = subprocess.run([*cc, "-std=c11", "-Wall", "-Wextra", "-Werror", str(src), "-o", str(exe)],
+                               capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            run = subprocess.run([str(exe)], capture_output=True, text=True, timeout=60)
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+
     def test_update_fifo_survives_its_index_wrap(self) -> None:
         # The SMP glue's FIFO (mg_fifo.h): free-running uint32 byte counts on a 2,738-byte ring. Started just short
         # of UINT32_MAX, thousands of writes of every length cross the counters' wrap: each comes out whole, in
