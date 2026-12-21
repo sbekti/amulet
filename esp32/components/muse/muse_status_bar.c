@@ -13,6 +13,9 @@
 #include "muse_vol_show.h"
 #include "muse_charm_ui.h"
 #include "muse_wifi.h"
+#if CONFIG_MUSE_CHARM_TAILNET
+#include "muse_tailnet.h"
+#endif
 
 #define GAP 6              /* dp between icons */
 #define OFF_OPA LV_OPA_30  /* a link that's down: its icon dim, as iOS's empty Wi-Fi arcs */
@@ -23,7 +26,11 @@
 #define TICK_MS 1000
 
 /* The bar's children, left to right. */
-enum { MUTED, MUSE, BLE, WIFI, PCT, BATTERY, BOLT, PLUG };
+enum { MUTED, MUSE, BLE, WIFI,
+#if CONFIG_MUSE_CHARM_TAILNET
+       TAILNET,
+#endif
+       PCT, BATTERY, BOLT, PLUG };
 
 static lv_obj_t *icon(lv_obj_t *bar, const char *glyph)
 {
@@ -86,7 +93,15 @@ static void tick_battery(lv_obj_t *bar)
     lv_obj_t *pct_l = lv_obj_get_child(bar, PCT), *battery = lv_obj_get_child(bar, BATTERY);
     muse_power_t p = muse_state_power();
     bool none = p.battery_pct < 0;
-    shown(pct_l, !none);
+    bool percentage = !none;
+#if CONFIG_MUSE_CHARM_TAILNET
+    /* Reserve the clock's column when all the optional indicators are present. */
+    int badges = !lv_obj_is_hidden(lv_obj_get_child(bar, MUTED)) +
+                 !lv_obj_is_hidden(lv_obj_get_child(bar, MUSE)) +
+                 !lv_obj_is_hidden(lv_obj_get_child(bar, TAILNET)) + p.charging;
+    percentage = percentage && badges < 3;
+#endif
+    shown(pct_l, percentage);
     shown(battery, !none);
     shown(lv_obj_get_child(bar, BOLT), !none && p.charging);
     shown(lv_obj_get_child(bar, PLUG), none);
@@ -138,6 +153,14 @@ static void tick(lv_obj_t *bar)
                                                                : w.state == MUSE_WIFI_OFF   ? -1
                                                                                             : 0);
     }
+#if CONFIG_MUSE_CHARM_TAILNET
+    muse_tailnet_status_t state;
+    muse_tailnet_status(&state);
+    lv_obj_t *mark = lv_obj_get_child(bar, TAILNET);
+    shown(mark, state.enabled);
+    lv_opa_t strength = state.ip ? LV_OPA_COVER : OFF_OPA;
+    if (lv_obj_get_style_opa(mark, 0) != strength) lv_obj_set_style_opa(mark, strength, 0);
+#endif
     tick_battery(bar);
 }
 
@@ -169,6 +192,9 @@ lv_obj_t *muse_status_bar_create(lv_obj_t *parent, int mid)
     icon(bar, MUSE_CHARM_ICON_BLUETOOTH);
     lv_obj_t *wifi = muse_charm_wifi_bars(bar, muse_charm_status_font(), MUSE_CHARM_ON_SURFACE);
     lv_obj_set_flag(wifi, LV_OBJ_FLAG_HIDDEN, !muse_home_wifi_build());
+#if CONFIG_MUSE_CHARM_TAILNET
+    muse_charm_tailnet_icon(bar, muse_charm_px(12), MUSE_CHARM_ON_SURFACE);
+#endif
     build_battery(bar);
     tick(bar);
     lv_obj_add_event_cb(bar, on_deleted, LV_EVENT_DELETE, lv_timer_create(on_tick, TICK_MS, bar));

@@ -16,6 +16,10 @@ cmake_minimum_required(VERSION 3.24)
 
 project(muse_ui_simulator VERSION 0.1.0 LANGUAGES C)
 
+if(AMULET_TAILNET)
+    add_compile_definitions(LV_USE_QRCODE=1 LV_USE_CANVAS=1)
+endif()
+
 # LVGL 9.6 deprecates the generic flag calls (lv_obj_add_flag and the rest) in
 # favour of per-flag setters, which the UI hasn't moved to yet: keep those
 # warnings visible without failing -Werror builds until it does.
@@ -726,6 +730,10 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_simulator.py
         endif()
     endforeach()
     target_compile_definitions(amulet_settings PRIVATE CONFIG_MUSE_CHARM_UI=1 CONFIG_MUSE_CHARM_OTA=1)
+    if(AMULET_TAILNET)
+        target_compile_definitions(amulet_settings PRIVATE CONFIG_MUSE_CHARM_TAILNET=1)
+        target_sources(amulet_settings PRIVATE "${MUSE_COMPONENT_DIR}/muse_status_bar.c")
+    endif()
     add_test(NAME muse_settings_avatar_466 COMMAND muse_settings_avatar_test 466 466 1 1.75 avatar)
     add_test(NAME muse_settings_avatar_240 COMMAND muse_settings_avatar_test 240 240 1 1.28 avatar)
     set_tests_properties(muse_settings_avatar_466 muse_settings_avatar_240 PROPERTIES

@@ -100,6 +100,9 @@ void muse_charm_text(lv_obj_t *label, muse_charm_text_t text);
 const lv_font_t *muse_charm_icon_font(void);
 /* The status bar's icons: 18 dp (wifi, its bars, bluetooth, phonelink_lock, power, bolt, cloud_off, volume_off). */
 const lv_font_t *muse_charm_status_font(void);
+#if CONFIG_MUSE_CHARM_TAILNET
+lv_obj_t *muse_charm_tailnet_icon(lv_obj_t *parent, int size, uint32_t color);
+#endif
 
 /* Wi-Fi signal as iOS draws it: the bars it has over a dim full fan. Levels: 1-3 bars, 0 the dim fan alone (not
  * connected), -1 Wi-Fi off. In font (the icon or status font) and color. */

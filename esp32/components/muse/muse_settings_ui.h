@@ -18,6 +18,10 @@
 
 #include <stdbool.h>
 
+#if CONFIG_MUSE_CHARM_TAILNET
+bool muse_settings_private_screen(void);
+#endif
+
 #include "lvgl.h"
 #include "muse_touch.h"
 

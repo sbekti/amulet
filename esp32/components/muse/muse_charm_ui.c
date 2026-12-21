@@ -106,6 +106,37 @@ const lv_font_t *muse_charm_status_font(void)
     return &muse_font_charm_icons_status_480;
 }
 
+#if CONFIG_MUSE_CHARM_TAILNET
+static void tailnet_icon(lv_event_t *e)
+{
+    lv_area_t area;
+    lv_obj_get_coords(lv_event_get_target(e), &area);
+    lv_draw_rect_dsc_t dot;
+    lv_draw_rect_dsc_init(&dot);
+    dot.bg_color = lv_obj_get_style_text_color(lv_event_get_target(e), 0);
+    int size = lv_area_get_width(&area) / 4;
+    dot.radius = LV_RADIUS_CIRCLE;
+    for (int i = 0; i < 9; i++) {
+        int x = area.x1 + size * 3 * (i % 3) / 2;
+        int y = area.y1 + size * 3 * (i / 3) / 2;
+        lv_area_t box = { x, y, x + size - 1, y + size - 1 };
+        dot.bg_opa = (i >= 3 && i <= 5) || i == 7 ? LV_OPA_COVER : LV_OPA_40;
+        lv_draw_rect(lv_event_get_layer(e), &dot, &box);
+    }
+}
+
+lv_obj_t *muse_charm_tailnet_icon(lv_obj_t *parent, int size, uint32_t color)
+{
+    lv_obj_t *mark = lv_obj_create(parent);
+    lv_obj_remove_style_all(mark);
+    lv_obj_remove_flag(mark, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_size(mark, size, size);
+    lv_obj_set_style_text_color(mark, lv_color_hex(color), 0);
+    lv_obj_add_event_cb(mark, tailnet_icon, LV_EVENT_DRAW_MAIN, NULL);
+    return mark;
+}
+#endif
+
 #define WIFI_FAN_OPA LV_OPA_30   /* the bars a signal hasn't: iOS's dim arcs */
 
 lv_obj_t *muse_charm_wifi_bars(lv_obj_t *parent, const lv_font_t *font, uint32_t color)

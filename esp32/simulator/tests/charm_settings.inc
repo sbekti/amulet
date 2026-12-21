@@ -16,6 +16,7 @@ size_t muse_sim_strlcat(char *dst, const char *src, size_t size)
     size_t n = strnlen(dst, size);
     return n + muse_sim_strlcpy(dst + n, src, size - n);
 }
+#if !CONFIG_MUSE_CHARM_TAILNET
 lv_obj_t *muse_status_bar_create(lv_obj_t *parent, int mid)
 {
     lv_obj_t *bar = lv_obj_create(parent);
@@ -23,6 +24,7 @@ lv_obj_t *muse_status_bar_create(lv_obj_t *parent, int mid)
     (void)mid;
     return bar;
 }
+#endif
 bool muse_clock_local(struct tm *out) { *out = (struct tm){.tm_hour=9,.tm_min=41}; return true; }
 bool muse_clock_24h(void) { return true; }
 bool muse_clock_automatic(void) { return true; }
@@ -40,6 +42,15 @@ void muse_clock_set_zone(int zone) { (void)zone; abort(); }
 void muse_clock_set_local(const struct tm *t) { (void)t; abort(); }
 void muse_clock_set_sync_from(muse_clock_sync_t from) { (void)from; abort(); }
 
+#if CONFIG_MUSE_CHARM_TAILNET
+bool muse_passcode_trusted(void) { return false; }
+static muse_tailnet_status_t tailnet = { .status = "Off" };
+void muse_tailnet_status(muse_tailnet_status_t *out) { *out = tailnet; }
+void muse_tailnet_enable(bool enabled) { tailnet.enabled = enabled; }
+void muse_tailnet_login_url(char url[256]) { strcpy(url, "https://example.com/simulator"); }
+void muse_tailnet_forget(void) { tailnet = (muse_tailnet_status_t){ .status = "Off" }; }
+#endif
+
 static void charm_snapshot(lv_display_t *display, const char *scenario, const char *path)
 {
     sweep = true;
@@ -50,8 +61,23 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
     lv_obj_delete(s_wifi);
     lv_obj_delete(s_home);
     s_wifi = s_home = s_current = NULL;
+#if CONFIG_MUSE_CHARM_TAILNET
+    crowded_bar = !strcmp(scenario, "crowded");
+    if (!strcmp(scenario, "connected") || crowded_bar)
+        tailnet = (muse_tailnet_status_t){ .enabled = true, .status = "Connected", .ip = 0x64401222 };
+    if (!strcmp(scenario, "login"))
+        tailnet = (muse_tailnet_status_t){ .enabled = true, .status = "Sign in required",
+                                          .needs_login = true };
+#endif
     muse_settings_ui_build(s_tile);
-    if (!strcmp(scenario, "settings")) muse_settings_ui_tick(true);
+    if (!strcmp(scenario, "settings") || crowded_bar) muse_settings_ui_tick(true);
+#if CONFIG_MUSE_CHARM_TAILNET
+    else if (!strcmp(scenario, "tailnet") || !strcmp(scenario, "connected")) open_page(&TAILNET);
+    else if (!strcmp(scenario, "login")) {
+        open_page(&TAILNET);
+        sign_in(NULL);
+    }
+#endif
     else if (!strcmp(scenario, "wifi")) open_page(&ADD_NETWORK);
     else if (!strcmp(scenario, "display")) open_page(&SLEEP);
     else if (!strcmp(scenario, "developer")) open_page(&DEV);

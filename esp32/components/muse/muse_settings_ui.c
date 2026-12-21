@@ -71,6 +71,9 @@
 #include "muse_charm_ui.h"
 #if CONFIG_MUSE_CHARM_OTA
 #include "muse_charm_update.h"
+#if CONFIG_MUSE_CHARM_TAILNET
+#include "muse_tailnet.h"
+#endif
 #include "muse_wireless.h"
 #endif
 #include "network_proxy.h"
@@ -1274,6 +1277,10 @@ static lv_obj_t *s_rotation_row, *s_timeout_value, *s_rotation_value;
 static lv_obj_t *s_home_date, *s_date_time, *s_sync_from, *s_zones, *s_region, *s_picker, *s_system, *s_micp, *s_mic_row;
 #if CONFIG_MUSE_CHARM_OTA
 static lv_obj_t *s_update, *s_reset, *s_update_row, *s_reset_row;
+#if CONFIG_MUSE_CHARM_TAILNET
+static lv_obj_t *s_tailnet, *s_login, *s_home_tailnet, *s_tailnet_switch, *s_tailnet_status;
+static lv_obj_t *s_tailnet_ip, *s_tailnet_note, *s_sign_in, *s_login_code, *s_login_note;
+#endif
 static lv_obj_t *s_check, *s_check_label, *s_install, *s_previous, *s_source;
 static lv_obj_t *s_update_note, *s_update_build, *s_progress;
 static lv_obj_t *s_custom_switch, *s_address_row, *s_address, *s_server_note, *s_reset_note;
@@ -1290,6 +1297,9 @@ static lv_obj_t **const s_pages[] = { &s_wifi, &s_muse, &s_ble, &s_sound, &s_sle
                                  &s_date_time, &s_sync_from, &s_zones, &s_region, &s_picker, &s_system, &s_micp,
 #if CONFIG_MUSE_CHARM_OTA
                                  &s_update, &s_reset,
+#if CONFIG_MUSE_CHARM_TAILNET
+                                 &s_tailnet, &s_login,
+#endif
 #endif
 #endif
 #if CONFIG_MUSE_UI_THEME
@@ -5317,6 +5327,94 @@ static void build_system(lv_obj_t *tile)
 
 static const page_t SYSTEM = { &s_system, build_system, NULL };
 
+#if CONFIG_MUSE_CHARM_TAILNET
+static void toggle_tailnet(lv_event_t *e)
+{
+    muse_tailnet_enable(lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED));
+}
+
+static void build_login(lv_obj_t *tile)
+{
+    lv_obj_t *list;
+    s_login = page(tile, "Sign in", true, &list);
+    s_login_note = note(list, "Scan with your phone");
+    s_login_code = lv_qrcode_create(list);
+    lv_qrcode_set_size(s_login_code, muse_charm_px(120));
+    lv_qrcode_set_quiet_zone(s_login_code, true);
+    char url[256];
+    muse_tailnet_login_url(url);
+    if (!url[0] || lv_qrcode_update(s_login_code, url, strlen(url)) != LV_RESULT_OK) {
+        lv_obj_add_flag(s_login_code, LV_OBJ_FLAG_HIDDEN);
+        set_text(s_login_note, "Go back and try again.");
+    }
+    explicit_bzero(url, sizeof(url));
+}
+
+static void build_tailnet(lv_obj_t *tile);
+static const page_t TAILNET = { &s_tailnet, build_tailnet, NULL };
+static const page_t LOGIN = { &s_login, build_login, &TAILNET };
+
+static void sign_in(lv_event_t *e)
+{
+    (void)e;
+    open_page(&LOGIN);
+}
+
+static void tick_tailnet(void)
+{
+    muse_tailnet_status_t state;
+    muse_tailnet_status(&state);
+    if (s_current == s_login) {
+        if (!state.needs_login || !state.enabled) {
+            lv_obj_add_flag(s_login_code, LV_OBJ_FLAG_HIDDEN);
+            set_text(s_login_note, state.status);
+        }
+        return;
+    }
+    lv_obj_set_state(s_tailnet_switch, LV_STATE_CHECKED, state.enabled);
+    set_text(s_tailnet_status, state.status);
+    lv_obj_set_hidden(s_sign_in, !state.enabled || !state.needs_login);
+    lv_obj_set_hidden(lv_obj_get_parent(s_tailnet_ip), !state.ip || !state.enabled);
+    if (state.ip && state.enabled) {
+        char address[16];
+        unsigned ip = state.ip;
+        snprintf(address, sizeof(address), "%u.%u.%u.%u", ip >> 24, ip >> 16 & 255, ip >> 8 & 255, ip & 255);
+        set_text(s_tailnet_ip, address);
+    }
+    set_text(s_tailnet_note, state.enabled ? "Pauses when Wi-Fi sleeps." : "Connect to your private network over Wi-Fi.");
+}
+
+static void sign_out(lv_event_t *e)
+{
+    (void)e;
+    muse_tailnet_forget();
+    go_back();
+}
+
+static void confirm_sign_out(lv_event_t *e)
+{
+    (void)e;
+    confirm_action("Sign out?", "You will need to sign in again to reconnect.", "Sign out", sign_out);
+}
+
+static void build_tailnet(lv_obj_t *tile)
+{
+    lv_obj_t *list;
+    s_tailnet = page(tile, "Tailscale", true, &list);
+    s_tailnet_switch = switch_row(list, "Use Tailscale", false, toggle_tailnet);
+    s_tailnet_status = info_row(list, "Status");
+    s_sign_in = button(list, "Sign in", COLOR_ACCENT, sign_in, NULL);
+    s_tailnet_ip = info_row(list, "Tailscale IP");
+    s_tailnet_note = note(list, "");
+    button(list, "Sign out", COLOR_DANGER, confirm_sign_out, NULL);
+}
+
+bool muse_settings_private_screen(void)
+{
+    return s_login != NULL;
+}
+#endif
+
 /* Wear OS's order: connections, the charm, security and battery, then System; each row left out when the board
  * lacks it. */
 static void home_rows(lv_obj_t *list)
@@ -5327,6 +5425,11 @@ static void home_rows(lv_obj_t *list)
     }
 #endif
     icon_row(list, MUSE_ICON_BLUETOOTH, "Bluetooth", &s_home_ble, on_nav, (void *)&BLE);
+#if CONFIG_MUSE_CHARM_TAILNET
+    lv_obj_t *entry = row(list, NULL, "Tailscale", &s_home_tailnet, on_nav, (void *)&TAILNET);
+    lv_obj_t *mark = muse_charm_tailnet_icon(entry, s_icon_px, COLOR_ACCENT);
+    lv_obj_move_to_index(mark, 0);
+#endif
     icon_row(list, MUSE_ICON_HOME, "Muse", &s_home_muse, on_nav, (void *)&MUSE);
     s_home_face = icon_row(list, MUSE_ICON_DISPLAY, "Home Screen", NULL, on_nav, (void *)&FACE);
     set_charm_icon(s_home_face, MUSE_CHARM_ICON_HOME_SCREEN);
@@ -5452,6 +5555,11 @@ static void tick_system(void)
 
 static void tick_home(void)
 {
+#if CONFIG_MUSE_CHARM_TAILNET
+    muse_tailnet_status_t tailnet;
+    muse_tailnet_status(&tailnet);
+    set_text(s_home_tailnet, tailnet.status);
+#endif
 #if CONFIG_MUSE_UI_THEME
     set_text(s_home_appearance,appearance_name());
 #endif
@@ -5655,6 +5763,10 @@ void muse_settings_ui_tick(bool visible)
     }
     if (s_current == s_home) {
         tick_home();
+#if CONFIG_MUSE_CHARM_TAILNET
+    } else if (s_current == s_tailnet || s_current == s_login) {
+        tick_tailnet();
+#endif
 #if CONFIG_MUSE_UI_THEME
     } else if (s_current == s_appearance) {
         tick_appearance();
