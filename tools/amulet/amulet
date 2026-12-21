@@ -62,6 +62,10 @@ run() {
     # A name for your uid, which ESP-IDF's export.sh and other tools look up.
     printf 'root:x:0:0::/root:/bin/bash\nxm:x:%s:%s::/home/amulet:/bin/bash\n' "$(id -u)" "$(id -g)" > "$home.passwd"
     mounts+=(-v "$home.passwd:/etc/passwd:ro")
+    # A worktree's git directory is outside the repository; firmware.py reads the commit from it.
+    local git_dir
+    git_dir=$(git -C "$root" rev-parse --path-format=absolute --git-common-dir)
+    [[ $git_dir == "$root"/* ]] || mounts+=(-v "$git_dir:$git_dir:ro")
     docker build -q -t "$image" "$root/.devcontainer" > /dev/null
     local tty=()
     [ -t 0 ] && [ -t 1 ] && tty=(-it)
