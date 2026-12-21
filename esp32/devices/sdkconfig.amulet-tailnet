@@ -2,6 +2,9 @@
 CONFIG_MUSE_CHARM_TAILNET=y
 CONFIG_LV_USE_QRCODE=y
 CONFIG_LWIP_SO_RCVBUF=y
+# IDF 6.0 keeps ESP-NETIF in lwIP client data with bridge support compiled in.
+# WireGuard owns netif->state. Amulet never creates a bridge.
+CONFIG_ESP_NETIF_BRIDGE_EN=y
 CONFIG_MBEDTLS_CHACHA20_C=y
 CONFIG_MBEDTLS_POLY1305_C=y
 CONFIG_MBEDTLS_CHACHAPOLY_C=y

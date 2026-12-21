@@ -6,9 +6,14 @@
 #include <string.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "lwip/opt.h"
 #include "microlink.h"
 #include "muse_stack.h"
 #include "wifi_mgr.h"
+
+#if !LWIP_ESP_NETIF_DATA
+#error "ESP-NETIF must use client data because WireGuard owns netif->state"
+#endif
 
 static portMUX_TYPE s_lock = portMUX_INITIALIZER_UNLOCKED;
 static muse_tailnet_status_t s_status = { .status = "Off" };
