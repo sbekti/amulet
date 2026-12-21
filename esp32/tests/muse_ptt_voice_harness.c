@@ -1485,6 +1485,7 @@ int main(int argc,char **argv) {
         assert(claims == 1 && !turn_heard_silence && gestures_down == 0);
         assert(open_frames[0] && !open_frames[1] && open_frames[2] && !open_frames[3] && open_frames[4]);
         assert(mode != MUSE_MODE_LISTENING);
+        assert(clock_us - poked_us < 100000);   /* the screen stays on, so the ring shows */
         return 0;
     }
     if (scenario==44 || scenario==45) {

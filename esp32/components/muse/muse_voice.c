@@ -2813,6 +2813,7 @@ static void mg_turn(mg_route_t route, bool from_client, bool barge_in, bool wake
                 break;
             }
         } else if (open_mic) {
+            muse_state_poke();   /* the screen stays on, so the ring shows */
             face_update();
             talk_held = call_talk_held(talk_held);
         } else {
