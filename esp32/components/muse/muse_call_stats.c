@@ -91,8 +91,11 @@ int muse_vstats_lines(muse_vstats_acc_t *a, const muse_vstats_sample_t *s, char 
             snprintf(shown, sizeof(shown), "%ux%u", (unsigned)s->shown_w, (unsigned)s->shown_h);
         }
         if (s->codec || coded[0] || shown[0]) {
-            snprintf(lines[n++], MUSE_VSTATS_COLS, "%s%s%s%s%s", s->codec ? s->codec : "",
-                     s->codec && (coded[0] || shown[0]) ? " " : "", coded, coded[0] && shown[0] ? ">" : "", shown);
+            char *line = lines[n++];
+            snprintf(line, MUSE_VSTATS_COLS, "%s%s%s%s", s->codec ? s->codec : "",
+                     s->codec && (coded[0] || shown[0]) ? " " : "", coded, coded[0] && shown[0] ? ">" : "");
+            size_t used = strlen(line);
+            snprintf(line + used, MUSE_VSTATS_COLS - used, "%s", shown);
         }
         /* kb/s and fps over the last second: only from two samples of one stream */
         const muse_vstats_sample_t *p = &a->prev;

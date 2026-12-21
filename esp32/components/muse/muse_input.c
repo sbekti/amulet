@@ -3476,7 +3476,9 @@ static void serial_task(void *arg)
         }
 #endif
         if (c == 'm') {
+#if !CONFIG_MUSE_CHARM_OTA || CONFIG_MUSE_BENCH_IMAGE
             muse_voice_request_mp3test();
+#endif
         } else if (c == 'a' || c == 's') {
             muse_state_poke();
             link_user("key");   /* the bench's key, a user's for link modes */

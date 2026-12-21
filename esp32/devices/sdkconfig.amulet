@@ -67,7 +67,7 @@ CONFIG_MUSE_CHARM_UI=y
 # Both software draw workers use about 2 KiB each during navigation.
 CONFIG_LV_DRAW_THREAD_STACK_SIZE=5120
 
-# Code and constants are copied to PSRAM. Optimize for size outside Muse and LVGL.
+# Code and constants are copied to PSRAM. Smaller code also leaves more heap.
 CONFIG_COMPILER_OPTIMIZATION_PERF=n
 CONFIG_COMPILER_OPTIMIZATION_SIZE=y
 

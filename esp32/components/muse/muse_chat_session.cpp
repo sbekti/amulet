@@ -1371,7 +1371,8 @@ static bool connect_once(char *err, size_t err_cap, int *http_status)
 #endif
     int64_t t0 = now_us();
     if (network_proxy_tls_connect(s_host, strlen(s_host), NOISE_PORT, &cfg, c.tls) != 1) {
-        snprintf(err, err_cap, "Can't reach %s", s_host);
+        strlcpy(err, "Can't reach ", err_cap);
+        strlcat(err, s_host, err_cap);
 #if CONFIG_ESP_TLS_CLIENT_SESSION_TICKETS
         tls_resume_forget();   // never retry with a session that may be what failed
 #endif
@@ -5280,6 +5281,7 @@ extern "C" size_t muse_chat_turn_read(int16_t *pcm, size_t frames, int wait_ms)
     return xStreamBufferReceive(s_out, pcm, frames * sizeof(int16_t), pdMS_TO_TICKS(wait_ms)) / sizeof(int16_t);
 }
 
+#if !CONFIG_MUSE_CHARM_OTA || CONFIG_MUSE_BENCH_IMAGE
 /* Bench test: decodes the embedded test_reply.mp3 exactly as a reply is decoded. */
 static size_t mp3_selftest(int16_t **pcm_out)
 {
@@ -5360,3 +5362,4 @@ extern "C" size_t muse_chat_mp3_selftest(int16_t **pcm_out)
     *pcm_out = st.pcm;
     return st.n;
 }
+#endif

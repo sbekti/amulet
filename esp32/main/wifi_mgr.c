@@ -23,6 +23,7 @@
 #include <stdatomic.h>
 
 #include "esp_wifi.h"
+#include "esp_attr.h"
 #include "esp_event.h"
 #include "esp_netif.h"
 #include "esp_log.h"
@@ -118,7 +119,12 @@ static SemaphoreHandle_t s_sta_cfg_mutex;
 #define RECONNECT_BACKOFF_MIN_MS 1000
 #define RECONNECT_BACKOFF_MAX_MS 60000
 
-static wifi_scan_entry_t s_cache[MAX_CACHED_SCANS];
+#if CONFIG_MUSE_CHARM_OTA && CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY
+#define SCAN_BSS EXT_RAM_BSS_ATTR
+#else
+#define SCAN_BSS
+#endif
+SCAN_BSS static wifi_scan_entry_t s_cache[MAX_CACHED_SCANS];
 static int s_cache_count = 0;
 
 // Best-BSSID cache: stores the strongest BSSID seen per SSID from the most
@@ -134,7 +140,7 @@ typedef struct {
     uint8_t authmode;   // the AP's, as heard: a join pins only an AP it can take
 } bssid_cache_entry_t;
 
-static bssid_cache_entry_t s_bssid_cache[MAX_CACHED_SCANS];
+SCAN_BSS static bssid_cache_entry_t s_bssid_cache[MAX_CACHED_SCANS];
 static int s_bssid_cache_count = 0;
 
 // The kind of join that takes an AP of this auth mode, as wifi_mgr_connect()'s
@@ -241,7 +247,7 @@ typedef struct {
     uint8_t bssid[6];
     uint32_t name;   // name_hash() of the SSID it broadcast
 } named_ap_t;
-static named_ap_t s_named_aps[SCAN_MAX_RECORDS];
+SCAN_BSS static named_ap_t s_named_aps[SCAN_MAX_RECORDS];
 static int s_named_count;
 
 static uint32_t name_hash(const char *ssid, size_t max) {   // FNV-1a
@@ -274,7 +280,7 @@ static uint8_t heard_bit(uint8_t authmode) {
 // one heard least recently goes (a scan notes the networks it lists and
 // keeps last). Under s_bssid_lock.
 #define HEARD_MAX (SCAN_MAX_RECORDS + 24)
-static struct { char ssid[SSID_MAX + 1]; uint8_t kinds; uint32_t heard; } s_heard[HEARD_MAX];
+SCAN_BSS static struct { char ssid[SSID_MAX + 1]; uint8_t kinds; uint32_t heard; } s_heard[HEARD_MAX];
 static int s_heard_count;
 static uint32_t s_heard_seq;
 

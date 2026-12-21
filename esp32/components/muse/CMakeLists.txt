@@ -122,7 +122,9 @@ if(CONFIG_MUSE_ENABLED)
     endif()
     if(CONFIG_MUSE_VOICE_SESSION)
         list(APPEND srcs "muse_chat.c" "muse_account_api.c" "muse_chat_session.cpp" "muse_options_json.c")
-        list(APPEND embed "test_reply.mp3")   # muse_chat_mp3_selftest
+        if(NOT CONFIG_MUSE_CHARM_OTA OR CONFIG_MUSE_BENCH_IMAGE)
+            list(APPEND embed "test_reply.mp3")   # muse_chat_mp3_selftest
+        endif()
         if(CONFIG_MUSE_RESEND_NOTES)
             list(APPEND srcs "muse_resend.c")   # when a note that didn't send goes again
         endif()
@@ -491,7 +493,7 @@ elseif(CONFIG_MUSE_ENABLED)
     # (LVGL 9.6 takes the header for it as LV_ASSERT_CUSTOM_INCLUDE.)
     idf_component_get_property(lvgl_lib lvgl__lvgl COMPONENT_LIB)
     # Keep rendering fast when the rest of the charm image is optimized for size.
-    if(CONFIG_MUSE_CHARM_UI AND CONFIG_COMPILER_OPTIMIZATION_SIZE)
+    if(CONFIG_MUSE_CHARM_UI AND CONFIG_COMPILER_OPTIMIZATION_SIZE AND NOT CONFIG_MUSE_CHARM_OTA)
         target_compile_options(${COMPONENT_LIB} PRIVATE -O2)
         target_compile_options(${lvgl_lib} PRIVATE -O2)
     endif()
