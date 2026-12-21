@@ -70,6 +70,9 @@
 #include "muse_ble.h"
 #include "muse_board.h"
 #include "muse_input.h"
+#if CONFIG_MUSE_CHARM_WIRELESS_BENCH
+#include "muse_wireless.h"
+#endif
 #include "muse_ui.h"
 #include "muse_local_press.h"
 #include "muse_passcode.h"
@@ -902,6 +905,9 @@ static void boot_task(void *arg) {
     // The battery as a device for apps, now the board is up. Here rather than
     // in muse_app_run(), so builds without apps keep muse_app.c as it was.
     board_capabilities_init();
+#endif
+#if CONFIG_MUSE_CHARM_WIRELESS_BENCH
+    muse_wireless_init();   // after audio has allocated its DMA buffers
 #endif
     xEventGroupSetBits(s_ready, BIT_MUSE);
     stack_monitor_record(NULL);

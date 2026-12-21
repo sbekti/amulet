@@ -70,6 +70,21 @@ class WirelessTest(unittest.IsolatedAsyncioTestCase):
             board.close()
             await board.wait_closed()
 
+    async def test_refusal_fails_the_command_without_replay(self):
+        async with asyncio.timeout(5):
+            reader, board = await self.connect(self.key)
+            board.write(b"AMULET/1\n")
+            while not self.path.exists():
+                await asyncio.sleep(0)
+            proc = await self.cli("console", ">unsupported")
+            self.assertEqual(await reader.readline(), b">unsupported\n")
+            board.write(b"@error unsupported\n")
+            out, _ = await proc.communicate()
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertIn(b"@error unsupported", out)
+            board.close()
+            await board.wait_closed()
+
     @unittest.skipUnless((Path.home() / VENV).is_dir(), "requires amulet setup")
     async def test_sound_journey_over_wireless_cli(self):
         (self.home / VENV).parent.mkdir(parents=True)

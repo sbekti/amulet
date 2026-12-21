@@ -5022,7 +5022,7 @@ done:
 void muse_ui_wireless_snapshot(const char *arg)
 {
     (void)arg;
-    send_snapshot(muse_wireless_snapshot);
+    send_snapshot(muse_wireless_write);
 }
 #endif
 

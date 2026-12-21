@@ -29,6 +29,8 @@ tools/amulet/amulet --wifi hil sound display ota
 The remote console accepts diagnostics, wake, the auxiliary key, return to face, speaker restore and
 UI operations used by these tests. Direct USB setup, reset and recovery commands are unavailable.
 The bridge fans out replies to all local clients. Use one command driver at a time. Logs may drop under load.
+`wireless status` prints JSON with the running image, trial and battery state, available internal RAM
+and PSRAM, minimum free debug task stack (bytes), and dropped or truncated output count since boot.
 
 **End a session on the charm.** Tap **Forget Computer** or turn Developer off. Changing or disabling the
 custom server also revokes access. Stop the bridge and run `tools/amulet/amulet wireless forget` to remove

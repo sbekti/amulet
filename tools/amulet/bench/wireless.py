@@ -3,12 +3,13 @@ import argparse
 import asyncio
 import fcntl
 import getpass
+import json
 import os
 from pathlib import Path
 import ssl
 import sys
 
-from link import Link, WIRELESS_SOCKET
+from link import WIRELESS_SOCKET, wireless_query
 
 KEY = Path.home() / ".config/amulet/wireless.key"
 PORT = 4556
@@ -96,7 +97,7 @@ def main():
     parser.add_argument("command", choices=("pair", "start", "status", "forget"))
     args = parser.parse_args()
     if args.command == "status":
-        print(Link("wifi").ask(">bench?", "bench"))
+        print(json.dumps(wireless_query(">bench?", "bench")))
         return
     WIRELESS_SOCKET.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     lock = os.open(WIRELESS_SOCKET.parent, os.O_DIRECTORY)

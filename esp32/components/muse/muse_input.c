@@ -178,7 +178,7 @@ static portMUX_TYPE s_bench_mux = portMUX_INITIALIZER_UNLOCKED;
  * on the UI. The Wi-Fi bench also posts UI selectors here. */
 #define CONSOLE_POST_LINES 4
 #if CONFIG_MUSE_CHARM_WIRELESS_BENCH
-#define CONSOLE_POST_LEN 256
+#define CONSOLE_POST_LEN 64   /* 47-byte LVGL argument plus the command */
 #else
 #define CONSOLE_POST_LEN 48
 #endif

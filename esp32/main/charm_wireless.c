@@ -3,8 +3,10 @@
 
 #include <stdarg.h>
 #include <stdatomic.h>
+#include <stdlib.h>
 #include <string.h>
 #include "esp_app_desc.h"
+#include "esp_heap_caps.h"
 #include "esp_random.h"
 #include "esp_timer.h"
 #include "esp_tls.h"
@@ -16,8 +18,8 @@
 #include "charm.h"
 #include "log_tee.h"
 #include "muse_battery.h"
-#include "muse_input.h"
 #include "muse_console.h"
+#include "muse_input.h"
 #include "muse_owner_keys.h"
 #include "muse_passcode.h"
 #include "muse_settings.h"
@@ -34,6 +36,7 @@ static TaskHandle_t s_task;
 static RingbufHandle_t s_out;
 static atomic_bool s_enabled, s_connected;
 static atomic_uint s_generation;
+static atomic_uint s_dropped;
 static char s_host[CHARM_SERVER_CAP];
 static uint8_t s_key[16];
 static int64_t s_deadline;
@@ -64,14 +67,19 @@ static bool wanted(uint32_t *token)
     return s_connected;
 }
 
-static void log_line(const char *text, size_t len, size_t full, uint32_t token)
+bool muse_wireless_write(const void *data, size_t len)
 {
-    if (s_connected && token == s_generation && len == full) xRingbufferSend(s_out, text, len, 0);
+    if (!s_connected) return false;
+    if (xRingbufferSend(s_out, data, len, 0) == pdTRUE) return true;
+    s_dropped++;
+    return false;
 }
 
-bool muse_wireless_snapshot(const void *data, size_t len)
+static void log_line(const char *text, size_t len, size_t full, uint32_t token)
 {
-    return s_connected && xRingbufferSend(s_out, data, len, 0) == pdTRUE;
+    if (token != s_generation) return;
+    if (len == full) muse_wireless_write(text, len);
+    else s_dropped++;
 }
 
 void muse_bench_printf(const char *format, ...)
@@ -88,7 +96,7 @@ void muse_bench_printf(const char *format, ...)
         char *text;
         int len = vasprintf(&text, format, args);
         if (len >= 0) {
-            muse_wireless_snapshot(text, len);
+            muse_wireless_write(text, len);
             free(text);
         }
     } else {
@@ -226,9 +234,13 @@ static void command(esp_tls_t *tls, const char *line)
         hex(sha, app->app_elf_sha256, 32);
         muse_power_t p = muse_state_power();
         muse_bench_printf("@bench {\"version\":\"%s\",\"sha\":\"%s\",\"trial\":%s,\"usb\":%s,"
-                          "\"battery_pct\":%d,\"battery_mv\":%d,\"asleep\":%s,\"uptime_us\":%lld}\n",
+                          "\"battery_pct\":%d,\"battery_mv\":%d,\"asleep\":%s,\"uptime_us\":%lld,"
+                          "\"internal_free\":%u,\"psram_free\":%u,\"stack_free_min\":%u,\"dropped\":%u}\n",
                           app->version, sha, charm_trial() ? "true" : "false", p.usb ? "true" : "false",
-                          p.battery_pct, p.battery_mv, muse_state_asleep() ? "true" : "false", esp_timer_get_time());
+                          p.battery_pct, p.battery_mv, muse_state_asleep() ? "true" : "false", esp_timer_get_time(),
+                          (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+                          (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT),
+                          (unsigned)uxTaskGetStackHighWaterMark(NULL), (unsigned)s_dropped);
         return;
     }
     if (!strcmp(line, "p")) {

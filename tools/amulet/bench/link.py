@@ -168,11 +168,15 @@ def run(a):
         until = re.compile(a.until) if a.until else None
         link.send(a.line)
         for line in link.lines(a.secs, None if until else QUIET_S):
+            if a.port == "wifi" and line.startswith("@error "):
+                sys.exit(line)
             if not until:
                 print(line, flush=True)
             elif until.search(line):
                 print(line)
                 return 0
+        if a.port == "wifi" and not link.heard:
+            sys.exit("No wireless reply. Check state before repeating the command.")
         return 1 if until else 0
 
 

@@ -37,7 +37,6 @@
 #include "muse_ble.h"
 #include "muse_chat.h"
 #include "muse_input.h"
-#include "muse_wireless.h"
 #include "muse_passcode.h"
 #include "muse_clock.h"
 #include "muse_settings.h"
@@ -168,9 +167,6 @@ void muse_app_run(const muse_board_t *board)
 
     QueueHandle_t q = xQueueCreate(16, sizeof(muse_input_event_t));
     ESP_ERROR_CHECK(muse_input_start(q));
-#if CONFIG_MUSE_CHARM_WIRELESS_BENCH
-    muse_wireless_init();
-#endif
 
     /* Start audio first: its I2S DMA buffers need internal RAM, which
      * Link's Wi-Fi and TLS take as they come up. Started later, the codec
