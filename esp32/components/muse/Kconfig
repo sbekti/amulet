@@ -678,6 +678,11 @@ menu "Muse"
         depends on SECURE_SIGNED_ON_UPDATE_NO_SECURE_BOOT && MUSE_GADGET_BLE_SMP
         default n
 
+    config MUSE_CHARM_TAILNET
+        bool "Experimental Amulet Tailscale client"
+        depends on MUSE_CHARM_OTA
+        default n
+
     config MUSE_CHARM_WIRELESS_BENCH
         bool "Amulet wireless debugging"
         depends on MUSE_CHARM_OTA && MUSE_BENCH_IMAGE

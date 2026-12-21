@@ -169,6 +169,9 @@ endif()
 if(CONFIG_MUSE_CHARM_WIRELESS_BENCH)
     list(APPEND GADGET_SRCS "charm_wireless.c")
 endif()
+if(CONFIG_MUSE_CHARM_TAILNET)
+    list(APPEND GADGET_SRCS "charm_tailnet.c")
+endif()
 
 if(CONFIG_MUSE_ENABLED)
     list(APPEND GADGET_SRCS "muse_glue.c")
@@ -249,6 +252,10 @@ idf_component_register(
     PRIV_REQUIRES esp_ringbuf
     REQUIRES ${GADGET_REQUIRES}
 )
+
+if(CONFIG_MUSE_CHARM_TAILNET)
+    target_link_libraries(${COMPONENT_LIB} PRIVATE idf::microlink)
+endif()
 
 # Apply only to main; the selected component exports the include directories.
 if(control_component)

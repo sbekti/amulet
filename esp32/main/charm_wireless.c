@@ -27,6 +27,9 @@
 #include "muse_state.h"
 #include "muse_ui.h"
 #include "wifi_mgr.h"
+#if CONFIG_MUSE_CHARM_TAILNET
+#include "muse_tailnet.h"
+#endif
 
 #define KEY "debug_psk"
 #define PORT 4556
@@ -145,6 +148,11 @@ static bool snapshot_line(const void *data, size_t len)
 
 static bool idle_on_battery(void)
 {
+#if CONFIG_MUSE_CHARM_TAILNET
+    muse_tailnet_status_t state;
+    muse_tailnet_status(&state);
+    if (state.enabled || strcmp(state.status, "Off")) return false;
+#endif
     return muse_state_on_battery_real() && muse_state_asleep() && muse_state_mode(NULL) == MUSE_MODE_IDLE &&
            !charm_busy() && !charm_trial() && !muse_passcode_locked();
 }
@@ -360,31 +368,53 @@ static uint32_t station_ip(void)
     return sta && esp_netif_get_ip_info(sta, &info) == ESP_OK ? info.ip.addr : 0;
 }
 
-static int wait_for_computer(unsigned generation, int64_t deadline)
+static uint32_t tailnet_ip(void)
 {
-    uint32_t ip = station_ip();
+#if CONFIG_MUSE_CHARM_TAILNET
+    muse_tailnet_status_t state;
+    muse_tailnet_status(&state);
+    return state.enabled ? htonl(state.ip) : 0;
+#else
+    return 0;
+#endif
+}
+
+static int listen_on(uint32_t ip)
+{
     if (!ip) return -1;
     int listener = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     if (listener < 0) return -1;
     struct sockaddr_in address = { .sin_family = AF_INET, .sin_addr.s_addr = ip, .sin_port = htons(PORT) };
-    int reuse = 1, fd = -1;
+    int reuse = 1;
     setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse));
-    if (bind(listener, (struct sockaddr *)&address, sizeof(address)) == 0 && listen(listener, 1) == 0) {
-        while (generation == s_generation && !muse_passcode_locked() && wifi_mgr_is_connected() &&
-               station_ip() == ip && (!deadline || esp_timer_get_time() < deadline)) {
-            fd_set read;
-            FD_ZERO(&read);
-            FD_SET(listener, &read);
-            struct timeval timeout = { .tv_sec = 1 };
-            int ready = select(listener + 1, &read, NULL, NULL, &timeout);
-            if (ready < 0) break;
-            if (ready) {
-                fd = accept(listener, NULL, NULL);
-                break;
-            }
+    if (bind(listener, (struct sockaddr *)&address, sizeof(address)) == 0 && listen(listener, 1) == 0)
+        return listener;
+    close(listener);
+    return -1;
+}
+
+static int wait_for_computer(unsigned generation, int64_t deadline)
+{
+    if (!wifi_mgr_is_connected() || muse_passcode_locked()) return -1;
+    uint32_t ip = station_ip(), vpn = tailnet_ip();
+    int lan = listen_on(ip), tunnel = listen_on(vpn), fd = -1;
+    int highest = lan > tunnel ? lan : tunnel;
+    while (highest >= 0 && generation == s_generation && !muse_passcode_locked() && wifi_mgr_is_connected() &&
+           station_ip() == ip && tailnet_ip() == vpn && (!deadline || esp_timer_get_time() < deadline)) {
+        fd_set read;
+        FD_ZERO(&read);
+        if (lan >= 0) FD_SET(lan, &read);
+        if (tunnel >= 0) FD_SET(tunnel, &read);
+        struct timeval timeout = { .tv_sec = 1 };
+        int ready = select(highest + 1, &read, NULL, NULL, &timeout);
+        if (ready < 0) break;
+        if (ready) {
+            fd = accept(lan >= 0 && FD_ISSET(lan, &read) ? lan : tunnel, NULL, NULL);
+            break;
         }
     }
-    close(listener);
+    if (lan >= 0) close(lan);
+    if (tunnel >= 0) close(tunnel);
     return fd;
 }
 

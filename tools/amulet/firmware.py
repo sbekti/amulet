@@ -8,6 +8,9 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tarfile
+import tempfile
+import urllib.request
 
 ROOT = Path(__file__).resolve().parents[2]
 ESP = ROOT / "esp32"
@@ -69,14 +72,34 @@ def sizes(profile):
                     ".dram0.data", ".dram0.bss", ".ext_ram.bss")})
 
 
-def build(profile):
+def microlink(target):
+    revision = "ebfd26ac770422f84492756efc298a11363d0f30"
+    source = target / ("microlink-" + revision)
+    if not source.exists():
+        target.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=target) as tmp:
+            archive = Path(tmp) / "source.tar.gz"
+            urllib.request.urlretrieve("https://codeload.github.com/CamM2325/microlink/tar.gz/" + revision, archive)
+            check(hashlib.sha256(archive.read_bytes()).hexdigest() ==
+                  "287d6b4a713b86465915e6b4855ee8dc5cbc421f603d697a507466e286034ae6", "Unexpected MicroLink archive")
+            with tarfile.open(archive) as tar:
+                tar.extractall(tmp, filter="data")
+            (Path(tmp) / source.name).rename(source)
+    return source / "components" / "microlink"
+
+
+def build(profile, tailnet=False):
     bench = profile == "bench"
-    target = ESP / ("build-amulet-" + profile)
+    target = ESP / ("build-amulet-" + profile + ("-tailnet" if tailnet else ""))
     overlays = ["sdkconfig.defaults", "devices/sdkconfig.muse", "devices/sdkconfig.muse-waveshare-s3-216",
                 "devices/sdkconfig.muse-apps"]
     if bench:
         overlays.append("devices/sdkconfig.muse-bench")
     overlays.extend(["devices/sdkconfig.amulet", "devices/sdkconfig.amulet-ota"])
+    extra = []
+    if tailnet:
+        overlays.append("devices/sdkconfig.amulet-tailnet")
+        extra.append(f"-DEXTRA_COMPONENT_DIRS={microlink(target)}")
     expected = version(profile)
     config = target / "sdkconfig"
     # A cached sdkconfig overrides every overlay, so regenerate it when an overlay or a Kconfig file changed; keeping
@@ -84,10 +107,16 @@ def build(profile):
     inputs = [ESP / o for o in overlays] + [*ESP.glob("components/*/Kconfig*"), *ESP.glob("main/Kconfig*")]
     if config.exists() and any(p.stat().st_mtime > config.stat().st_mtime for p in inputs):
         config.unlink()
-    subprocess.run(["idf.py", "-B", target, "-DIDF_TARGET=esp32s3", f"-DSDKCONFIG={config}",
+    subprocess.run(["idf.py", "-B", target, *extra, "-DIDF_TARGET=esp32s3", f"-DSDKCONFIG={config}",
                     "-DSDKCONFIG_DEFAULTS=" + ";".join(overlays), f"-DPROJECT_VER={expected}", "build"],
                    cwd=ESP, check=True)
     flags = set(config.read_text().splitlines())
+    check(("CONFIG_MUSE_CHARM_TAILNET=y" in flags) == tailnet, "Unexpected Tailscale profile")
+    if tailnet:
+        for flag in ("ML_PACKET_FILTER_ENFORCE", "ML_DERP_VERIFY_CERT", "ML_CTRL_TLS_VERIFY_CERT"):
+            check(f"CONFIG_{flag}=y" in flags, f"Missing {flag}")
+        for flag in ("ML_SUBNET_ROUTER", "ML_ENABLE_CONFIG_HTTPD", "ML_OTA_ROLLBACK", "ML_ENABLE_CELLULAR"):
+            check(f"CONFIG_{flag}=y" not in flags, f"Unexpected {flag}")
     for name in ("MUSE_CHARM_OTA", "MBEDTLS_HAVE_TIME_DATE", "SECURE_SIGNED_ON_UPDATE_NO_SECURE_BOOT"):
         check(f"CONFIG_{name}=y" in flags, f"Missing {name}")
     for name in ("MUSE_BENCH_IMAGE", "MUSE_GADGET_AUTOMATION", "MUSE_GADGET_TEST_BUILD", "MUSE_PAIR_CONFIRM_CONSOLE",
@@ -106,6 +135,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("profile", choices=("bench", "release", "check-tag"))
     parser.add_argument("--size", action="store_true")
+    parser.add_argument("--tailnet", action="store_true", help="isolated unsigned Tailscale experiment")
     args = parser.parse_args()
     profile = args.profile
     if args.size:
@@ -113,4 +143,4 @@ if __name__ == "__main__":
     elif profile == "check-tag":
         check_tag(os.environ["GITHUB_REF_NAME"], version("release"), sys.stdin)
     else:
-        build(profile)
+        build(profile, args.tailnet)

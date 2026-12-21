@@ -1,0 +1,16 @@
+#pragma once
+
+#include <stdbool.h>
+#include <stdint.h>
+
+typedef struct {
+    bool enabled;
+    const char *status;
+    uint32_t ip;
+    bool needs_login;
+} muse_tailnet_status_t;
+
+void muse_tailnet_enable(bool enabled);
+void muse_tailnet_status(muse_tailnet_status_t *out);
+void muse_tailnet_login_url(char url[256]);
+void muse_tailnet_forget(void);
