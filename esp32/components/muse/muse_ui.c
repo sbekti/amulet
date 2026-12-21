@@ -64,6 +64,7 @@
 #include "muse_input.h"
 #include "muse_chat.h"
 #include "muse_console.h"
+#include "muse_wireless.h"
 #include "muse_lang.h"
 #include "muse_link.h"
 #include "muse_mem.h"
@@ -3874,7 +3875,7 @@ void muse_ui_ambient_status(void)
     static const char *const LOOKS[] = { "none", "app", "clock", "home" };
     muse_dim_look_t look = muse_state_dim();
     const char *screen = look != MUSE_DIM_NONE ? "dim" : muse_state_asleep() ? "dark" : "lit";
-    printf("@ambient {\"screen\":\"%s\",\"look\":\"%s\",\"walk\":[%d,%d],\"brightness\":%d,\"min\":%d}\n",
+    muse_bench_printf("@ambient {\"screen\":\"%s\",\"look\":\"%s\",\"walk\":[%d,%d],\"brightness\":%d,\"min\":%d}\n",
            screen, LOOKS[look], s_walk_dx, s_walk_dy, s_brightness, muse_settings_brightness_min());
     fflush(stdout);
 }
@@ -4980,7 +4981,7 @@ static void blend_top_layer(lv_draw_buf_t *screen)
 
 /* Streams the screen over the USB cable as base64 RGB565 (bench testing; needs
  * LV_USE_SNAPSHOT, which devices/sdkconfig.muse-bench turns on). */
-static void send_snapshot(void)
+static void send_snapshot(bool (*write_line)(const void *, size_t))
 {
 #if LV_USE_SNAPSHOT
     lv_draw_buf_t *buf = lv_snapshot_take(lv_screen_active(), LV_COLOR_FORMAT_RGB565);
@@ -4991,7 +4992,7 @@ static void send_snapshot(void)
     enum { RAW = 144 };   /* lines must fit the driver's 256-byte TX ring */
     char hdr[48];
     int n = snprintf(hdr, sizeof(hdr), "\nSNAP BEGIN %d %d %d\n", (int)buf->header.w, (int)buf->header.h, RAW);
-    if (!muse_console_write(hdr, n)) {
+    if (!write_line(hdr, n)) {
         goto done;
     }
     static unsigned char b64[4 * RAW / 3 + 4];
@@ -5002,20 +5003,28 @@ static void send_snapshot(void)
             size_t chunk = left > RAW ? RAW : left, olen;
             mbedtls_base64_encode(b64, sizeof(b64), &olen, p, chunk);
             b64[olen++] = '\n';
-            if (!muse_console_write(b64, olen)) {
+            if (!write_line(b64, olen)) {
                 goto done;
             }
             p += chunk;
             left -= chunk;
         }
     }
-    muse_console_write("SNAP END\n", 9);
+    write_line("SNAP END\n", 9);
 done:
     lv_draw_buf_destroy(buf);
 #else
-    muse_console_write("\nSNAP OFF\n", 10);   /* so snap.py can say why */
+    write_line("\nSNAP OFF\n", 10);   /* so snap.py can say why */
 #endif
 }
+
+#if CONFIG_MUSE_CHARM_WIRELESS_BENCH
+void muse_ui_wireless_snapshot(const char *arg)
+{
+    (void)arg;
+    send_snapshot(muse_wireless_snapshot);
+}
+#endif
 
 void muse_ui_request_snapshot(void)
 {
@@ -5235,7 +5244,7 @@ static void frame_tick_body(void)
     update_control_hints(muse_state_mode(NULL));
     if (s_snapshot) {
         s_snapshot = false;
-        send_snapshot();
+        send_snapshot(muse_console_write);
     }
     image_sync();
 #if CONFIG_MUSE_BOARD_WXM_WG1200

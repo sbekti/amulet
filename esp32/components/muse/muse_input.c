@@ -25,6 +25,7 @@
 #include "muse_restart.h"
 #include "muse_wdt.h"
 #include "muse_input.h"
+#include "muse_wireless.h"
 #if !CONFIG_MUSE_UI_FREEINK
 #include "muse_touch.h"
 #include "muse_call_controls.h"
@@ -174,10 +175,13 @@ static int s_bench_hold_n;
 static portMUX_TYPE s_bench_mux = portMUX_INITIALIZER_UNLOCKED;
 /* Console lines from another task (the Nordic UART's !IN, muse_input_console_post),
  * run here on the input task: never on the NimBLE host, which must not wait
- * on the UI. A few lines deep; static, so no heap. Only musegadgets BLE
- * (mg_glue.c) posts any. */
+ * on the UI. The Wi-Fi bench also posts UI selectors here. */
 #define CONSOLE_POST_LINES 4
+#if CONFIG_MUSE_CHARM_WIRELESS_BENCH
+#define CONSOLE_POST_LEN 256
+#else
 #define CONSOLE_POST_LEN 48
+#endif
 #if CONFIG_MUSE_GADGET_BLE_AUDIO
 static StaticQueue_t s_post_q;
 static uint8_t s_post_buf[CONSOLE_POST_LINES * CONSOLE_POST_LEN];
@@ -1284,6 +1288,9 @@ static bool update_wifi_nap(TickType_t now, bool paused)
     }
     bool nap = paused && !muse_voice_notes_waiting()
                && (s_nap_now || (s_cpu_low && now - low_since >= pdMS_TO_TICKS(WIFI_NAP_MS)));
+#if CONFIG_MUSE_CHARM_WIRELESS_BENCH
+    if (muse_wireless_enabled()) nap = false;
+#endif
     if (nap != napping) {
         napping = nap;
         ESP_LOGI(TAG, "Wi-Fi %s", nap ? "napping" : "waking");
@@ -2252,7 +2259,7 @@ static void print_page(const char *arg)
     (void)arg;
     char page[48];
     muse_ui_page_name(page, sizeof(page));
-    printf("@page %s\n", page);
+    muse_bench_printf("@page %s\n", page);
     fflush(stdout);
 }
 
@@ -2265,7 +2272,7 @@ static void ui_tap(const char *selector)
         muse_touch_press(x, y, x, y, MUSE_TOUCH_TAP_MS);
         ESP_LOGI(BENCH_XY_TAG, "ui.tap at %d,%d", x, y);
     }
-    printf("@ui.tap {\"ok\":%s}\n", found ? "true" : "false");
+    muse_bench_printf("@ui.tap {\"ok\":%s}\n", found ? "true" : "false");
     fflush(stdout);
 }
 
@@ -2279,9 +2286,9 @@ static void ui_idle(const char *ms)
         until = now + (int64_t)atoi(ms) * 1000;
     }
     if (muse_ui_query_idle()) {
-        printf("@ui.idle {\"ms\":%d}\n", (int)((now - since) / 1000));
+        muse_bench_printf("@ui.idle {\"ms\":%d}\n", (int)((now - since) / 1000));
     } else if (now >= until) {
-        printf("@ui.idle {\"timeout\":true,\"animations\":%d,\"touch\":%s}\n", muse_ui_query_animations(),
+        muse_bench_printf("@ui.idle {\"timeout\":true,\"animations\":%d,\"touch\":%s}\n", muse_ui_query_animations(),
                muse_ui_query_touching() ? "true" : "false");
     } else {
         muse_ui_run_in_lvgl(ui_idle, "");   /* this frame's slot is free again: the next frame checks */
@@ -2294,7 +2301,7 @@ static void ui_idle(const char *ms)
 static void ui_post(void (*fn)(const char *), const char *arg)
 {
     if (!muse_ui_run_in_lvgl(fn, arg)) {
-        printf("@ui.busy\n");
+        muse_bench_printf("@ui.busy\n");
         fflush(stdout);
     }
 }
@@ -2532,7 +2539,7 @@ static bool console_command(char *line, bool whole)
     if (!strncmp(line, "ui.tap=", 7)) {
         muse_state_poke();
         if (bench_screen_off()) {
-            printf("@ui.tap {\"ok\":false,\"asleep\":true}\n");   /* a tap would only wake it: wake first */
+            muse_bench_printf("@ui.tap {\"ok\":false,\"asleep\":true}\n");   /* a tap would only wake it: wake first */
             fflush(stdout);
         } else {
             ui_post(ui_tap, line + 7);
@@ -2976,10 +2983,10 @@ static bool console_command(char *line, bool whole)
 #else
             const char *ble_only = "false";
 #endif
-            printf("@status {\"board\":\"%s\",\"chat\":%s,\"device\":%s,\"ble_only\":%s,\"replies\":%s%s}\n",
+            muse_bench_printf("@status {\"board\":\"%s\",\"chat\":%s,\"device\":%s,\"ble_only\":%s,\"replies\":%s%s}\n",
                    muse_board->name, CHAT_OVER_SERIAL, json, ble_only, replies, wake_word);
 #else
-            printf("@status {\"board\":\"%s\",\"chat\":%s,\"device\":%s%s}\n", muse_board->name,
+            muse_bench_printf("@status {\"board\":\"%s\",\"chat\":%s,\"device\":%s%s}\n", muse_board->name,
                    CHAT_OVER_SERIAL, json, wake_word);
 #endif
             fflush(stdout);
@@ -3027,7 +3034,7 @@ static bool console_command(char *line, bool whole)
         char *json = heap_caps_malloc(cap, MUSE_BIG_CAPS);
         if (json) {
             muse_battery_json(json, cap);
-            printf("@power %s\n", json);
+            muse_bench_printf("@power %s\n", json);
             free(json);
         }
         fflush(stdout);
@@ -3154,7 +3161,7 @@ static bool console_command(char *line, bool whole)
         set_asleep(false, "console");
         muse_state_poke();
         link_user("wake");   /* the screen lit by the bench, as by a user: link modes sleep -> ready */
-        printf("@wake\n");
+        muse_bench_printf("@wake\n");
         fflush(stdout);
         return true;
     }

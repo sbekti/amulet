@@ -166,6 +166,9 @@ endif()
 if(CONFIG_MUSE_CHARM_OTA)
     list(APPEND GADGET_SRCS "charm.c" "recovery.c")
 endif()
+if(CONFIG_MUSE_CHARM_WIRELESS_BENCH)
+    list(APPEND GADGET_SRCS "charm_wireless.c")
+endif()
 
 if(CONFIG_MUSE_ENABLED)
     list(APPEND GADGET_SRCS "muse_glue.c")
@@ -243,6 +246,7 @@ idf_component_register(
     SRCS ${GADGET_SRCS}
     INCLUDE_DIRS "."
     PRIV_INCLUDE_DIRS "../avatar"
+    PRIV_REQUIRES esp_ringbuf
     REQUIRES ${GADGET_REQUIRES}
 )
 

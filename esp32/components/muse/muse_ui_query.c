@@ -1,4 +1,5 @@
 #include "muse_ui_query.h"
+#include "muse_wireless.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -148,7 +149,7 @@ void muse_ui_query_print(const char *selector)
     cJSON_AddItemToObject(reply, "items", q.items);
     char *json = cJSON_PrintUnformatted(reply);
     if (json) {
-        printf("@ui %s\n", json);
+        muse_bench_printf("@ui %s\n", json);
         cJSON_free(json);
     }
     fflush(stdout);

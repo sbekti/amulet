@@ -34,6 +34,7 @@
 #include "muse_server_hosts.h"
 #if CONFIG_MUSE_CHARM_OTA
 #include "muse_charm_update.h"
+#include "muse_wireless.h"
 static char s_server[CHARM_SERVER_CAP];
 static bool s_custom;
 #endif
@@ -443,6 +444,9 @@ bool charm_set_server(bool enabled, const char *address)
                            !strncmp(address, "http://", 7) ? address + 7 : NULL;
         if (!host || !*host || *host == '/' || strpbrk(host, "@?# \t\r\n")) return false;
     }
+#if CONFIG_MUSE_CHARM_WIRELESS_BENCH
+    if (!enabled || strcmp(address, s_server)) muse_wireless_forget();
+#endif
     if (strcmp(address, s_server)) {
         if (nvs_set_str(s_nvs, "ota_server", address) != ESP_OK) return false;
         strcpy(s_server, address);
@@ -464,6 +468,9 @@ void muse_settings_set_developer(bool on)
         save_u8(MUSE_SETTINGS_KEY_DEVELOPER, 1);
     } else {
 #if CONFIG_MUSE_CHARM_OTA
+#if CONFIG_MUSE_CHARM_WIRELESS_BENCH
+        muse_wireless_forget();
+#endif
         s_custom = false;
         charm_forget_offer();
         erase_key("ota_custom");
@@ -963,6 +970,9 @@ void muse_settings_forget_owner(void)
         });
     }
     s.developer = false;
+#if CONFIG_MUSE_CHARM_WIRELESS_BENCH
+    muse_wireless_forget();
+#endif
     ESP_LOGI(TAG, "owner change: Muse server, VM, device token and Developer mode back to their defaults");
     if (s_lock) {
         notify(MUSE_SETTING_SERVER);

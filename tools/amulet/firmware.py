@@ -76,7 +76,8 @@ def build(profile):
     flags = set(config.read_text().splitlines())
     for name in ("MUSE_CHARM_OTA", "MBEDTLS_HAVE_TIME_DATE", "SECURE_SIGNED_ON_UPDATE_NO_SECURE_BOOT"):
         check(f"CONFIG_{name}=y" in flags, f"Missing {name}")
-    for name in ("MUSE_BENCH_IMAGE", "MUSE_GADGET_AUTOMATION", "MUSE_GADGET_TEST_BUILD", "MUSE_PAIR_CONFIRM_CONSOLE"):
+    for name in ("MUSE_BENCH_IMAGE", "MUSE_GADGET_AUTOMATION", "MUSE_GADGET_TEST_BUILD", "MUSE_PAIR_CONFIRM_CONSOLE",
+                 "MUSE_CHARM_WIRELESS_BENCH"):
         check((f"CONFIG_{name}=y" in flags) == bench, f"Unexpected {name}")
     check('CONFIG_GADGET_SDK_TOKEN=""' in flags and "CONFIG_HOMEHUB_DEV_BUILD=y" not in flags
           and "CONFIG_SECURE_BOOT_BUILD_SIGNED_BINARIES=y" not in flags, "Unsafe build profile")

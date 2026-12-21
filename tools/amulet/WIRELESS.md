@@ -1,0 +1,36 @@
+# Wireless bench
+
+Use a trusted computer and network. The paired computer can read the screen and logs and operate the UI.
+Treat the pairing key like a password. Keep it out of shell history, screenshots, chat and source control.
+Only the signed bench profile contains this service. A locked charm refuses debugging.
+
+1. Use `tools/amulet/amulet ota` and the [custom server update procedure](OTA.md) for the first bench
+   install. Keep the charm on Wi-Fi. Set Developer → Custom Update Server to the computer's IPv4 URL
+   (`http://HOST:8080`). The charm connects to that host on TCP 4556. Allow these ports only on the test LAN.
+2. Tap **Wireless Debugging** on the charm. In a private terminal run `tools/amulet/amulet wireless pair`
+   and enter the four groups of hexadecimal digits within two minutes. Spaces are optional.
+   The bridge uses Python 3.13+ with [OpenSSL PSK support](https://docs.python.org/3/library/ssl.html#ssl.SSLContext.set_psk_server_callback)
+   and [ESP-TLS](https://docs.espressif.com/projects/esp-idf/en/v6.0.3/esp32s3/api-reference/protocols/esp_tls.html).
+   After authentication the key lives in the charm's settings and in `~/.config/amulet/wireless.key`.
+3. Leave the bridge running. After Ctrl-C use `tools/amulet/amulet wireless start` to resume.
+   From a second terminal at the repo root use the commands below. Without `--wifi` the existing bench
+   commands still use USB. Lost connections close all local clients. Check state before repeating an action.
+
+```sh
+tools/amulet/amulet wireless status
+tools/amulet/amulet --wifi console '>status'
+tools/amulet/amulet --wifi console '>power'
+tools/amulet/amulet --wifi console '>wake'
+tools/amulet/amulet --wifi shot /tmp/charm.png
+tools/amulet/amulet --wifi log 10
+tools/amulet/amulet --wifi hil sound display ota
+```
+
+The remote console accepts diagnostics, wake, the auxiliary key, return to face, speaker restore and
+UI operations used by these tests. Direct USB setup, reset and recovery commands are unavailable.
+The bridge fans out replies to all local clients. Use one command driver at a time. Logs may drop under load.
+
+**End a session on the charm.** Tap **Forget Computer** or turn Developer off. Changing or disabling the
+custom server also revokes access. Stop the bridge and run `tools/amulet/amulet wireless forget` to remove
+the computer's copy. Stopping the bridge alone leaves the charm looking for it and interferes with power tests.
+Never attach USB to the charm while the PPK2 lead is connected. Follow the [fixture procedure](../../esp32/docs/power/ppk2.md).

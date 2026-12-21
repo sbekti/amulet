@@ -71,6 +71,7 @@
 #include "muse_charm_ui.h"
 #if CONFIG_MUSE_CHARM_OTA
 #include "muse_charm_update.h"
+#include "muse_wireless.h"
 #endif
 #include "network_proxy.h"
 #if CONFIG_MUSE_APP_VIEW
@@ -4198,6 +4199,29 @@ static void custom_server(lv_event_t *e)
 }
 #endif
 
+#if CONFIG_MUSE_CHARM_WIRELESS_BENCH
+static lv_obj_t *s_wireless_note;
+
+static void pair_computer(lv_event_t *e)
+{
+    (void)e;
+    muse_wireless_pair();
+}
+
+static void forget_computer(lv_event_t *e)
+{
+    (void)e;
+    muse_wireless_forget();
+}
+
+static void wireless_note(void)
+{
+    char text[120];
+    muse_wireless_note(text, sizeof(text));
+    set_text(s_wireless_note, text);
+}
+#endif
+
 static void build_dev_page(lv_obj_t *tile)
 {
     lv_obj_t *list;
@@ -4212,6 +4236,12 @@ static void build_dev_page(lv_obj_t *tile)
     lv_obj_set_hidden(s_address_row, !charm_server_enabled());
     s_server_note = note(list, "Enter the base URL without the filename.");
     lv_obj_set_hidden(s_server_note, !charm_server_enabled());
+#if CONFIG_MUSE_CHARM_WIRELESS_BENCH
+    button(list, "Wireless Debugging", COLOR_ACCENT, pair_computer, NULL);
+    s_wireless_note = note(list, "");
+    wireless_note();
+    button(list, "Forget Computer", COLOR_DANGER, forget_computer, NULL);
+#endif
 #endif
     s_dev_heap = dev_row(list, "Free Memory");
     s_dev_up = dev_row(list, "Uptime");
@@ -4240,7 +4270,9 @@ static void tick_dev(void)
     int64_t up = esp_timer_get_time() / 1000000;
     snprintf(buf, sizeof(buf), "%d h %02d min", (int)(up / 3600), (int)(up / 60 % 60));
     set_text(s_dev_up, buf);
-
+#if CONFIG_MUSE_CHARM_WIRELESS_BENCH
+    wireless_note();
+#endif
 }
 
 /* ---------- Developer > Tests > Vibration ---------- */

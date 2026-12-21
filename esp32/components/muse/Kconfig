@@ -678,6 +678,12 @@ menu "Muse"
         depends on SECURE_SIGNED_ON_UPDATE_NO_SECURE_BOOT && MUSE_GADGET_BLE_SMP
         default n
 
+    config MUSE_CHARM_WIRELESS_BENCH
+        bool "Amulet wireless debugging"
+        depends on MUSE_CHARM_OTA && MUSE_BENCH_IMAGE
+        default y
+        select ESP_TLS_PSK_VERIFICATION
+
     choice MUSE_UI_LANGUAGE
         prompt "Language of the screen's own text"
         depends on MUSE_ENABLED && !MUSE_UI_FREEINK
