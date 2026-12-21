@@ -1,5 +1,7 @@
 """Exercise the real TLS and local socket transports without a charm."""
 import asyncio
+import base64
+import json
 import os
 from pathlib import Path
 import ssl
@@ -9,13 +11,18 @@ from unittest.mock import patch
 
 import wireless
 
+CLI = Path(__file__).resolve().parents[1] / "amulet"
+VENV = Path(".local/share/amulet/venv")
+
 
 @unittest.skipUnless(getattr(ssl, "HAS_PSK", False), "requires Python 3.13+ and OpenSSL PSK")
 class WirelessTest(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.path = Path(tmp.name) / "console"
+        self.home = Path(tmp.name)
+        self.path = self.home / ".cache/amulet/wireless/console"
+        self.path.parent.mkdir(parents=True)
         self.keyfile = self.path.with_name("test.key")
         self.enterContext(patch.multiple(wireless, KEY=self.keyfile, WIRELESS_SOCKET=self.path))
         self.key = os.urandom(16)
@@ -40,6 +47,71 @@ class WirelessTest(unittest.IsolatedAsyncioTestCase):
             await self.connect(os.urandom(16))
         self.assertFalse(self.keyfile.exists())
         self.assertFalse(self.path.exists())
+
+    async def cli(self, *args):
+        return await asyncio.create_subprocess_exec(CLI, "--wifi", *args, stdout=asyncio.subprocess.PIPE,
+                                                    stderr=asyncio.subprocess.STDOUT,
+                                                    env=dict(os.environ, HOME=str(self.home), PYTHONDONTWRITEBYTECODE="1"))
+
+    async def test_full_size_snapshot_through_cli(self):
+        async with asyncio.timeout(10):
+            reader, board = await self.connect(self.key)
+            board.write(b"AMULET/1\n")
+            while not self.path.exists():
+                await asyncio.sleep(0)
+            path = self.home / "screen.png"
+            proc = await self.cli("shot", path)
+            self.assertEqual(await reader.readline(), b"p\n")
+            row = (base64.b64encode(bytes(144)) + b"\n") * 6 + base64.b64encode(bytes(96)) + b"\n"
+            board.write(b"SNAP BEGIN 480 480 144\n" + row * 480 + b"SNAP END\n")
+            out, _ = await proc.communicate()
+            self.assertEqual(proc.returncode, 0, out)
+            self.assertEqual(path.read_bytes()[16:24], (480).to_bytes(4) * 2)
+            board.close()
+            await board.wait_closed()
+
+    @unittest.skipUnless((Path.home() / VENV).is_dir(), "requires amulet setup")
+    async def test_sound_journey_over_wireless_cli(self):
+        (self.home / VENV).parent.mkdir(parents=True)
+        (self.home / VENV).symlink_to(Path.home() / VENV)
+        device = dict(volume=50, speaker=True, mic_gain=0, brightness=40, sleep=30)
+        async with asyncio.timeout(15):
+            reader, board = await self.connect(self.key)
+            board.write(b"AMULET/1\n")
+            while not self.path.exists():
+                await asyncio.sleep(0)
+            proc = await self.cli("hil", "sound")
+            done = asyncio.create_task(proc.communicate())
+            while not done.done():
+                line = asyncio.create_task(reader.readline())
+                await asyncio.wait([done, line], return_when=asyncio.FIRST_COMPLETED)
+                if done.done():
+                    line.cancel()
+                    break
+                word = line.result().decode().strip()
+                if word == ">status":
+                    reply = "@status " + json.dumps(dict(device=device))
+                elif word == ">wake":
+                    reply = "@wake"
+                elif word == ">page=face":
+                    reply = "mg.bench: page face"
+                elif word.startswith(">ui.idle="):
+                    reply = '@ui.idle {"ms":1}'
+                elif word.startswith(">press="):
+                    reply = "mg.bench: press 300 ms: pressed"
+                elif word.startswith(">ui?"):
+                    icon = "\ue050" if device["speaker"] else "\ue04f"
+                    reply = "@ui " + json.dumps(dict(w=480, h=480, items=[dict(text=icon)]))
+                elif word == ">ui.tap=name=quick.speaker":
+                    device["speaker"] = not device["speaker"]
+                    reply = '@ui.tap {"ok":true}'
+                else:
+                    self.fail(word)
+                board.write((reply + "\n").encode())
+            self.assertEqual(proc.returncode, 0, done.result()[0].decode())
+            self.assertTrue(device["speaker"])
+            board.close()
+            await board.wait_closed()
 
     async def test_forward_only_complete_lines_and_disconnect_on_link_loss(self):
         async with asyncio.timeout(5):

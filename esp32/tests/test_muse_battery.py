@@ -232,6 +232,14 @@ class BatteryTest(HarnessCase):
         self.assertEqual((read["rate10"], read["full_h"]), (-1, -1))   # under 10 minutes
         self.assertEqual((read["slept_pm"], read["busy_pm"]), (600, 100))
 
+    def test_wireless_window_preserves_the_running_meter(self) -> None:
+        binary = build_harness(Path(self.tmp.name) / "wireless", "CONFIG_MUSE_CHARM_WIRELESS_BENCH=1")
+        start, end, meter = self.run_harness(*self.MEASURE, "counters", "w 500000", "t 111000000",
+                                             "counters", "r", binary=binary)
+        self.assertEqual(start, [110 * S, 90 * S, 80 * S, 60 * S, 400])
+        self.assertEqual(end, [111 * S, 91 * S, 81 * S, 60 * S + 500000, 401])
+        self.assertEqual((meter["running"], meter["secs"], meter["sleeps"]), (1, 101, 401))
+
     def test_usb_ends_it(self) -> None:
         later = dump(500 * S, [("rtos0", "CPU_FREQ_MAX", 1, 400 * S)], {"CPU_MAX": (240, 400 * S)})
         stopped, kept = self.measure("p 1 99 4150", "j", "t 500000000", later, "s 0 0", "w 5000000",

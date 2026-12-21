@@ -28,6 +28,7 @@
  *   x                      muse_battery_reset()
  *   j [<cap>]              prints muse_battery_json(), into 2048 bytes or <cap>
  *   r                      prints muse_battery_read() as JSON
+ *   counters               absolute bench counters (wireless builds)
  *   k                      prints muse_battery_saved_json(), or null
  *   rtc                    prints the record in RTC memory now, as the next boot would find it
  *   save <file>            writes the RTC memory, for a later run to boot with
@@ -308,6 +309,12 @@ int main(void)
                 return 2;
             }
             puts(cap ? json : "");
+#if CONFIG_MUSE_CHARM_WIRELESS_BENCH
+        } else if (!strcmp(line, "counters")) {
+            muse_battery_counters_t c = muse_battery_counters();
+            printf("[%lld,%lld,%lld,%lld,%lu]\n", (long long)c.at_us, (long long)c.off_us,
+                   (long long)c.rest_us, (long long)c.slept_us, (unsigned long)c.sleeps);
+#endif
         } else if (!strcmp(line, "r")) {
             muse_battery_t m;
             muse_battery_read(&m);
