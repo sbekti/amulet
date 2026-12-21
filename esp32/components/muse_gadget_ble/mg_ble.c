@@ -1797,6 +1797,11 @@ void mg_ble_live_call(bool start)
     mg_unlock();
 }
 
+bool mg_ble_client_mic(void)
+{
+    return s_capture.requested;
+}
+
 bool mg_ble_live_call_offered(void)
 {
     return s_ready && s_platform.live_call;
@@ -6109,6 +6114,9 @@ void mg_ble_init(const mg_ble_platform_t *platform)
                                   * override on */
 #endif
         .live_call = s_platform.live_call != NULL,
+#if CONFIG_MUSE_GADGET_BLE_CALL_HANDS_FREE
+        .hands_free = true,
+#endif
         .recovery_mode = s_platform.recovery_mode,
         .recovery_reason = s_platform.recovery_reason,
         .recovery_flags = s_platform.recovery_flags,

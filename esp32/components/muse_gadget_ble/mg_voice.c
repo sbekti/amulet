@@ -58,6 +58,7 @@ static const char *TAG = "mg.voice";
 static mg_encoder_t *s_enc;
 static _Atomic(mg_route_t) s_route = MG_ROUTE_NONE;   /* the voice task writes it; any task reads it */
 static bool s_from_client;
+static bool s_call;   /* a hands-free call's capture: as long as the call */
 static int64_t s_start_us;
 static uint32_t s_start_ms;
 static uint64_t s_start_unix_ms;   /* a clip's wall-clock start (0: the clock isn't set) */
@@ -459,6 +460,7 @@ static bool begin(mg_route_t route, bool from_client)
 
     mg_lock();
     mg_proto_t *p = mg_proto_get();
+    s_call = from_client && mg_proto_in_call(p);
     const mg_settings_t *set = mg_proto_settings(p);
     /* Offline-note clips stay SBC at 16 kHz, whatever setting 7 says. A client's
      * start_mic brings its format; the user's own turns take settings 7, 13
@@ -547,7 +549,7 @@ bool mg_voice_audio(const int16_t *pcm, size_t frames)
     if (s_route == MG_ROUTE_NONE) {
         return false;
     }
-    if (esp_timer_get_time() - s_start_us > MG_MAX_UTTERANCE_S * 1000000LL) {
+    if (!s_call && esp_timer_get_time() - s_start_us > MG_MAX_UTTERANCE_S * 1000000LL) {
         return false;
     }
     while (frames) {

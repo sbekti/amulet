@@ -39,7 +39,9 @@ static void voice_logi(const char *fmt, ...)
 }
 #undef ESP_LOGI
 #define ESP_LOGI(tag, ...) ((void)(tag), voice_logi(__VA_ARGS__))
+#define CONFIG_MUSE_GADGET_BLE_LIVE_CALL CONFIG_MUSE_GADGET_BLE_AUDIO   /* the voice task's part of a call over BLE */
 #include "muse_voice.c"
+#undef CONFIG_MUSE_GADGET_BLE_LIVE_CALL
 #undef ESP_LOGI
 #define ESP_LOGI(...) ((void)0)
 #define TAG INPUT_TAG
@@ -724,9 +726,19 @@ bool mg_voice_begin(mg_route_t route, bool from_client) {
     if (mg_begins < 4) mg_turn_first_read[mg_begins] = frame;
     ++mg_begins; mg_begun = route; return true;
 }
-/* The mic ring is up while anything goes to the client, and down by the end. */
+static bool turn_on;
+/* Scenario 55: chunks that went up with the mic open, before Muse's reply (frames 10-99), in it, while a talk hold
+ * interrupts it, once let go, and after it. */
+static int open_frames[5];
+static bool turn_heard_silence;   /* a chunk went up silent during the hold's turn */
+/* The mic ring is up while the mic goes to the client, off while silence stands in for it, and down by the end. */
 bool mg_voice_audio(const int16_t *pcm, size_t frames) {
-    (void)pcm; assert(muse_mic_ring_on()); mg_frames += (int)frames;
+    bool open = pcm[0] != 0;
+    assert(muse_mic_ring_on() == open); mg_frames += (int)frames;
+    if (scenario == 55) {
+        if (open) ++open_frames[frame < 10 ? 0 : frame >= 100 ? 4 : turn_on ? 2 : frame < 50 ? 1 : 3];
+        turn_heard_silence |= turn_on && !open;
+    }
     return !(mg_audio_fail_at && frame >= mg_audio_fail_at);
 }
 bool mg_ble_haptic_talk_cue(uint16_t ms) { (void)ms; return false; }   /* no haptics core: the board buzzes */
@@ -754,7 +766,7 @@ bool mg_voice_turn_queued(void) { return false; }
  * a read while it plays, i.e. neither the touch-down's pause nor a turn
  * holds it. The pause and the turn's claim are timed on the fake clock.
  */
-static bool reply_on, barge_on, turn_on;
+static bool reply_on, barge_on;
 static long reply_pos;                       /* the next reply sample the speaker plays */
 static long reply_pos_at_pause = -1;
 static int64_t barge_on_us = -1, barge_off_us = -1, claim_us = -1;
@@ -777,7 +789,17 @@ static bool client_playing;   /* a client's stream_audio open on the speaker */
 static bool client_audible;   /* ...and audio in it playing (mg_play_audible); unset: the same as open */
 static bool audible_set;
 bool mg_voice_playing(void) { return client_playing; }
-bool mg_voice_audible(void) { return audible_set ? client_audible : client_playing; }
+bool mg_voice_audible(void) {
+    if (scenario == 55) return frame >= 10 && frame < 100;
+    return audible_set ? client_audible : client_playing;
+}
+static bool call_on_screen;
+bool muse_call_active(void) { return call_on_screen; }
+bool muse_call_ended_within(int ms) { (void)ms; return false; }
+muse_call_phase_t muse_call_phase(int *live_s) { (void)live_s; return call_on_screen ? MUSE_CALL_LIVE : MUSE_CALL_NONE; }
+bool muse_subs_band_holds(void) { return false; }
+void muse_subs_talk_press(void) {}
+void muse_subs_talk_pause(bool on) { (void)on; }
 bool mg_voice_client_reports_state(void) { return true; }
 bool mg_voice_client_linked(void) { return client_ready || client_linked; }
 static bool set_up = true;   /* a device token stored */
@@ -1452,6 +1474,17 @@ int main(int argc,char **argv) {
         client_audible = true;                            /* the next reply */
         face_update();
         assert(mode == MUSE_MODE_SPEAKING && muse_voice_reply_holds_panel());
+        return 0;
+    }
+    if (scenario==55) {
+        client_ready = true; call_on_screen = true;
+        reply_on = true;
+        mg_audio_fail_at = 120;   /* the call ends */
+        down_at_frame = 50; down_up_after = 30;
+        mg_turn(MG_ROUTE_BLE, true, false, false);
+        assert(claims == 1 && !turn_heard_silence && gestures_down == 0);
+        assert(open_frames[0] && !open_frames[1] && open_frames[2] && !open_frames[3] && open_frames[4]);
+        assert(mode != MUSE_MODE_LISTENING);
         return 0;
     }
     if (scenario==44 || scenario==45) {

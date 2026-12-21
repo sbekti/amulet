@@ -50,6 +50,7 @@
 #include "muse_home.h"
 #include "muse_swipe.h"
 #include "muse_icons.h"
+#include "muse_input.h"
 #include "muse_menu.h"
 #include "muse_passcode.h"
 #include "muse_settings.h"
@@ -68,6 +69,7 @@ static const char *XY_TAG = "muse_touch";
 
 #define CONTROLS_SHOW_US MUSE_CALL_CONTROLS_SHOW_US   /* the controls hide this long after the last touch */
 #define HINT_SHOW_US (5 * 1000000LL)           /* the hint stays this long once the call is live */
+#define OPEN_MIC_US (3 * 1000000LL)            /* the phone opens a hands-free call's mic within this of live */
 /* A live call whose phone never sends a picture: the calling screen gives way
  * to the face after this long, so "Calling…" doesn't stand over a call that's
  * up (video builds only; without video the face is the call's picture). */
@@ -322,6 +324,9 @@ static void start_call(const char *why, const char *by, const char *detail)
     /* Who started it, for the call timeline's summary (mg.lct by=): menu, console, key, or the touch
      * that did it, touch(x,y,hold). */
     mg_lct_begin_by(by);
+    if (!strncmp(why, "touch", 5) && muse_touch_real()) {
+        muse_input_press(MUSE_PRESS_PANEL);   /* a finger's press may open the call's mic (hands-free) */
+    }
     call_store_unproven(false);   /* the gadget's own call is the owner's: no mark left from a refused unproven one */
     set_phase(MUSE_CALL_ASKED);
     muse_state_poke();
@@ -748,7 +753,7 @@ static void show_controls(void)
     s_controls_until_us = now + CONTROLS_SHOW_US;
     if (!s_hinted && call_phase() == MUSE_CALL_LIVE && !s_calling_up) {   /* the calling screen has no hint */
         s_hinted = true;   /* how to use them, the first time in a call */
-        s_hint_text = NULL;
+        s_hint_text = mg_ble_client_mic() ? "Just talk " LV_SYMBOL_BULLET " hold to interrupt" : NULL;
         s_hint_until_us = now + HINT_SHOW_US;
         s_controls_until_us = s_hint_until_us;
     }
@@ -2225,6 +2230,12 @@ bool muse_call_tick(void)
         s_calling_up = calling;
     }
 
+#if CONFIG_MUSE_GADGET_BLE_CALL_HANDS_FREE
+    if (phase == MUSE_CALL_LIVE && !s_hinted && !calling && now_us() - s_live_us >= OPEN_MIC_US &&
+        !mg_ble_client_mic()) {
+        show_controls();   /* the phone left the mic to the talk key: the hint says so */
+    }
+#endif
     ctl_sync();
 
     /* The pill only once the call is live on the face (no video, or a phone

@@ -24,6 +24,8 @@ CONFIG_MUSE_GADGET_BLE_AUDIO=y
 # The app tasks' stacks in PSRAM, for Wi-Fi, BLE audio and the Muse session together
 # (the static buffers already are, above).
 CONFIG_MUSE_STACKS_IN_PSRAM=y
+# A Live call as on a speakerphone: no holding to talk.
+CONFIG_MUSE_GADGET_BLE_CALL_HANDS_FREE=y
 # Both watchdogs and the boot guard (a crash loop ends in SAFE mode), as on every BLE
 # gadget profile.
 CONFIG_ESP_INT_WDT=y

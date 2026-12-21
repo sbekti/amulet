@@ -335,6 +335,17 @@ menu "Muse Gadget BLE audio (musegadgets protocol)"
             there). Elsewhere it's compiled out: no Call disc on the home,
             no menu row.
 
+    config MUSE_GADGET_BLE_CALL_HANDS_FREE
+        bool "Hands-free Live call"
+        depends on MUSE_GADGET_BLE_LIVE_CALL
+        default n
+        help
+            The client opens the mic for the whole call, and you take turns
+            with the Muse: its voice on the speaker goes up as silence, so it
+            never hears itself, and a talk hold interrupts it. A call that
+            no press on the gadget started stays push-to-talk. Off, every
+            call is push-to-talk.
+
     config MUSE_CALL_AT_BOOT
         string "Bench: a timed call armed at boot (DELAY_S,LEN_S)"
         depends on MUSE_GADGET_BLE_LIVE_CALL

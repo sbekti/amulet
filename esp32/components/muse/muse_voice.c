@@ -2701,6 +2701,35 @@ static bool postroll_cut_by_press(void)
     return false;
 }
 
+static void claim_audio(bool claim);
+static void claim_turn(void);
+
+/* The talk key while a call's mic is open: a hold interrupts Muse until it's let go, a tap does nothing.
+ * Returns whether it's held. */
+static bool call_talk_held(bool held)
+{
+    muse_input_event_t ev;
+    while (xQueueReceive(s_queue, &ev, 0) == pdTRUE) {
+        muse_state_poke();
+        muse_input_clear_call_pending(ev.mark);
+        if (ev.epoch != muse_input_call_epoch()) {
+            continue;
+        }
+        if (ev.type == MUSE_PTT_UP && held) {
+            held = false;
+            claim_audio(false);
+        } else if (ev.type == MUSE_PTT_DOWN) {
+            note_press(&ev);
+            s_barge_owed = true;
+            held = hold_gate(true);
+            if (held) {
+                claim_turn();
+            }
+        }
+    }
+    return held;
+}
+
 static void mg_turn(mg_route_t route, bool from_client, bool barge_in, bool wake)
 {
     (void)wake;   /* a waking press passed the hold threshold too */
@@ -2709,6 +2738,8 @@ static void mg_turn(mg_route_t route, bool from_client, bool barge_in, bool wake
      * speech): no listening face, no own turn, no turn face after it (the call screen has the display; nothing
      * is left latched once the hold and the call end). */
     bool in_call = call_on();
+    bool open_mic = from_client && in_call;   /* a hands-free call's, until it ends */
+    bool talk_held = false;
     /* A press's turn keeps the panel lit until it's done; a client's
      * start_mic is the phone's turn, but its capture wakes a dark panel:
      * the ring shows whenever the mic captures for the app. */
@@ -2754,7 +2785,14 @@ static void mg_turn(mg_route_t route, bool from_client, bool barge_in, bool wake
             break;
         }
         s_chunk_us = esp_timer_get_time();   /* muse_voice_capture_stalled */
-        muse_state_set_level(muse_audio_level(s_chunk, MUSE_AUDIO_CHUNK));
+        /* Taking turns: while Muse is audible, silence goes up, or it would hear itself. */
+        bool shut = open_mic && !talk_held && mg_voice_audible();
+        muse_mic_ring_set(!shut);
+        if (shut) {
+            memset(s_chunk, 0, sizeof(s_chunk));
+        } else {
+            muse_state_set_level(muse_audio_level(s_chunk, MUSE_AUDIO_CHUNK));
+        }
         held += MUSE_AUDIO_CHUNK;
         if (!mg_voice_audio(s_chunk, MUSE_AUDIO_CHUNK)) {
             break;   /* the client went, stopped it, or the queue's full */
@@ -2774,6 +2812,9 @@ static void mg_turn(mg_route_t route, bool from_client, bool barge_in, bool wake
                          (unsigned)((held + BLE_POSTROLL_FRAMES - stop_at) * 1000 / MUSE_AUDIO_RATE));
                 break;
             }
+        } else if (open_mic) {
+            face_update();
+            talk_held = call_talk_held(talk_held);
         } else {
             got_event(MUSE_PTT_UP);   /* presses during client capture only go as gestures */
         }

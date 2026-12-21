@@ -666,6 +666,15 @@ the gadget starts it, ends it and shows it.
   plays (`muse_video_set_overlay()`; LVGL is paused then, so the level bar
   is drawn at the current volume each frame and the touch controller is
   read directly, every 10 ms on the input task).
+- **Hands-free** (`CONFIG_MUSE_GADGET_BLE_CALL_HANDS_FREE`, off by default,
+  on for Amulet): the features line becomes `10 FE 85 01 02`, and the
+  client's start_mic at live opens the mic until the call ends. The press
+  that started the call grants it however long the phone takes to connect; a
+  call no press started stays push-to-talk. You take turns: while the Muse is
+  audible (`mg_voice_audible`) silence goes up and the ring is off, so it
+  never hears itself. A talk hold flushes its reply and opens the mic until
+  the lift. 3 s into a call whose client hasn't opened the mic, the controls
+  come up with "Hold to talk".
 - **Ending:** End call, Live call again, or `>call=0` on the console sends
   `[live_call, end]` and clears the call at once.
 - **Volume:** − / + step a sixteenth; so does a vertical swipe anywhere,

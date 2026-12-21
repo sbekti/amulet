@@ -642,6 +642,11 @@ class StopWatchPTT(unittest.TestCase):
         self.run_case('voice', 51, ble=1)
         self.run_case('voice', 51, realtime=0, ble=1)
 
+    def test_a_calls_open_mic_takes_turns_with_muse(self):
+        # Muse's voice on the speaker goes up as silence, with the ring off; a talk hold interrupts it.
+        self.run_case('voice', 55, ble=1)
+        self.run_case('voice', 55, realtime=0, ble=1)
+
     def test_client_capture_waits_for_the_codecs_to_open(self):
         # The StopWatch on battery: a start_mic right after a wake, while the codecs are still opening,
         # must not end at the first closed read with nothing sent.
