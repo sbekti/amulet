@@ -8,11 +8,24 @@ import unittest
 from unittest.mock import Mock, patch
 from http.server import ThreadingHTTPServer
 
-from firmware import ASSET, ESP, check_tag, validate
+from firmware import ASSET, ESP, check_tag, check_tailnet, validate
 from serve import FirmwareHandler, install
 
 
 class FirmwareTest(unittest.TestCase):
+    def test_tailnet_rejects_debug_logging_and_insecure_configuration(self):
+        required = {"CONFIG_ML_CTRL_TLS=y", "CONFIG_ML_CTRL_TLS_VERIFY_CERT=y",
+                    "CONFIG_ML_PACKET_FILTER_ENFORCE=y", "CONFIG_ML_DERP_VERIFY_CERT=y",
+                    'CONFIG_ML_CTRL_HOST="controlplane.tailscale.com"', "CONFIG_LOG_MAXIMUM_LEVEL=3"}
+        check_tailnet(required)
+        for flag in required:
+            with self.subTest(flag=flag), self.assertRaises(SystemExit):
+                check_tailnet(required - {flag})
+        with self.assertRaises(SystemExit):
+            check_tailnet(required - {"CONFIG_LOG_MAXIMUM_LEVEL=3"} | {"CONFIG_LOG_MAXIMUM_LEVEL=4"})
+        with self.assertRaises(SystemExit):
+            check_tailnet(required | {"CONFIG_ML_SUBNET_ROUTER=y"})
+
     @patch("serve.time.sleep")
     def test_wireless_install_requires_confirmed_identity_after_lost_reply(self, sleep):
         image = bytes(range(256))

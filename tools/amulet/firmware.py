@@ -88,6 +88,17 @@ def microlink(target):
     return source / "components" / "microlink"
 
 
+def check_tailnet(flags):
+    for flag in ("ML_PACKET_FILTER_ENFORCE", "ML_DERP_VERIFY_CERT", "ML_CTRL_TLS", "ML_CTRL_TLS_VERIFY_CERT"):
+        check(f"CONFIG_{flag}=y" in flags, f"Missing {flag}")
+    for flag in ("ML_SUBNET_ROUTER", "ML_ENABLE_CONFIG_HTTPD", "ML_OTA_ROLLBACK", "ML_ENABLE_CELLULAR"):
+        check(f"CONFIG_{flag}=y" not in flags, f"Unexpected {flag}")
+    check('CONFIG_ML_CTRL_HOST="controlplane.tailscale.com"' in flags, "Unexpected control server")
+    # MicroLink's coordinator prints the sign-in URL at debug level.
+    check(any(f"CONFIG_LOG_MAXIMUM_LEVEL={level}" in flags for level in range(4)),
+          "Debug logging can expose the Tailscale sign-in URL")
+
+
 def build(profile, tailnet=False):
     bench = profile == "bench"
     target = ESP / ("build-amulet-" + profile + ("-tailnet" if tailnet else ""))
@@ -113,10 +124,7 @@ def build(profile, tailnet=False):
     flags = set(config.read_text().splitlines())
     check(("CONFIG_MUSE_CHARM_TAILNET=y" in flags) == tailnet, "Unexpected Tailscale profile")
     if tailnet:
-        for flag in ("ML_PACKET_FILTER_ENFORCE", "ML_DERP_VERIFY_CERT", "ML_CTRL_TLS_VERIFY_CERT"):
-            check(f"CONFIG_{flag}=y" in flags, f"Missing {flag}")
-        for flag in ("ML_SUBNET_ROUTER", "ML_ENABLE_CONFIG_HTTPD", "ML_OTA_ROLLBACK", "ML_ENABLE_CELLULAR"):
-            check(f"CONFIG_{flag}=y" not in flags, f"Unexpected {flag}")
+        check_tailnet(flags)
     for name in ("MUSE_CHARM_OTA", "MBEDTLS_HAVE_TIME_DATE", "SECURE_SIGNED_ON_UPDATE_NO_SECURE_BOOT"):
         check(f"CONFIG_{name}=y" in flags, f"Missing {name}")
     for name in ("MUSE_BENCH_IMAGE", "MUSE_GADGET_AUTOMATION", "MUSE_GADGET_TEST_BUILD", "MUSE_PAIR_CONFIRM_CONSOLE",
