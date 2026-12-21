@@ -28,6 +28,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/queue.h"
+#include "freertos/idf_additions.h"
 #include "lwip/netif.h"
 #include "lwip/netifapi.h"
 #include "lwip/pbuf.h"
@@ -41,22 +42,12 @@
 static const char *TAG = "link.tun";
 
 #define TUNNEL_MTU 1280
-// Outbound queue depth. With pre-allocated PSRAM slots this is a permanent
-// reservation of DEPTH * TX_SLOT_SIZE bytes — but it lives in PSRAM so it
-// doesn't compete with internal SRAM that WiFi / lwIP / mbedtls need.
-// 128 * 1500 = 192 KB in PSRAM (8 MB available). Sized to absorb a
-// full TCP-window worth of packets plus end-of-burst tail. On targets
-// without PSRAM (e.g. ESP32-C5 DevKit) drop to 32 slots = 48 KB so we
-// don't starve internal SRAM.
+// Absorb a TCP window plus its burst tail. Without PSRAM leave room for TLS.
 #if CONFIG_SPIRAM
 #define TX_QUEUE_DEPTH 128
 #else
-// Without PSRAM these slots eat internal SRAM that mbedtls / WiFi need.
-// 16 * 1500 = 24 KB. Below this the burst tail starts dropping packets,
-// but better that than starving the TLS handshake.
 #define TX_QUEUE_DEPTH 16
 #endif
-#define TX_SLOT_SIZE   1500
 #define TX_TASK_STACK  4096
 #define TX_TASK_PRIO   5
 
@@ -81,7 +72,7 @@ static struct netif s_netif;
 static bool s_started = false;
 static QueueHandle_t s_tx_queue = NULL;       // tx_item_t* (filled work)
 static QueueHandle_t s_tx_free_queue = NULL;  // tx_item_t* (free pool)
-static tx_item_t s_tx_slots[TX_QUEUE_DEPTH];
+EXT_RAM_BSS_ATTR static tx_item_t s_tx_slots[TX_QUEUE_DEPTH];
 static TaskHandle_t s_tx_task = NULL;
 typedef struct {
     _Atomic uint32_t rx_pkts;
@@ -141,7 +132,7 @@ static void tx_task(void *arg) {
 
             if (!batch) break;
             if (batch_count >= BATCH_MAX_PACKETS) break;
-            if (batch_len > (cap - TX_SLOT_SIZE - 2)) break;
+            if (batch_len + 2 + TUNNEL_MTU > cap) break;
 
             // Time-bounded wait for the next packet. 0 ticks = pure peek,
             // 1 tick = wait at least one scheduler tick. Stop coalescing
@@ -276,6 +267,14 @@ static void on_tunnel_packet(const uint8_t *data, size_t len) {
     }
 }
 
+static QueueHandle_t tx_queue_create(void) {
+#if CONFIG_MUSE_STATIC_BUFFERS_IN_PSRAM
+    QueueHandle_t queue = xQueueCreateWithCaps(TX_QUEUE_DEPTH, sizeof(tx_item_t *), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (queue) return queue;
+#endif
+    return xQueueCreate(TX_QUEUE_DEPTH, sizeof(tx_item_t *));
+}
+
 bool tunnel_netif_start(const ip4_addr_t *ip,
                         const ip4_addr_t *netmask,
                         const ip4_addr_t *gw) {
@@ -286,25 +285,21 @@ bool tunnel_netif_start(const ip4_addr_t *ip,
     // Both queues store pointers into s_tx_slots[]. The free queue starts
     // full and the work queue starts empty; items shuttle between them.
     if (!s_tx_queue) {
-        s_tx_queue = xQueueCreate(TX_QUEUE_DEPTH, sizeof(tx_item_t *));
+        s_tx_queue = tx_queue_create();
     }
     if (!s_tx_free_queue) {
-        s_tx_free_queue = xQueueCreate(TX_QUEUE_DEPTH, sizeof(tx_item_t *));
+        s_tx_free_queue = tx_queue_create();
     }
     if (!s_tx_queue || !s_tx_free_queue) {
         ESP_LOGE(TAG, "xQueueCreate failed");
         return false;
     }
-    // Pre-allocate every slot once. Total cost: TX_QUEUE_DEPTH * TX_SLOT_SIZE
-    // bytes (~96 KB at 64*1500). Allocate from PSRAM so we don't eat into
-    // internal SRAM that WiFi / lwIP / mbedtls need; falls back to internal
-    // SRAM if no PSRAM is configured.
+    // tunnel_output rejects larger packets. Batch framing is stored separately.
     for (int i = 0; i < TX_QUEUE_DEPTH; i++) {
         if (s_tx_slots[i].buf) continue;
-        s_tx_slots[i].buf = heap_caps_malloc(TX_SLOT_SIZE,
-                                             MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+        s_tx_slots[i].buf = heap_caps_malloc(TUNNEL_MTU, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
         if (!s_tx_slots[i].buf) {
-            s_tx_slots[i].buf = malloc(TX_SLOT_SIZE);  // no-PSRAM fallback
+            s_tx_slots[i].buf = malloc(TUNNEL_MTU);
         }
         s_tx_slots[i].len = 0;
         if (!s_tx_slots[i].buf) {
