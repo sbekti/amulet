@@ -256,6 +256,9 @@ static volatile int64_t s_banner_until_us;
  * it, for the call timeline's summary (mg.lct end=). */
 static void finish(const char *banner, int ms, const char *why)
 {
+    if (!muse_call_unproven()) {
+        muse_state_poke();   /* the call held the screen: its banner shows, then the usual timeout */
+    }
     set_phase(MUSE_CALL_NONE);
     mg_lct_end_why(why);
 #if CONFIG_MUSE_VIDEO

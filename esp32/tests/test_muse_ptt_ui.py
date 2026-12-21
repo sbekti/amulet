@@ -161,13 +161,18 @@ class StopWatchPTT(unittest.TestCase):
                                                             capture_output=True, text=True)
                 cls.binaries[(kind, board, realtime) + ((1,) if ble else ())] = out
                 if kind == 'input' and (board, realtime) == (1, 1):
-                    # The same input, a test image (MUSE_NO_PERSON): injected input takes every person gate.
-                    tb = stage / 'input_tb'
-                    result = subprocess.run([*command, '-DCONFIG_MUSE_GADGET_TEST_BUILD=1', '-lm', '-o', str(tb)],
-                                            capture_output=True, text=True)
-                    if result.returncode:
-                        raise AssertionError(result.stdout + result.stderr)
-                    cls.binaries[('input_tb', board, realtime)] = tb
+                    # The same input as a test image (MUSE_NO_PERSON: injected input takes every person gate), and
+                    # with Live call.
+                    for name, flags in (('input_tb', ['-DCONFIG_MUSE_GADGET_TEST_BUILD=1']),
+                                        ('input_call', ['-DCONFIG_MUSE_GADGET_BLE_LIVE_CALL=1',
+                                                        '-I', str(ROOT.parent / 'protocols'),
+                                                        '-I', str(ROOT / 'components/muse_vstream/include')])):
+                        variant = stage / name
+                        result = subprocess.run([*command, *flags, '-lm', '-o', str(variant)],
+                                                capture_output=True, text=True)
+                        if result.returncode:
+                            raise AssertionError(result.stdout + result.stderr)
+                        cls.binaries[(name, board, realtime)] = variant
 
     def run_case(self, kind, scenario, board=1, realtime=1, ble=0):
         key = (kind, board, realtime) + ((1,) if ble else ())
@@ -592,6 +597,9 @@ class StopWatchPTT(unittest.TestCase):
     def test_active_call_prevents_auto_sleep(self):
         # And on USB the screen times out as on battery (no keep-alive).
         self.run_case('input', 9)
+
+    def test_a_live_call_holds_the_screen_and_dims_only_on_battery(self):
+        self.run_case('input_call', 33)
 
     def test_sleep_when_charged(self):
         # USB/battery x charged/not x Always/Never, a held lit screen,

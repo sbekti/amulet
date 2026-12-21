@@ -60,6 +60,14 @@ bool muse_state_caption_is_owned(void) { return false; }
 bool muse_state_hint_pending(void) { return false; }
 bool muse_state_caption(char *p,size_t n,uint32_t *v) { (void)v; snprintf(p,n,"%s",caption); return true; }
 bool muse_voice_in_call(void) { return call; }
+#if CONFIG_MUSE_GADGET_BLE_LIVE_CALL
+static bool owner_call;
+bool muse_call_owner_active(void) { return owner_call; }
+int muse_call_volume(void) { return 50; }
+void muse_call_volume_key(int steps) { (void)steps; }
+void muse_call_poll(void) {}
+void muse_subs_talk_pause(bool on) { (void)on; }
+#endif
 bool muse_voice_ptt_enabled(void) { return CONFIG_MUSE_BOARD_M5STACK_STOPWATCH && CONFIG_MUSE_REALTIME_VOICE && !notes_mode; }
 bool muse_voice_resting(void) { return false; }
 static int talk_releases;
@@ -446,6 +454,21 @@ int main(int argc,char **argv) {
         /* Locked: "Unlock to Call" on a woken screen, as a call press, and nothing asked. */
         queue_full=false; locked=true; asleep=true;
         assert(!muse_input_call() && queue.n==1 && keypads==1 && !asleep);
+#if CONFIG_MUSE_GADGET_BLE_LIVE_CALL
+    } else if(scenario==33) {
+        /* The owner's live call holds the screen until the hang-up, its mic open or not: dimming at the
+         * timeout on battery (what check_sleep returns), at full brightness on USB. */
+        for(int ring=0;ring<2;ring++) {
+            muse_mic_ring_set(ring); owner_call=true; asleep=false;
+            on_battery=true; assert(check_sleep()==120 && !asleep);
+            on_battery=false; assert(check_sleep()==0 && !asleep);
+        }
+        /* The reply's words don't end the dimming; outside a call they keep the screen lit. */
+        pokes=0; muse_input_keep_lit("subtitles"); assert(!pokes);
+        muse_mic_ring_set(false); on_battery=true; owner_call=false;
+        muse_input_keep_lit("subtitles"); assert(pokes==1);
+        check_sleep(); assert(asleep);
+#endif
     } else {
         fprintf(stderr, "unknown input scenario %d\n", scenario);
         return 2;

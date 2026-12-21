@@ -1052,7 +1052,7 @@ static void watcher_buttons(unsigned ev)
 }
 #endif
 
-/* Return the active timeout only while idle can turn the panel off. */
+/* Return the active timeout only while idle can dim the panel or turn it off. */
 static int check_sleep(void)
 {
     muse_ble_status_t ble;
@@ -1065,6 +1065,10 @@ static int check_sleep(void)
         return 0;
     }
     if (muse_voice_in_call()) return 0;
+#if CONFIG_MUSE_GADGET_BLE_LIVE_CALL
+    /* The owner's Live call holds the screen until the hang-up; on battery it dims at the timeout. */
+    if (muse_call_owner_active()) return muse_state_on_battery() ? muse_settings_sleep_s() : 0;
+#endif
     /* On USB the screen times out as on battery (no
      * USB keep-alive); only Sleep when charged: Never holds a lit
      * one, below. The mic captures for someone: the ring stays in sight. */
@@ -3670,6 +3674,9 @@ bool muse_input_call(void)
 void muse_input_keep_lit(const char *why)
 {
     (void)why;
+#if CONFIG_MUSE_GADGET_BLE_LIVE_CALL
+    if (muse_call_owner_active()) return;   /* the call holds it (check_sleep), dimmed or not */
+#endif
     if (!muse_state_asleep()) {
         muse_state_poke();
     }
