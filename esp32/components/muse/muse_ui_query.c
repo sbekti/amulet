@@ -1,5 +1,8 @@
 #include "muse_ui_query.h"
 #include "muse_wireless.h"
+#if CONFIG_MUSE_CHARM_WIRELESS_BENCH
+#include "muse_settings_ui.h"
+#endif
 
 #include <stdio.h>
 #include <string.h>
@@ -120,6 +123,9 @@ static bool walk(query_t *q, lv_obj_t *obj)
 
 static void run(query_t *q, const char *selector)
 {
+#if CONFIG_MUSE_CHARM_WIRELESS_BENCH
+    if (muse_settings_private_screen()) return;
+#endif
     if (!strncmp(selector, "text=", 5)) {
         q->text = selector + 5;
     } else if (!strncmp(selector, "name=", 5)) {

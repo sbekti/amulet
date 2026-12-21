@@ -48,6 +48,7 @@ static const char *s_error;
 enum profile { DEBUGGING, IDLE, WIFI_ON, WIFI_NAP };
 static const char *const profiles[] = { "debug", "idle", "wifi-on", "wifi-nap" };
 static _Atomic enum profile s_profile;
+static atomic_uint s_retrieve_until_s;
 static struct {
     char id[17];
     enum profile profile;
@@ -60,7 +61,8 @@ static struct {
 bool muse_wireless_nap(bool normal)
 {
     enum profile profile = s_profile;
-    if (!s_enabled || profile == IDLE || profile == DEBUGGING) return normal;
+    if (!s_enabled || profile == IDLE) return normal;
+    if (profile == DEBUGGING) return normal && esp_timer_get_time() / 1000000 >= s_retrieve_until_s;
     return profile == WIFI_NAP;
 }
 
@@ -197,6 +199,8 @@ static void measure(void)
     s_run.end = muse_battery_counters();
     s_run.wifi_end_us = wifi_mgr_connected_at_us();
     s_run.valid &= idle_on_battery() && s_enabled;
+    /* Match the host's reconnect deadline. No radio demand during the measured window. */
+    s_retrieve_until_s = esp_timer_get_time() / 1000000 + 90;
     s_profile = DEBUGGING;
 }
 
@@ -358,6 +362,7 @@ static void stop(void)
     s_enabled = false;
     s_generation++;
     s_deadline = 0;
+    s_retrieve_until_s = 0;
     memset(s_key, 0, sizeof(s_key));
 }
 
@@ -529,14 +534,15 @@ void muse_wireless_forget(void)
     xSemaphoreGive(s_lock);
 }
 
-void muse_wireless_note(char *out, size_t len)
+bool muse_wireless_note(char *out, size_t len)
 {
     if (!s_lock) {
         strlcpy(out, "Wireless debugging unavailable.", len);
-        return;
+        return false;
     }
     xSemaphoreTake(s_lock, portMAX_DELAY);
-    if (s_deadline) {
+    bool pairing = s_deadline != 0;
+    if (pairing) {
         char key[33];
         hex(key, s_key, sizeof(s_key));
         struct in_addr addr = { .s_addr = station_ip() };
@@ -549,4 +555,5 @@ void muse_wireless_note(char *out, size_t len)
                 "Connect to Wi-Fi. Pair only with a computer you trust to control this charm.", len);
     }
     xSemaphoreGive(s_lock);
+    return pairing;
 }

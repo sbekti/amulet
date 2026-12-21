@@ -18,7 +18,8 @@
 
 #include <stdbool.h>
 
-#if CONFIG_MUSE_CHARM_TAILNET
+#include "sdkconfig.h"
+#if CONFIG_MUSE_CHARM_TAILNET || CONFIG_MUSE_CHARM_WIRELESS_BENCH
 bool muse_settings_private_screen(void);
 #endif
 

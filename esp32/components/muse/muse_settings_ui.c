@@ -4211,6 +4211,7 @@ static void custom_server(lv_event_t *e)
 
 #if CONFIG_MUSE_CHARM_WIRELESS_BENCH
 static lv_obj_t *s_wireless_note;
+static bool s_showing_key;
 
 static void pair_computer(lv_event_t *e)
 {
@@ -4227,8 +4228,9 @@ static void forget_computer(lv_event_t *e)
 static void wireless_note(void)
 {
     char text[120];
-    muse_wireless_note(text, sizeof(text));
+    s_showing_key = muse_wireless_note(text, sizeof(text));
     set_text(s_wireless_note, text);
+    explicit_bzero(text, sizeof(text));
 }
 #endif
 
@@ -5409,9 +5411,18 @@ static void build_tailnet(lv_obj_t *tile)
     button(list, "Sign out", COLOR_DANGER, confirm_sign_out, NULL);
 }
 
+#endif
+
+#if CONFIG_MUSE_CHARM_TAILNET || CONFIG_MUSE_CHARM_WIRELESS_BENCH
 bool muse_settings_private_screen(void)
 {
-    return s_login != NULL;
+#if CONFIG_MUSE_CHARM_WIRELESS_BENCH
+    if (s_dev && s_showing_key) return true;
+#endif
+#if CONFIG_MUSE_CHARM_TAILNET
+    if (s_login) return true;
+#endif
+    return false;
 }
 #endif
 
