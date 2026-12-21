@@ -8,12 +8,13 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""One uninterrupted source-power owner, from USB-connected setup to finish.
+"""One uninterrupted source-power owner, with a fixture-specific shutdown confirmation.
 
 Public API: start / begin(label, duration_s=None) / end / status /
 finish(usb_reconnected=True). A context DOES NOT implicitly cut power on exit.
 Runtime faults pause recording but retain the owner. The caller must arrange
-USB reconnection and explicitly finish, even after an exception or SIGINT.
+the appropriate explicit finish, even after an exception or SIGINT.
+Battery-header-only: keep USB out throughout and finish(power_off_confirmed=True).
 """
 
 import math
@@ -36,13 +37,17 @@ class SafetyAcknowledgment:
     battery_isolated: bool
     no_charging_backfeed: bool
     usb_connected_before_start: bool
+    battery_header_only: bool = False
 
     def validate(self):
         if any(value is not True for value in (
             self.source_wiring_verified, self.battery_isolated,
-            self.no_charging_backfeed, self.usb_connected_before_start,
+            self.no_charging_backfeed,
         )):
-            raise ValueError("explicit source wiring, isolated battery, no charging backfeed, and initial USB-connected acknowledgments required")
+            raise ValueError("verify source wiring, battery isolation and no charging backfeed")
+        if (type(self.battery_header_only) is not bool or type(self.usb_connected_before_start) is not bool
+                or self.usb_connected_before_start == self.battery_header_only):
+            raise ValueError("confirm exactly one fixture state")
 
 
 class PPK2Session:
@@ -57,6 +62,11 @@ class PPK2Session:
         if not isinstance(acknowledgment, SafetyAcknowledgment):
             raise ValueError("SafetyAcknowledgment required before opening PPK2")
         acknowledgment.validate()
+        self.battery_header_only = acknowledgment.battery_header_only
+        if self.battery_header_only and not 3500 <= voltage_mv <= 4200:
+            raise ValueError("Amulet battery header requires 3500..4200 mV")
+        self.finish_hint = ("keep DUT USB disconnected and confirm power off" if self.battery_header_only
+                            else "reconnect DUT USB and confirm finish")
         if not isinstance(port, str) or not port:
             raise ValueError("explicit PPK2 port required")
         if not math.isfinite(window_s) or not 0.01 <= window_s <= 1.0:
@@ -162,8 +172,8 @@ class PPK2Session:
         """Open once, stop stale acquisition, configure, ON, acquire forever.
 
         Returns only after the reader decodes a finite sample (default timeout
-        two seconds). DUT USB must remain connected until this returns. Failed
-        startup may explicitly OFF/close because no READY has been handed out.
+        two seconds). Keep the initial wiring unchanged through READY. A
+        battery-only supply needs explicit shutdown even on startup faults.
         background=False is for fake tests/cooperative runners: it does NOT
         guarantee transport readiness; such runners MUST call pump continuously.
         """
@@ -173,7 +183,7 @@ class PPK2Session:
             try:
                 self.backend = self.factory(self.port)
                 # Allow asynchronous CDC line-state setup to settle before
-                # the first sampling command. This is still pre-ON/USB-fed.
+                # the first sampling command. This is still pre-ON.
                 self.sleep(0.25)
                 self.backend.stop_measuring()
                 self._stale_drain()
@@ -185,7 +195,7 @@ class PPK2Session:
                 self.origin = getattr(self.backend, "acquisition_origin_monotonic_s", self.clock())
                 self.started = True
                 self._emit({
-                    "type": "session", "schema_version": 1,
+                    "type": "session", "schema_version": 1, "battery_header_only": self.battery_header_only,
                     "voltage_mv": self.voltage_mv, "sample_rate_hz": SAMPLE_RATE_HZ,
                     "dut_voltage_mv": self.dut_voltage_mv,
                     "host_monotonic_origin_s": self.origin,
@@ -204,9 +214,14 @@ class PPK2Session:
                 if background:
                     self._thread = threading.Thread(target=self._run, name="ppk2-owner-drain", daemon=False)
                     self._thread.start()
-            except BaseException:
+            except BaseException as exc:
                 self.transport_ready = False
-                # Startup is still USB-connected; no READY has been handed out.
+                if self.battery_header_only and self._power_attempted:
+                    self.started = True  # Keep control even when the ON command's outcome is unknown.
+                    self.fault = f"startup failed: {exc}"
+                    if self._thread and self._thread.ident is None:
+                        self._thread = None
+                    raise
                 if self._cleanup_backend():
                     self.closed = True
                     self._close_writers()
@@ -218,7 +233,7 @@ class PPK2Session:
                 # NEVER wait with _lock held: the reader needs that same lock
                 # to decode, publish sample evidence, and signal this event.
                 if not self._first_sample_event.wait(self.first_sample_timeout_s):
-                    raise TimeoutError("no finite PPK2 sample before startup deadline; keep DUT USB connected")
+                    raise TimeoutError("no finite PPK2 sample before startup deadline; keep wiring unchanged")
                 with self._lock:
                     self._refresh_receiver()
                     if self.fault or self.total_samples == 0:
@@ -228,7 +243,12 @@ class PPK2Session:
                                 "first_finite_sample_host_offset_s": self.first_finite_sample_host_s})
                     if self.fault:
                         raise RuntimeError(self.fault)
-            except BaseException:
+            except BaseException as exc:
+                if self.battery_header_only:
+                    with self._lock:
+                        self.fault = self.fault or f"startup failed: {exc}"
+                        self.transport_ready = False
+                    raise
                 # Revoke READY before any possibly failing/timed-out join.
                 self.transport_ready = False
                 self._stop.set()
@@ -255,7 +275,7 @@ class PPK2Session:
         if not self.closed:
             self.interrupt("context exit" if exc is None else f"context exception: {exc}")
             if exc is None:
-                raise USBReconnectRequired("owner retained: reconnect DUT USB, then session.finish(usb_reconnected=True)")
+                raise USBReconnectRequired(f"owner retained: {self.finish_hint}")
         return False
 
     def _require_ready(self):
@@ -284,7 +304,7 @@ class PPK2Session:
             self._require_ready()
             receiver = self._refresh_receiver()
             if self.fault:
-                raise RuntimeError(f"recording paused: {self.fault}; reconnect USB and finish")
+                raise RuntimeError(f"recording paused: {self.fault}; {self.finish_hint}")
             if self.record is not None:
                 raise ValueError("end the active state before beginning another")
             boundary = getattr(self.backend, "receive_boundary", None)
@@ -517,7 +537,7 @@ class PPK2Session:
             if self.record is not None:
                 self._end(self.clock(), reason)
             self._emit({"type": "interrupt", "reason": reason,
-                        "message": "owner retained; reconnect DUT USB and confirm finish"})
+                        "message": f"owner retained; {self.finish_hint}"})
 
     def status(self):
         with self._lock:
@@ -545,7 +565,9 @@ class PPK2Session:
                 "transport_ready": self.transport_ready and self.started and not self.closed and self.fault is None,
                 "fault": self.fault, "last_record": self.last_record,
                 "raw_truncated": bool(self.raw_writer and self.raw_writer.truncated),
-                "usb_reconnected_confirmed": self.confirmed,
+                "battery_header_only": self.battery_header_only,
+                "power_off_confirmed": self.confirmed and self.battery_header_only,
+                "usb_reconnected_confirmed": self.confirmed and not self.battery_header_only,
                 "cleanup_errors": list(self.cleanup_errors),
             }
 
@@ -578,6 +600,9 @@ class PPK2Session:
                 action()
             except Exception as exc:
                 self.cleanup_errors.append(f"{name}: {type(exc).__name__}: {exc}"[:512])
+                if self.battery_header_only and name == "power_off" and self._power_attempted:
+                    self.fault = "OFF failed. Keep DUT USB out, inspect power. Owner retained."
+                    return False
         return True
 
     def _close_writers(self):
@@ -588,8 +613,11 @@ class PPK2Session:
                 except Exception as exc:
                     self.cleanup_errors.append(f"output close: {exc}"[:512])
 
-    def finish(self, *, usb_reconnected):
-        if usb_reconnected is not True:
+    def finish(self, *, usb_reconnected=None, power_off_confirmed=None):
+        if self.battery_header_only:
+            if usb_reconnected is not None or power_off_confirmed is not True:
+                raise ValueError(self.finish_hint)
+        elif usb_reconnected is not True or power_off_confirmed is not None:
             raise USBReconnectRequired("reconnect DUT USB before finish; true confirmation required")
         with self._lock:
             if self.closed:
@@ -613,7 +641,8 @@ class PPK2Session:
             if not self._cleanup_backend():
                 raise RuntimeError(self.fault)
             self.closed = True
-            self._emit({"type": "finish", "usb_reconnected_confirmed": True,
+            self._emit({"type": "finish", "usb_reconnected_confirmed": not self.battery_header_only,
+                        "power_off_confirmed": self.battery_header_only,
                         "fault": self.fault, "cleanup_errors": self.cleanup_errors})
             self._close_writers()
             return self.status()

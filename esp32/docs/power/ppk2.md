@@ -39,6 +39,36 @@ run from `esp32/`.
   desktop tools. Report the conflict and arrange ownership with whoever runs
   them.
 
+## Amulet battery header only
+
+**Never attach DUT USB or a cell while the PPK2 lead is on Amulet.** The
+charger can drive the source. The USB handoff instructions below apply
+only to other, verified overlap fixtures. Never pass a USB-connected or
+USB-reconnected acknowledgment for Amulet.
+
+With owner approval, verify the output with a meter on and off before
+connecting anything. Verify lead polarity against the actual board,
+peak demand below 1 A, no other power path and the additional 1 A USB
+supply on the PPK2. Remove DUT USB. With the PPK2 output off and the cell
+removed, connect the verified lead. After separate approval to enable
+output, use the explicit measurement interface in a persistent terminal.
+
+```sh
+python tools/power/ppk2_profile.py hold --port "$PPK_PORT" --voltage-mv 3700 \
+  --ack-battery-header-only --ack-battery-isolated --ack-source-wiring \
+  --ack-no-charging-backfeed --receiver-max-bytes 16777216 \
+  --output "$RUN/ppk.jsonl" --control-dir "$RUN/control"
+```
+
+Check READY and run the same transport preflight below with DUT USB absent.
+The Amulet range is 3500–4200 mV. Do not retune a live supply.
+The owner stays alive even if acquisition fails after attempting ON.
+Inspect status before acting. When authorized to cut power, with DUT USB
+still absent, type `power_off CONFIRMED` or use
+`control --control-dir "$RUN/control" power_off --confirmed`.
+Check for shutdown errors and verify output off. Remove the lead before
+reconnecting DUT USB. Never infer an electrical state from a software flag.
+
 ## The fixture is the operator's assertion
 
 Software cannot see the wiring. Before source output is enabled, get the

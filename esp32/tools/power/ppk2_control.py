@@ -33,14 +33,16 @@ def dispatch(session, command):
     op = command.get("op")
     allowed = {
         "begin": {"op", "label", "duration_s"}, "end": {"op"},
-        "status": {"op"}, "finish": {"op", "usb_reconnected"},
+        "status": {"op"}, "power_off": {"op", "confirmed"}, "finish": {"op", "usb_reconnected"},
     }
     if op not in allowed or set(command) - allowed[op]:
-        raise ValueError("commands: begin(label, duration_s?), end, status, finish(usb_reconnected=true)")
+        raise ValueError("invalid control command or fields")
     if op == "begin":
         return session.begin(command.get("label"), command.get("duration_s"))
     if op == "end":
         return session.end()
+    if op == "power_off":
+        return session.finish(power_off_confirmed=command.get("confirmed"))
     if op == "finish":
         return session.finish(usb_reconnected=command.get("usb_reconnected"))
     return session.status()

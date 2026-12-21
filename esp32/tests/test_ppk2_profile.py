@@ -139,6 +139,43 @@ class SessionTest(unittest.TestCase):
                 PPK2Session(port="x", voltage_mv=3872, acknowledgment=SafetyAcknowledgment(*acks), backend_factory=factory)
         factory.assert_not_called()
 
+    def test_battery_header_only_requires_distinct_start_and_shutdown(self):
+        ack = SafetyAcknowledgment(True, True, True, False, battery_header_only=True)
+        with self.assertRaises(ValueError):
+            self.make(acknowledgment=SafetyAcknowledgment(True, True, True, True, True))
+        for mv in (3499, 4201):
+            with self.assertRaises(ValueError):
+                self.make(acknowledgment=ack, voltage_mv=mv)
+        off = interactive_command("power_off CONFIRMED")
+        with self.assertRaises(USBReconnectRequired):
+            dispatch(self.make().start(background=False), off)
+        session = self.make(acknowledgment=ack).start(background=False)
+        session.interrupt("SIGINT")
+        with self.assertRaises(ValueError):
+            dispatch(session, interactive_command("finish USB_RECONNECTED"))
+        with self.assertRaises(ValueError):
+            dispatch(session, {"op": "power_off", "confirmed": 1})
+        self.assertNotIn(("power", False), self.backend.events)
+        result = dispatch(session, off)
+        self.assertTrue(result["power_off_confirmed"])
+        self.assertFalse(result["usb_reconnected_confirmed"])
+        self.assertEqual(self.backend.events[-2:], [("power", False), "close"])
+
+    def test_battery_header_retains_owner_on_acquisition_and_off_failure(self):
+        ack = SafetyAcknowledgment(True, True, True, False, battery_header_only=True)
+        session = self.make(acknowledgment=ack)
+        self.backend.failure = "start"
+        with self.assertRaises(OSError):
+            session.start()
+        self.assertTrue(session.status()["holding"])
+        self.assertNotIn(("power", False), self.backend.events)
+        self.backend.failure = "power"
+        with self.assertRaisesRegex(RuntimeError, "OFF failed"):
+            session.finish(power_off_confirmed=True)
+        self.assertNotIn("close", self.backend.events)
+        self.backend.failure = None
+        session.finish(power_off_confirmed=True)
+
     def test_config_validation_before_open(self):
         factory = mock.Mock()
         for kwargs in ({"window_s": 0}, {"window_s": math.nan}, {"window_s": 2},

@@ -57,7 +57,11 @@ def build_parser():
         owner.add_argument("--ack-source-wiring", action="store_true")
         owner.add_argument("--ack-battery-isolated", action="store_true")
         owner.add_argument("--ack-no-charging-backfeed", action="store_true")
-        owner.add_argument("--ack-usb-connected-before-start", action="store_true")
+        fixture = owner.add_mutually_exclusive_group()
+        fixture.add_argument("--ack-usb-connected-before-start", action="store_true")
+        fixture.add_argument("--ack-battery-header-only", action="store_true",
+                             help="Amulet only: DUT USB absent throughout, output metered, battery removed")
+
     client = sub.add_parser("control", help="send one command to existing owner and block for acknowledgment; no serial")
     client.add_argument("--control-dir", type=Path, required=True)
     client.add_argument("--timeout-s", type=float, default=10)
@@ -67,6 +71,8 @@ def build_parser():
     begin.add_argument("--duration-s", type=float)
     ops.add_parser("end")
     ops.add_parser("status")
+    off = ops.add_parser("power_off", help="battery header only: deliberately cut DUT power with USB absent")
+    off.add_argument("--confirmed", action="store_true", required=True)
     finish = ops.add_parser("finish")
     finish.add_argument("--usb-reconnected", action="store_true", required=True,
                         help="actual user confirmation, not a timer or assumption")
@@ -84,15 +90,17 @@ def _print(value, *, error=False):
 def interactive_command(line):
     fields = shlex.split(line)
     if not fields:
-        raise ValueError("begin LABEL [SECONDS], end, status, finish USB_RECONNECTED")
+        raise ValueError("begin LABEL [SECONDS], end, status, or the confirmed shutdown for this fixture")
     if fields[0] == "begin" and 2 <= len(fields) <= 3:
         return {"op": "begin", "label": fields[1],
                 "duration_s": float(fields[2]) if len(fields) == 3 else None}
     if fields in (["end"], ["status"]):
         return {"op": fields[0]}
+    if fields == ["power_off", "CONFIRMED"]:
+        return {"op": "power_off", "confirmed": True}
     if fields == ["finish", "USB_RECONNECTED"]:
         return {"op": "finish", "usb_reconnected": True}
-    raise ValueError("begin LABEL [SECONDS], end, status, finish USB_RECONNECTED")
+    raise ValueError("begin LABEL [SECONDS], end, status, or the confirmed shutdown for this fixture")
 
 
 def _acknowledgment(args):
@@ -102,12 +110,16 @@ def _acknowledgment(args):
         ("ack_no_charging_backfeed", "actual fixture USB/source overlap assessed as suitable with no harmful charging backfeed; owner assertion/evidence basis recorded, no external protection inferred"),
         ("ack_usb_connected_before_start", "DUT USB is still connected; do not remove until owner READY"),
     ]
+    if args.ack_battery_header_only:
+        checks[-2:] = [("ack_no_charging_backfeed", "no USB or other source on DUT, including during shutdown")]
     values = []
     for field, description in checks:
         value = getattr(args, field)
         if not value and sys.stdin.isatty():
             value = input(f"Confirm {description}. Type VERIFIED: ") == "VERIFIED"
         values.append(value)
+    if args.ack_battery_header_only:
+        values.extend([False, True])
     acknowledgment = SafetyAcknowledgment(*values)
     acknowledgment.validate()
     return acknowledgment
@@ -168,7 +180,7 @@ def run_owner(args, *, isolated=False):
         if cleanup_errors:
             _print({"startup_error": f"{type(exc).__name__}: {exc}",
                     "cleanup_errors": cleanup_errors,
-                    "warning": "SOURCE STATE UNKNOWN; OFF NOT VERIFIED. Keep DUT USB connected and inspect source safely."}, error=True)
+                    "warning": "SOURCE STATE UNKNOWN; OFF NOT VERIFIED. Keep wiring unchanged and inspect source safely."}, error=True)
         retained = session is not None and session.started and not session.closed
         if retained:
             startup_error = f"{type(exc).__name__}: {exc}"[:512]
@@ -178,7 +190,7 @@ def run_owner(args, *, isolated=False):
             # handshake or restore default terminate-on-signal behavior.
             _print({"ready": False, "holding": True, "control_dir": str(control_dir),
                     "startup_error": startup_error,
-                    "warning": "SOURCE STATE UNKNOWN; OFF NOT VERIFIED. Keep USB connected; owner/control retained."}, error=True)
+                    "warning": "SOURCE STATE UNKNOWN; OFF NOT VERIFIED. Keep wiring unchanged. Owner/control retained."}, error=True)
         else:
             if gil_previous is not None:
                 sys.setswitchinterval(gil_previous)
@@ -206,7 +218,10 @@ def run_owner(args, *, isolated=False):
                 "last_data_host_offset_s": evidence["last_data_host_offset_s"],
                 "receiver": evidence["receiver"],
                 "gil_switch_interval_s": sys.getswitchinterval()}, error=True)
-        _print("Owner ready. Only now remove DUT USB. Use begin/end for each state; keep this SAME process alive.\nReconnect DUT USB through VERIFIED protected wiring BEFORE finish USB_RECONNECTED.\nSIGINT/SIGTERM end recording but DO NOT close source ownership.", error=True)
+        if args.ack_battery_header_only:
+            _print("Battery header only. Keep USB OUT. To cut power use power_off CONFIRMED.", error=True)
+        else:
+            _print("Owner ready. Only now remove DUT USB. Use begin/end for each state; keep this SAME process alive.\nReconnect DUT USB through VERIFIED protected wiring BEFORE finish USB_RECONNECTED.\nSIGINT/SIGTERM end recording but DO NOT close source ownership.", error=True)
     while not session.closed:
         try:
             for key, _ in selector.select():  # OS event wait, no file polling
@@ -214,14 +229,14 @@ def run_owner(args, *, isolated=False):
                     wake_read.recv(4096)
                     session.interrupt(pending_signal[0] or "signal")
                     pending_signal[0] = None
-                    _print("Interrupted; owner and drain retained. Reconnect USB and confirm finish, or use control command.", error=True)
+                    _print(f"Interrupted, owner and drain retained. {session.finish_hint}.", error=True)
                 elif key.data == "control":
                     server.service(session)
                 else:
                     line = sys.stdin.readline(4097)
                     if not line:
                         selector.unregister(sys.stdin)
-                        _print(f"stdin closed; owner retained. Use control --control-dir {control_dir} finish --usb-reconnected AFTER reconnection.", error=True)
+                        _print(f"stdin closed; owner retained. Use control --control-dir {control_dir}. {session.finish_hint}.", error=True)
                     else:
                         try:
                             if len(line) > 4096:
@@ -265,6 +280,8 @@ def main(argv=None, *, isolated=False):
             command = {"op": args.op}
             if args.op == "begin":
                 command.update(label=args.label, duration_s=args.duration_s)
+            elif args.op == "power_off":
+                command["confirmed"] = args.confirmed
             elif args.op == "finish":
                 command["usb_reconnected"] = args.usb_reconnected
             _print(send_command(args.control_dir, command, args.timeout_s))
