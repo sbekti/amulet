@@ -1,0 +1,97 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -82,4 +82,5 @@
+         "${WG_DIR}"
+         "${WG_DIR}/crypto/refc"
++    PRIV_REQUIRES muse_restart
+     REQUIRES ${REQUIRES}
+ )
+--- a/include/microlink_internal.h
++++ b/include/microlink_internal.h
+@@ -685,8 +685,6 @@
+ bool ml_shutdown_requested(const microlink_t *ml);
+
+-/** Terminate the calling worker task: clears its task handle and liveness bit,
+- *  then deletes the task. Never returns. The context must not be touched after
+- *  this call; clearing the bit is what allows microlink_destroy() to free it. */
+-void ml_task_exit(microlink_t *ml, uint32_t task_bit) __attribute__((noreturn));
++/* Release the context before returning to Amulet's parked worker. */
++void ml_task_exit(microlink_t *ml, uint32_t task_bit);
+
+ /* ml_ota.c: firmware rollback guard (no-ops without CONFIG_ML_OTA_ROLLBACK) */
+--- a/src/microlink.c
++++ b/src/microlink.c
+@@ -19,5 +19,9 @@
+ #include "nvs_flash.h"
+ #include "nvs.h"
+-#include "cJSON.h"
++#include "muse_stack.h"
++
++#if !CONFIG_MUSE_STACKS_IN_PSRAM || !CONFIG_SPIRAM_XIP_FROM_PSRAM
++#error "Amulet MicroLink requires PSRAM stacks and XIP"
++#endif
+ #include <string.h>
+ #include <stdio.h>
+@@ -116,12 +120,4 @@
+     nvs_close(nvs);
+     return ESP_OK;
+-}
+-
+-/* ============================================================================
+- * cJSON PSRAM Hooks
+- * ========================================================================== */
+-
+-static void *cjson_psram_malloc(size_t size) {
+-    return ml_psram_malloc(size);
+ }
+
+@@ -221,6 +217,4 @@
+         __atomic_fetch_and(&ml->tasks_alive, ~task_bit, __ATOMIC_RELEASE);
+     }
+-    vTaskDelete(NULL);
+-    for (;;) { vTaskDelay(portMAX_DELAY); }  /* not reached */
+ }
+
+@@ -423,11 +417,4 @@
+     ml_filter_init(ML_FILTER_MODE_OFF);
+ #endif
+-
+-    /* Route cJSON to PSRAM */
+-    cJSON_Hooks hooks = {
+-        .malloc_fn = cjson_psram_malloc,
+-        .free_fn = free
+-    };
+-    cJSON_InitHooks(&hooks);
+
+     /* Allocate context from PSRAM */
+@@ -744,10 +731,11 @@
+         { ml_wg_mgr_task,  "ml_wg_mgr",  ML_TASK_WG_MGR_STACK,  ML_TASK_WG_MGR_PRIO,  ML_TASK_WG_MGR_CORE,  ML_TASK_BIT_WG_MGR },
+     };
++    static muse_task_slot_t workers[sizeof(tasks) / sizeof(tasks[0])];
+     TaskHandle_t *handles[] = { &ml->net_io_task, &ml->derp_tx_task, &ml->coord_task, &ml->wg_mgr_task };
+
+     for (size_t i = 0; i < sizeof(tasks) / sizeof(tasks[0]); i++) {
+         __atomic_fetch_or(&ml->tasks_alive, tasks[i].bit, __ATOMIC_RELEASE);
+-        if (xTaskCreatePinnedToCore(tasks[i].fn, tasks[i].name, tasks[i].stack, ml,
+-                                    tasks[i].prio, handles[i], tasks[i].core) != pdPASS) {
++        if (muse_task_slot_run(&workers[i], tasks[i].fn, tasks[i].name, tasks[i].stack,
++                               ml, tasks[i].prio, handles[i], tasks[i].core) != pdPASS) {
+             __atomic_fetch_and(&ml->tasks_alive, ~tasks[i].bit, __ATOMIC_RELEASE);
+             *handles[i] = NULL;
+--- a/src/ml_coord.c
++++ b/src/ml_coord.c
+@@ -3019,4 +3019,5 @@
+             ESP_LOGI(TAG, "Shutdown requested before WiFi, exiting");
+             ml_task_exit(ml, ML_TASK_BIT_COORD);
++            return;
+         }
+     }
+--- a/src/ml_wg_mgr.c
++++ b/src/ml_wg_mgr.c
+@@ -2498,5 +2498,6 @@
+         ESP_LOGI(TAG, "Shutdown requested before registration, exiting");
+         ml_task_exit(ml, ML_TASK_BIT_WG_MGR);
++        return;
+     }
+
+     ESP_LOGI(TAG, "Coord registered, initializing WireGuard...");

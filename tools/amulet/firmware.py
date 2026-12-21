@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -85,7 +86,23 @@ def microlink(target):
             with tarfile.open(archive) as tar:
                 tar.extractall(tmp, filter="data")
             (Path(tmp) / source.name).rename(source)
-    return source / "components" / "microlink"
+    # Keep the verified source intact. Only the experimental component uses
+    # Amulet's reusable PSRAM task slots and application-wide cJSON hooks.
+    patch = Path(__file__).with_name("microlink.patch").resolve()
+    digest = hashlib.sha256(patch.read_bytes()).hexdigest()[:16]
+    component = target / f"{source.name}-{digest}" / "microlink"
+    if not component.exists():
+        component.parent.mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=target) as tmp:
+            work = Path(tmp) / "microlink"
+            shutil.copytree(source / "components" / "microlink", work)
+            # The upstream archive uses CRLF.
+            for name in re.findall(r"^--- a/(.+)$", patch.read_text(), re.M):
+                path = work / name
+                path.write_text(path.read_text())
+            subprocess.run(["patch", "-p1", "--batch", "--fuzz=0", "-i", patch], cwd=work, check=True)
+            work.rename(component)
+    return component
 
 
 def check_tailnet(flags):
