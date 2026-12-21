@@ -30,6 +30,10 @@
 #include "freertos/semphr.h"
 #include "lvgl.h"
 #include "muse_board.h"
+#include "muse_call.h"
+#if CONFIG_MUSE_CHARM_UI
+#include "muse_charm_ui.h"
+#endif
 #include "muse_home.h"
 #include "muse_input.h"
 #include "muse_mic_ring.h"
@@ -224,7 +228,9 @@ static void geometry(const muse_board_t *b)
     int w = b->width, h = b->height;
     int s = w < h ? w : h;
     int ring = muse_mic_ring_width(w, h);
-#if CONFIG_LV_FONT_MONTSERRAT_28
+#if CONFIG_MUSE_CHARM_UI
+    s_font = muse_charm_font(MUSE_CHARM_LABEL);
+#elif CONFIG_LV_FONT_MONTSERRAT_28
     s_font = s >= 360 ? &lv_font_montserrat_28 : NULL;
 #endif
 #if CONFIG_LV_FONT_MONTSERRAT_20
@@ -260,6 +266,9 @@ static int tall_top(const muse_board_t *b, bool clock)
 {
     muse_home_geom_t g;
     muse_home_geom(b->width, b->height, b->round, b->corner_px, &g);
+    if (MUSE_CALL_ON_HOME) {
+        return b->height / 2 + g.button_y + g.button_d / 2 + MUSE_SUBS_GAP;   /* below Speaker and End Call */
+    }
     return (clock ? g.time_top + g.time_digits : g.batt_top + g.batt_h) + MUSE_SUBS_GAP;
 }
 

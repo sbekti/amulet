@@ -506,8 +506,6 @@ size_t mg_ble_session_max_message(void);
 /* ---- live call (mg_command_live_call) ---- */
 /* The user started (true) or ended (false) a live call on the device. */
 void mg_ble_live_call(bool start);
-/* The client's start_mic holds the mic open (in a call: hands-free). Any task. */
-bool mg_ble_client_mic(void);
 /* Why the call the client just reported failed (mg_live_call_failure_reason_t,
  * setup_required 1), 0 when it gave none. Any task. */
 uint8_t mg_ble_live_call_failure_reason(void);

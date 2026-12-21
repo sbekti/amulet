@@ -1797,11 +1797,6 @@ void mg_ble_live_call(bool start)
     mg_unlock();
 }
 
-bool mg_ble_client_mic(void)
-{
-    return s_capture.requested;
-}
-
 bool mg_ble_live_call_offered(void)
 {
     return s_ready && s_platform.live_call;

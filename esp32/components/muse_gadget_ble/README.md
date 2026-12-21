@@ -673,8 +673,11 @@ the gadget starts it, ends it and shows it.
   call no press started stays push-to-talk. You take turns: while the Muse is
   audible (`mg_voice_audible`) silence goes up and the ring is off, so it
   never hears itself. A talk hold flushes its reply and opens the mic until
-  the lift. 3 s into a call whose client hasn't opened the mic, the controls
-  come up with "Hold to talk".
+  the lift.
+- **On the home** (`MUSE_CALL_ON_HOME`, the charm UI): no calling screen,
+  pill, controls panel or banners. The home's state line says "Calling…",
+  "Live m:ss" and how the call ended, a tap on Call ends it, Speaker opens
+  its volume slider, and subtitles stay below both buttons.
 - **Ending:** End call, Live call again, or `>call=0` on the console sends
   `[live_call, end]` and clears the call at once.
 - **Volume:** − / + step a sixteenth; so does a vertical swipe anywhere,

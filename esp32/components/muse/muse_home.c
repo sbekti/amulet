@@ -887,7 +887,7 @@ static void on_call(lv_event_t *e)
         if (lv_indev_active()) {
             lv_indev_get_point(lv_indev_active(), &s_call_press.at);
         }
-        if (call_ready()) {
+        if (call_ready() && !(MUSE_CALL_ON_HOME && muse_call_active())) {
             lv_arc_set_value(s_call_ring, 0);
             lv_obj_remove_flag(s_call_ring, LV_OBJ_FLAG_HIDDEN);
         }
@@ -923,7 +923,11 @@ static void on_call(lv_event_t *e)
     case LV_EVENT_RELEASED:
     case LV_EVENT_PRESS_LOST:
         if (s_call_press.down && !s_call_press.fired) {
-            muse_state_set_caption(call_ready() ? "Hold to call" : "Open Muse app");
+            if (!MUSE_CALL_ON_HOME || !muse_call_active()) {
+                muse_state_set_caption(call_ready() ? "Hold to call" : "Open Muse app");
+            } else if (lv_event_get_code(e) == LV_EVENT_RELEASED) {
+                muse_call_end_touch("Call button", s_call_press.at.x, s_call_press.at.y, lv_tick_elaps(s_call_press.t0));
+            }
         }
         s_call_press.down = false;
         lv_obj_add_flag(s_call_ring, LV_OBJ_FLAG_HIDDEN);
@@ -1103,6 +1107,9 @@ void muse_home_build(lv_obj_t *face, const muse_home_geom_t *g)
 #if CONFIG_MUSE_GADGET_BLE_LIVE_CALL
     if (muse_call_supported()) {
         s_call = button_disc(s_root, g->button_x, g->button_y, g->button_d, COLOR_CALL);
+#if LV_USE_OBJ_NAME
+        lv_obj_set_name_static(s_call, "home.call");
+#endif
         s_call_icon = button_icon(s_call, MUSE_ICON_CALL, 0xffffff);
         int rw = (g->call_ring_d - g->button_d - 4) / 2;
         s_call_ring = lv_arc_create(s_root);
@@ -1313,6 +1320,19 @@ static void fit_label(lv_obj_t *l, const char *text, int caps_top)
 }
 
 
+#if CONFIG_MUSE_GADGET_BLE_LIVE_CALL
+static const char *call_line(char *buf, size_t n)
+{
+    int secs;
+    muse_call_phase_t phase = muse_call_phase(&secs);
+    if (phase == MUSE_CALL_LIVE) {
+        snprintf(buf, n, "Live %d:%02d", secs / 60, secs % 60);
+        return buf;
+    }
+    return phase == MUSE_CALL_ASKED && !muse_call_available() ? "Waiting for phone…" : "Calling…";
+}
+#endif
+
 void muse_home_tick(const muse_home_state_t *st)
 {
     if (!s_root) {
@@ -1381,6 +1401,11 @@ void muse_home_tick(const muse_home_state_t *st)
         if (st->on_show) {
             muse_state_caption_shown();   /* the state line has it on show: a pending hint's stay runs */
         }
+#if CONFIG_MUSE_GADGET_BLE_LIVE_CALL
+    } else if (MUSE_CALL_ON_HOME && muse_call_active()) {
+        line = call_line(date, sizeof(date));
+        color = COLOR_TEXT;
+#endif
     } else if (!st->token) {
         line = "";   /* not set up: the name has the date line */
     } else if (st->link) {

@@ -69,7 +69,6 @@ static const char *XY_TAG = "muse_touch";
 
 #define CONTROLS_SHOW_US MUSE_CALL_CONTROLS_SHOW_US   /* the controls hide this long after the last touch */
 #define HINT_SHOW_US (5 * 1000000LL)           /* the hint stays this long once the call is live */
-#define OPEN_MIC_US (3 * 1000000LL)            /* the phone opens a hands-free call's mic within this of live */
 /* A live call whose phone never sends a picture: the calling screen gives way
  * to the face after this long, so "Calling…" doesn't stand over a call that's
  * up (video builds only; without video the face is the call's picture). */
@@ -248,7 +247,7 @@ int muse_call_volume(void)
 /* The phone needs the user before calls can start (the
  * Muse app's voice intro, the microphone permission): it says so for 5 s. */
 #define BANNER_SETUP_MS 5000
-#define BANNER_SETUP "Open the Muse app to finish setting up calls"
+#define BANNER_SETUP (MUSE_CALL_ON_HOME ? "Finish setup in Muse app" : "Open the Muse app to finish setting up calls")
 static const char *volatile s_banner;
 static volatile int64_t s_banner_until_us;
 
@@ -264,7 +263,9 @@ static void finish(const char *banner, int ms, const char *why)
 #if CONFIG_MUSE_VIDEO
     s_close_gen = muse_video_gen() + 1;
 #endif
-    if (banner) {
+    if (banner && MUSE_CALL_ON_HOME) {
+        (void)muse_state_set_caption_owned("%s", banner);
+    } else if (banner) {
         s_banner = banner;
         s_banner_until_us = now_us() + ms * 1000LL;
     }
@@ -330,6 +331,7 @@ static void start_call(const char *why, const char *by, const char *detail)
     if (!strncmp(why, "touch", 5) && muse_touch_real()) {
         muse_input_press(MUSE_PRESS_PANEL);   /* a finger's press may open the call's mic (hands-free) */
     }
+    muse_state_set_caption("%s", "");   /* a short tap's "Hold to call" before it */
     call_store_unproven(false);   /* the gadget's own call is the owner's: no mark left from a refused unproven one */
     set_phase(MUSE_CALL_ASKED);
     muse_state_poke();
@@ -756,7 +758,7 @@ static void show_controls(void)
     s_controls_until_us = now + CONTROLS_SHOW_US;
     if (!s_hinted && call_phase() == MUSE_CALL_LIVE && !s_calling_up) {   /* the calling screen has no hint */
         s_hinted = true;   /* how to use them, the first time in a call */
-        s_hint_text = mg_ble_client_mic() ? "Just talk " LV_SYMBOL_BULLET " hold to interrupt" : NULL;
+        s_hint_text = NULL;
         s_hint_until_us = now + HINT_SHOW_US;
         s_controls_until_us = s_hint_until_us;
     }
@@ -1971,6 +1973,9 @@ static void lean_build(lv_obj_t *scr)
 
 void muse_call_build(lv_obj_t *face, int top, bool small)
 {
+    if (MUSE_CALL_ON_HOME) {
+        return;
+    }
     s_pill = lv_obj_create(face);
     lv_obj_remove_style_all(s_pill);
     lv_obj_set_size(s_pill, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
@@ -2102,6 +2107,19 @@ void muse_call_build(lv_obj_t *face, int top, bool small)
 
 bool muse_call_tick(void)
 {
+    int secs;
+    muse_call_phase_t phase = muse_call_phase(&secs);
+    bool up = phase != MUSE_CALL_NONE;
+
+    /* In a call the face stays: no sliding off to settings. */
+    static bool was_up;
+    if (up != was_up) {
+        was_up = up;
+        if (up) {
+            muse_ui_show_face();
+        }
+        muse_ui_set_swipe_enabled(!up);
+    }
     if (!s_pill) {
         return false;
     }
@@ -2110,9 +2128,6 @@ bool muse_call_tick(void)
         lv_indev_get_point(s_touch, &p);
         press_move(p.x, p.y);   /* LVGL tells the pointer only press and release, not the moves */
     }
-    int secs;
-    muse_call_phase_t phase = muse_call_phase(&secs);
-    bool up = phase != MUSE_CALL_NONE;
 
     /* The end banner: "Call ended" 1.5 s, the problems 3 s. During a
      * live call whose pictures stopped, Muse animates in their place and,
@@ -2144,16 +2159,6 @@ bool muse_call_tick(void)
     }
     if (lv_obj_has_flag(s_banner_box, LV_OBJ_FLAG_HIDDEN) == show_banner) {
         lv_obj_set_flag(s_banner_box, LV_OBJ_FLAG_HIDDEN, !show_banner);
-    }
-
-    /* In a call the face stays: no sliding off to settings. */
-    static bool was_up;
-    if (up != was_up) {
-        was_up = up;
-        if (up) {
-            muse_ui_show_face();
-        }
-        muse_ui_set_swipe_enabled(!up);
     }
 
     /* The calling screen: "Calling…" on black until the first picture;
@@ -2233,12 +2238,6 @@ bool muse_call_tick(void)
         s_calling_up = calling;
     }
 
-#if CONFIG_MUSE_GADGET_BLE_CALL_HANDS_FREE
-    if (phase == MUSE_CALL_LIVE && !s_hinted && !calling && now_us() - s_live_us >= OPEN_MIC_US &&
-        !mg_ble_client_mic()) {
-        show_controls();   /* the phone left the mic to the talk key: the hint says so */
-    }
-#endif
     ctl_sync();
 
     /* The pill only once the call is live on the face (no video, or a phone

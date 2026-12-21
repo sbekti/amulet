@@ -4799,6 +4799,11 @@ static void update_status(muse_mode_t mode, float now)
         if ((mode == MUSE_MODE_THINKING || mode == MUSE_MODE_SPEAKING) && !muse_passcode_ui_locked_face()) {
             answer = layout;   /* no reply text on the locked face */
         }
+#if CONFIG_MUSE_GADGET_BLE_LIVE_CALL
+        if (MUSE_CALL_ON_HOME && muse_call_active()) {
+            answer = -1;   /* the reply's words are subtitles: the home stays, End Call on it */
+        }
+#endif
 #if CONFIG_MUSE_BOARD_SENSECAP_WATCHER
         bool review_changed;
         reviewing = muse_review_frame(&view, review, sizeof(review), &review_changed);

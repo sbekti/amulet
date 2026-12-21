@@ -26,6 +26,14 @@
 #include "lvgl.h"
 #include "muse_touch.h"
 
+/* The charm UI's home shows the call itself: its state line says the call's state and time, Speaker and Call are the
+ * volume and End Call (muse_home.c). Elsewhere the calling screen, the pill, the banners and the controls panel do. */
+#if CONFIG_MUSE_CHARM_UI
+#define MUSE_CALL_ON_HOME true
+#else
+#define MUSE_CALL_ON_HOME false
+#endif
+
 /*
  * A live call with the Muse (CONFIG_MUSE_GADGET_BLE_LIVE_CALL): the user
  * starts it from Settings (or the menu), the musegadgets client (the phone)

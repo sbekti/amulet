@@ -76,7 +76,8 @@ Lines starting with `>` are commands (`esp32/components/muse/muse_input.c`); a s
 - The heartbeat `hb t=…` comes every 5 s (60 s while unpaired) with link state and memory.
 
 Names identify icon-only controls: `quick.wifi`, `quick.bluetooth`, `quick.speaker`, `quick.brightness`,
-`quick.sleep`, `quick.lock`, `quick.settings`, `quick.power` (Quick Settings) and `home.volume` (the volume card).
+`quick.sleep`, `quick.lock`, `quick.settings`, `quick.power` (Quick Settings), `home.volume` (the volume card)
+and `home.call` (Call; End Call during a call).
 Give a new icon-only control a name with `lv_obj_set_name_static()`.
 
 ## Driving the UI and writing tests
