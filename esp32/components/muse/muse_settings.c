@@ -444,9 +444,6 @@ bool charm_set_server(bool enabled, const char *address)
                            !strncmp(address, "http://", 7) ? address + 7 : NULL;
         if (!host || !*host || *host == '/' || strpbrk(host, "@?# \t\r\n")) return false;
     }
-#if CONFIG_MUSE_CHARM_WIRELESS_BENCH
-    if (!enabled || strcmp(address, s_server)) muse_wireless_forget();
-#endif
     if (strcmp(address, s_server)) {
         if (nvs_set_str(s_nvs, "ota_server", address) != ESP_OK) return false;
         strcpy(s_server, address);

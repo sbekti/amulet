@@ -28,7 +28,7 @@ class WirelessTest(unittest.IsolatedAsyncioTestCase):
         self.key = os.urandom(16)
         bridge = wireless.Bridge(self.key, True)
         self.server = await asyncio.start_server(bridge.charm, "127.0.0.1", 0,
-                                                 ssl=wireless.server_context(self.key))
+                                                 ssl=wireless.context_for(self.key, server=True))
         self.addCleanup(self.server.close)
 
     async def connect(self, key):
@@ -39,6 +39,23 @@ class WirelessTest(unittest.IsolatedAsyncioTestCase):
         context.set_ciphers("PSK-AES128-GCM-SHA256")
         context.set_psk_client_callback(lambda hint: ("amulet", key))
         return await asyncio.open_connection(*self.server.sockets[0].getsockname(), ssl=context)
+
+    async def test_computer_initiates_and_checks_greeting_before_saving(self):
+        greetings = iter((b"unknown\n", b"AMULET/1\n"))
+
+        async def charm(reader, writer):
+            writer.write(next(greetings))
+            await writer.drain()
+            writer.close()
+
+        async with await asyncio.start_server(charm, "127.0.0.1", 0,
+                                              ssl=wireless.context_for(self.key, server=True)) as server:
+            with patch.object(wireless, "PORT", server.sockets[0].getsockname()[1]):
+                with self.assertRaises(ConnectionError):
+                    await wireless.pair("127.0.0.1", self.key)
+                self.assertFalse(self.keyfile.exists())
+                await wireless.pair("127.0.0.1", self.key)
+                self.assertEqual(self.keyfile.read_bytes(), self.key)
 
     async def test_wrong_key_never_opens_the_console(self):
         loop = asyncio.get_running_loop()

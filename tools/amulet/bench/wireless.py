@@ -7,24 +7,71 @@ import json
 import os
 from pathlib import Path
 import ssl
+import subprocess
 import sys
 
 from link import WIRELESS_SOCKET, wireless_query
 
 KEY = Path.home() / ".config/amulet/wireless.key"
 PORT = 4556
+UNIT = "amulet-connect.service"
 
 
-def server_context(key):
+def context_for(key, *, server):
     if not getattr(ssl, "HAS_PSK", False):
         sys.exit("Wireless debugging needs Python 3.13+ with OpenSSL PSK support.")
     if len(key) != 16:
         raise ValueError("Expected 32 hexadecimal digits from the Developer screen.")
-    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER if server else ssl.PROTOCOL_TLS_CLIENT)
     context.minimum_version = context.maximum_version = ssl.TLSVersion.TLSv1_2
     context.set_ciphers("PSK-AES128-GCM-SHA256")
-    context.set_psk_server_callback(lambda identity: key if identity == "amulet" else b"")
+    if server:
+        context.set_psk_server_callback(lambda identity: key if identity == "amulet" else b"")
+    else:
+        context.check_hostname = False
+        context.verify_mode = ssl.CERT_NONE  # Only the authenticated PSK suite is enabled.
+        context.set_psk_client_callback(lambda hint: ("amulet", key))
     return context
+
+
+def save_key(key):
+    KEY.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with os.fdopen(os.open(KEY, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb") as out:
+        out.write(key)
+
+
+async def dial(host, context):
+    async with asyncio.timeout(10):
+        reader, writer = await asyncio.open_connection(host, PORT, ssl=context, ssl_handshake_timeout=5)
+        try:
+            if await reader.readline() != b"AMULET/1\n":
+                raise ConnectionError("Unexpected bench greeting")
+        except BaseException:
+            writer.close()
+            raise
+        return reader, writer
+
+
+async def pair(host, key):
+    _, writer = await dial(host, context_for(key, server=False))
+    try:
+        save_key(key)
+    finally:
+        writer.close()
+
+
+async def maintain(host, key):
+    context = context_for(key, server=False)
+    bridge = Bridge(key, False)
+    while True:
+        try:
+            reader, board = await dial(host, context)
+            await bridge.charm(reader, board, greeted=True)
+        except ssl.SSLError as error:
+            sys.exit(f"Authentication failed: {error}")
+        except OSError:
+            pass  # Sleeping or between networks. Never replay client commands.
+        await asyncio.sleep(3)
 
 
 class Bridge:
@@ -33,7 +80,7 @@ class Bridge:
         self.pairing = pairing
         self.connected = False
 
-    async def charm(self, reader, board):
+    async def charm(self, reader, board, greeted=False):
         if self.connected:
             board.close()
             return
@@ -55,12 +102,10 @@ class Bridge:
                 client.close()
 
         try:
-            if await asyncio.wait_for(reader.readline(), 5) != b"AMULET/1\n":
+            if not greeted and await asyncio.wait_for(reader.readline(), 5) != b"AMULET/1\n":
                 return
             if self.pairing:
-                KEY.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-                with KEY.open("xb") as out:
-                    out.write(self.key)
+                save_key(self.key)
                 self.pairing = False
             print("Connected. Use amulet --wifi in another terminal.", flush=True)
             async with await asyncio.start_unix_server(console, WIRELESS_SOCKET, limit=256) as local:
@@ -84,7 +129,7 @@ class Bridge:
 
 async def serve(key, pairing):
     bridge = Bridge(key, pairing)
-    context = server_context(key)
+    context = context_for(key, server=True)
     async with await asyncio.start_server(bridge.charm, "0.0.0.0", PORT, ssl=context,
                                          ssl_handshake_timeout=5, limit=256) as server:
         print(f"Waiting for the charm on TCP {PORT}. Ctrl-C stops the bridge.", flush=True)
@@ -94,8 +139,23 @@ async def serve(key, pairing):
 def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("pair", "start", "status", "forget"))
+    parser.add_argument("command", choices=("pair", "start", "status", "forget", "connect", "devices",
+                                            "disconnect", "maintain"))
+    parser.add_argument("host", nargs="?")
     args = parser.parse_args()
+    if args.command in ("connect", "maintain") and not args.host:
+        parser.error("HOST is required")
+    if args.host and args.command not in ("pair", "connect", "maintain"):
+        parser.error("Unexpected HOST")
+    if args.command == "devices":
+        try:
+            print(json.dumps([wireless_query(">bench?", "bench")]))
+        except (OSError, TimeoutError):
+            print("[]")
+        return
+    if args.command == "disconnect":
+        subprocess.run(["systemctl", "--user", "stop", UNIT], check=True)
+        return
     if args.command == "status":
         print(json.dumps(wireless_query(">bench?", "bench")))
         return
@@ -120,7 +180,17 @@ def main():
         if not KEY.is_file():
             sys.exit("Run amulet wireless pair first.")
         key = KEY.read_bytes()
-    asyncio.run(serve(key, pairing))
+    if not args.host:
+        asyncio.run(serve(key, pairing))  # Older firmware dials the host.
+    elif args.command == "maintain":
+        asyncio.run(maintain(args.host, key))
+    else:
+        if pairing:
+            asyncio.run(pair(args.host, key))
+        os.close(lock)
+        subprocess.run(["systemd-run", "--user", "--collect", "--unit", UNIT, "--",
+                        sys.executable, str(Path(__file__).resolve()), "maintain", args.host], check=True)
+        print("Connecting. Run amulet devices to check the link.")
 
 
 if __name__ == "__main__":
@@ -128,5 +198,5 @@ if __name__ == "__main__":
         main()
     except KeyboardInterrupt:
         pass
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
         sys.exit(str(error))

@@ -1,4 +1,4 @@
-/* The charm dials the configured development computer. Only this task touches TLS. */
+/* A paired computer connects to the charm. Only this task touches TLS. */
 #include "muse_wireless.h"
 
 #include <stdarg.h>
@@ -14,6 +14,7 @@
 #include "freertos/ringbuf.h"
 #include "freertos/semphr.h"
 #include "lwip/sockets.h"
+#include "mbedtls/ssl_ciphersuites.h"
 #include "nvs.h"
 #include "charm.h"
 #include "log_tee.h"
@@ -37,7 +38,6 @@ static RingbufHandle_t s_out;
 static atomic_bool s_enabled, s_connected;
 static atomic_uint s_generation;
 static atomic_uint s_dropped;
-static char s_host[CHARM_SERVER_CAP];
 static uint8_t s_key[16];
 static int64_t s_deadline;
 static const char *s_error;
@@ -57,7 +57,7 @@ static struct {
 bool muse_wireless_nap(bool normal)
 {
     enum profile profile = s_profile;
-    if (!s_enabled || profile == IDLE) return normal;
+    if (!s_enabled || profile == IDLE || profile == DEBUGGING) return normal;
     return profile == WIFI_NAP;
 }
 
@@ -132,7 +132,10 @@ static bool snapshot_line(const void *data, size_t len)
 {
     if (!s_connected || muse_passcode_locked() || len > 4096) return false;
     if (s_shot.used + len > 4096) {
-        if (!send_all(s_shot.tls, s_shot.data, s_shot.used)) return false;
+        if (!send_all(s_shot.tls, s_shot.data, s_shot.used)) {
+            s_connected = false;
+            return false;
+        }
         s_shot.used = 0;
     }
     memcpy(s_shot.data + s_shot.used, data, len);
@@ -350,28 +353,78 @@ static void stop(void)
     memset(s_key, 0, sizeof(s_key));
 }
 
+static uint32_t station_ip(void)
+{
+    esp_netif_ip_info_t info;
+    esp_netif_t *sta = wifi_mgr_get_netif();
+    return sta && esp_netif_get_ip_info(sta, &info) == ESP_OK ? info.ip.addr : 0;
+}
+
+static int wait_for_computer(unsigned generation, int64_t deadline)
+{
+    uint32_t ip = station_ip();
+    if (!ip) return -1;
+    int listener = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if (listener < 0) return -1;
+    struct sockaddr_in address = { .sin_family = AF_INET, .sin_addr.s_addr = ip, .sin_port = htons(PORT) };
+    int reuse = 1, fd = -1;
+    setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse));
+    if (bind(listener, (struct sockaddr *)&address, sizeof(address)) == 0 && listen(listener, 1) == 0) {
+        while (generation == s_generation && !muse_passcode_locked() && wifi_mgr_is_connected() &&
+               station_ip() == ip && (!deadline || esp_timer_get_time() < deadline)) {
+            fd_set read;
+            FD_ZERO(&read);
+            FD_SET(listener, &read);
+            struct timeval timeout = { .tv_sec = 1 };
+            int ready = select(listener + 1, &read, NULL, NULL, &timeout);
+            if (ready < 0) break;
+            if (ready) {
+                fd = accept(listener, NULL, NULL);
+                break;
+            }
+        }
+    }
+    close(listener);
+    return fd;
+}
+
 static void wireless_task(void *arg)
 {
     for (;;) {
         xSemaphoreTake(s_lock, portMAX_DELAY);
         if (s_deadline && esp_timer_get_time() >= s_deadline) stop();
-        bool enabled = s_enabled;
+        if (!s_enabled) {
+            s_task = NULL;
+            xSemaphoreGive(s_lock);
+            vTaskDelete(NULL);
+            return;
+        }
+        int64_t deadline = s_deadline;
         unsigned generation = s_generation;
         uint8_t key[sizeof(s_key)];
-        char host[sizeof(s_host)];
         memcpy(key, s_key, sizeof(key));
-        strlcpy(host, s_host, sizeof(host));
         xSemaphoreGive(s_lock);
-        if (enabled && wifi_mgr_is_connected() && !muse_passcode_locked()) {
+        int fd = wait_for_computer(generation, deadline);
+        if (fd >= 0) {
+            static const int suites[] = { MBEDTLS_TLS_PSK_WITH_AES_128_GCM_SHA256, 0 };
             psk_hint_key_t psk = { .key = key, .key_size = sizeof(key), .hint = "amulet" };
-            esp_tls_cfg_t cfg = { .psk_hint_key = &psk, .tls_version = ESP_TLS_VER_TLS_1_2, .timeout_ms = 5000 };
+            esp_tls_cfg_server_t cfg = { .psk_hint_key = &psk, .tls_version = ESP_TLS_VER_TLS_1_2,
+                                         .ciphersuites_list = suites, .tls_handshake_timeout_ms = 5000 };
+            struct timeval limit = { .tv_sec = 5 };
+            if (setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &limit, sizeof(limit)) ||
+                setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &limit, sizeof(limit))) {
+                close(fd);
+                explicit_bzero(key, sizeof(key));
+                continue;
+            }
             esp_tls_t *tls = esp_tls_init();
-            if (tls && esp_tls_conn_new_sync(host, strlen(host), PORT, &cfg, tls) == 1) {
+            if (tls && esp_tls_server_session_create(&cfg, fd, tls) == 0) {
                 size_t len;
                 void *stale;
                 while ((stale = xRingbufferReceive(s_out, &len, 0))) vRingbufferReturnItem(s_out, stale);
                 xSemaphoreTake(s_lock, portMAX_DELAY);
-                if (generation == s_generation && (!s_deadline || esp_timer_get_time() < s_deadline)) {
+                if (generation == s_generation && !muse_passcode_locked() &&
+                    (!s_deadline || esp_timer_get_time() < s_deadline)) {
                     if (s_deadline && !store_key(key)) {
                         stop();
                         s_error = "Couldn't save the pairing.";
@@ -385,27 +438,22 @@ static void wireless_task(void *arg)
                 s_connected = false;
                 s_generation++;
             }
-            if (tls) esp_tls_conn_destroy(tls);
+            if (tls) esp_tls_server_session_delete(tls);
+            close(fd);
         }
         explicit_bzero(key, sizeof(key));
         if (s_profile != DEBUGGING) {
             measure();
             continue;
         }
-        ulTaskNotifyTake(pdTRUE, enabled ? pdMS_TO_TICKS(3000) : portMAX_DELAY);
+        ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(1000));
     }
 }
 
 static void start(bool pair)
 {
     static const log_tee_sink_t sink = { .line_bytes = 1024, .wanted = wanted, .line = log_line };
-    const char *host = strstr(charm_server(), "://");
-    if (!charm_server_enabled() || !host) return;
-    host += 3;
-    size_t n = strcspn(host, ":/");
-    if (!n || n >= sizeof(s_host)) return;
-    memcpy(s_host, host, n);
-    s_host[n] = 0;
+    if (!muse_settings_developer()) return;
     if (!s_out) s_out = xRingbufferCreateWithCaps(32 * 1024, RINGBUF_TYPE_BYTEBUF, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     if (!s_out || !log_tee_add(&sink) ||
         (!s_task && xTaskCreate(wireless_task, "charm_wifi", 8192, NULL, 4, &s_task) != pdPASS)) {
@@ -424,7 +472,7 @@ static void start(bool pair)
 void muse_wireless_init(void)
 {
     s_lock = xSemaphoreCreateMutex();
-    if (!s_lock || !charm_server_enabled()) return;
+    if (!s_lock || !muse_settings_developer()) return;
     nvs_handle_t h;
     if (nvs_open(MUSE_SETTINGS_NS, NVS_READONLY, &h) != ESP_OK) return;
     size_t len = sizeof(s_key);
@@ -461,10 +509,14 @@ void muse_wireless_note(char *out, size_t len)
     if (s_deadline) {
         char key[33];
         hex(key, s_key, sizeof(s_key));
-        snprintf(out, len, "Private pairing key\n%.8s %.8s\n%.8s %.8s", key, key + 8, key + 16, key + 24);
+        struct in_addr addr = { .s_addr = station_ip() };
+        char ip[INET_ADDRSTRLEN];
+        inet_ntop(AF_INET, &addr, ip, sizeof(ip));
+        snprintf(out, len, "Pair with %s\n%.8s %.8s\n%.8s %.8s", ip, key, key + 8, key + 16, key + 24);
+        explicit_bzero(key, sizeof(key));
     } else {
         strlcpy(out, s_error ? s_error : s_connected ? "Connected." : s_enabled ? "Waiting for computer." :
-                "Set a custom server and connect Wi-Fi. Pair only with a computer you trust to control this charm.", len);
+                "Connect to Wi-Fi. Pair only with a computer you trust to control this charm.", len);
     }
     xSemaphoreGive(s_lock);
 }

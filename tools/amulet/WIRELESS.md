@@ -4,20 +4,23 @@ Use a trusted computer and network. The paired computer can read the screen and 
 Treat the pairing key like a password. Keep it out of shell history, screenshots, chat and source control.
 Only the signed bench profile contains this service. A locked charm refuses debugging.
 
-1. Use `tools/amulet/amulet ota` and the [custom server update procedure](OTA.md) for the first bench
-   install. Keep the charm on Wi-Fi. Set Developer → Custom Update Server to the computer's IPv4 URL
-   (`http://HOST:8080`). The charm connects to that host on TCP 4556. Allow these ports only on the test LAN.
-2. Tap **Wireless Debugging** on the charm. In a private terminal run `tools/amulet/amulet wireless pair`
+1. Use the [custom server update procedure](OTA.md) for the first bench install. Enable Developer
+   and connect the charm to Wi-Fi. The computer connects to the charm on TCP 4556. No update server
+   is needed for debugging. On Linux the background bridge uses a transient systemd user service.
+2. Tap **Wireless Debugging** on the charm. In a private terminal run `tools/amulet/amulet pair HOST`
+   with the charm's address
    and enter the four groups of hexadecimal digits within two minutes. Spaces are optional.
    The bridge uses Python 3.13+ with [OpenSSL PSK support](https://docs.python.org/3/library/ssl.html#ssl.SSLContext.set_psk_server_callback)
    and [ESP-TLS](https://docs.espressif.com/projects/esp-idf/en/v6.0.3/esp32s3/api-reference/protocols/esp_tls.html).
    After authentication the key lives in the charm's settings and in `~/.config/amulet/wireless.key`.
-3. Leave the bridge running. After Ctrl-C use `tools/amulet/amulet wireless start` to resume.
-   From a second terminal at the repo root use the commands below. Without `--wifi` the existing bench
+3. Use `amulet devices` to check the authenticated link and `amulet disconnect` to stop the bridge.
+   Resume with `amulet connect HOST`. An empty list means there is no responding charm. Wi-Fi can nap
+   normally and the service reconnects when the charm returns at the same address. Without `--wifi` the existing bench
    commands still use USB. Lost connections close all local clients. Check state before repeating an action.
 
 ```sh
 tools/amulet/amulet wireless status
+tools/amulet/amulet --wifi mem --json
 tools/amulet/amulet --wifi console '>status'
 tools/amulet/amulet --wifi console '>power'
 tools/amulet/amulet --wifi console '>wake'
@@ -32,14 +35,19 @@ The bridge fans out replies to all local clients. Use one command driver at a ti
 `wireless status` prints JSON with the running image, trial and battery state, available internal RAM
 and PSRAM, minimum free debug task stack (bytes), and dropped or truncated output count since boot.
 
-**End a session on the charm.** Tap **Forget Computer** or turn Developer off. Changing or disabling the
-custom server also revokes access. Stop the bridge and run `tools/amulet/amulet wireless forget` to remove
-the computer's copy. Stopping the bridge alone leaves the charm looking for it and interferes with power tests.
+**Revoke access.** Tap **Forget Computer** or turn Developer off. Run `amulet disconnect` and then
+`amulet forget` to remove the computer's copy. Changing the update URL leaves pairing intact.
+
+**Migration.** Older bench firmware dials the custom server host. Keep using `amulet wireless pair`
+or `amulet wireless start` with it. After the firmware upgrade, stop that listener before running
+`amulet connect HOST` with the existing key. Use the Wi-Fi connection details to find the new address.
+USB remains available separately.
 Never attach USB to the charm while the PPK2 lead is connected. Follow the [fixture procedure](../../esp32/docs/power/ppk2.md).
 
 ## Signed bench updates
 
-After pairing, stop the initial HTTP server and leave the bridge running. With approval to install,
+After pairing, set Developer → Custom Update Server to the computer's reachable base URL
+(`http://HOST:8080`), stop the initial HTTP server and leave the bridge running. With approval to install,
 `tools/amulet/amulet --wifi ota` builds, signs and serves one bench image. The charm checks the offer
 against the requested ELF SHA and uses the normal [update safeguards](OTA.md). Success requires that
 same firmware to report a confirmed boot. If the connection drops, the tool retries status reads only.
