@@ -45,6 +45,7 @@ def define(path: Path, name: str) -> int:
 
 BLE_BOARDS = (
     "board_waveshare_s3_175c.c",
+    "board_waveshare_s3_216.c",
     "board_waveshare_c6_18.c",
     "board_sensecap_watcher.c",
     "board_m5stack_stopwatch.c",
