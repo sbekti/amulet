@@ -35,6 +35,15 @@ custom server also revokes access. Stop the bridge and run `tools/amulet/amulet 
 the computer's copy. Stopping the bridge alone leaves the charm looking for it and interferes with power tests.
 Never attach USB to the charm while the PPK2 lead is connected. Follow the [fixture procedure](../../esp32/docs/power/ppk2.md).
 
+## Signed bench updates
+
+After pairing, stop the initial HTTP server and leave the bridge running. With approval to install,
+`tools/amulet/amulet --wifi ota` builds, signs and serves one bench image. The charm checks the offer
+against the requested ELF SHA and uses the normal [update safeguards](OTA.md). Success requires that
+same firmware to report a confirmed boot. If the connection drops, the tool retries status reads only.
+Check `wireless status` after any timeout. Keep power stable throughout installation. Use the charm UI
+with `amulet ota --release` to return to a release after revoking the pairing.
+
 ## Timed battery measurements
 
 Before starting the owner, use `amulet setup` to sync the bench tools. Follow the Amulet battery-header

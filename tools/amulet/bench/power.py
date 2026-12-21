@@ -9,7 +9,7 @@ import subprocess
 import sys
 import time
 
-from link import Link
+from link import wireless_query as query
 
 PROFILES = ("idle", "wifi-on", "wifi-nap")
 LOSS = ("decoded_missing_frame_count", "total_invalid_samples", "late_unassigned_sample_count", "read_errors")
@@ -61,14 +61,6 @@ def validate(run):
             and not any(capture[key] for key in ("decoded_missing_frame_count", "invalid_sample_count",
                                                   "label_late_unassigned_sample_count"))):
         raise ValueError("Incomplete or lossy PPK2 window")
-
-
-def query(line, tag):
-    link = Link("wifi")
-    try:
-        return link.ask(line, tag, secs=4)
-    finally:
-        link.sock.close()
 
 
 def collect(run):

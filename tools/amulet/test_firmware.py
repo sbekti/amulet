@@ -5,13 +5,37 @@ import subprocess
 import tempfile
 import threading
 import unittest
+from unittest.mock import Mock, patch
 from http.server import ThreadingHTTPServer
 
 from firmware import ASSET, ESP, check_tag, validate
-from serve import FirmwareHandler
+from serve import FirmwareHandler, install
 
 
 class FirmwareTest(unittest.TestCase):
+    @patch("serve.time.sleep")
+    def test_wireless_install_requires_confirmed_identity_after_lost_reply(self, sleep):
+        image = bytes(range(256))
+        sha = image[176:208].hex()
+        current = dict(trial=False, sha="old", usb=False, battery_pct=40, uptime_us=10000)
+        confirmed = dict(sha=sha, trial=False)
+        query = Mock(side_effect=[current, dict(ok=True, busy=True), dict(ok=True, busy=False, available=True),
+                                  TimeoutError(), ConnectionRefusedError(), confirmed | dict(trial=True), confirmed])
+        self.assertEqual(install(image, query), confirmed)
+        commands = [call.args[0] for call in query.call_args_list]
+        self.assertEqual(commands, [">bench?", ">update.check", ">update?", ">update.install=" + sha,
+                                    ">bench?", ">bench?", ">bench?"])
+
+    @patch("serve.time.sleep")
+    def test_wireless_update_stops_on_refusal_or_rollback(self, sleep):
+        current = dict(trial=False, sha="old", usb=False, battery_pct=50, uptime_us=10000)
+        offer = dict(ok=True, busy=False, available=True)
+        for responses in ([current | dict(battery_pct=-1)], [current | dict(trial=True)],
+                          [current, offer, dict(ok=False)],
+                          [current, offer, dict(ok=True), current | dict(uptime_us=100)]):
+            with self.assertRaises(RuntimeError):
+                install(bytes(256), Mock(side_effect=responses))
+
     def test_charm_upgrade_policy(self):
         with tempfile.TemporaryDirectory() as tmp:
             binary = Path(tmp) / "versions"

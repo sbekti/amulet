@@ -173,10 +173,43 @@ static void result(void)
                       b.rest_us - a.rest_us, b.slept_us - a.slept_us, (unsigned long)(b.sleeps - a.sleeps));
 }
 
+static void update(const char *line)
+{
+    bool ok = false;
+    if (!strcmp(line, ">update?")) {
+        ok = true;
+    } else if (charm_server_enabled() && !charm_trial()) {
+        if (!strcmp(line, ">update.check")) {
+            ok = charm_start(CHARM_CHECK);
+        } else if (!strncmp(line, ">update.install=", 16)) {
+            const char *hex_sha = line + 16;
+            if (strlen(hex_sha) == 64 && strspn(hex_sha, "0123456789abcdef") == 64) {
+                uint8_t sha[32];
+                for (size_t i = 0; i < sizeof(sha); i++) {
+                    char pair[] = { hex_sha[2 * i], hex_sha[2 * i + 1], 0 };
+                    sha[i] = strtoul(pair, NULL, 16);
+                }
+                ok = charm_install_bench(sha);
+            }
+        }
+    }
+    bool busy = charm_busy();
+    charm_status_t status;
+    charm_status(&status);
+    muse_bench_printf("@update {\"ok\":%s,\"busy\":%s,\"available\":%s,\"failed\":%s}\n",
+                      ok ? "true" : "false", busy ? "true" : "false",
+                      status.phase == CHARM_AVAILABLE ? "true" : "false",
+                      status.phase == CHARM_FAILED ? "true" : "false");
+}
+
 static void command(esp_tls_t *tls, const char *line)
 {
     if (muse_passcode_locked()) {
         muse_bench_printf("@error locked\n");
+        return;
+    }
+    if (!strncmp(line, ">update", 7)) {
+        update(line);
         return;
     }
     if (!strncmp(line, ">measure=", 9)) {

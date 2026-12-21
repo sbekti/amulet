@@ -122,6 +122,14 @@ class Link:
         raise TimeoutError("no screenshot came")
 
 
+def wireless_query(line, tag):
+    link = Link("wifi")
+    try:
+        return link.ask(line, tag, secs=4)
+    finally:
+        link.sock.close()
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("port", help="forwarded USB port or wifi")

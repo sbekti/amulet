@@ -27,7 +27,7 @@
 #   amulet hil FEATURE...             test only the named features (hil lists them)
 #   amulet hil --release              run every hardware journey, including restart
 #   amulet wireless pair|start|status|forget   authenticated Wi-Fi bench
-#   amulet --wifi console|log|tap|press|key|shot|hil ...   use the wireless bench
+#   amulet --wifi console|log|tap|press|key|shot|hil|ota ...   use the wireless bench
 #   amulet power run|compare ...      guarded battery-only measurements
 #
 # The container runs as you (user amulet), with the repository at its own path and
@@ -138,7 +138,7 @@ if [[ ${1:-} == --wifi ]]; then
     shift
     transport=wifi
     case ${1:-} in
-        console | log | tap | press | key | shot | hil) ;;
+        console | log | tap | press | key | shot | hil | ota) ;;
         *) usage ;;
     esac
 fi
@@ -159,7 +159,12 @@ flash)
     ;;
 ota)
     profile "$@"
-    exec python3 "$root/tools/amulet/serve.py" "$(build)"
+    if [[ $transport == wifi && $profile == release ]]; then
+        echo "Use amulet ota --release and the charm UI. Release images have no debug link." >&2
+        exit 2
+    fi
+    image_path=$(build)
+    exec python3 "$root/tools/amulet/serve.py" "$image_path" "$transport"
     ;;
 test)
     [ $# -eq 1 ] || usage

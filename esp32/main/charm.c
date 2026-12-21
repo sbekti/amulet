@@ -232,10 +232,11 @@ static void worker(void *arg)
     vTaskDelete(NULL);
 }
 
-bool charm_start(charm_action_t action)
+static bool start(charm_action_t action, const uint8_t *expected_sha)
 {
     portENTER_CRITICAL(&s_lock);
-    if (s_busy || (action == CHARM_INSTALL && s_status.phase != CHARM_AVAILABLE)) {
+    if (s_busy || (action == CHARM_INSTALL && s_status.phase != CHARM_AVAILABLE) ||
+        (expected_sha && (!s_status.bench || memcmp(expected_sha, s_sha, sizeof(s_sha))))) {
         portEXIT_CRITICAL(&s_lock);
         return false;
     }
@@ -267,3 +268,15 @@ bool charm_start(charm_action_t action)
     }
     return true;
 }
+
+bool charm_start(charm_action_t action)
+{
+    return start(action, NULL);
+}
+
+#if CONFIG_MUSE_CHARM_WIRELESS_BENCH
+bool charm_install_bench(const uint8_t sha[32])
+{
+    return charm_server_enabled() && start(CHARM_INSTALL, sha);
+}
+#endif
