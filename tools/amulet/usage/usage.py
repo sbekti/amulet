@@ -149,9 +149,10 @@ class Provider:
         self.next, self.failures = self.observed + POLL_S, 0
 
     def hook(self, event, now):
-        """A session asks something or has finished its turn."""
-        if log := event.get("transcript_path"):
-            self.waits[Path(log)] = now, now + (IDLE_S if event.get("hook_event_name") == "Stop" else 0)
+        """A session asks something or has finished its turn. Another account's can share the settings with the hook."""
+        log = Path(event.get("transcript_path") or "")
+        if log.is_relative_to(self.logs):
+            self.waits[log] = now, now + (IDLE_S if event.get("hook_event_name") == "Stop" else 0)
 
     def waiting(self, now):
         """Whether a session waits: until its log goes on, which needs no second hook."""

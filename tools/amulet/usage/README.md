@@ -37,7 +37,8 @@ from 1 minute up to 30, and the last reading stays with its time.
 `tools/amulet/amulet usage hooks` prints what to add to the settings of
 [Claude Code](https://code.claude.com/docs/en/hooks) and [Codex](https://developers.openai.com/codex/hooks). Each hook
 tells the service that a session asks something, or that you haven't answered for a minute after its turn. The wait ends
-when the session goes on, or after 10 minutes. The service keeps nothing but the session's log path and the time.
+when the session goes on, or after 10 minutes. Sessions of an account in another `CLAUDE_CONFIG_DIR` or `CODEX_HOME` don't
+count, as their limits aren't the ones on the screen. The service keeps nothing but the session's log path and the time.
 
 The hooks contain the address that the service listens on, which on Tailscale can be `127.0.0.1`. After `install` with
 another address, run `usage hooks` again and change both settings. On a home network address the service takes hooks from

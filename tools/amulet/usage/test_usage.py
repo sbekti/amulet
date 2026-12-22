@@ -149,8 +149,9 @@ class Service(unittest.TestCase):
         self.assertTrue(self.provider.waiting(NOW + 101))
         self.assertFalse(self.provider.waiting(NOW + 101 + usage.WAITING_MAX_S))
         self.assertEqual(self.provider.waits, {})
-        self.provider.hook({"hook_event_name": "Stop", "transcript_path": None}, NOW)
-        self.assertEqual(self.provider.waits, {})
+        for other in (None, "/another/account/session.jsonl"):
+            self.provider.hook({"hook_event_name": "PreToolUse", "transcript_path": other}, NOW)
+            self.assertEqual(self.provider.waits, {})
 
     def serve(self):
         server = usage.Server(("127.0.0.1", 0), [self.provider])
@@ -169,7 +170,7 @@ class Service(unittest.TestCase):
             except HTTPError as error:
                 error.close()
                 return error.code
-        event = json.dumps({"hook_event_name": "PermissionRequest", "transcript_path": "/none"}).encode()
+        event = json.dumps({"hook_event_name": "PermissionRequest", "transcript_path": f"{self.logs}/none"}).encode()
         self.assertEqual(post("test", event), 204)
         self.assertTrue(self.provider.waiting(time.time()))
         self.assertEqual([post("other", event), post("test", b"{"), post("test", b"[]"), post("test", b"")],
