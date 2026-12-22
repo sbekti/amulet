@@ -290,6 +290,6 @@ static inline int charm_seek_bar(int y, int width, int max)
     ui_style(bar, PART_KNOB, P_BORDER_WIDTH, charm_px(6));
     ui_style(bar, PART_KNOB, P_BORDER_COLOR, MUSE_CHARM_BACKGROUND);
     ui_align(bar, ALIGN_CENTER, 0, charm_px(y));
-    ui_on(bar, UI_PRESSED | UI_RELEASED);
+    ui_on(bar, UI_PRESSED | UI_VALUE_CHANGED | UI_RELEASED);
     return bar;
 }

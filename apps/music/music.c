@@ -5,7 +5,7 @@ GADGET_MANIFEST("{\"api\":\"1.7\",\"name\":\"music\",\"title\":\"Music\",\"icon\
                 "\"description\":\"Play MP3s from your microSD card.\",\"requires\":[\"music\"]}");
 
 /* The music device's readings and actions, in the order it describes them. */
-enum { PLAYING, SONG, SONGS, PROGRESS, READINGS };
+enum { PLAYING, SONG, SONGS, PROGRESS, LENGTH, READINGS };
 enum { PLAY, PAUSE, SEEK, SHOW_VOLUME };
 enum { MESSAGE, LIST, PLAYER };
 enum { MAX_SONGS = 100, NAMES = 32768, STEPS = 1000, TICK = 1 };
@@ -21,6 +21,9 @@ static charm_row_style_t row_style;
 static int list, marked, mark;
 static charm_action_t rows[MAX_SONGS];
 static int title, place, bar;
+static struct time_label {
+    int label, shown;
+} elapsed, total;
 static charm_action_t retry, previous, play, next, volume;
 
 static int value(int reading) { return (int)now.v[reading]; }
@@ -47,6 +50,16 @@ static int text(int font, int y, int color)
     return l;
 }
 
+/* Under an end of the seek bar. */
+static struct time_label time_label(int x, int align)
+{
+    int l = text(FONT_BODY, 0, MUSE_CHARM_ON_SURFACE_VARIANT);
+    ui_set(l, P_WIDTH, charm_px(50));
+    ui_set(l, P_TEXT_ALIGN, align);
+    ui_align(l, ALIGN_CENTER, charm_px(x), charm_px(-19));
+    return (struct time_label){l, -1};
+}
+
 static charm_action_t icon(const char *glyph, int x, int y, int size, int primary)
 {
     charm_action_t a = charm_icon_action(x, y, size, primary);
@@ -61,6 +74,24 @@ static void enable(charm_action_t a, int on)
 }
 
 /* ---- What each screen shows ---- */
+
+/* "3:45" */
+static void show_time(struct time_label *l, int seconds)
+{
+    if (seconds == l->shown) return;
+    l->shown = seconds;
+    char text[16];
+    char *p = digits(text, seconds / 60);
+    *p++ = ':';
+    *charm_two_digits(p, seconds % 60) = 0;
+    ui_set_text(l->label, P_TEXT, text);
+}
+
+/* The time played, or the one under the finger. */
+static void show_elapsed(float percent)
+{
+    show_time(&elapsed, (int)(percent * now.v[LENGTH] / 100));
+}
 
 static void mark_song(void)
 {
@@ -84,12 +115,13 @@ static void update(void)
     if (screen == LIST) {
         mark_song();
     } else if (screen == PLAYER) {
-        static int shown;
+        static int shown, shown_playing;
         int song = value(SONG);
         if (!title) {
             title = text(FONT_BODY, -88, MUSE_CHARM_ON_SURFACE);
             ui_set(title, P_LONG_MODE, LONG_SCROLL_CIRCULAR);
             shown = 0;
+            shown_playing = -1;
         }
         if (song != shown && song >= 1 && song <= count) {
             char at[16];
@@ -98,12 +130,19 @@ static void update(void)
             digits(p, count);
             ui_set_text(title, P_TEXT, titles[song - 1]);
             ui_set_text(place, P_TEXT, at);
+            enable(previous, song > 1);
+            enable(next, song < count);
             shown = song;
         }
-        ui_set_text(play.label, P_TEXT, value(PLAYING) ? CHARM_ICON_PAUSE : CHARM_ICON_PLAY);
-        enable(previous, song > 1);
-        enable(next, song < count);
-        if (!seeking) ui_set(bar, P_VALUE, (int)(now.v[PROGRESS] * (STEPS / 100)));
+        if (value(PLAYING) != shown_playing) {
+            shown_playing = value(PLAYING);
+            ui_set_text(play.label, P_TEXT, shown_playing ? CHARM_ICON_PAUSE : CHARM_ICON_PLAY);
+        }
+        if (!seeking) {
+            ui_set(bar, P_VALUE, (int)(now.v[PROGRESS] * (STEPS / 100)));
+            show_elapsed(now.v[PROGRESS]);
+        }
+        show_time(&total, value(LENGTH));
     }
 }
 
@@ -157,6 +196,8 @@ static void show_player(void)
     clear(PLAYER);
     place = text(FONT_BODY, -65, MUSE_CHARM_ON_SURFACE_VARIANT);
     bar = charm_seek_bar(-37, 180, STEPS);
+    elapsed = time_label(-65, TEXT_ALIGN_LEFT);
+    total = time_label(65, TEXT_ALIGN_RIGHT);
     previous = icon(CHARM_ICON_PREVIOUS, -68, 18, 48, 0);
     play = icon(CHARM_ICON_PLAY, 0, 18, 72, 1);
     next = icon(CHARM_ICON_SKIP, 68, 18, 48, 0);
@@ -245,7 +286,7 @@ GADGET_EXPORT(on_start) void on_start(void)
     row_style = charm_row_style();
     music = dev_find("music");
     open_card();
-    sys_timer(TICK, 1000, 1);
+    sys_timer(TICK, 500, 1);   /* twice a second: no second is skipped */
 }
 
 GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
@@ -267,8 +308,10 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
     } else if (type == EV_UI && b == UI_CLICKED) {
         tapped(a);
     } else if (type == EV_UI && a == bar && screen == PLAYER) {
-        seeking = b == UI_PRESSED;
-        if (b == UI_RELEASED) command_to(SEEK, (float)ui_get(bar, P_VALUE) / (STEPS / 100));
+        float percent = (float)ui_get(bar, P_VALUE) / (STEPS / 100);
+        seeking = b != UI_RELEASED;
+        if (seeking) show_elapsed(percent);
+        else command_to(SEEK, percent);
     } else if (type == EV_GESTURE && a == GESTURE_RIGHT) {
         if (!seeking) back();   /* a drag along the bar isn't a swipe */
     }

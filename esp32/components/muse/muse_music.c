@@ -42,6 +42,10 @@ typedef struct {
     FIL file;
     FILINFO info;
     FSIZE_t start;              /* where the sound starts: after the file's tag and its artwork */
+    uint32_t frames;            /* in the song, and where each % of its time is in 256ths of its bytes, if it says so */
+    uint8_t places[100];
+    bool has_places;
+    float from, seconds;        /* where the last seek went in %, and how much was decoded since */
     mp3dec_t dec;
     uint8_t in[4096];
     size_t in_at, in_len, junk;
@@ -71,7 +75,8 @@ static struct {
     bool start;                 /* `song` was just chosen */
     int songs;                  /* on the card, or NO_CARD */
     int song;                   /* from 1; 0 for none */
-    float progress;             /* % of the song */
+    float progress;             /* % of the song's time */
+    float length;               /* its seconds; 0 before its first sound */
     float seek;                 /* where to go in it, or negative */
 } s;
 
@@ -215,6 +220,31 @@ static FSIZE_t tag_bytes(FIL *file)
            (h[5] & 0x10 ? sizeof(h) : 0);   /* a footer */
 }
 
+static uint32_t big_endian(const uint8_t *b) { return (uint32_t)b[0] << 24 | b[1] << 16 | b[2] << 8 | b[3]; }
+
+/* The first frame of a file whose bitrate varies holds no sound but a "Xing" header, "Info" if it doesn't vary: flags,
+ * then the frames, the bytes and the places the flags name. It follows side information of 9, 17 or 32 bytes. */
+static void read_length(player_t *p)
+{
+    uint8_t b[4 + 32 + 16 + sizeof(p->places)];
+    UINT got;
+    p->frames = 0;
+    p->has_places = false;
+    if (f_lseek(&p->file, p->start) != FR_OK || f_read(&p->file, b, sizeof(b), &got) != FR_OK || got < sizeof(b)) return;
+    static const uint8_t SIDE[] = { 9, 17, 32 };
+    for (size_t i = 0; i < sizeof(SIDE); i++) {
+        const uint8_t *at = b + 4 + SIDE[i];
+        if (memcmp(at, "Xing", 4) && memcmp(at, "Info", 4)) continue;
+        uint32_t flags = big_endian(at + 4);
+        at += 8;
+        if (flags & 1) p->frames = big_endian(at), at += 4;
+        if (flags & 2) at += 4;
+        p->has_places = flags & 4;
+        if (p->has_places) memcpy(p->places, at, sizeof(p->places));
+        return;
+    }
+}
+
 static bool open_song(player_t *p, int song)
 {
     f_close(&p->file);
@@ -226,7 +256,9 @@ static bool open_song(player_t *p, int song)
     f_closedir(&p->dir);
     if (!found || f_open(&p->file, p->info.fname, FA_READ) != FR_OK) return false;
     p->start = tag_bytes(&p->file);
+    read_length(p);
     lock();
+    s.length = 0;
     title_of(p->info.fname, p->title, sizeof(p->title));
     unlock();
     return true;
@@ -251,14 +283,22 @@ static void keep(player_t *p, int samples, int channels, int hz)
     unlock();
 }
 
-/* Goes to a place in the song, in %. The decoder finds the next frame itself. */
+/* Goes to a place in the song, in % of its time. The decoder finds the next frame itself. */
 static bool seek_song(player_t *p, float percent)
 {
     FSIZE_t sound = f_size(&p->file) > p->start ? f_size(&p->file) - p->start : 0;
     mp3dec_init(&p->dec);
     p->in_at = p->in_len = p->junk = 0;
     p->last = 0;
-    return f_lseek(&p->file, p->start + (FSIZE_t)(sound * percent / 100)) == FR_OK;
+    p->from = percent;
+    p->seconds = 0;
+    float share = percent / 100;
+    if (p->has_places && percent < 100) {
+        int i = (int)percent;
+        float next = i < 99 ? p->places[i + 1] : 256;
+        share = (p->places[i] + (next - p->places[i]) * (percent - i)) / 256;
+    }
+    return f_lseek(&p->file, p->start + (FSIZE_t)(sound * share)) == FR_OK;
 }
 
 typedef enum { DECODED, ENDED, UNREADABLE } decoded_t;
@@ -278,7 +318,19 @@ static decoded_t decode(player_t *p)
     p->in_at += info.frame_bytes;
     p->in_len -= info.frame_bytes;
     p->junk = samples ? 0 : p->junk + info.frame_bytes;
-    if (samples) keep(p, samples, info.channels, info.hz);
+    if (samples) {
+        keep(p, samples, info.channels, info.hz);
+        p->seconds += (float)samples / info.hz;
+        float bytes = f_size(&p->file) - p->start;
+        float length = p->frames ? (float)p->frames * samples / info.hz : bytes / (info.bitrate_kbps * 125);
+        lock();
+        if (!s.start && s.seek < 0) {
+            if (!s.length) s.length = length;
+            float progress = p->from + p->seconds * 100 / s.length;
+            s.progress = progress < 100 ? progress : 100;
+        }
+        unlock();
+    }
     return p->junk < JUNK_BYTES ? DECODED : ENDED;
 }
 
@@ -339,11 +391,6 @@ static bool play(player_t *p)
             unlock();
             continue;
         }
-        float at = f_tell(&p->file) - p->in_len - p->start;
-        float all = f_size(&p->file) - p->start;
-        lock();
-        if (s.seek < 0) s.progress = at * 100 / all;
-        unlock();
     }
 }
 
@@ -442,8 +489,9 @@ static int device_read(const capability_t *dev, float *values)
     values[1] = (float)s.song;
     values[2] = (float)s.songs;
     values[3] = s.progress;
+    values[4] = s.length;
     unlock();
-    return ready ? 4 : -1;
+    return ready ? 5 : -1;
 }
 
 static int device_start(const capability_t *dev, int rate)
@@ -481,7 +529,7 @@ static int device_call(const capability_t *dev, int action, const float *params,
             s.song = (int)value;
             s.start = true;
             s.seek = -1;
-            s.progress = 0;
+            s.progress = s.length = 0;
             s.ended = false;
             s_player->ring_len = 0;
         }
@@ -504,6 +552,7 @@ static const capability_field_t FIELDS[] = {
     { "song", "", 0, SONGS_MAX },   /* 0: none chosen */
     { "songs", "", 0, 0 },          /* on the card; -1 without one */
     { "progress", "%", 0, 100 },
+    { "length", "s", 0, 0 },        /* 0 before the song's first sound */
 };
 static const capability_action_t ACTIONS[] = {
     [PLAY] = { "play", "Plays a song from its start, or goes on with it if it is the paused one.", &FIELDS[1], 1, false },

@@ -162,19 +162,19 @@ bool muse_ui_ringing(void) { return s_ringing; }
 
 /* ---- The app and the voice task ---- */
 
-typedef struct { float playing, song, songs, progress; } reading_t;
+typedef struct { float playing, song, songs, progress, length; } reading_t;
 #define now() now_at(__LINE__)
 static reading_t now_at(int line)
 {
     float v[CAPABILITY_FIELDS];
-    for (int tries = 0; s_dev->read(s_dev, v) != 4; tries++) {
+    for (int tries = 0; s_dev->read(s_dev, v) != 5; tries++) {
         if (tries == 5000) {
             fprintf(stderr, "line %d: no reading\n", line);
             exit(1);
         }
         usleep(1000);
     }
-    return (reading_t){ v[0], v[1], v[2], v[3] };
+    return (reading_t){ v[0], v[1], v[2], v[3], v[4] };
 }
 static int call(int action, float value) { return s_dev->call(s_dev, action, &value, 1, ""); }
 static void open_app(void) { CHECK(s_dev->start(s_dev, 0) == 0); }
@@ -353,6 +353,8 @@ int main(int argc, char **argv)
     listen((size_t)length - MUSE_AUDIO_CHUNK, 2);
     memcpy(plain, s_heard, s_heard_n * 2);
     size_t compared = s_heard_n;
+    double seconds = length / s_hz;
+    CHECK(near(now().length, seconds, 0.1) && now().progress > 90);   /* the encoder wrote it into the file */
     s_heard_n = 0;
     CHECK(call(PLAY, 3) == 0);
     listen(compared, 3);
@@ -471,6 +473,32 @@ int main(int argc, char **argv)
     CHECK(now().song == 100);
     close_app();
     wait_gone();
+
+    /* A song whose bitrate varies says how long it is, and where half its time is: here after a quarter of its bytes. */
+    mp3dec_t dec;
+    mp3dec_frame_info_t info;
+    static int16_t pcm[MINIMP3_MAX_SAMPLES_PER_FRAME];
+    static uint8_t first[2000];
+    mp3dec_init(&dec);
+    int per_frame = mp3dec_decode_frame(&dec, mp3, (int)len, pcm, &info);
+    memcpy(first, mp3 + info.frame_offset, 4);
+    uint8_t *xing = first + 4 + (info.hz >= 32000 ? info.channels == 2 ? 32 : 17 : info.channels == 2 ? 17 : 9);
+    memcpy(xing, "Xing\0\0\0\7\0\0\3\xe8\0\0\0\0", 16);   /* 1,000 frames */
+    for (int i = 0; i < 100; i++) xing[16 + i] = (uint8_t)(i < 50 ? i * 64 / 50 : 64 + (i - 50) * 192 / 50);
+    write_card(true);
+    add("varies.mp3", first, (size_t)(info.frame_bytes - info.frame_offset), mp3, len);
+    card_written();
+    open_app();
+    CHECK(now().songs == 1 && call(PLAY, 1) == 0);
+    listen(MUSE_AUDIO_CHUNK, 0);
+    CHECK(near(now().length, 1000.0 * per_frame / info.hz, 0.01));
+    s_heard_n = 0;
+    CHECK(call(SEEK, 50) == 0);
+    listen(SIZE_MAX / 4, 0);
+    CHECK(near((double)s_heard_n, length * 3 / 4, length / 10));
+    close_app();
+    wait_gone();
+
     write_card(true);
     card_written();
     open_app();

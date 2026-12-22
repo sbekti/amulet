@@ -29,8 +29,9 @@ The App Store publishes the app as it does any folder in `apps/`.
       Music                Song Title →
  ( Another Song    )         3 of 24
  ( ▶ Song Title    )     ━━━━━━●─────────
- ( Third Song      )     ( ⏮ )  ( ⏸ )  ( ⏭ )
- ( Fourth Song     )           ( 🔊 )
+ ( Third Song      )     1:18        3:45
+ ( Fourth Song     )     ( ⏮ )  ( ⏸ )  ( ⏭ )
+                               ( 🔊 )
 ```
 
 - **Songs** is a scrolling list of full-width buttons under a header. The current song has the charm's "on" colour and a
@@ -40,6 +41,8 @@ The App Store publishes the app as it does any folder in `apps/`.
   scroll sideways. KEY3 also plays and pauses.
 - **Seek bar:** Material 3's slider, with a gap around its handle. Drag it, or tap anywhere on it, and the song jumps on
   letting go. Its touch area is taller than the bar looks, and a drag along it never counts as the swipe back.
+  The time played is under its left end and the song's length under its right, as in Media3 and most players. During a
+  drag the left one shows where the finger is.
 - **Volume** opens the charm's own volume card, the one Speaker opens on Home. It closes 3 s after the last touch.
 - **Home** shows the playing song in the pill a running timer uses, and a tap there opens Music. A long name scrolls while
   Home is in view. Beside a timer there is only room for the note icon. The pill goes when the music pauses or stops.
@@ -71,7 +74,7 @@ screens. Those follow the charm's own screens.
 pauses while Muse listens, speaks or is in a call, and while a timer rings, then continues. Tap Sound is silent over music. Speaker off and Flip to Mute silence it, as they do
 other sounds.
 
-**Left out:** folders, tags, artwork, elapsed and total time, shuffle, repeat, other formats, a dim always-on player, resuming after a
+**Left out:** folders, tags, artwork, shuffle, repeat, other formats, a dim always-on player, resuming after a
 restart, and formatting cards.
 
 ## Design
@@ -82,10 +85,11 @@ restart, and formatting cards.
 - One task reads the file, decodes it with the existing `minimp3`, mixes to mono and fills a small ring buffer.
   Songs at 32, 44.1 and 48 kHz play as they are. Lower rates are raised two or four times by interpolation, because the
   microphone codec, on the same bus, has no clock settings for them. The next song starts once the last one has played.
-- **Seeking** moves to that share of the file and resets the decoder, which finds the next frame by itself. Progress is
-  the same share, so neither needs a scan of the song. Embedded artwork at the start is skipped, so 0% is where the music
-  starts. In variable-bitrate files the position is approximate, which is why no times are shown. A jump drops the sound still
-  waiting to play.
+- **Length** comes from the "Xing" or "Info" header most encoders write into the first frame, or else from the file's size
+  and bitrate. **Progress** counts what was decoded since the last seek, so the time runs evenly in any file.
+- **Seeking** goes to that share of the file, by the header's table where the bitrate varies, and resets the decoder,
+  which finds the next frame by itself. Without a table the place is approximate in such a file. A jump drops the sound
+  still waiting to play. Embedded artwork at the start is skipped.
 - The disk registered with FatFs is read-only, so the firmware has no way to write to or format a card.
 
 **Speaker: a few lines in `muse_voice.c`, and the rate in `muse_audio.c`**
@@ -100,8 +104,8 @@ restart, and formatting cards.
 
 **Link to the app: the existing device interface, so the app API doesn't change**
 
-- A `music` device, registered in `board_capabilities.c` beside `speaker`. Readings: `playing`, `song`, `songs` and
-  `progress`. Actions: `play` (a song number), `pause`, `seek`, `volume`. Event: `changed`.
+- A `music` device, registered in `board_capabilities.c` beside `speaker`. Readings: `playing`, `song`, `songs`,
+  `progress` and `length`. Actions: `play` (a song number), `pause`, `seek`, `volume`. Event: `changed`.
 - Devices return only numbers, so `file_read("/music")` returns the names, one per line. That is a few lines in
   `muse_apps_files.c`, allowed only for apps that name the `music` device.
 

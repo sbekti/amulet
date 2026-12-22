@@ -9,8 +9,8 @@ void on_event(int32_t type, int32_t a, int32_t b);
 /* ---- The music device ---- */
 
 typedef struct { int32_t t_ms, count; float v[8]; } reading_t;
-enum { PLAYING, SONG, SONGS, PROGRESS };
-static float s_music[4];
+enum { PLAYING, SONG, SONGS, PROGRESS, LENGTH };
+static float s_music[5] = { [LENGTH] = 225 };
 static bool s_ready, s_open;
 static char s_names[8192];
 static char s_asked[64];   /* the last action */
@@ -25,10 +25,10 @@ int32_t dev_read(int32_t dev, void *out, int32_t size)
 {
     assert(dev == 1 && size >= (int32_t)sizeof(reading_t));
     if (!s_ready) return GADGET_ERR_NOT_FOUND;
-    reading_t r = { .count = 4 };
+    reading_t r = { .count = 5 };
     memcpy(r.v, s_music, sizeof(s_music));
     memcpy(out, &r, sizeof(r));
-    return 4;
+    return 5;
 }
 int32_t dev_call(int32_t dev, int32_t action, const void *params, int32_t len, const char *text)
 {
@@ -159,6 +159,16 @@ static void flow(void)
     asked("seek 50");
     press(SEEK_X0 + 90, SEEK_Y + 25, SEEK_X0 + 270, SEEK_Y + 25);
     asked("seek 75");
+    see("2:48");
+    s_finger = (lv_point_t){ SEEK_X0 + 90, SEEK_Y };   /* the time follows the finger */
+    s_down = true;
+    run(100);
+    s_finger.x = SEEK_X0 + 180;
+    run(100);
+    see("1:52");
+    s_down = false;
+    run(600);
+    asked("seek 50");
     see("1 of 6");
     press(SEEK_X1 - 5, SEEK_Y, 470, SEEK_Y);
     asked("seek 100");
@@ -167,6 +177,8 @@ static void flow(void)
     s_music[PROGRESS] = 40;   /* and it follows the song */
     run(1100);
     assert(lv_slider_get_value(lv_obj_get_child(s_root, 2)) == 400);
+    see("1:30");
+    see("3:45");
 
     tap(ICON_VOLUME);
     asked("volume 0");
