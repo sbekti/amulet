@@ -39,7 +39,7 @@ enlarges it 3 or 4 times.
 |---|---|
 | Firmware flash, release | 968 bytes |
 | Firmware internal RAM | 0 |
-| App | 7.7 KB, or 28 KB with both characters |
+| App | 8.3 KB, or 29 KB with both characters |
 | App memory | the one 64 KB page every app gets, and 6 KB for the canvas |
 
 **Moods.** Working and waiting come from the service. Too fast, used up and a reset come from the numbers. On the dim
@@ -48,25 +48,30 @@ screen the character walks a few steps a minute, so it never stands on the same 
 ## Screen
 
 ```
- Claude  ● ○            10:24
-      [   character   ]
- 25%  5-hour    ▓▓▓░░|░░░░░
-      Resets in 45m
- 40%  Weekly    ▓▓▓▓|░░░░░░
-      Resets in 5d 14h
+                     10:24
+  [ character ]      Claude
+                      ● ○
+ 25%                 5-hour
+ ▓▓▓▓▓░░░░░░░░░░░░░░|░░
+ Resets in 45m
+ 40%                 Weekly
+ ▓▓▓▓|▓▓▓░░░░░░░░░░░░░░
+ Resets in 5d 14h  Too fast
 ```
 
 - The line on each bar is how much of the period has passed. Green is on pace, amber is faster, red is used up. "Too fast" and
   "Used up" say the same.
 - Right button, a tap on the name, or a swipe up or down: the other account. Left button: Back.
+- When a session starts to wait, its account comes up, a dim screen lights, and the charm chimes once.
 - After the screen timeout on USB power, a dim look with thin gray numbers. On battery the screen goes dark.
 
 | State | Text | Next step |
 |---|---|---|
 | No address | Connect your computer | Enter Address |
-| First reading | Getting your limits | |
+| First reading | Getting your limits... | |
 | No Wi-Fi | No Wi-Fi | Turn it on in Settings |
 | No answer | Can't reach your computer | Try Again, Address |
 | Signed out | Signed out | Sign in again on your computer |
 | Period not started | Not started yet | |
-| Old numbers | Gray, with "Updated 25 min ago" | |
+| Old numbers | Gray, with "Updated 25m ago" | |
+| A session waits | "Needs you" in place of the time | Answer it on your computer |

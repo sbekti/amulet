@@ -211,7 +211,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_POST(self):
-        """A hook of Claude Code or Codex, from this computer only."""
+        """A hook of Claude Code or Codex. Tailscale's connections can come from this computer's address too."""
         provider = next((p for p in self.server.providers if self.path == f"/{p.name.lower()}"), None)
         length = int(self.headers.get("Content-Length") or 0)
         if not provider or self.client_address[0] != self.server.server_address[0] or not 0 < length <= HOOK_MAX_BYTES:
