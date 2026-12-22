@@ -17,6 +17,7 @@ import sys
 from link import WIRELESS_SOCKET, wireless_query
 
 KEY = Path.home() / ".config/amulet/wireless.key"
+TARGET = KEY.with_suffix(".host")
 PORT = 4556
 UNIT = "amulet-connect.service"
 
@@ -90,9 +91,16 @@ async def pair(host, key):
 async def maintain(host, key):
     context = context_for(key, server=False)
     bridge = Bridge(key, False)
+    remembered = False
     while True:
         try:
             async with dial(host, context) as (reader, board):
+                if not remembered:
+                    try:
+                        TARGET.write_text(host + "\n")
+                    except OSError as error:
+                        print(f"Could not save wireless address: {error}", file=sys.stderr)
+                    remembered = True
                 await bridge.charm(reader, board, greeted=True)
         except FileNotFoundError:
             raise
@@ -172,15 +180,33 @@ async def serve(key, pairing):
         await server.serve_forever()
 
 
+def doctor():
+    if not KEY.is_file():
+        sys.exit("No paired computer. Run amulet pair HOST.")
+    context_for(KEY.read_bytes(), server=False)
+    print("Local pairing and TLS support present.")
+    if TARGET.is_file():
+        print("Last authenticated target", TARGET.read_text().strip())
+    try:
+        status = wireless_query(">bench?", "bench")
+    except (OSError, ValueError):
+        sys.exit(f"No authenticated reply. Check amulet connect, the lock screen and TCP {PORT} access.")
+    print("Authenticated", status["version"], status["sha"])
+    print("Trial" if status["trial"] else "Confirmed", "on USB" if status["usb"] else "without USB")
+    print("Uptime", status["uptime_us"] // 1000000, "s   Dropped messages", status["dropped"])
+
+
 def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=("pair", "start", "status", "forget", "connect", "devices",
-                                            "disconnect", "maintain"))
+                                            "disconnect", "maintain", "doctor"))
     parser.add_argument("host", nargs="?")
     args = parser.parse_args()
+    if args.command == "connect" and not args.host and TARGET.is_file():
+        args.host = TARGET.read_text().strip()
     if args.command in ("connect", "maintain") and not args.host:
-        parser.error("HOST is required")
+        parser.error("No saved target. Run amulet connect HOST.")
     if args.host and args.command not in ("pair", "connect", "maintain"):
         parser.error("Unexpected HOST")
     if args.host and args.host.startswith("tailscale:"):
@@ -189,6 +215,9 @@ def main():
             parser.error("Expected the charm's Tailscale IPv4 address.")
         if not shutil.which("tailscale"):
             parser.error("Install the Tailscale CLI to use tailscale: addresses.")
+    if args.command == "doctor":
+        doctor()
+        return
     if args.command == "devices":
         try:
             print(json.dumps([wireless_query(">bench?", "bench")]))
@@ -208,6 +237,7 @@ def main():
     except BlockingIOError:
         sys.exit("Stop the running wireless bridge first.")
     if args.command == "forget":
+        TARGET.unlink(missing_ok=True)
         KEY.unlink(missing_ok=True)
         print("Local key removed. Tap Forget Computer on the charm to revoke its key.")
         return

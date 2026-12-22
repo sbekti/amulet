@@ -24,7 +24,8 @@ class WirelessTest(unittest.IsolatedAsyncioTestCase):
         self.path = self.home / ".cache/amulet/wireless/console"
         self.path.parent.mkdir(parents=True)
         self.keyfile = self.path.with_name("test.key")
-        self.enterContext(patch.multiple(wireless, KEY=self.keyfile, WIRELESS_SOCKET=self.path))
+        self.target = self.keyfile.with_suffix(".host")
+        self.enterContext(patch.multiple(wireless, KEY=self.keyfile, TARGET=self.target, WIRELESS_SOCKET=self.path))
         self.key = os.urandom(16)
         bridge = wireless.Bridge(self.key, True)
         self.server = await asyncio.start_server(bridge.charm, "127.0.0.1", 0,
@@ -93,6 +94,7 @@ while True:
                 try:
                     while not self.path.exists():
                         await asyncio.sleep(0)
+                    self.assertEqual(self.target.read_text().strip(), host)
                     reader, client = await asyncio.open_unix_connection(self.path)
                     client.write(b">status\n")
                     self.assertEqual(await reader.read(), b">status\n")

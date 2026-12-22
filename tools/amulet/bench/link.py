@@ -52,7 +52,7 @@ class Link:
                 self.sock.connect(str(WIRELESS_SOCKET))
             except OSError:
                 self.sock.close()
-                raise ConnectionRefusedError("No wireless charm. Run amulet wireless start.") from None
+                raise ConnectionRefusedError("No wireless charm. Run amulet --wifi doctor.") from None
         else:
             self.sock = socket.create_connection(("127.0.0.1", int(port)), timeout=5)
         self.buf = b""

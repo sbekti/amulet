@@ -14,7 +14,11 @@ Only the signed bench profile contains this service. A locked charm refuses debu
    and [ESP-TLS](https://docs.espressif.com/projects/esp-idf/en/v6.0.3/esp32s3/api-reference/protocols/esp_tls.html).
    After authentication the key lives in the charm's settings and in `~/.config/amulet/wireless.key`.
 3. Use `amulet devices` to check the authenticated link and `amulet disconnect` to stop the bridge.
-   Resume with `amulet connect HOST`. An empty list means there is no responding charm. Wi-Fi can nap
+   Resume with `amulet connect`. The bridge saves the last authenticated address in
+   `~/.config/amulet/wireless.host` and removes it on `amulet forget`. Supply `amulet connect HOST`
+   after an address change or on first use. Check `amulet --wifi doctor` for pairing, TLS support,
+   firmware identity, trial state and dropped messages without contacting USB.
+   An empty device list means there is no responding charm. Wi-Fi can nap
    normally and the service reconnects when the charm returns at the same address. Without `--wifi` the existing bench
    commands still use USB. Lost connections close all local clients. Check state before repeating an action.
    If DHCP assigns the charm a different address, run `amulet disconnect` and then `amulet connect NEW_HOST`.
