@@ -9,6 +9,7 @@
 #include "esp_http_client.h"
 #include "muse_apps_online.h"
 #include "muse_apps_priv.h"
+#include "muse_settings.h"
 
 #define GITHUB "https://github.com/sbekti/amulet/releases/download/app-store/"
 #define SHA "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
@@ -56,6 +57,27 @@ bool muse_wifi_connected(void) { return s_wifi; }
 size_t heap_caps_get_free_size(unsigned caps) { (void)caps; return s_dma; }
 bool charm_server_enabled(void) { return s_custom; }
 const char *charm_server(void) { return "http://192.0.2.1:8080/"; }
+
+/* ---- Around Clawdmeter's numbers ---- */
+
+static const char *s_computer;
+static int32_t s_op, s_result;
+static char s_numbers[1100];
+bool muse_settings_usage_server(char out[MUSE_USAGE_SERVER_CAP]) { strcpy(out, s_computer ? s_computer : ""); return s_computer; }
+void muse_apps_op_finish(int32_t op, int32_t result, void *data, size_t len)
+{
+    s_op = op;
+    s_result = result;
+    if (data) memcpy(s_numbers, data, len + 1);
+    free(data);
+}
+
+static int32_t usage(void)
+{
+    muse_apps_online_usage(7);
+    assert(s_op == 7 && !s_open_clients);
+    return s_result;
+}
 
 static void serve(int status, int64_t length, int body, const char *text)
 {
@@ -206,6 +228,27 @@ int main(void)
     task_turn();
     assert(muse_apps_online_list(&n) && n == 1);
     muse_apps_online_close();
+
+    /* Clawdmeter's numbers: from the owner's computer only, and what keeps them away. */
+    static const char NUMBERS[] = "1 1797970427 -18000\n0 1797970400 1 37 1797991800 42 1798466400\n";
+    serve(200, sizeof(NUMBERS) - 1, sizeof(NUMBERS) - 1, NUMBERS);
+    s_url[0] = '\0';
+    assert(usage() == GADGET_ERR_NOT_FOUND && !s_url[0]);
+    s_computer = "http://192.0.2.2:4557";
+    assert(usage() == sizeof(NUMBERS) - 1 && !strcmp(s_numbers, NUMBERS));
+    assert(!strcmp(s_url, "http://192.0.2.2:4557/usage") && !s_tls);
+    s_wifi = false;
+    assert(usage() == GADGET_ERR_OFFLINE);
+    s_wifi = true;
+    static const struct { int status; int64_t length; int body; } absent[] = {
+        {0, 0, 0}, {404, 9, 9}, {200, 0, 0}, {200, -1, 100}, {200, 1025, 1025}, {200, 100, 40},
+    };
+    for (size_t i = 0; i < sizeof(absent) / sizeof(absent[0]); i++) {
+        serve(absent[i].status, absent[i].length, absent[i].body, NULL);
+        assert(usage() == GADGET_ERR_FAILED);
+    }
+    serve(200, 1024, 1024, NULL);
+    assert(usage() == 1024);
     printf("ok\n");
     return 0;
 }

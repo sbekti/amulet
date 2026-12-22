@@ -18,6 +18,7 @@
 #include "muse_apps_online.h"
 #include "muse_apps_priv.h"
 #include "muse_charm_ui.h"
+#include "muse_settings_ui.h"
 #include "muse_state.h"
 #include "muse_text.h"
 #include "muse_ui.h"
@@ -400,4 +401,35 @@ void muse_apps_online_ui_frame(void)
     if (s_page != PAGE_ASK && (busy != s_busy || s_revision != muse_apps_store_revision())) {
         build(LV_DIR_NONE);
     }
+}
+
+/* ---- The "usage" device ---- */
+
+/* The app gives way to the keyboard, which comes back to it. */
+static int ask_server(const capability_t *dev, int action, const float *params, int n, const char *text)
+{
+    (void)dev, (void)action, (void)params, (void)n, (void)text;
+    char app[MUSE_APPS_ID_MAX];
+    muse_apps_running_id(app, sizeof(app));
+    muse_app_view_lock();
+    muse_ui_goto("settings");   /* as leave_for() */
+    muse_settings_ui_ask_usage_server(app);
+    muse_apps_launcher_close();
+    muse_app_view_unlock();
+    return 0;
+}
+
+void muse_apps_online_ui_init(void)
+{
+    static const capability_action_t ACTION = {
+        "address", "Asks for the address of the computer that knows the limits, on the gadget's keyboard.", NULL, 0, false
+    };
+    static const capability_t DEVICE = {
+        .name = "usage",
+        .desc = "Claude and Codex usage limits, from the owner's computer: file_read(\"/usage\").",
+        .actions = &ACTION,
+        .n_actions = 1,
+        .call = ask_server,
+    };
+    capabilities_registry_register(&DEVICE);
 }

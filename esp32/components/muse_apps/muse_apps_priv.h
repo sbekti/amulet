@@ -212,6 +212,8 @@ bool muse_apps_store_remove(const muse_apps_origin_t *o, const char *id);
 /* The App Store's requests (muse_apps_online.c), answered through muse_apps_online_done(). */
 bool muse_apps_store_online_list(void);
 bool muse_apps_store_online_install(const muse_apps_entry_t *app);
+/* file_read("/usage"), which finishes op (muse_apps_online_usage()). */
+bool muse_apps_store_online_usage(int32_t op);
 bool muse_apps_store_open(const muse_apps_origin_t *o, const char *id);
 /* The gadget was unpaired: every app goes, before anything else is installed. */
 bool muse_apps_store_forget_all(bool *no_room);
@@ -268,6 +270,8 @@ void muse_apps_list_swipes(struct _lv_obj_t *list);
 /* It takes the launcher's place on the view's root, and gives it back when swiped away. */
 void muse_apps_online_ui_show(struct _lv_obj_t *root);
 bool muse_apps_online_ui_shown(void);
+/* Registers the "usage" device, whose action asks for Clawdmeter's computer. */
+void muse_apps_online_ui_init(void);
 void muse_apps_online_ui_event(int type, int a, int b);
 void muse_apps_online_ui_open_failed(void);
 void muse_apps_online_ui_frame(void);

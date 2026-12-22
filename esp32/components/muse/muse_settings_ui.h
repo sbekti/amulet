@@ -48,6 +48,10 @@ void muse_settings_ui_back(void);
 void muse_settings_ui_enter(void);
 /* Opens a page by name ("sound", "display", "talk", "about"...): bench and renderer. */
 void muse_settings_ui_open(const char *name);
+#if CONFIG_MUSE_APPS_ONLINE
+/* The keyboard for the computer that serves usage limits, then back to the app. */
+void muse_settings_ui_ask_usage_server(const char *app);
+#endif
 /* About's "Last Reset" and Developer's Restart: the chip's reset reason and a
  * planned restart, or, with CONFIG_MUSE_SETTINGS_RESTART_HOOKS, the firmware's
  * own (it defines both, in any of its files; no defaults then). */

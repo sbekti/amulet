@@ -36,6 +36,9 @@ size_t muse_sim_strlcat(char *dst, const char *src, size_t size)
     size_t n = strnlen(dst, size);
     return n + muse_sim_strlcpy(dst + n, src, size - n);
 }
+static char computer[MUSE_USAGE_SERVER_CAP];
+bool muse_settings_usage_server(char out[MUSE_USAGE_SERVER_CAP]) { strcpy(out, computer); return *computer; }
+bool muse_settings_set_usage_server(const char *address) { strcpy(computer, address); return true; }
 static bool battery_percent = true, battery_protect, saver;
 bool muse_settings_battery_protect(void) { return battery_protect; }
 void muse_settings_set_battery_protect(bool on) { battery_protect = on; }
@@ -214,6 +217,19 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
             if (!pass) lv_obj_send_event(lv_obj_get_child(lv_obj_get_child(s_confirm, 0), -2), LV_EVENT_CLICKED, NULL);
             assert(pass || (trusted && s_current == s_add));
         }
+    }
+    else if (!strcmp(scenario, "computer-address")) {
+        face_expected = true;   /* under the app that comes back */
+        muse_settings_ui_ask_usage_server("clawdmeter");
+        lv_textarea_set_text(s_text_ta, "100.64.0.1");
+        lv_obj_send_event(s_text_kb, LV_EVENT_READY, NULL);   /* kept, and back to the app */
+        assert(!strcmp(computer, "100.64.0.1") && !strcmp(opened, "clawdmeter"));
+        opened = "";
+        muse_settings_ui_ask_usage_server("clawdmeter");
+        lv_textarea_set_text(s_text_ta, "wrong");
+        go_back();
+        assert(!strcmp(computer, "100.64.0.1") && !strcmp(opened, "clawdmeter"));
+        muse_settings_ui_ask_usage_server("clawdmeter");
     }
     else if (!strcmp(scenario, "display")) open_page(&SLEEP);
     else if (!strcmp(scenario, "developer")) open_page(&DEV);

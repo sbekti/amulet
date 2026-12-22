@@ -87,7 +87,7 @@ static const char *TAG = "muse_apps_store";
 typedef enum {
     ST_INSTALL, ST_REMOVE, ST_OPEN, ST_FORGET, ST_CHECKPOINT, ST_FILE_PUT, ST_FILE_REMOVE, ST_FILE_LIST,
 #if CONFIG_MUSE_APPS_ONLINE
-    ST_ONLINE_LIST,
+    ST_ONLINE_LIST, ST_ONLINE_USAGE,
 #endif
 } st_kind_t;
 
@@ -102,7 +102,7 @@ typedef struct {
     char file[MUSE_APPS_FLASH_NAME_MAX];  // ST_FILE_*: the file's name in the partition
     uint8_t *bytes;  // ST_INSTALL, ST_FILE_PUT from the console's upload: no download; owned by the request
     size_t len;      // also an App Store app's, not downloaded yet
-    int32_t op;  // ST_CHECKPOINT
+    int32_t op;  // ST_CHECKPOINT, ST_ONLINE_USAGE; 0 for the rest
     uint32_t epoch;  // s_epoch when it was asked
 } st_req_t;
 
@@ -597,7 +597,7 @@ static void store_task(void *arg) {
         forget_if_asked();
         if (r.kind != ST_FORGET && r.epoch != atomic_load(&s_epoch)) {
             // Asked before the gadget was unpaired: not for its next owner.
-            if (r.kind == ST_CHECKPOINT) {
+            if (r.op) {
                 muse_apps_op_finish(r.op, GADGET_ERR_FAILED, NULL, 0);
             } else if (r.kind == ST_OPEN) {
                 muse_apps_open_failed(&r.o, "unpaired", "the gadget was unpaired");
@@ -611,6 +611,7 @@ static void store_task(void *arg) {
         case ST_INSTALL: install(&r); break;
 #if CONFIG_MUSE_APPS_ONLINE
         case ST_ONLINE_LIST: muse_apps_online_done(muse_apps_online_load()); break;
+        case ST_ONLINE_USAGE: muse_apps_online_usage(r.op); break;
 #endif
         case ST_REMOVE: remove_app(&r); break;
         case ST_OPEN: open_app(&r); break;
@@ -674,6 +675,9 @@ void muse_apps_store_start(void) {
         return;
     }
     s_persistent = mount(LABEL, ROOT, "installed apps last until restart");
+#if CONFIG_MUSE_APPS_ONLINE
+    muse_apps_online_ui_init();
+#endif
 #if CONFIG_MUSE_AVATAR_SYNC || CONFIG_MUSE_PIXEL_AVATAR
     s_files = muse_avatar_files_mount();   /* the avatar's one mount owner: first mounts serialized */
 #else
@@ -755,6 +759,11 @@ bool muse_apps_store_install_bytes(const muse_apps_origin_t *o, const char *id, 
 #if CONFIG_MUSE_APPS_ONLINE
 bool muse_apps_store_online_list(void) {
     st_req_t r = {.kind = ST_ONLINE_LIST, .o = {.from = MUSE_APPS_FROM_ONLINE}};
+    return post(&r);
+}
+
+bool muse_apps_store_online_usage(int32_t op) {
+    st_req_t r = {.kind = ST_ONLINE_USAGE, .op = op};
     return post(&r);
 }
 

@@ -4,6 +4,8 @@
  * Apps workflow fills (tools/amulet/apps.py); Developer's Custom Update Server
  * can stand in for it.
  *
+ * Clawdmeter's numbers come the same way, from the owner's computer (tools/amulet/usage).
+ *
  * One request runs at a time. While the list loads it's the store task's, else
  * the app task's. If the App Store closes during a request, the store's task
  * frees the list when it's done, unless the App Store is open again by then.
@@ -24,6 +26,7 @@
 #include "freertos/FreeRTOS.h"
 #include "muse_apps_priv.h"
 #include "muse_charm_update.h"
+#include "muse_settings.h"
 #include "muse_wifi.h"
 
 static const char *TAG = "muse_apps_online";
@@ -31,6 +34,7 @@ static const char *TAG = "muse_apps_online";
 #define SERVER "https://github.com/sbekti/amulet/releases/download/app-store"
 #define LIST_FILE "apps.json"
 #define LIST_MAX_BYTES 8192   /* as tools/amulet/apps.py */
+#define USAGE_MAX_BYTES 1024
 #define TIMEOUT_MS 10000      /* each socket operation */
 #define DEADLINE_MS 30000     /* the whole download, checked between redirects and reads */
 #define CHUNK_BYTES 1024
@@ -177,21 +181,17 @@ static bool read_body(esp_http_client_handle_t client, uint8_t *out, size_t len,
     return true;
 }
 
-/* A file of the release, NUL-ended past its *len bytes: exactly exact bytes, or with 0, up to LIST_MAX_BYTES. */
-static const char *fetch(const char *file, size_t exact, uint8_t **out, size_t *len)
+/* What url has, NUL-ended past its *len bytes: exactly exact bytes, or with 0, up to max. */
+static const char *fetch(const char *url, size_t exact, size_t max, uint8_t **out, size_t *len)
 {
     *out = NULL;
     if (!muse_wifi_connected()) {
         return "offline";
     }
     if (heap_caps_get_free_size(MALLOC_CAP_DMA) < DMA_FREE_MIN) {
-        ESP_LOGW(TAG, "too little memory to download %s", file);
+        ESP_LOGW(TAG, "too little memory to download %s", url);
         return "no_memory";
     }
-    char url[CHARM_SERVER_CAP + MUSE_APPS_SHA_HEX + 8];
-    const char *server = charm_server_enabled() ? charm_server() : SERVER;
-    size_t n = strlen(server);
-    snprintf(url, sizeof(url), "%s%s%s", server, n && server[n - 1] == '/' ? "" : "/", file);
     const esp_http_client_config_t config = {
         .url = url,
         .crt_bundle_attach = strncasecmp(url, "https://", 8) ? NULL : esp_crt_bundle_attach,
@@ -206,7 +206,7 @@ static const char *fetch(const char *file, size_t exact, uint8_t **out, size_t *
     const char *code = status < 0 ? "no_answer" : status == 404 ? "not_found" : "unavailable";
     if (exact && status == 200 && size != (int64_t)exact) {
         code = "hash_mismatch";
-    } else if (size > 0 && size <= (int64_t)(exact ? exact : LIST_MAX_BYTES)) {
+    } else if (size > 0 && size <= (int64_t)(exact ? exact : max)) {
         *len = (size_t)size;
         *out = heap_caps_malloc(*len + 1, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
         code = !*out ? "no_memory" : read_body(client, *out, *len, deadline_us) ? NULL : "interrupted";
@@ -218,18 +218,28 @@ static const char *fetch(const char *file, size_t exact, uint8_t **out, size_t *
         esp_http_client_cleanup(client);
     }
     if (code) {
-        ESP_LOGW(TAG, "couldn't download %s: HTTP %d, %s", file, status, code);
+        ESP_LOGW(TAG, "couldn't download %s: HTTP %d, %s", url, status, code);
         free(*out);
         *out = NULL;
     }
     return code;
 }
 
+/* A file of the release. */
+static const char *fetch_asset(const char *file, size_t exact, uint8_t **out, size_t *len)
+{
+    char url[CHARM_SERVER_CAP + MUSE_APPS_SHA_HEX + 8];
+    const char *server = charm_server_enabled() ? charm_server() : SERVER;
+    size_t n = strlen(server);
+    snprintf(url, sizeof(url), "%s%s%s", server, n && server[n - 1] == '/' ? "" : "/", file);
+    return fetch(url, exact, LIST_MAX_BYTES, out, len);
+}
+
 const char *muse_apps_online_load(void)
 {
     uint8_t *text;
     size_t len;
-    const char *code = fetch(LIST_FILE, 0, &text, &len);
+    const char *code = fetch_asset(LIST_FILE, 0, &text, &len);
     if (!code) {
         s_list = muse_apps_catalog_parse_online((const char *)text, &s_count);
         code = s_list ? NULL : "unavailable";
@@ -245,5 +255,22 @@ const char *muse_apps_online_fetch_app(const char *sha256, size_t bytes, uint8_t
     char file[MUSE_APPS_SHA_HEX + 6];
     size_t len;
     snprintf(file, sizeof(file), "%s.wasm", sha256);
-    return fetch(file, bytes, out, &len);
+    return fetch_asset(file, bytes, out, &len);
+}
+
+/* ---- Usage limits ---- */
+
+void muse_apps_online_usage(int32_t op)
+{
+    char url[MUSE_USAGE_SERVER_CAP + 6];
+    uint8_t *text = NULL;
+    size_t len = 0;
+    if (!muse_settings_usage_server(url)) {
+        muse_apps_op_finish(op, GADGET_ERR_NOT_FOUND, NULL, 0);
+        return;
+    }
+    strcat(url, "/usage");
+    const char *code = fetch(url, 0, USAGE_MAX_BYTES, &text, &len);
+    int32_t result = !code ? (int32_t)len : !strcmp(code, "offline") ? GADGET_ERR_OFFLINE : GADGET_ERR_FAILED;
+    muse_apps_op_finish(op, result, text, len);
 }

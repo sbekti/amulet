@@ -259,5 +259,13 @@ void muse_settings_set_wifi(const char *ssid, const char *pass);
 bool muse_settings_set_server_host(const char *host);
 void muse_settings_set_vm_id(const char *vm);
 void muse_settings_set_device_name(const char *name);
+#if CONFIG_MUSE_APPS_ONLINE
+/* The computer that serves the owner's usage limits (tools/amulet/usage), as "http://HOST:PORT". Read from flash each
+ * time: only Clawdmeter asks. False without one. */
+#define MUSE_USAGE_SERVER_CAP 96
+bool muse_settings_usage_server(char out[MUSE_USAGE_SERVER_CAP]);
+/* An address as typed: the scheme and port may be left out, and nothing at all forgets it. False if it isn't one. */
+bool muse_settings_set_usage_server(const char *address);
+#endif
 /* append=true adds to the stored token (for chunked BLE writes). */
 esp_err_t muse_settings_set_device_token(const char *token, bool append);

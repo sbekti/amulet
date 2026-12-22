@@ -149,7 +149,8 @@ int muse_wifi_scan_results(muse_wifi_ap_t *out, int max, uint32_t *gen)
 bool muse_wifi_scanning(void) { SWEEP_ONLY(); return false; }
 void muse_state_set_asleep(bool v) { (void)v; abort(); }
 void muse_ui_preview_brightness(int v) { if (!sliding && v >= 0) abort(); previewed = v; }   /* < 0: ends one */
-void muse_ui_show_face(void) { abort(); }
+static bool face_expected;
+void muse_ui_show_face(void) { assert(face_expected); }
 #if CONFIG_MUSE_CHARM_UI
 bool muse_ui_text_size_applies(void) { return false; }
 #else

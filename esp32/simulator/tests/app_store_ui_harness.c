@@ -79,7 +79,7 @@ int muse_apps_safe_inset(void) { return 0; }
 static float s_idle;
 static bool s_closed;
 static bool s_store_full;
-static char s_went[24], s_opened[MUSE_APPS_ID_MAX];
+static char s_went[40], s_opened[MUSE_APPS_ID_MAX];
 void muse_state_poke(void) { s_idle = 0; }
 float muse_state_idle_secs(void) { return s_idle; }
 static bool s_custom_server;
@@ -88,6 +88,10 @@ void muse_apps_launcher_close(void) { s_closed = true; }
 void muse_ui_open_settings(void) { strcpy(s_went, "settings"); }
 void muse_settings_ui_open(const char *name) { strcpy(s_went, name); }
 void muse_ui_goto(const char *page) { snprintf(s_went, sizeof(s_went), "%s", page); }
+void muse_apps_running_id(char *out, size_t cap) { snprintf(out, cap, "clawdmeter"); }
+void muse_settings_ui_ask_usage_server(const char *app) { snprintf(s_went + strlen(s_went), 20, " for %s", app); }
+static const capability_t *s_usage;
+bool capabilities_registry_register(const capability_t *dev) { s_usage = dev; return true; }
 
 static struct { int type, a, b; } s_events[8];
 static int s_event_count;
@@ -416,6 +420,13 @@ static void flow(void)
     assert(!shows("Pomodoro") && s_closes == 3);
     tap("Activity");
     assert(!strcmp(s_went, "activity"));
+
+    /* Clawdmeter asks for its computer: the keyboard is up before the app goes. */
+    s_closed = false;
+    muse_apps_online_ui_init();
+    assert(!strcmp(s_usage->name, "usage") && s_usage->n_actions == 1);
+    assert(!s_usage->call(s_usage, 0, NULL, 0, NULL));
+    assert(s_closed && !strcmp(s_went, "settings for clawdmeter"));
 }
 
 static void screenshot(const char *path)

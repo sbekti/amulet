@@ -356,6 +356,15 @@ int32_t gadget_file_read(wasm_exec_env_t env, const char *path, int32_t offset, 
         return op;
     }
 #endif
+#if CONFIG_MUSE_APPS_ONLINE
+    if (path && !strcmp(path, "/usage") && offset == 0 && muse_apps_device_allowed("usage")) {
+        int32_t op = muse_apps_op_begin(env, buf, buf_size);
+        if (op >= 0 && !muse_apps_store_online_usage(op)) {
+            muse_apps_op_finish(op, GADGET_ERR_BUSY, NULL, 0);
+        }
+        return op;
+    }
+#endif
     if (path && path[0] == '/') {
         return gadget_read(env, path, offset, buf, buf_size);
     }

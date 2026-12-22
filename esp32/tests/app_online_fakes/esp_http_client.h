@@ -2,8 +2,7 @@
 #pragma once
 #include <stdbool.h>
 #include <stdint.h>
-typedef int esp_err_t;
-#define ESP_OK 0
+#include "esp_err.h"
 typedef struct fake_client *esp_http_client_handle_t;
 typedef struct {
     const char *url;

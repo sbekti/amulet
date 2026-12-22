@@ -439,6 +439,42 @@ void muse_settings_set_haptics(bool on)
 }
 bool muse_settings_developer(void) { return s.developer; }
 
+#if CONFIG_MUSE_CHARM_OTA || CONFIG_MUSE_APPS_ONLINE
+static bool is_web_address(const char *address)
+{
+    const char *host = !strncmp(address, "https://", 8) ? address + 8 :
+                       !strncmp(address, "http://", 7) ? address + 7 : NULL;
+    return host && *host && !strchr("/:", *host) && !strpbrk(host, "@?# \t\r\n");
+}
+#endif
+
+#if CONFIG_MUSE_APPS_ONLINE
+#define USAGE_SERVER_KEY "usage_server"
+#define USAGE_PORT ":4557"   /* as tools/amulet/usage/usage.py */
+
+bool muse_settings_usage_server(char out[MUSE_USAGE_SERVER_CAP])
+{
+    out[0] = '\0';
+    load_str(USAGE_SERVER_KEY, out, MUSE_USAGE_SERVER_CAP);
+    return out[0];
+}
+
+bool muse_settings_set_usage_server(const char *address)
+{
+    if (!*address) {
+        erase_key(USAGE_SERVER_KEY);
+        return true;
+    }
+    char url[MUSE_USAGE_SERVER_CAP];
+    bool whole = strstr(address, "://");
+    int n = snprintf(url, sizeof(url), "%s%s%s", whole ? "" : "http://", address,
+                     whole || strchr(address, ':') ? "" : USAGE_PORT);
+    if (n >= (int)sizeof(url) || !is_web_address(url)) return false;
+    if (url[n - 1] == '/') url[n - 1] = '\0';
+    return nvs_set_str(s_nvs, USAGE_SERVER_KEY, url) == ESP_OK && nvs_commit(s_nvs) == ESP_OK;
+}
+#endif
+
 #if CONFIG_MUSE_CHARM_OTA
 bool charm_server_enabled(void) { return s.developer && s_custom; }
 const char *charm_server(void) { return s_server; }
@@ -446,11 +482,7 @@ const char *charm_server(void) { return s_server; }
 bool charm_set_server(bool enabled, const char *address)
 {
     if (charm_busy() || !s.developer || strlen(address) >= sizeof(s_server)) return false;
-    if (*address) {
-        const char *host = !strncmp(address, "https://", 8) ? address + 8 :
-                           !strncmp(address, "http://", 7) ? address + 7 : NULL;
-        if (!host || !*host || *host == '/' || strpbrk(host, "@?# \t\r\n")) return false;
-    }
+    if (*address && !is_web_address(address)) return false;
     if (strcmp(address, s_server)) {
         if (nvs_set_str(s_nvs, "ota_server", address) != ESP_OK) return false;
         strcpy(s_server, address);

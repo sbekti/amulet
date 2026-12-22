@@ -50,5 +50,7 @@ void muse_apps_online_close(void);
 const char *muse_apps_online_load(void);
 /* The module, of exactly bytes; the caller frees *out. */
 const char *muse_apps_online_fetch_app(const char *sha256, size_t bytes, uint8_t **out);
+/* file_read("/usage"), for the operation: GADGET_ERR_NOT_FOUND without a server, GADGET_ERR_OFFLINE without Wi-Fi. */
+void muse_apps_online_usage(int32_t op);
 /* The request is done: its error code, or NULL. */
 void muse_apps_online_done(const char *code);

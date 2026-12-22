@@ -397,7 +397,10 @@ static lv_obj_t *s_text_title, *s_text_ta;
 static lv_obj_t *s_text_kp;                 /* a screen under 2" */
 static lv_obj_t *s_text_kb, *s_text_show;   /* a bigger one */
 static text_done_cb_t s_text_done;
-static lv_obj_t *s_text_back;
+static lv_obj_t *s_text_back;   /* NULL: the app below */
+#if CONFIG_MUSE_APPS_ONLINE
+static EXT_RAM_BSS_ATTR char s_text_app[32];
+#endif
 
 /* ---------- building blocks ---------- */
 
@@ -1540,6 +1543,13 @@ static int text_field_w(void)
 static void close_text(void)
 {
     lv_textarea_set_text(s_text_ta, "");   /* don't leave secrets in the widget */
+#if CONFIG_MUSE_APPS_ONLINE
+    if (!s_text_back) {
+        muse_ui_show_face();
+        muse_app_view_home(s_text_app);
+        return;
+    }
+#endif
     show(s_text_back);
 }
 
@@ -1835,6 +1845,22 @@ static void open_text(const char *title, const char *initial, bool password, int
     s_text_back = back;
     show(s_text);
 }
+
+#if CONFIG_MUSE_APPS_ONLINE
+static void usage_server_done(const char *address)
+{
+    muse_settings_set_usage_server(address);
+}
+
+void muse_settings_ui_ask_usage_server(const char *app)
+{
+    char address[MUSE_USAGE_SERVER_CAP];
+    muse_settings_usage_server(address);
+    strlcpy(s_text_app, app, sizeof(s_text_app));
+    open_text("Computer Address", address, false, sizeof(address) - 1, "192.168.1.2", usage_server_done, NULL);
+    lv_keyboard_set_mode(s_text_kb, LV_KEYBOARD_MODE_SPECIAL);   /* digits first */
+}
+#endif
 
 /* ---------- Wi-Fi ---------- */
 
