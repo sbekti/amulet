@@ -111,7 +111,9 @@ int main(int argc,char **argv) {
 class SnapshotAbort(unittest.TestCase):
     def run_snapshot(self, failure):
         source = (ROOT / 'components/muse/muse_ui.c').read_text()
-        body = source.split('static void send_snapshot(void)', 1)[1].split('void muse_ui_request_snapshot', 1)[0]
+        start = source.index('static lv_draw_buf_t *capture_snapshot(void)')
+        end = source.index('\n#endif', source.index('static bool send_snapshot(', start))
+        tick = source.index('    if (s_snapshot) {')
         harness = r"""
 #include <stdbool.h>
 #include <stdint.h>
@@ -119,8 +121,11 @@ class SnapshotAbort(unittest.TestCase):
 #include <stdlib.h>
 #include <string.h>
 #define LV_USE_SNAPSHOT 1
+#define CONFIG_MUSE_CHARM_WIRELESS_BENCH 1
 #define LV_COLOR_FORMAT_RGB565 0
 static int failure, writes, destroyed, ended;
+static bool s_snapshot = true;
+static bool muse_settings_private_screen(void) {return failure == -1;}
 typedef struct {struct {unsigned w,h,stride;} header; unsigned char *data;} lv_draw_buf_t;
 static unsigned char pixels[600];
 static lv_draw_buf_t buffer={{150,2,300},pixels};
@@ -138,9 +143,10 @@ static bool muse_console_write(const void *p,size_t n) {
 }
 """
         # Execute the actual UI function, isolating unrelated UI/LVGL machinery.
-        harness += 'static void send_snapshot(void)' + body
+        harness += source[start:end]
+        harness += '\nstatic void tick(void) {\n' + source[tick:source.index('    image_sync();', tick)] + '}\n'
         harness += r"""
-int main(int argc,char **argv) {(void)argc;failure=atoi(argv[1]);send_snapshot();printf("%d %d %d\n",writes,destroyed,ended);}
+int main(int argc,char **argv) {(void)argc;failure=atoi(argv[1]);tick();printf("%d %d %d\n",writes,destroyed,ended);}
 """
         with tempfile.TemporaryDirectory() as tmp:
             p=Path(tmp);(p/'test.c').write_text(harness)
@@ -148,6 +154,9 @@ int main(int argc,char **argv) {(void)argc;failure=atoi(argv[1]);send_snapshot()
             self.assertEqual(built.returncode,0,built.stderr)
             r=subprocess.run([str(p/'run'),str(failure)],check=True,text=True,capture_output=True,timeout=2)
             return list(map(int,r.stdout.split()))
+
+    def test_private_screen_never_sent(self):
+        self.assertEqual(self.run_snapshot(-1), [0, 0, 0])
 
     def test_complete_snapshot_frees_buffer_and_ends(self):
         self.assertEqual(self.run_snapshot(0),[8,1,1])

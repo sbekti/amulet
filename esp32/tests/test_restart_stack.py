@@ -11,8 +11,8 @@
 
 muse_restart() runs its pre step (mg_ble's link close), a log line and
 esp_restart()'s shutdown handlers on its caller's stack, about 2.8 KB on the
-S3 gadget builds. Only the restart tasks are sized for that
-(MUSE_RESTART_TASK_STACK). A timer callback (the esp_timer task's 3.5 KB),
+S3 gadget builds. The restart tasks (MUSE_RESTART_TASK_STACK), early boot
+and OTA workers have room. A timer callback (the esp_timer task's 3.5 KB),
 NimBLE's host (4 KB, its own frames beneath the event), a console's, a key
 watch's or the UI's task hands the restart to the restart task with
 muse_restart_soon(). This compiles that hand-off and the sites that use it,
@@ -37,7 +37,11 @@ FIRMWARE = (ROOT / "main", ROOT / "components", ROOT / "components_mosaico")
 DIRECT = {
     ("components/muse_restart/muse_restart.c", "later_task"): "the restart task, MUSE_RESTART_TASK_STACK",
     ("components/muse_restart/muse_restart.c", "muse_restart_soon_after"): "no restart task: on the caller's stack",
-    ("main/ota.c", "ota_task"): "the OTA task's own 16 KB",
+    ("main/ota.c", "download"): "ota_task or charm_update, both 16 KB",
+    ("main/charm.c", "charm_request_reset"): "charm_update or early recovery on main (8 KB)",
+    ("main/charm.c", "charm_select_previous"): "charm_update or early recovery on main (8 KB)",
+    ("main/charm.c", "resume_reset"): "main (8 KB) before startup",
+    ("main/recovery.c", "charm_recovery"): "main (8 KB) before startup",
 }
 # Where a plain esp_restart() may stay: restarts out of a failure, unmarked on purpose so a loop of them still
 # counts (muse_restart.h), and muse_restart()'s own. Every planned restart goes through muse_restart(); a failure
@@ -47,7 +51,8 @@ BARE = {
     ("components/muse_restart/muse_restart.c", "restart_failure"): "a failure restart, on the restart task",
     ("components/muse_restart/muse_restart.c", "muse_restart_failure_soon"): "no restart task: on the caller's stack",
     ("components/muse_restart/muse_restart.c", "failure_task"): "bench: a plain restart on purpose (its own task)",
-    ("components/muse_restart/muse_bootguard.c", "muse_bootguard_begin"): "into ROM download mode, at boot",
+    ("components/muse_restart/muse_bootguard.c", "muse_bootguard_usb_recovery"): "into ROM download mode, at boot",
+    ("main/app.c", "start_ota_verifier"): "pending trial cannot start its health check",
     ("components/muse_restart/muse_bootguard.c", "on_healthy"): "the guard's failed boot: no link to close",
     ("components/muse_restart/muse_bootguard.c", "muse_bootguard_tick_reachable"): "the guard's lost link: none to close",
     ("main/ble_server.c", "shutdown_stack"): "a BLE stack that won't stop",

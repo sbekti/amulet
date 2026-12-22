@@ -92,7 +92,7 @@ class LinkEndpointLifecycleTest(unittest.TestCase):
 #define ota_installed_by_vibe_mode() false
 #define ota_verify_forget() ((void)0)
 #define ESP_LOGI(...) ((void)0)
-#define xTaskCreate(...) ((void)0)
+#define start_ota_verifier() ((void)0)
 typedef int esp_partition_t;
 typedef int esp_ota_img_states_t;
 static atomic_bool s_ota_pending_verify;
