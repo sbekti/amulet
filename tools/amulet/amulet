@@ -36,7 +36,7 @@
 #   amulet pair HOST | connect [HOST] | devices | disconnect | forget    wireless bench
 #   amulet --wifi doctor               check the paired bridge and running firmware without USB
 #   amulet tailnet [IP]                check Tailscale peer visibility and path
-#   amulet --wifi console|log|heap|tap|press|key|shot|app|hil|fps|mem|ota|doctor ...   the same over Wi-Fi
+#   amulet --wifi console|log|heap|tap|press|key|shot|app|clawd|hil|fps|mem|ota|doctor ...   the same over Wi-Fi
 #   amulet power check|run|compare ...  board readiness and guarded battery-only measurements
 #
 # The container runs as you (user amulet), with the repository at its own path and
@@ -158,7 +158,7 @@ if [[ ${1:-} == --wifi ]]; then
     transport=wifi
     url=bench://wifi
     case ${1:-} in
-        console | log | heap | tap | press | key | shot | app | hil | fps | mem | ota | doctor) ;;
+        console | log | heap | tap | press | key | shot | app | clawd | hil | fps | mem | ota | doctor) ;;
         *) usage ;;
     esac
 fi
