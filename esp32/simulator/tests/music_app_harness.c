@@ -6,6 +6,7 @@
 
 void on_start(void);
 void on_event(int32_t type, int32_t a, int32_t b);
+void on_frame(int32_t now_ms);
 
 /* ---- The music device ---- */
 
@@ -129,8 +130,22 @@ int32_t ui_image_load(int32_t obj, const char *path)
     muse_apps_post(GADGET_EV_UI, obj, s_cover ? GADGET_UI_LOADED : GADGET_UI_LOAD_FAILED);
     return 0;
 }
+static int s_fps, s_frames;
+int32_t sys_frame_rate(int32_t fps) { s_fps = fps; return 0; }
+/* What a loud song's notes might be, or silence in a pause. */
+static uint8_t s_bars[19];
+static void *s_bars_into;
 int32_t file_read(const char *path, int32_t offset, void *buf, int32_t size)
 {
+    if (!strcmp(path, "/music/bars")) {
+        static const uint8_t LOUD[19] = { 72, 90, 96, 81, 68, 74, 88, 70, 57, 63, 76, 60, 48, 55, 66, 50, 38, 42, 30 };
+        assert(size == sizeof(s_bars) && !offset && !s_bars_into);
+        for (int i = 0; i < 19; i++) s_bars[i] = s_music[PLAYING] ? LOUD[i] * (s_frames % 20 ? 3 : 4) / 4 : 0;
+        s_frames++;
+        s_bars_into = buf;
+        muse_apps_post(GADGET_EV_DONE, 8, size);
+        return 8;
+    }
     bool song = !strcmp(path, "/music/song");
     assert((song || !strcmp(path, "/music/folder")) && !offset && !s_read_into);
     static char about[200];
@@ -143,10 +158,19 @@ int32_t file_read(const char *path, int32_t offset, void *buf, int32_t size)
 }
 /* ---- Working it ---- */
 
-static void app_passes(int ms) { (void)ms; }
+static void app_passes(int ms)
+{
+    static int waited;
+    if (!s_fps || (waited += ms) < 1000 / s_fps) return;
+    waited = 0;
+    on_frame(0);
+}
 static void app_event(int type, int a, int b)
 {
-    if (type == GADGET_EV_DONE) {
+    if (type == GADGET_EV_DONE && a == 8) {
+        memcpy(s_bars_into, s_bars, sizeof(s_bars));
+        s_bars_into = NULL;
+    } else if (type == GADGET_EV_DONE) {
         memcpy(s_read_into, s_read, strlen(s_read));
         s_read_into = NULL;
     }
@@ -277,7 +301,7 @@ static void flow(void)
     asked("seek 0");
     s_music[PROGRESS] = 40;   /* and it follows the song */
     run(1100);
-    assert(lv_slider_get_value(lv_obj_get_child(s_root, 3)) == 400);
+    assert(lv_slider_get_value(lv_obj_get_child(s_root, 2)) == 400);
     see("1:30");
     see("3:45");
 
@@ -320,6 +344,37 @@ static void flow(void)
     asked("shuffle 0");
     see("2 of 6");
     assert(s_covers == covers);   /* the same song */
+    tap(ICON_PREVIOUS);
+    asked("skip -1");
+
+    /* The analyser: one swipe on, and one back. It moves only while there is sound to show. */
+    press(360, 440, 120, 440);
+    see("Another Song");
+    assert(!shows(ICON_PAUSE) && s_fps == 20);
+    int frames = s_frames;
+    run(1000);
+    assert(s_frames >= frames + 15);
+    s_artist = "Someone";
+    s_music[SONG] = s_music[HERE] = 2;   /* the next song */
+    strcpy(s_song, "Cafe del Mar");
+    changed();
+    run(100);
+    see("Cafe del Mar");
+    see("Someone");
+    s_artist = "";
+    key(GADGET_BUTTON_PRIMARY);
+    asked("pause 0");
+    run(3000);
+    assert(!s_fps);
+    run(400);
+    key(GADGET_BUTTON_PRIMARY);
+    asked("skip 0");
+    assert(s_fps == 20);
+    key(GADGET_BUTTON_SECONDARY);
+    see(ICON_PAUSE);
+    assert(!s_fps);
+    press(360, 440, 120, 440);
+    swipe_back();
     tap(ICON_PREVIOUS);
     asked("skip -1");
 
@@ -458,6 +513,7 @@ static void scene(const char *name)
     run(600);
     if (!strcmp(name, "music-paused")) tap(ICON_PAUSE);
     if (!strcmp(name, "music-current")) swipe_back();
+    if (!strcmp(name, "music-bars")) s_artist = "The Example Orchestra", changed(), run(100), press(360, 440, 120, 440), run(400);
     run(1100);
 }
 

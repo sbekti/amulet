@@ -58,6 +58,9 @@ The App Store publishes the app as it does any folder in `apps/`.
   have a circle while they're on.
 - **Resume:** Music opens on the last song, paused where it was, with its shuffle and repeat, also after a restart. If the card no longer
   has it, Music opens on the main folder.
+- **Visualizer:** swipe left from the player for an analyser like Winamp's, still under the title and artist: 19 bars from low notes to high, in
+  segments, each with a peak that waits and then falls. Swipe right or the left button goes back. Two dots at the foot show the page. It moves
+  20 times a second, and stops in a pause, with the screen asleep and on any other page. It doesn't keep the screen on.
 - **Home** shows the playing song in the pill a running timer uses, and a tap there opens Music. A long name scrolls while
   Home is in view. Beside a timer there is only room for the note icon. The pill goes when the music pauses or stops.
 - **Moving around:** Music opens on the player if there is a song, otherwise on the main folder. Swipe right, or
@@ -116,6 +119,9 @@ other sounds.
 - **The last song** is one NVS value (`muse_music`, up to about 0.5 KB): its path, place, length, shuffle and repeat. It is written only on a
   pause, on leaving Music and when playing ends, and only if it changed, to spare the flash. The length is there because a paused song isn't
   decoded. A factory reset erases it with everything else of the owner.
+- **Visualizer** (`muse_music_bars.c`): a 1,024-point FFT of the sound about to play, done on the app's thread when it asks. Winamp's scale, mostly
+  logarithmic, and louder for higher notes, of which music has less. It needs 4 KB for the moment it runs. The app draws six charts on top of each
+  other, one area to redraw; a widget for each bar would make LVGL redraw the whole screen.
 - The disk registered with FatFs is read-only, so the firmware has no way to write to or format a card.
 
 **Speaker: a few lines in `muse_voice.c`, and the rate in `muse_audio.c`**
@@ -134,14 +140,14 @@ other sounds.
   `progress`, `length`, `here` (the song's number in the shown folder), `shuffle` and `repeat`. Actions: `play` (a song of the shown folder), `pause`, `seek`,
   `volume`, `open` (a folder, or the one above) `skip` (within the song's folder), `shuffle` and `repeat`. Event: `changed`.
 - Devices return only numbers, so `file_read("/music/folder")` returns the shown folder and `file_read("/music/song")` the song's title and artist.
-  `ui_image_load(image, "/music/cover")` shows its cover. That is a few lines in
+  `ui_image_load(image, "/music/cover")` shows its cover, and `file_read("/music/bars")` returns the visualizer's bars. That is a few lines in
   `muse_apps_files.c` and `muse_apps_ui.c`, allowed only for apps that name the `music` device. `file_read("/music")` still gives an app from before folders the
   main folder's songs. The app needs API 1.9, so the App Store offers it only to firmware with folders.
 
 **App: new `apps/music/music.c`**
 
 - The manifest requires `music` and has the `description` the App Store needs.
-- `sdk/charm.h` gains a list, its rows (a button with its text, like the charm's own, and room for an icon), a seek bar, a toggle and icon names, for any later app to reuse.
+- `sdk/charm.h` gains a list, its rows (a button with its text, like the charm's own, and room for an icon), a seek bar, a toggle, page dots and icon names, for any later app to reuse.
 - `muse_font_charm_icons_480.c` gains `skip_previous`, `music_note`, `folder`, `shuffle` and `repeat`.
 
 **Settings: `sdkconfig.amulet`** turns on `CONFIG_MUSE_MUSIC`, UTF-8 file names, and turns off ESP-IDF's SDIO support. Accented letters show as
@@ -202,7 +208,7 @@ none could open, though the largest here peaks at 115 KB. Now an app needs 512 K
 
 ## Verification
 
-- **Host test**, `esp32/tests/test_music.py`: listing, sorting, hidden files and the 100-song limit; shuffle, repeat and resume; decoding the existing
+- **Host test**, `esp32/tests/test_music.py`: listing, sorting, hidden files and the 100-song limit; shuffle, repeat and resume; tones in the visualizer's bars; decoding the existing
   `test_reply.mp3` to the right length; every MP3 rate; seeking to the start, middle and end; skipping artwork; a damaged file and a read error.
 - **Existing tests** for the files touched: voice notes, app files and app devices.
 - **On the charm**, new `tools/amulet/hil/test_music.py`: play, go Home, confirm it still plays, reopen on the player,

@@ -333,6 +333,39 @@ static void test_rates(void)
     free(p);
 }
 
+/* ---- The analyser ---- */
+
+static int loudest(const uint8_t *bars)
+{
+    int most = 0;
+    for (int i = 1; i < MUSE_MUSIC_BARS; i++) most = bars[i] > bars[most] ? i : most;
+    return most;
+}
+
+static void test_bars(void)
+{
+    static const int RATES[] = { 32000, 44100, 48000 };
+    static float sound[MUSE_MUSIC_BARS_SAMPLES];
+    uint8_t bars[MUSE_MUSIC_BARS];
+    for (int r = 0; r < 3; r++) {
+        int before = -1;
+        for (int hz = 100; hz < 16000; hz *= 2) {   /* a tone is in one place, further right the higher it is */
+            for (int i = 0; i < MUSE_MUSIC_BARS_SAMPLES; i++) sound[i] = (float)(3000 * sin(2 * M_PI * hz * i / RATES[r]));
+            muse_music_bars(sound, RATES[r], bars);
+            int most = loudest(bars);
+            CHECK(most > before && bars[most] > 70);
+            for (int i = 0; i < MUSE_MUSIC_BARS; i++) CHECK(abs(i - most) < 3 || bars[i] == 0);
+            before = most;
+        }
+        for (int i = 0; i < MUSE_MUSIC_BARS_SAMPLES; i++) sound[i] = i & 32 ? -32768 : 32767;
+        muse_music_bars(sound, RATES[r], bars);
+        CHECK(bars[loudest(bars)] == 100);
+        memset(sound, 0, sizeof(sound));
+        muse_music_bars(sound, RATES[r], bars);
+        CHECK(bars[loudest(bars)] == 0);
+    }
+}
+
 /* ---- Tags and covers ---- */
 
 typedef struct { uint8_t b[60000]; size_t n; } bytes_t;
@@ -516,6 +549,13 @@ static void test_tags(const uint8_t *mp3, size_t len, const char *folder)
     CHECK(about(4, "Ho\nAfter\n") == 240);
     check_quarters(__LINE__, 240);
     CHECK(about(5, "At the end\nSomeone\n") == 0);
+    for (int i = 0; i < 10; i++) {   /* asked for as soon as a song follows on by itself: its own, not the last one's */
+        CHECK(call(PLAY, 1) == 0);
+        listen(MUSE_AUDIO_CHUNK, 1);
+        CHECK(call(SEEK, 100) == 0);
+        while (s.song == 1) muse_music_read(s_heard, MUSE_AUDIO_CHUNK);
+        CHECK(muse_music_cover(s_cover) == 120);
+    }
     (void)about(6, "Broken\n\n");
     char title[96];
     CHECK(muse_music_song(title, sizeof(title)) && !strcmp(title, "Broken"));
@@ -818,6 +858,7 @@ int main(int argc, char **argv)
     CHECK(!muse_music_playing() && !muse_music_read(s_heard, MUSE_AUDIO_CHUNK));   /* before muse_music_init() */
     muse_music_init();
     test_rates();
+    test_bars();
 
     /* No card, then one put in and the device opened again. */
     open_app();
@@ -853,6 +894,22 @@ int main(int argc, char **argv)
     CHECK(call(PLAY, 3) == 0);
     listen(compared, 3);
     CHECK(s_heard_n == compared && !memcmp(plain, s_heard, compared * 2));
+
+    /* Its bars move while it plays, and are empty in a pause. */
+    size_t n;
+    uint8_t *levels = (uint8_t *)muse_music_text("/bars", &n);
+    CHECK(call(PLAY, 2) == 0);
+    heap_caps_free(levels);
+    listen((size_t)length / 2, 2);
+    while (!loaded() || s_player->ring_len < MUSE_MUSIC_BARS_SAMPLES) usleep(100);
+    levels = (uint8_t *)muse_music_text("/bars", &n);
+    CHECK(n == MUSE_MUSIC_BARS && levels[loudest(levels)] > 20);
+    heap_caps_free(levels);
+    CHECK(call(PAUSE, 0) == 0);
+    levels = (uint8_t *)muse_music_text("/bars", &n);
+    CHECK(n == MUSE_MUSIC_BARS && levels[loudest(levels)] == 0);
+    heap_caps_free(levels);
+    CHECK(call(PLAY, 3) == 0);
 
     /* Seeking plays the rest, forwards and backwards, and shows at once. */
     s_heard_n = 0;

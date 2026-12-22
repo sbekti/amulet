@@ -25,7 +25,7 @@ bool muse_music_song(char *title, size_t cap);
  * Never blocks on the card. */
 int muse_music_read(int16_t *pcm, size_t frames);
 
-/* What the device's description says a file_read of "/music" and `what` gives ("/folder", "/song"), in heap_caps memory
+/* What the device's description says a file_read of "/music" and `what` gives ("/folder", "/song", "/bars"), in heap_caps memory
  * the caller frees; NULL before there is any. "": the shown folder's songs alone, for apps from before folders. */
 char *muse_music_text(const char *what, size_t *len);
 

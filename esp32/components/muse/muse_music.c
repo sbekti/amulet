@@ -18,6 +18,7 @@
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "minimp3.h"
+#include "muse_music_bars.h"
 #include "muse_music_cover.h"
 #include "muse_music_tag.h"
 #include "muse_text.h"
@@ -528,6 +529,7 @@ static bool play(player_t *p)
             s.ended = opened = false;
             s.progress = 0;
             if (stop) s.playing = false;
+            else p->path[0] = 0;
         }
         if (!s.open) {
             heap_caps_free(p->names);
@@ -667,8 +669,28 @@ static size_t only_songs(char *text, size_t len)
     return kept;
 }
 
+/* The bars of what plays next, a byte each; empty ones while it's quiet. */
+static char *bars(size_t *len)
+{
+    float *sound = heap_caps_calloc(MUSE_MUSIC_BARS_SAMPLES, sizeof(*sound), PSRAM);
+    char *levels = heap_caps_calloc(1, MUSE_MUSIC_BARS, PSRAM);
+    int hz = 0;
+    lock();
+    player_t *p = s_player;
+    if (sound && levels && p && s.playing && p->ring_len >= MUSE_MUSIC_BARS_SAMPLES) {
+        for (int i = 0; i < MUSE_MUSIC_BARS_SAMPLES; i++) sound[i] = p->ring[(p->ring_at + i) % RING];
+        hz = p->hz;
+    }
+    unlock();
+    if (hz) muse_music_bars(sound, hz, (uint8_t *)levels);
+    heap_caps_free(sound);
+    *len = levels ? MUSE_MUSIC_BARS : 0;
+    return levels;
+}
+
 char *muse_music_text(const char *what, size_t *len)
 {
+    if (!strcmp(what, "/bars")) return bars(len);
     char song[2 * sizeof(s_player->tag.title) + 2];
     lock();
     bool about_song = !strcmp(what, "/song");
@@ -844,22 +866,22 @@ static const capability_field_t FIELDS[] = {
 };
 static const capability_field_t FOLDER = { "folder", "", 0, ENTRIES_MAX }, SONGS_ON = { "songs", "", -1, 1 };
 static const capability_action_t ACTIONS[] = {
-    [PLAY] = { "play", "Plays a song of the shown folder from its start, or goes on with it if it is the paused one.", &FIELDS[1], 1, false },
+    [PLAY] = { "play", "Plays a song of the shown folder, or goes on with the paused one.", &FIELDS[1], 1, false },
     [PAUSE] = { "pause", "Pauses the song.", NULL, 0, false },
     [SEEK] = { "seek", "Goes to a place in the song.", &FIELDS[3], 1, false },
     [VOLUME] = { "volume", "Shows the gadget's volume control.", NULL, 0, false },
-    [OPEN] = { "open", "Shows one of the shown folder's folders, or the one above (0). The song goes on.", &FOLDER, 1, false },
-    [SKIP] = { "skip", "Plays the next (1) or the previous (-1) song of the song's folder, or goes on with it (0).", &SONGS_ON, 1, false },
-    [SHUFFLE] = { "shuffle", "Mixes the song's folder, or puts it back in order. The song goes on.", &FIELDS[6], 1, false },
+    [OPEN] = { "open", "Shows a folder of the shown one, or the one above (0).", &FOLDER, 1, false },
+    [SKIP] = { "skip", "Plays the song's folder's next (1) or previous (-1) song, or goes on (0).", &SONGS_ON, 1, false },
+    [SHUFFLE] = { "shuffle", "Mixes the song's folder, or puts it back in order.", &FIELDS[6], 1, false },
     [REPEAT] = { "repeat", "Repeats nothing (0), the folder (1) or the song (2).", &FIELDS[7], 1, false },
 };
 static const char *const EVENTS[] = { "changed" };
 static const capability_t s_device = {
     .name = "music",
-    .desc = "Plays MP3s from the microSD card, a folder at a time. file_read(\"/music/folder\") gives the shown folder's name "
-            "(empty for the main one), how many entries it has, then its folders, each with a / at its end, and its songs, "
-            "one per line. file_read(\"/music/song\") gives the song's title and artist, a line each. "
-            "ui_image_load(image, \"/music/cover\") shows its cover, darkened to have text on it.",
+    .desc = "Plays MP3s from the microSD card, a folder at a time. file_read(\"/music/folder\"): the shown folder's name (empty "
+            "for the main one), its number of entries, its folders with a / at the end, then its songs, a line each. "
+            "file_read(\"/music/song\"): the song's title and artist, a line each. ui_image_load(image, \"/music/cover\"): "
+            "its cover, dark enough for text. file_read(\"/music/bars\"): 19 bytes, how loud its notes are, low to high, 0 to 100.",
     .fields = FIELDS,
     .n_fields = sizeof(FIELDS) / sizeof(FIELDS[0]),
     .actions = ACTIONS,

@@ -8,14 +8,14 @@ GADGET_MANIFEST("{\"api\":\"1.9\",\"name\":\"music\",\"title\":\"Music\",\"icon\
 enum { PLAYING, SONG, SONGS, PROGRESS, LENGTH, HERE, SHUFFLED, REPEATED, READINGS };
 enum { PLAY, PAUSE, SEEK, SHOW_VOLUME, OPEN, SKIP, SHUFFLE, REPEAT };
 enum { REPEAT_OFF, REPEAT_FOLDER, REPEAT_SONG };
-enum { MESSAGE, LIST, PLAYER };
+enum { MESSAGE, LIST, PLAYER, BARS };
 enum { FOLDER = 1, NAME = 2 };   /* what to read */
-enum { MAX_ROWS = 100, MAX_OBJECTS = 240, NAMES = 32768, STEPS = 1000, TICK = 1, TWICE_MS = 400 };
+enum { MAX_ROWS = 100, MAX_OBJECTS = 240, NAMES = 32768, STEPS = 1000, TICK = 1, TWICE_MS = 400, BAR_COUNT = 19, BAR_ROWS = 28, BARS_FPS = 20 };
 
 static int32_t music;
 static gadget_reading_t now;
 static int screen, seeking, asleep;
-static int wanted, reading, read_op;
+static int wanted, reading, read_op, bars_op;
 
 /* The shown folder: its folders, then its songs. */
 static char names[NAMES + 1];   /* fits the 64 KB an app's memory takes anyway */
@@ -31,6 +31,17 @@ static int list, marked, mark;
 static charm_action_t rows[MAX_ROWS], current;
 static int title, place, cover;
 static charm_seek_t seek;
+/* The analyser: charts on top of each other, from the back: the peaks, the black under them, the bars in three tones, and
+ * black lines that cut them all into segments. That is one area to redraw, not one for each bar. */
+enum { PEAKS, GAPS, HIGH, MIDDLE, LOW, LINES };
+static struct {
+    int chart, series, values[BAR_COUNT];
+} layers[LINES];
+static struct {
+    unsigned char now[BAR_COUNT];   /* what the sound has, 0 to 100 */
+    float level[BAR_COUNT], peak[BAR_COUNT], speed[BAR_COUNT];
+} bars;
+
 static struct time_label {
     int label, shown;
 } elapsed, total;
@@ -132,6 +143,15 @@ static void show_cover(int shown)
     else ui_animate_stop(cover, P_IMAGE_OPA), ui_set(cover, P_IMAGE_OPA, 0);
 }
 
+static void show_title(void)
+{
+    title = text(FONT_BODY, -88, MUSE_CHARM_ON_SURFACE);
+    ui_set(title, P_LONG_MODE, LONG_SCROLL_CIRCULAR);
+    place = text(FONT_BODY, -65, MUSE_CHARM_ON_SURFACE_VARIANT);
+    ui_set(place, P_MAX_HEIGHT, ui_text_height(FONT_BODY, charm_px(180), "A"));
+    ui_set(place, P_LONG_MODE, LONG_DOTS);
+}
+
 /* Its title, then its artist or else its place in the folder. */
 static void show_song(void)
 {
@@ -153,8 +173,7 @@ static void update(void)
         static int shown, shown_playing, shown_shuffled, shown_repeated;
         int number = value(SONG), songs = value(SONGS), shuffled = value(SHUFFLED), repeated = value(REPEATED);
         if (!title) {
-            title = text(FONT_BODY, -88, MUSE_CHARM_ON_SURFACE);
-            ui_set(title, P_LONG_MODE, LONG_SCROLL_CIRCULAR);
+            show_title();
             shown = 0;
             shown_playing = shown_shuffled = shown_repeated = -1;
         }
@@ -181,6 +200,8 @@ static void update(void)
             show_elapsed(now.v[PROGRESS]);
         }
         show_time(&total, value(LENGTH));
+    } else if (screen == BARS && value(PLAYING)) {
+        sys_frame_rate(BARS_FPS);
     }
 }
 
@@ -189,6 +210,7 @@ static void update(void)
 static void clear(int next_screen)
 {
     ui_clean(UI_ROOT);
+    if (screen == BARS) sys_frame_rate(0);
     screen = next_screen;
     title = marked = seeking = 0;
     current.button = 0;
@@ -253,6 +275,74 @@ static void show_list(void)
     }
 }
 
+static void draw_bars(void)
+{
+    for (int i = 0; i < BAR_COUNT; i++) {
+        int level = (int)(bars.level[i] * BAR_ROWS / 100), peak = (int)(bars.peak[i] * BAR_ROWS / 100);
+        layers[PEAKS].values[i] = peak;
+        layers[GAPS].values[i] = peak ? peak - 1 : 0;
+        layers[HIGH].values[i] = level;
+        layers[MIDDLE].values[i] = level < BAR_ROWS * 3 / 4 ? level : BAR_ROWS * 3 / 4;
+        layers[LOW].values[i] = level < BAR_ROWS / 2 ? level : BAR_ROWS / 2;
+    }
+    for (int i = 0; i < LINES; i++) ui_chart_set(layers[i].chart, layers[i].series, layers[i].values, sizeof layers[i].values);
+}
+
+/* A bar jumps up with the sound and falls slowly. Its peak waits, then falls ever faster. */
+static void move_bars(void)
+{
+    int still = 1;
+    for (int i = 0; i < BAR_COUNT; i++) {
+        float level = bars.level[i] - 8, peak = bars.peak[i] - bars.speed[i];
+        if (level < bars.now[i]) level = bars.now[i];
+        bars.speed[i] += 0.4f;
+        if (peak <= level) {
+            peak = level;
+            bars.speed[i] = 0;
+        }
+        still = still && peak <= 0;
+        bars.level[i] = level;
+        bars.peak[i] = peak;
+    }
+    draw_bars();
+    if (still && !value(PLAYING)) sys_frame_rate(0);
+}
+
+static void show_bars(void)
+{
+    static const int COLORS[LINES] = { MUSE_CHARM_ON_SURFACE, MUSE_CHARM_BACKGROUND, MUSE_CHARM_PRIMARY, 0xa48fd6, 0x6f5aa8 };
+    clear(BARS);
+    show_title();
+    show_song();
+    for (int i = 0; i <= LINES; i++) {
+        int chart = ui_create(W_CHART, UI_ROOT);
+        ui_set(chart, P_WIDTH, charm_px(i == LINES ? 190 : 188));   /* a line ends a pixel early */
+        ui_set(chart, P_HEIGHT, charm_px(140));
+        ui_set(chart, P_BG_OPA, 0);
+        ui_set(chart, P_BORDER_WIDTH, 0);
+        ui_set(chart, P_RADIUS, 0);
+        ui_set(chart, P_PAD_ALL, 0);
+        ui_set(chart, P_PAD_COLUMN, charm_px(2));
+        ui_set(chart, P_CLICKABLE, 0);
+        ui_set(chart, P_CHART_TYPE, CHART_BAR);
+        ui_set(chart, P_POINT_COUNT, BAR_COUNT);
+        ui_set(chart, P_MAX_VALUE, BAR_ROWS);
+        ui_set(chart, P_HOR_DIV_LINES, i == LINES ? BAR_ROWS + 1 : 0);
+        ui_set(chart, P_LINE_WIDTH, charm_px(3) / 2);
+        ui_set(chart, P_LINE_COLOR, MUSE_CHARM_BACKGROUND);
+        ui_set(chart, P_VER_DIV_LINES, 0);
+        ui_style(chart, PART_ITEMS, P_RADIUS, 0);
+        ui_align(chart, ALIGN_CENTER, 0, charm_px(26));
+        if (i == LINES) break;
+        layers[i].chart = chart;
+        layers[i].series = ui_chart_series(chart, COLORS[i]);
+    }
+    charm_page_dots(2, 1);
+    for (int i = 0; i < BAR_COUNT; i++) bars.now[i] = 0, bars.level[i] = bars.peak[i] = bars.speed[i] = 0;
+    draw_bars();
+    sys_frame_rate(BARS_FPS);
+}
+
 /* A part of the "1" that makes the repeat icon Material's repeat_one, in 480ths of the screen. The font has no room for both. */
 static int stroke(int parent, int x, int y, int width, int height)
 {
@@ -274,9 +364,6 @@ static void show_player(void)
     ui_set(cover, P_INNER_ALIGN, IMAGE_COVER);
     ui_set(cover, P_IMAGE_OPA, 0);
     ui_align(cover, ALIGN_CENTER, 0, 0);
-    place = text(FONT_BODY, -65, MUSE_CHARM_ON_SURFACE_VARIANT);
-    ui_set(place, P_MAX_HEIGHT, ui_text_height(FONT_BODY, charm_px(180), "A"));
-    ui_set(place, P_LONG_MODE, LONG_DOTS);
     seek = charm_seek_bar(-37, 180, STEPS);
     elapsed = time_label(-65, TEXT_ALIGN_LEFT);
     total = time_label(65, TEXT_ALIGN_RIGHT);
@@ -290,6 +377,7 @@ static void show_player(void)
     ui_set(one, P_BG_OPA, 0);
     stroke(one, 2, 0, 3, 12);
     stroke(one, -1, -3, 3, 2);
+    charm_page_dots(2, 0);
     update();
 }
 
@@ -410,7 +498,9 @@ static void open_folder(int number)
 
 static void back(void)
 {
-    if (screen == PLAYER) {
+    if (screen == BARS) {
+        show_player();
+    } else if (screen == PLAYER) {
         show_list();
     } else if (screen == LIST && *folder) {
         if (changing()) return;
@@ -445,7 +535,7 @@ static void tapped(int button)
         }
         dev_read(music, &now, sizeof now);
         show_player();
-    } else {
+    } else if (screen == PLAYER) {
         if (button == play.button) play_or_pause();
         else if (button == previous.button) command_to(SKIP, -1);
         else if (button == next.button) command_to(SKIP, 1);
@@ -458,6 +548,7 @@ static void tapped(int button)
 GADGET_EXPORT(on_start) void on_start(void)
 {
     ui_set(UI_ROOT, P_BG_COLOR, MUSE_CHARM_BACKGROUND);
+    sys_frame_rate(0);
     row_style = charm_compact_row_style();
     music = dev_find("music");
     open_card();
@@ -481,6 +572,9 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
         if (reading == FOLDER) folder_read(b);
         else song_read(b);
         read_wanted();
+    } else if (type == EV_DONE && a == bars_op) {
+        bars_op = 0;
+        if (screen == BARS) move_bars();
     } else if (type == EV_SCREEN) {
         asleep = !a;
         if (!asleep) refresh();
@@ -497,5 +591,13 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
         else command_to(SEEK, percent);
     } else if (type == EV_GESTURE && a == GESTURE_RIGHT) {
         if (!seeking) back();   /* a drag along the bar isn't a swipe */
+    } else if (type == EV_GESTURE && a == GESTURE_LEFT) {
+        if (!seeking && screen == PLAYER) show_bars();
     }
+}
+
+GADGET_EXPORT(on_frame) void on_frame(int32_t now_ms)
+{
+    if (screen == BARS && !bars_op) bars_op = file_read("/music/bars", 0, bars.now, sizeof bars.now);
+    if (bars_op < 0) bars_op = 0;
 }

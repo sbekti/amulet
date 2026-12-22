@@ -30,16 +30,20 @@ class MusicTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             for name in ("tjpgd.c", "tjpgd.h", "tjpgdcnf.h"):
                 source = (decoder / name).read_text().replace("#define JD_USE_SCALE    0", "#define JD_USE_SCALE    1")
-                (Path(tmp) / name).write_text(source.replace('#include "../../lvgl_public.h"', "#define LV_USE_TJPGD 1\n#define LV_STDINT_INCLUDE <stdint.h>"))
+                source = source.replace('#include "../../lvgl_public.h"',
+                                        "#define LV_USE_TJPGD 1\n#define LV_STDINT_INCLUDE <stdint.h>")
+                (Path(tmp) / name).write_text(source)
             others = [fatfs / "src/ff.c", fatfs / "src/ffunicode.c", fatfs / "diskio/diskio.c",
                       COMPONENTS / "muse/muse_text.c", COMPONENTS / "minimp3/src/minimp3.c"]
             subprocess.run([*cc, *flags, "-w", "-c", *others], cwd=tmp, check=True)
             subprocess.run([*cc, *flags, "-Wall", "-Wextra", "-Werror", "-Wno-unused-parameter",
                             "-Wno-missing-field-initializers",
-                            f"-I{tmp}", ROOT / "tests/music_harness.c", COMPONENTS / "muse/muse_music_tag.c", *Path(tmp).glob("*.o"), "-o", f"{tmp}/music", "-lm", "-lpthread"],
+                            f"-I{tmp}", ROOT / "tests/music_harness.c", COMPONENTS / "muse/muse_music_bars.c",
+                            COMPONENTS / "muse/muse_music_tag.c", *Path(tmp).glob("*.o"), "-o", f"{tmp}/music",
+                            "-lm", "-lpthread"],
                            check=True)
-            run = subprocess.run([f"{tmp}/music", COMPONENTS / "muse/test_reply.mp3", ROOT / "tests/music_fakes"], capture_output=True, text=True,
-                                 timeout=300)
+            run = subprocess.run([f"{tmp}/music", COMPONENTS / "muse/test_reply.mp3", ROOT / "tests/music_fakes"],
+                                 capture_output=True, text=True, timeout=300)
             self.assertEqual((run.returncode, run.stdout), (0, "ok\n"), run.stderr)
 
 

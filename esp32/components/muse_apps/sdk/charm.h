@@ -70,6 +70,20 @@ static inline void charm_toggle(charm_action_t a, int on)
     ui_set(a.label, P_TEXT_COLOR, on ? MUSE_CHARM_PRIMARY : MUSE_CHARM_ON_SURFACE_VARIANT);
 }
 
+/* Which of a few pages this is, at the screen's foot (Wear's HorizontalPageIndicator). */
+static inline void charm_page_dots(int pages, int page)
+{
+    for (int i = 0; i < pages; i++) {
+        int dot = ui_create(W_OBJ, UI_ROOT);
+        ui_set(dot, P_WIDTH, charm_px(4));
+        ui_set(dot, P_HEIGHT, charm_px(4));
+        ui_set(dot, P_RADIUS, RADIUS_CIRCLE);
+        ui_set(dot, P_BG_COLOR, i == page ? MUSE_CHARM_ON_SURFACE : MUSE_CHARM_OUTLINE);
+        ui_set(dot, P_BG_OPA, i == page ? 255 : 128);
+        ui_align(dot, ALIGN_CENTER, charm_px(8) * i - charm_px(4) * (pages - 1), charm_px(115));
+    }
+}
+
 static inline int charm_progress(int y, int width)
 {
     int bar = ui_create(W_BAR, UI_ROOT);
