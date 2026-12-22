@@ -108,14 +108,21 @@ class PowerTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             power.compare(a, b | dict(voltage_mv=4200), c)
 
-    def test_compare_requires_matching_saver_state(self):
+    def test_compare_requires_matching_conditions(self):
         runs = [run_fixture(i) for i in (0, 30, 60)]
         for run in runs:
-            run["board"]["saver"] = False
+            run["board"] |= dict(saver=False, phone=True, tailscale=False)
         power.compare(*runs)
-        runs[1]["board"]["saver"] = True
-        with self.assertRaisesRegex(ValueError, "Battery Saver"):
-            power.compare(*runs)
-        del runs[1]["board"]["saver"]
-        with self.assertRaisesRegex(ValueError, "Battery Saver"):
+        for changed in (dict(saver=True), dict(phone=False), dict(saver=None)):
+            variant = runs[1] | dict(board=runs[1]["board"] | changed)
+            with self.subTest(changed=changed), self.assertRaisesRegex(ValueError, "Battery Saver"):
+                power.compare(runs[0], variant, runs[2])
+
+    def test_tailscale_can_be_the_variant_but_not_drift_in_the_references(self):
+        runs = [run_fixture(i) for i in (0, 30, 60)]
+        for run, on in zip(runs, (False, True, False)):
+            run["board"]["tailscale"] = on
+        power.compare(*runs)
+        runs[2]["board"]["tailscale"] = True
+        with self.assertRaisesRegex(ValueError, "Tailscale"):
             power.compare(*runs)

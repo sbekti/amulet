@@ -12,6 +12,7 @@
 #include "esp_ota_ops.h"
 #include "esp_timer.h"
 #include "esp_tls.h"
+#include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/ringbuf.h"
 #include "freertos/semphr.h"
@@ -22,6 +23,7 @@
 #include "charm_pair.h"
 #include "diagnostic_log.h"
 #include "log_tee.h"
+#include "mg_ble.h"
 #include "muse_battery.h"
 #include "muse_ble.h"
 #include "muse_console.h"
@@ -71,7 +73,9 @@ static struct {
     int seconds;
     int64_t armed_us, wifi_start_us, wifi_end_us;
     muse_battery_counters_t start, end;
-    bool valid, saver;
+    struct conditions { bool saver, tailscale, phone; } conditions;   /* the same throughout a valid run */
+    int rssi;   /* dBm at arming */
+    bool valid;
 } s_run;
 
 static unsigned hold_seconds(void)
@@ -207,12 +211,32 @@ static bool bench_confirmed(void)
     return confirmed;
 }
 
-static bool idle_on_battery(void)
+static struct conditions conditions(void)
 {
+    struct conditions now = { .saver = muse_battery_saver(), .phone = mg_ble_connected() };
 #if CONFIG_MUSE_CHARM_TAILNET
     muse_tailnet_status_t state;
     muse_tailnet_status(&state);
-    if (state.enabled || strcmp(state.status, "Off")) return false;
+    now.tailscale = state.enabled;
+#endif
+    return now;
+}
+
+static bool conditions_kept(void)
+{
+    struct conditions was = s_run.conditions, now = conditions();
+    return was.saver == now.saver && was.tailscale == now.tailscale && was.phone == now.phone;
+}
+
+static bool idle_on_battery(void)
+{
+#if CONFIG_MUSE_CHARM_TAILNET
+    /* Not while Tailscale starts, stops or fails. Without Wi-Fi it can only wait. */
+    muse_tailnet_status_t state;
+    muse_tailnet_status(&state);
+    if (state.enabled ? wifi_mgr_is_connected() && strcmp(state.status, "Connected") : strcmp(state.status, "Off")) {
+        return false;
+    }
 #endif
     return muse_state_on_battery_real() && muse_state_asleep() && muse_state_mode(NULL) == MUSE_MODE_IDLE &&
            muse_voice_resting() && !charm_busy() && bench_confirmed() && !muse_passcode_locked();
@@ -248,7 +272,9 @@ static void arm(esp_tls_t *tls, const char *args)
         s_run.profile = profile;
         s_run.seconds = seconds;
         s_run.armed_us = now;
-        s_run.saver = muse_battery_saver();
+        s_run.conditions = conditions();
+        wifi_ap_record_t ap;
+        s_run.rssi = esp_wifi_sta_get_ap_info(&ap) == ESP_OK ? ap.rssi : 0;
         s_profile = profile;
     }
     s_connected = false;
@@ -258,12 +284,12 @@ static void measure(void)
 {
     vTaskDelay(pdMS_TO_TICKS(SETTLE_S * 1000));   /* allow the station to leave before the first snapshot */
     s_run.wifi_start_us = wifi_mgr_connected_at_us();
-    s_run.valid = idle_on_battery() && s_run.saver == muse_battery_saver();
+    s_run.valid = idle_on_battery() && conditions_kept();
     s_run.start = muse_battery_counters();
     vTaskDelay(pdMS_TO_TICKS((s_run.seconds + TAIL_S) * 1000));
     s_run.end = muse_battery_counters();
     s_run.wifi_end_us = wifi_mgr_connected_at_us();
-    s_run.valid &= idle_on_battery() && s_enabled && s_run.saver == muse_battery_saver();
+    s_run.valid &= idle_on_battery() && s_enabled && conditions_kept();
     /* Match the host's reconnect deadline. No radio demand during the measured window. */
     s_retrieve_until_s = esp_timer_get_time() / 1000000 + 90;
     s_profile = DEBUGGING;
@@ -273,12 +299,13 @@ static void result(void)
 {
     muse_battery_counters_t a = s_run.start, b = s_run.end;
     printf("@measure {\"id\":\"%s\",\"profile\":\"%s\",\"valid\":%s,\"ready\":%s,\"armed_us\":%lld,"
-                      "\"saver\":%s,"
+                      "\"saver\":%s,\"tailscale\":%s,\"phone\":%s,\"rssi\":%d,"
                       "\"start_us\":%lld,\"end_us\":%lld,\"wifi_start_us\":%lld,\"wifi_end_us\":%lld,"
                       "\"off_us\":%lld,\"rest_us\":%lld,\"slept_us\":%lld,\"sleeps\":%lu}\n",
                       s_run.id, profiles[s_run.profile], s_run.valid ? "true" : "false",
                       idle_on_battery() ? "true" : "false", s_run.armed_us,
-                      s_run.saver ? "true" : "false",
+                      s_run.conditions.saver ? "true" : "false", s_run.conditions.tailscale ? "true" : "false",
+                      s_run.conditions.phone ? "true" : "false", s_run.rssi,
                       a.at_us, b.at_us, s_run.wifi_start_us, s_run.wifi_end_us, b.off_us - a.off_us,
                       b.rest_us - a.rest_us, b.slept_us - a.slept_us, (unsigned long)(b.sleeps - a.sleeps));
 }

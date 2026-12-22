@@ -98,9 +98,9 @@ def check_board(seconds=60):
     measurement = query(">measure?", "measure")
     reasons = blockers(status, seconds)
     if "ready" not in measurement:
-        reasons.append("Firmware cannot confirm idle and Tailscale state. Check them on the charm.")
+        reasons.append("Firmware cannot confirm it is idle. Check the charm.")
     elif not reasons and measurement["ready"] is not True:
-        reasons.append("Wait for idle with audio resting, Tailscale off and the charm unlocked")
+        reasons.append("Wait for idle with audio resting, Tailscale off or connected, and the charm unlocked")
     return dict(version=status["version"], sha=status["sha"], usb=status["usb"],
                 battery_pct=status["battery_pct"], battery_mv=status["battery_mv"],
                 asleep=status["asleep"], saver=status.get("saver"), wake_in_s=status.get("wake_in_s"),
@@ -148,10 +148,10 @@ def compare(a, b, c):
         validate(run)
         if any(run[k] != a[k] for k in ("voltage_mv", "seconds", "origin")):
             raise ValueError("Use equal voltage and duration within one PPK2 session")
-        if run["board"].get("saver") != a["board"].get("saver"):
-            raise ValueError("Use the same Battery Saver state for all three runs")
-    if (a["profile"], a["sha"]) != (c["profile"], c["sha"]):
-        raise ValueError("References must use the same firmware and profile")
+        if any(run["board"].get(k) != a["board"].get(k) for k in ("saver", "phone")):
+            raise ValueError("Use the same Battery Saver state and phone connection for all three runs")
+    if (a["profile"], a["sha"], a["board"].get("tailscale")) != (c["profile"], c["sha"], c["board"].get("tailscale")):
+        raise ValueError("References must use the same firmware, profile and Tailscale setting")
     x, y, z = (run["capture"] for run in (a, b, c))
     if not (x["host_start_offset_s"] + a["seconds"] <= y["host_start_offset_s"]
             and y["host_start_offset_s"] + a["seconds"] <= z["host_start_offset_s"]):

@@ -113,12 +113,13 @@ This check cannot verify wiring or supply state.
 Use the same duration for the check and the run. On supporting builds, `wake_in_s` reports
 whole seconds to the next background countdown. A value of -1 means none, 0 means due or
 waiting for the clock. The charm refuses runs that overlap a countdown, including the 20 s
-of measurement guards. Stopwatches can keep running. The result records Battery Saver at
-arming and is invalid if it differs at either board sample. Compare runs with matching
-Battery Saver state. Older builds report neither field, so check timers and Saver manually.
+of measurement guards. Stopwatches can keep running. The result records Battery Saver, Tailscale,
+the phone's Bluetooth connection and the Wi-Fi signal (`rssi`) at arming. It is invalid if any of
+the first three differs at either board sample. `compare` needs the same Battery Saver state and
+phone connection in all three runs. Older builds report less, so check those by hand.
 Stop playback before arming. Even with the screen off, active audio prevents the charm from resting.
 
-For battery work use a reachable LAN address with Tailscale off. Allow TCP 4556 from the
+For battery work connect to a LAN address, not through Tailscale. Allow TCP 4556 from the
 paired computer. Use a DHCP reservation if possible. A change of network or DHCP address
 can require `amulet disconnect` followed by `amulet connect NEW_HOST`. Verify the link with
 `amulet --wifi doctor`. During normal battery idle the charm can disconnect Wi-Fi after
@@ -146,7 +147,7 @@ The charm samples its battery counters after 5 seconds and again 15 seconds beyo
 from that first reading. These counters include guards. Current and sampled charge cover the inner window.
 Wi-Fi timestamps describe the endpoints. They cannot rule out every interior transition.
 After the last reading the charm allows 90 seconds for Wi-Fi to reconnect and return the result.
-Keep Tailscale off during these measurements. The experimental bench profile rejects a run while it is enabled.
+To measure Tailscale's cost, turn it on for the middle run only. A run needs it off, or connected.
 
 The client rejects late starts, lost data, sample coverage outside 99–101%, wakes and mismatched results.
 Treat A/B/A differences within reference drift as unresolved. Repeat with the same phone, apps and settings.
