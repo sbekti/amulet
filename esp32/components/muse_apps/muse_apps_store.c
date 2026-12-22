@@ -53,6 +53,7 @@
 #include "muse_app_view.h"
 #include "muse_apps_flash.h"
 #include "nvs.h"
+#include "muse_apps_online.h"
 #include "muse_apps_priv.h"
 #if CONFIG_MUSE_AVATAR_SYNC || CONFIG_MUSE_PIXEL_AVATAR
 #include "muse_avatar.h"
@@ -62,7 +63,6 @@ static const char *TAG = "muse_apps_store";
 
 #define LABEL "apps"
 #define ROOT "/apps"
-#define APP_MAX_BYTES (256 * 1024)
 #define FETCH_TIMEOUT_MS 30000
 #define TASK_STACK_BYTES 8192
 // A flash write turns the caches off unless code and read-only data run from
@@ -83,7 +83,12 @@ static const char *TAG = "muse_apps_store";
 #define READER_STACK_BYTES 4096
 #define READER_QUEUE_LEN 4
 
-typedef enum { ST_INSTALL, ST_REMOVE, ST_OPEN, ST_FORGET, ST_CHECKPOINT, ST_FILE_PUT, ST_FILE_REMOVE, ST_FILE_LIST } st_kind_t;
+typedef enum {
+    ST_INSTALL, ST_REMOVE, ST_OPEN, ST_FORGET, ST_CHECKPOINT, ST_FILE_PUT, ST_FILE_REMOVE, ST_FILE_LIST,
+#if CONFIG_MUSE_APPS_ONLINE
+    ST_ONLINE_LIST,
+#endif
+} st_kind_t;
 
 typedef struct {
     st_kind_t kind;
@@ -95,7 +100,7 @@ typedef struct {
     char sha256[MUSE_APPS_SHA_HEX + 1];
     char file[MUSE_APPS_FLASH_NAME_MAX];  // ST_FILE_*: the file's name in the partition
     uint8_t *bytes;  // ST_INSTALL, ST_FILE_PUT from the console's upload: no download; owned by the request
-    size_t len;
+    size_t len;      // also an App Store app's, not downloaded yet
     int32_t op;  // ST_CHECKPOINT
     uint32_t epoch;  // s_epoch when it was asked
 } st_req_t;
@@ -104,6 +109,7 @@ static QueueHandle_t s_q;
 static SemaphoreHandle_t s_lock;  // the copy below
 static EXT_RAM_BSS_ATTR muse_apps_entry_t s_list[MUSE_APPS_MAX];
 static int s_list_n;
+static atomic_uint s_revision;  // moves with the copy
 static bool s_persistent;
 static bool s_files;  // the "files" partition is mounted
 static atomic_bool s_forget;  // unpaired: remove everything before anything else
@@ -120,6 +126,11 @@ static void publish(void) {
     // Measured here because the file system can be busy for long: a screen shows this copy.
     size_t total = 0, used = 0;
     if (s_persistent && esp_littlefs_info(LABEL, &total, &used) == ESP_OK) muse_app_view_set_storage(used, total);
+    atomic_fetch_add(&s_revision, 1);
+}
+
+unsigned muse_apps_store_revision(void) {
+    return atomic_load(&s_revision);
 }
 
 int muse_apps_store_list(muse_apps_entry_t *out, int max) {
@@ -129,6 +140,19 @@ int muse_apps_store_list(muse_apps_entry_t *out, int max) {
     memcpy(out, s_list, n * sizeof(*out));
     xSemaphoreGive(s_lock);
     return n;
+}
+
+bool muse_apps_store_find(const char *id, muse_apps_entry_t *out) {
+    bool found = false;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    for (int i = 0; i < s_list_n && !found; i++) {
+        if (!strcmp(s_list[i].id, id)) {
+            *out = s_list[i];
+            found = true;
+        }
+    }
+    xSemaphoreGive(s_lock);
+    return found;
 }
 
 cJSON *muse_apps_store_list_result(void) {
@@ -250,7 +274,16 @@ static void install(const st_req_t *r) {
     size_t len = r->len;
     char file[sizeof(r->path) + 12];
     module_path(r->path, file, sizeof(file));
-    if (!data && !muse_apps_vm_file_read(file, APP_MAX_BYTES, FETCH_TIMEOUT_MS, &data, &len, err, sizeof(err))) {
+#if CONFIG_MUSE_APPS_ONLINE
+    if (r->o.from == MUSE_APPS_FROM_ONLINE) {
+        const char *failed = muse_apps_online_fetch_app(r->sha256, r->len, &data);
+        if (failed) {
+            muse_apps_reply(&r->o, muse_apps_error(failed, "couldn't download it"));
+            return;
+        }
+    }
+#endif
+    if (!data && !muse_apps_vm_file_read(file, MUSE_APPS_MODULE_MAX, FETCH_TIMEOUT_MS, &data, &len, err, sizeof(err))) {
         muse_apps_reply(&r->o, muse_apps_error("fetch_failed", err));
         return;
     }
@@ -569,6 +602,9 @@ static void store_task(void *arg) {
         }
         switch (r.kind) {
         case ST_INSTALL: install(&r); break;
+#if CONFIG_MUSE_APPS_ONLINE
+        case ST_ONLINE_LIST: muse_apps_online_done(muse_apps_online_load()); break;
+#endif
         case ST_REMOVE: remove_app(&r); break;
         case ST_OPEN: open_app(&r); break;
         case ST_FORGET: break;
@@ -708,6 +744,20 @@ bool muse_apps_store_install_bytes(const muse_apps_origin_t *o, const char *id, 
     set_app(&r, id, name, icon, color);
     return post(&r);
 }
+
+#if CONFIG_MUSE_APPS_ONLINE
+bool muse_apps_store_online_list(void) {
+    st_req_t r = {.kind = ST_ONLINE_LIST, .o = {.from = MUSE_APPS_FROM_ONLINE}};
+    return post(&r);
+}
+
+bool muse_apps_store_online_install(const muse_apps_entry_t *app) {
+    st_req_t r = {.kind = ST_INSTALL, .o = {.from = MUSE_APPS_FROM_ONLINE}, .len = app->bytes};
+    set_app(&r, app->id, NULL, NULL, NULL);   // the rest from its manifest
+    snprintf(r.sha256, sizeof(r.sha256), "%s", app->sha256);
+    return post(&r);
+}
+#endif
 
 bool muse_apps_store_remove(const muse_apps_origin_t *o, const char *id) {
     st_req_t r = {.kind = ST_REMOVE, .o = *o};

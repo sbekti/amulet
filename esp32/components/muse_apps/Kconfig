@@ -61,6 +61,14 @@ menu "Muse apps"
             button held 2 s, closes the list or the app and goes home (never
             back to the list). Apps are always on: no Run Apps switch.
 
+    config MUSE_APPS_ONLINE
+        bool "App Store"
+        depends on MUSE_APPS_NAV && MUSE_CHARM_OTA
+        default n
+        help
+            An App Store in the apps list: browse, install and update the
+            apps in the repository's "apps" release, over Wi-Fi.
+
     config MUSE_AMBIENT
         bool "Always-on dim look"
         depends on MUSE_APPS_NAV

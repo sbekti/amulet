@@ -23,7 +23,7 @@ class AppsTest(unittest.TestCase):
             "api": "1.7", "bytes": len(wasm), "sha256": hashlib.sha256(wasm).hexdigest()})
 
     def test_entry_refuses_what_the_charm_would(self):
-        for change in ({"name": "other"}, {"description": None}, {"description": "é" * 48}, {"title": "x" * 48},
+        for change in ({"name": "other"}, {"description": None}, {"description": "é" * 48}, {"description": "x" * 61}, {"title": "x" * 48},
                        {"icon": "rocket"}, {"color": "beige"}):
             with self.subTest(change=change), self.assertRaises(SystemExit):
                 entry("timer", module(MANIFEST | change))

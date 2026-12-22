@@ -89,6 +89,10 @@ The component's files:
 - `muse_apps_store.c`: separate task that downloads, installs, removes and
   reads installed apps and does every flash write; `muse_apps_catalog.c`
   holds their plain-C catalog, tested on the host.
+- `muse_apps_online.c` and `muse_apps_online_ui.c`
+  (`CONFIG_MUSE_APPS_ONLINE`, the charm's): the App Store's downloads, done by
+  the store's task, and its screens, in the launcher's place. The list is in
+  memory only while the App Store is open.
 - `muse_apps_flash.c`: plain-C storage for the gadget's own files.
 - `muse_apps_capabilities.c`: shared structured discovery for `device.guide`
   and API parts for `app.api`; device descriptions also serve `dev_describe`.

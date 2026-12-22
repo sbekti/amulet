@@ -19,6 +19,8 @@ CATALOG = "apps.json"
 # What the charm takes: muse_apps_catalog.h and muse_apps_online.h.
 MAX_APPS, MAX_CATALOG = 24, 8192
 MAX_BYTES = {"id": 31, "name": 47, "description": 95}
+# Three lines at most, so an app's main button is on its first screen.
+MAX_DESCRIPTION = 60
 
 sys.path.insert(0, str(SDK))
 from build import read_module  # noqa: E402
@@ -47,6 +49,7 @@ def entry(folder, module):
         check(isinstance(app[key], str) and app[key], f"{folder}: the manifest needs its {key}")
     for key, most in MAX_BYTES.items():
         check(len(app[key].encode()) <= most, f"{folder}: {key} is over {most} bytes")
+    check(len(app["description"]) <= MAX_DESCRIPTION, f"{folder}: description is over {MAX_DESCRIPTION} characters")
     check(app["icon"] in names(r"GLYPH\((\w+)\)"), f"{folder}: no icon {app['icon']}")
     check(app["color"] in names(r'\{"(\w+)", 0x'), f"{folder}: no color {app['color']}")
     return app

@@ -51,8 +51,10 @@
 /* ---- Requests and their answers ---- */
 
 /* Who asked, so the answer goes back there: Muse, the console's "@app" line,
- * or nobody (the launcher, the view). */
-typedef enum { MUSE_APPS_FROM_MUSE, MUSE_APPS_FROM_CONSOLE, MUSE_APPS_FROM_LAUNCHER, MUSE_APPS_FROM_VIEW } muse_apps_from_t;
+ * the App Store, or nobody (the launcher, the view). */
+typedef enum {
+    MUSE_APPS_FROM_MUSE, MUSE_APPS_FROM_CONSOLE, MUSE_APPS_FROM_LAUNCHER, MUSE_APPS_FROM_VIEW, MUSE_APPS_FROM_ONLINE
+} muse_apps_from_t;
 typedef struct {
     muse_apps_from_t from;
     uint64_t session_generation;  /* MUSE_APPS_FROM_MUSE */
@@ -189,6 +191,10 @@ cJSON *muse_apps_describe_device(const capability_t *dev);
 void muse_apps_store_start(void);
 /* A copy of the installed apps, in the order they were installed. Any task. */
 int muse_apps_store_list(muse_apps_entry_t *out, int max);
+/* Moves whenever that list changes. */
+unsigned muse_apps_store_revision(void);
+/* The installed app id; false if there's none. */
+bool muse_apps_store_find(const char *id, muse_apps_entry_t *out);
 /* app.list's result. */
 cJSON *muse_apps_store_list_result(void);
 /* Work for the store's task, answered through muse_apps_reply (app.run's
@@ -202,6 +208,9 @@ bool muse_apps_store_install(const muse_apps_origin_t *o, const char *id, const 
 bool muse_apps_store_install_bytes(const muse_apps_origin_t *o, const char *id, const char *name, const char *icon,
                                    const char *color, uint8_t *bytes, size_t len);
 bool muse_apps_store_remove(const muse_apps_origin_t *o, const char *id);
+/* The App Store's requests (muse_apps_online.c), answered through muse_apps_online_done(). */
+bool muse_apps_store_online_list(void);
+bool muse_apps_store_online_install(const muse_apps_entry_t *app);
 bool muse_apps_store_open(const muse_apps_origin_t *o, const char *id);
 /* The gadget was unpaired: every app goes, before anything else is installed. */
 bool muse_apps_store_forget_all(bool *no_room);
@@ -244,6 +253,23 @@ void muse_apps_launcher_event(int type, int a, int b);
 void muse_apps_launcher_frame(uint32_t now_ms);
 /* Its Close row (or Esc): back to the face, as the power key does. In muse_apps.c. */
 void muse_apps_launcher_close(void);
+/* What it shares with the App Store. The events: a is 1 to remove, 0 to keep; a tap (muse_apps_online_ui.c); a swipe
+ * back. The parts, with LVGL's lock held: a black screen over the view's root, an app's glyph on its disc, the question
+ * before removing an app (its name's label), and a list's swipe back, for touches its rows pass up. */
+enum { MUSE_APPS_EV_ANSWER = 102, MUSE_APPS_EV_ONLINE, MUSE_APPS_EV_BACK };
+struct _lv_obj_t *muse_apps_screen(struct _lv_obj_t *root);
+void muse_apps_disc(struct _lv_obj_t *parent, int size, const muse_apps_entry_t *app);
+struct _lv_obj_t *muse_apps_ask_remove(struct _lv_obj_t *parent, const char *app);
+void muse_apps_list_swipes(struct _lv_obj_t *list);
+
+/* ---- The App Store (muse_apps_online_ui.c), on the app task with LVGL's lock held ---- */
+
+/* It takes the launcher's place on the view's root, and gives it back when swiped away. */
+void muse_apps_online_ui_show(struct _lv_obj_t *root);
+bool muse_apps_online_ui_shown(void);
+void muse_apps_online_ui_event(int type, int a);
+void muse_apps_online_ui_frame(void);
+
 /* A line at the bottom for a few seconds: "Pomodoro stopped". */
 void muse_apps_launcher_note(const char *text);
 

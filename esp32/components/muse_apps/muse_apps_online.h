@@ -1,0 +1,47 @@
+#pragma once
+
+/*
+ * The App Store's list and downloads (muse_apps_online.c), for
+ * CONFIG_MUSE_APPS_ONLINE. The app task asks, the store's task
+ * (muse_apps_store.c) does the work, and the list exists only while the store
+ * is open or a request runs.
+ */
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include "muse_apps_catalog.h"
+
+typedef enum {
+    MUSE_APPS_ONLINE_OK,
+    MUSE_APPS_ONLINE_NO_WIFI,
+    MUSE_APPS_ONLINE_FAILED,    /* the server, the connection, or memory for them */
+    MUSE_APPS_ONLINE_CHANGED,   /* the app isn't the one listed any more */
+    MUSE_APPS_ONLINE_NO_SPACE,
+    MUSE_APPS_ONLINE_TOO_MANY,
+} muse_apps_online_result_t;
+
+/* ---- The app task ---- */
+
+/* Loads the list, unless a request from before the store was closed still runs. */
+void muse_apps_online_open(void);
+void muse_apps_online_reload(void);
+/* Installs or updates an app of the list. */
+void muse_apps_online_install(const muse_apps_online_t *app);
+/* A request runs: the list and the last result aren't there to read. An install leaves the list readable. */
+bool muse_apps_online_busy(void);
+muse_apps_online_result_t muse_apps_online_result(void);
+/* NULL before it loads and when it couldn't. */
+const muse_apps_online_t *muse_apps_online_list(int *count);
+/* Frees the list, now or when the request that runs is done. */
+void muse_apps_online_close(void);
+
+/* ---- The store's task ---- */
+
+/* Each returns NULL, or an error code as muse_apps_catalog_install() does. */
+const char *muse_apps_online_load(void);
+/* The module, of exactly bytes; the caller frees *out. */
+const char *muse_apps_online_fetch_app(const char *sha256, size_t bytes, uint8_t **out);
+/* The request is done: its error code, or NULL. */
+void muse_apps_online_done(const char *code);

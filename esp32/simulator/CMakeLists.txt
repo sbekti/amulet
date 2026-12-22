@@ -607,6 +607,36 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_simulator.py
         target_compile_options(muse_charm_slide_test PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
         target_link_options(muse_charm_slide_test PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
     endif()
+    # The charm's Apps list and App Store against this LVGL, and their screens for amulet test-ui.
+    add_executable(amulet_apps tests/app_store_ui_harness.c ${charm_fonts}
+        "${MUSE_COMPONENT_DIR}/fonts/charm/muse_font_charm_digit_480.c"
+        "${MUSE_COMPONENT_DIR}/fonts/charm/muse_font_charm_face_time_480.c"
+        "${MUSE_COMPONENT_DIR}/fonts/charm/muse_font_charm_face_date_480.c"
+        "${MUSE_COMPONENT_DIR}/../muse_apps/muse_apps_launcher.c"
+        "${MUSE_COMPONENT_DIR}/../muse_apps/muse_apps_online_ui.c"
+        "${MUSE_COMPONENT_DIR}/../muse_apps/muse_apps_icons.c"
+        "${MUSE_COMPONENT_DIR}/muse_charm_ui.c" "${MUSE_COMPONENT_DIR}/muse_nav_core.c"
+        "${MUSE_COMPONENT_DIR}/muse_text.c" "${MUSE_COMPONENT_DIR}/muse_type.c" ${MUSE_TYPE_FONTS}
+        "${MUSE_COMPONENT_DIR}/muse_ui_query.c" ../tests/link_fakes/cJSON.c)
+    target_include_directories(amulet_apps PRIVATE ${caption_includes} ../tests/link_fakes ../tests/app_store_fakes
+        "${MUSE_COMPONENT_DIR}/../muse_apps" "${MUSE_COMPONENT_DIR}/../capabilities_registry/include"
+        tests/apps_lvgl_fakes)   # after the others: only its wasm_export.h
+    target_compile_definitions(amulet_apps PRIVATE
+        CONFIG_MUSE_CHARM_UI=1 CONFIG_MUSE_APPS_NAV=1 CONFIG_MUSE_APPS_ONLINE=1)
+    target_link_libraries(amulet_apps PRIVATE ${MUSE_SIM_LVGL_TARGET} ${MUSE_SIM_SDL_TARGET} Threads::Threads m)
+    target_compile_options(amulet_apps PRIVATE -Wall -Wextra -Werror -ffunction-sections -fdata-sections)
+    if(APPLE)
+        target_link_options(amulet_apps PRIVATE -Wl,-dead_strip)
+        target_link_libraries(amulet_apps PRIVATE ${MUSE_SIM_IOKIT_FRAMEWORK})
+    else()
+        target_link_options(amulet_apps PRIVATE -Wl,--gc-sections)
+    endif()
+    if(MUSE_SIM_SANITIZERS)
+        target_compile_options(amulet_apps PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
+        target_link_options(amulet_apps PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
+    endif()
+    add_test(NAME amulet_apps_flow COMMAND amulet_apps flow)
+    set_tests_properties(amulet_apps_flow PROPERTIES TIMEOUT 60)
     add_test(
         NAME muse_simulator_headless
         COMMAND "${Python3_EXECUTABLE}"

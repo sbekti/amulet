@@ -264,6 +264,8 @@ class WasmAppsTest(unittest.TestCase):
                        "#define TASK_STACK_CAPABILITIES (MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)\n#endif\n")
                 self.assertIn(xip, source, name)
                 source = source.replace(xip, "")
+            # Asking how much is free takes none.
+            source = source.replace("heap_caps_get_free_size(MALLOC_CAP_DMA)", "")
             # Queues and task stacks from internal RAM: none.
             for call in ["xQueueCreate(", "xQueueCreateStatic(", "xTaskCreate(", "xTaskCreatePinnedToCore(",
                          "MALLOC_CAP_INTERNAL", "MALLOC_CAP_DMA"]:

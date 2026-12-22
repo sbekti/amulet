@@ -33,6 +33,8 @@
 #define MUSE_APPS_ID_MAX 32    /* "pomodoro": a-z, 0-9, - and _, under 32 */
 #define MUSE_APPS_NAME_MAX 48  /* what the launcher shows, UTF-8 */
 #define MUSE_APPS_SHA_HEX 64
+#define MUSE_APPS_MODULE_MAX (256 * 1024)
+#define MUSE_APPS_DESCRIPTION_MAX 96
 
 typedef struct {
     char id[MUSE_APPS_ID_MAX];
@@ -42,6 +44,13 @@ typedef struct {
     char icon[MUSE_APPS_LOOK_MAX];   /* a glyph's name (muse_apps_icons.h), or "" */
     char color[MUSE_APPS_LOOK_MAX];  /* a colour's name, or "" */
 } muse_apps_entry_t;
+
+/* An app of the App Store's list. */
+typedef struct {
+    muse_apps_entry_t app;
+    char description[MUSE_APPS_DESCRIPTION_MAX];
+    bool supported;   /* this firmware serves the app API it needs */
+} muse_apps_online_t;
 
 /* Loads the catalog from a directory (a mounted partition), dropping entries
  * whose file is missing and deleting files no entry names; with NULL, apps
@@ -78,5 +87,8 @@ uint8_t *muse_apps_checkpoint_load(const char *id, size_t *len);
 /* [{"id", "name", "sha256", "bytes", "icon", "color"}, ...] (icon and color if set), in the order they were installed;
  * NULL when memory runs out. */
 cJSON *muse_apps_catalog_json(void);
+/* apps.json (tools/amulet/apps.py): its *count apps, which the caller frees, leaving out any that couldn't be
+ * installed; NULL if it isn't such a list or has none. */
+muse_apps_online_t *muse_apps_catalog_parse_online(const char *json, int *count);
 /* The SHA-256 of data as 64 lowercase hex digits. */
 void muse_apps_sha256_hex(const uint8_t *data, size_t len, char out[MUSE_APPS_SHA_HEX + 1]);

@@ -100,6 +100,49 @@ static void put(const char *name, const char *text) {
     fclose(f);
 }
 
+/* The App Store's list, as tools/amulet/apps.py writes it. */
+#define SHA "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+#define APP(id, api, bytes, sha) "{\"id\":\"" id "\",\"name\":\"Timer\",\"description\":\"Count down.\",\"icon\":\"timer\"," \
+    "\"color\":\"red\",\"api\":\"" api "\",\"bytes\":" bytes ",\"sha256\":\"" sha "\"}"
+#define LIST(apps) "{\"version\":1,\"apps\":[" apps "]}"
+
+static void online_list(void) {
+    int n;
+    muse_apps_online_t *list = muse_apps_catalog_parse_online(
+        LIST(APP("timer", "1.0", "6281", SHA) "," APP("timer", "1.0", "9", SHA) "," APP("next", "1.99", "8", SHA) ","
+             APP("other", "2.0", "262144", SHA)), &n);
+    CHECK(list && n == 3);   /* the first of two with one id */
+    if (list && n == 3) {
+        CHECK(!strcmp(list[0].app.id, "timer") && !strcmp(list[0].app.name, "Timer") && list[0].app.bytes == 6281);
+        CHECK(!strcmp(list[0].app.icon, "timer") && !strcmp(list[0].app.color, "red") && !strcmp(list[0].app.sha256, SHA));
+        CHECK(!strcmp(list[0].description, "Count down.") && list[0].supported);
+        CHECK(!list[1].supported && !list[2].supported);   /* newer, and another major version */
+    }
+    free(list);
+    static const char *const refused[] = {
+        "", "[]", "{}", "{\"version\":1}", "{\"version\":1,\"apps\":{}}", "{\"version\":1,\"apps\":[7]}", LIST(""),
+        "{\"version\":2,\"apps\":[" APP("timer", "1.0", "9", SHA) "]}", LIST(APP("Timer!", "1.0", "9", SHA)),
+        LIST(APP("timer", "1.0", "9", "abc")), LIST(APP("timer", "1.0", "7", SHA)), LIST(APP("timer", "1.0", "262145", SHA)),
+        LIST(APP("timer", "1.0", "-1", SHA)), LIST(APP("timer", "1.0", "1e99", SHA)), LIST(APP("timer", "new", "9", SHA)),
+        "{\"version\":1,\"apps\":[" APP("timer", "1.0", "9", SHA),
+    };
+    for (size_t i = 0; i < sizeof(refused) / sizeof(refused[0]); i++) {
+        list = muse_apps_catalog_parse_online(refused[i], &n);
+        if (list || n) fprintf(stderr, "FAIL: took %s\n", refused[i]), failures++;
+        free(list);
+    }
+    char many[8192] = "{\"version\":1,\"apps\":[";
+    for (int i = 0; i < MUSE_APPS_MAX + 1; i++) {
+        size_t at = strlen(many);
+        snprintf(many + at, sizeof(many) - at, "%s{\"id\":\"app%d\",\"name\":\"A\",\"description\":\"\",\"api\":\"1.0\","
+                 "\"bytes\":9,\"sha256\":\"" SHA "\"}", i ? "," : "", i);
+    }
+    strcat(many, "]}");
+    list = muse_apps_catalog_parse_online(many, &n);
+    CHECK(list && n == MUSE_APPS_MAX);
+    free(list);
+}
+
 int main(int argc, char **argv) {
     if (argc != 2) return 2;
     dir = argv[1];
@@ -267,6 +310,7 @@ int main(int argc, char **argv) {
     free(huge);
     CHECK(muse_apps_catalog_remove("hello", &removed, err, sizeof(err)) == NULL && removed && muse_apps_catalog_count() == 0);
 
+    online_list();
     if (!failures) printf("ok\n");
     return failures ? 1 : 0;
 }

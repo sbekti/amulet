@@ -42,7 +42,7 @@ Only the signed application belongs in the release. Keep the RSA-3072 private ke
 
 The charm's App Store lists the apps in [`apps/`](../../apps). They are published on their own, without a firmware release.
 
-1. Put each app in `apps/<name>/`. Its manifest needs `title`, `icon`, `color` and a one-line `description` of at most 95 bytes.
+1. Put each app in `apps/<name>/`. Its manifest needs `title`, `icon`, `color` and a `description` of at most 60 characters.
 2. Merge it into `main`, then run the [Publish Apps workflow](../../.github/workflows/amulet-apps.yml) from GitHub's Actions page. It builds every app and uploads the new ones, then `apps.json`, to the [`apps` release](https://github.com/sbekti/amulet/releases/tag/apps).
 
 An app that needs a newer app API than the charm's firmware can't be installed until the charm is updated, so release that firmware first. Keep `apps` a prerelease: the charm takes its firmware from the latest release. Keep GitHub's immutable releases off, because `apps.json` is replaced in place.

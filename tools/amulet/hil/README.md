@@ -25,6 +25,7 @@ Leave the charm untouched during the run.
 | `rotation` | Turn sideways, lay the charm flat, then lock orientation and turn again. The bench supplies sensor readings. |
 | `pomodoro` | Open the installed, paused Pomodoro, cancel a reset and keep the remaining time. |
 | `activity` | Open Activity from Apps, see how busy each core is, then go back to Apps. |
+| `store` | Open the App Store, read about Pomodoro and go back. Needs Wi-Fi, the internet and published apps. Installs nothing. |
 | `passcode` | Sleep, unlock and check the delay after repeated wrong codes. Requires a charm without a passcode. Only the temporary code is cleared. |
 | `board` | Restart once and reconnect with the same firmware, network and preferences. |
 

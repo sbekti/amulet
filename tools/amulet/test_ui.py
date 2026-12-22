@@ -1,4 +1,4 @@
-"""Compare deterministic Settings frames and query the labels that make each screen usable."""
+"""Compare deterministic Settings and App Store frames and query the labels that make each screen usable."""
 import argparse
 import re
 from pathlib import Path
@@ -17,6 +17,12 @@ SCENES = {
     "failed": "Try Again", "activity": "31%", "activity-more": "Pomodoro, 108 KB",
     "activity-start": "CPU 1",
 }
+APPS_SCENES = {
+    "apps": "App Store", "store": "Update available", "store-offline": "Wi-Fi Settings", "store-install": "Install",
+    "store-installing": "Installing...", "store-failed": "Try Again", "store-update": "Update",
+    "store-long": "Install", "store-newer": "Update Charm", "store-remove": "Remove App?",
+}
+SCENES |= APPS_SCENES
 
 
 def check(scene, text, update):
@@ -24,7 +30,9 @@ def check(scene, text, update):
 
     with tempfile.TemporaryDirectory() as tmp:
         frame = Path(tmp) / "frame.ppm"
-        with subprocess.Popen([BUILD / "amulet_settings", "480", "480", "0", "2.16", scene, frame],
+        command = ([BUILD / "amulet_apps", scene, frame] if scene in APPS_SCENES else
+                   [BUILD / "amulet_settings", "480", "480", "0", "2.16", scene, frame])
+        with subprocess.Popen(command,
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as proc:
             def send(line):
                 print(line, file=proc.stdin, flush=True)

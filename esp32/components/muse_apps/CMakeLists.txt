@@ -30,6 +30,9 @@ if(CONFIG_MUSE_WASM_APPS)
             list(APPEND srcs "muse_apps_${module}.c")
         endif()
     endforeach()
+    if(CONFIG_MUSE_APPS_ONLINE)
+        list(APPEND srcs "muse_apps_online.c" "muse_apps_online_ui.c")
+    endif()
     # What app.api serves: generated from components/muse_apps/sdk/api/api.json by gen_api.py,
     # and the app's side of LVGL (lvgl.capabilities.json carries them to apps' builds).
     list(APPEND embed "${CMAKE_CURRENT_LIST_DIR}/sdk/api/api.capabilities.json")
@@ -45,7 +48,7 @@ idf_component_register(
     # muse_vstream: muse_video.h includes its header (CONFIG_MUSE_VIDEO).
     # lwip: esp_sntp.h (sys_time leaves SNTP alone when something else started it).
     PRIV_REQUIRES muse muse_vstream capabilities_registry esp_timer esp_hw_support esp_netif esp_partition pthread mbedtls
-                  nvs_flash lwip
+                  nvs_flash lwip esp_http_client
     # Whole, so the modules' imports override the weak stubs.
     WHOLE_ARCHIVE
 )

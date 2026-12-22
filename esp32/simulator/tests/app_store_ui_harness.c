@@ -1,0 +1,437 @@
+/* The charm's Apps list and App Store (muse_apps_launcher.c, muse_apps_online_ui.c) on this LVGL, worked by a finger
+ * like the charm's. The store's task, Wi-Fi and the app view are stand-ins. "flow" walks through the screens and what
+ * each tap asks for; any other scene draws one screen to a PPM and answers >ui? on stdin (tools/amulet/test_ui.py). */
+#undef NDEBUG
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+#include "lvgl.h"
+#include "muse_app_view.h"
+#include "muse_apps_online.h"
+#include "muse_apps_priv.h"
+#include "muse_board.h"
+#include "muse_state.h"
+#include "muse_ui_query.h"
+
+#define SIZE 480
+#define OLD "1111"
+#define NEW "2222"
+
+static const muse_board_t BOARD = { .width = SIZE, .height = SIZE, .touch = true };
+const muse_board_t *muse_board = &BOARD;
+
+static uint8_t s_draw[SIZE * 64 * 2];
+static uint16_t s_frame[SIZE * SIZE];
+static uint32_t s_now;
+static lv_obj_t *s_root;
+static lv_point_t s_finger;
+static bool s_down;
+
+/* ---- The clock, the panel, the finger ---- */
+
+static uint32_t now(void) { return s_now; }
+int64_t esp_timer_get_time(void) { return s_now * 1000LL; }
+
+static void flush(lv_display_t *d, const lv_area_t *a, uint8_t *px)
+{
+    int w = lv_area_get_width(a);
+    for (int y = a->y1; y <= a->y2; y++, px += w * 2) {
+        memcpy(&s_frame[y * SIZE + a->x1], px, (size_t)w * 2);
+    }
+    lv_display_flush_ready(d);
+}
+
+static void read_finger(lv_indev_t *indev, lv_indev_data_t *data)
+{
+    (void)indev;
+    data->point = s_finger;
+    data->state = s_down ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
+}
+
+/* ---- What the screens stand on ---- */
+
+size_t muse_sim_strlcpy(char *dst, const char *src, size_t cap)
+{
+    int n = snprintf(dst, cap, "%s", src);
+    return (size_t)n;
+}
+
+bool muse_clock_local(struct tm *out) { *out = (struct tm){ .tm_hour = 9, .tm_min = 41 }; return true; }
+bool muse_clock_24h(void) { return true; }
+lv_obj_t *muse_status_bar_create(lv_obj_t *parent, int mid)
+{
+    lv_obj_t *bar = lv_obj_create(parent);
+    lv_obj_set_hidden(bar, true);
+    (void)mid;
+    return bar;
+}
+
+void muse_app_view_lock(void) {}
+void muse_app_view_unlock(void) {}
+lv_obj_t *muse_app_view_root(void) { return s_root; }
+void muse_app_view_size(int *w, int *h, bool *round) { *w = *h = SIZE; *round = false; }
+unsigned muse_app_view_buttons_present(void) { return 0; }
+int muse_apps_safe_inset(void) { return 0; }
+
+static float s_idle;
+static bool s_closed;
+static char s_went[24], s_opened[MUSE_APPS_ID_MAX];
+void muse_state_poke(void) { s_idle = 0; }
+float muse_state_idle_secs(void) { return s_idle; }
+void muse_apps_launcher_close(void) { s_closed = true; }
+void muse_ui_open_settings(void) { strcpy(s_went, "settings"); }
+void muse_settings_ui_open(const char *name) { strcpy(s_went, name); }
+void muse_ui_goto(const char *page) { snprintf(s_went, sizeof(s_went), "%s", page); }
+
+static struct { int type, a, b; } s_events[8];
+static int s_event_count;
+bool muse_apps_post(int type, int a, int b)
+{
+    assert(s_event_count < 8);
+    s_events[s_event_count].type = type;
+    s_events[s_event_count].a = a;
+    s_events[s_event_count++].b = b;
+    return true;
+}
+
+/* ---- The installed apps, and the store's requests ---- */
+
+static muse_apps_entry_t s_installed[MUSE_APPS_MAX];
+static int s_installed_count;
+static unsigned s_revision_now;
+
+static void installed(const char *id, const char *name, const char *icon, const char *color, const char *sha)
+{
+    muse_apps_entry_t *e = NULL;
+    for (int i = 0; i < s_installed_count; i++) {
+        if (!strcmp(s_installed[i].id, id)) e = &s_installed[i];
+    }
+    if (!e) e = &s_installed[s_installed_count++];
+    memset(e, 0, sizeof(*e));
+    strcpy(e->id, id);
+    strcpy(e->name, name);
+    strcpy(e->icon, icon);
+    strcpy(e->color, color);
+    strcpy(e->sha256, sha);
+    s_revision_now++;
+}
+
+int muse_apps_store_list(muse_apps_entry_t *out, int max)
+{
+    assert(max >= s_installed_count);
+    memcpy(out, s_installed, (size_t)s_installed_count * sizeof(*out));
+    return s_installed_count;
+}
+unsigned muse_apps_store_revision(void) { return s_revision_now; }
+bool muse_apps_store_find(const char *id, muse_apps_entry_t *out)
+{
+    for (int i = 0; i < s_installed_count; i++) {
+        if (!strcmp(s_installed[i].id, id)) {
+            *out = s_installed[i];
+            return true;
+        }
+    }
+    return false;
+}
+bool muse_apps_store_open(const muse_apps_origin_t *o, const char *id)
+{
+    assert(o->from == MUSE_APPS_FROM_LAUNCHER);
+    strcpy(s_opened, id);
+    return true;
+}
+bool muse_apps_store_remove(const muse_apps_origin_t *o, const char *id)
+{
+    (void)o;
+    for (int i = 0; i < s_installed_count; i++) {
+        if (!strcmp(s_installed[i].id, id)) {
+            s_installed[i] = s_installed[--s_installed_count];
+            s_revision_now++;
+            return true;
+        }
+    }
+    return true;
+}
+
+static const muse_apps_online_t LISTED[] = {
+    {{"clawdmeter", "Clawdmeter", NEW, 4553, "chart", "orange"}, "Preview Claude and Codex usage limits with sample data.", true},
+    {{"pomodoro", "Pomodoro", NEW, 6281, "timer", "red"}, "Focus for 25 minutes, then take a break.", true},
+    {{"weather", "Weather for the Next Seven Days", NEW, 48000, "cloud", "blue"},
+     "Hour by hour where you are, and what the week ahead will bring", true},
+    {{"zen", "Zen", NEW, 900, "", ""}, "Breathe.", false},
+};
+static bool s_asked, s_loaded;
+static int s_opens, s_reloads, s_closes;
+static char s_wanted[MUSE_APPS_ID_MAX];
+static muse_apps_online_result_t s_result_now;
+void muse_apps_online_open(void) { s_opens++; s_asked = true; s_loaded = false; }
+void muse_apps_online_reload(void) { s_reloads++; s_asked = true; s_loaded = false; }
+void muse_apps_online_install(const muse_apps_online_t *app) { s_asked = true; strcpy(s_wanted, app->app.id); }
+bool muse_apps_online_busy(void) { return s_asked; }
+muse_apps_online_result_t muse_apps_online_result(void) { assert(!s_asked); return s_result_now; }
+const muse_apps_online_t *muse_apps_online_list(int *count)
+{
+    *count = s_loaded ? (int)(sizeof(LISTED) / sizeof(LISTED[0])) : 0;
+    return s_loaded ? LISTED : NULL;
+}
+void muse_apps_online_close(void) { s_closes++; }
+
+/* ---- Working it ---- */
+
+static void run(int ms)
+{
+    for (; ms > 0; ms -= 10) {
+        s_now += 10;
+        lv_timer_handler();
+        for (int i = 0; i < s_event_count; i++) {
+            muse_apps_launcher_event(s_events[i].type, s_events[i].a, s_events[i].b);
+        }
+        s_event_count = 0;
+        if (s_now % 250 == 0) muse_apps_launcher_frame(s_now);
+    }
+}
+
+static bool shows(const char *text)
+{
+    char selector[128];
+    int x, y;
+    snprintf(selector, sizeof(selector), "text=%s", text);
+    return muse_ui_query_point(selector, &x, &y);
+}
+
+static void see(const char *text)
+{
+    if (!shows(text)) {
+        fprintf(stderr, "not on the screen: %s\n", text);
+        muse_ui_query_print("");
+        abort();
+    }
+}
+
+static void press(int x, int y, int x2, int y2)
+{
+    s_finger = (lv_point_t){ x, y };
+    s_down = true;
+    run(40);
+    for (int i = 1; i <= 8 && (x != x2 || y != y2); i++) {
+        s_finger = (lv_point_t){ x + (x2 - x) * i / 8, y + (y2 - y) * i / 8 };
+        run(20);
+    }
+    s_down = false;
+    run(600);
+}
+
+static void tap(const char *text)
+{
+    char selector[128];
+    int x, y;
+    see(text);
+    snprintf(selector, sizeof(selector), "text=%s", text);
+    assert(muse_ui_query_point(selector, &x, &y));
+    press(x, y, x, y);
+}
+
+static void swipe_back(void) { press(120, 240, 360, 240); }
+static void scroll_down(void) { press(240, 420, 240, 120); }
+
+/* The request that runs ends. */
+static void answer(muse_apps_online_result_t result)
+{
+    assert(s_asked);
+    s_result_now = result;
+    if (!s_wanted[0]) {
+        s_loaded = result == MUSE_APPS_ONLINE_OK;
+    } else if (result == MUSE_APPS_ONLINE_OK) {
+        for (size_t i = 0; i < sizeof(LISTED) / sizeof(LISTED[0]); i++) {
+            const muse_apps_entry_t *e = &LISTED[i].app;
+            if (!strcmp(e->id, s_wanted)) installed(e->id, e->name, e->icon, e->color, e->sha256);
+        }
+    }
+    s_wanted[0] = '\0';
+    s_asked = false;
+    run(300);
+}
+
+static void open_store(void)
+{
+    tap("App Store");
+}
+
+static void flow(void)
+{
+    see("Pomodoro");
+    see("Activity");
+
+    /* No Wi-Fi, then a server that can't be reached, then the list. */
+    open_store();
+    see("Getting apps...");
+    assert(s_opens == 1);
+    answer(MUSE_APPS_ONLINE_NO_WIFI);
+    see("Connect to Wi-Fi to see apps.");
+    tap("Wi-Fi Settings");
+    assert(s_closed && !strcmp(s_went, "settings/wifi"));
+    swipe_back();
+    see("Activity");
+    assert(s_closes == 1);
+    open_store();
+    answer(MUSE_APPS_ONLINE_FAILED);
+    see("Can't reach the App Store.");
+    tap("Try Again");
+    assert(s_reloads == 1);
+    answer(MUSE_APPS_ONLINE_OK);
+    see("Update available");
+
+    /* An install, looked at from the list while it runs. */
+    tap("Clawdmeter");
+    see("5 KB");
+    tap("Install");
+    assert(!strcmp(s_wanted, "clawdmeter"));
+    see("Installing...");
+    s_idle = 29;
+    run(1000);
+    assert(s_idle == 0);   /* a download keeps the screen on */
+    swipe_back();
+    see("App Store");
+    see("Installing...");
+    tap("Pomodoro");
+    tap("Update");   /* one download at a time */
+    assert(!strcmp(s_wanted, "clawdmeter"));
+    swipe_back();
+    answer(MUSE_APPS_ONLINE_OK);
+    see("Installed");
+
+    /* An update that fails, then works, and the app opened. */
+    tap("Pomodoro");
+    tap("Update");
+    see("Updating...");
+    answer(MUSE_APPS_ONLINE_FAILED);
+    see("Couldn't download it.");
+    tap("Try Again");
+    answer(MUSE_APPS_ONLINE_OK);
+    see("Updated");
+    tap("Open");
+    assert(!strcmp(s_opened, "pomodoro"));
+
+    /* Removed only after the question. */
+    scroll_down();
+    tap("Remove");
+    see("Remove App?");
+    tap("Cancel");
+    assert(s_installed_count == 2);
+    scroll_down();
+    tap("Remove");
+    tap("Remove");
+    assert(s_installed_count == 1);
+    see("Install");
+    swipe_back();
+    see("App Store");
+
+    /* An app this firmware can't run. */
+    scroll_down();
+    tap("Zen");
+    see("Update your charm to use this app.");
+    assert(!shows("Install"));
+    s_went[0] = '\0';
+    tap("Update Charm");
+    assert(!strcmp(s_went, "settings/system"));
+    swipe_back();
+
+    /* The list changed since it was loaded. */
+    tap("Pomodoro");
+    tap("Install");
+    answer(MUSE_APPS_ONLINE_CHANGED);
+    see("This app was just updated.");
+    tap("Refresh");
+    see("Getting apps...");
+    assert(s_reloads == 2);
+    answer(MUSE_APPS_ONLINE_OK);
+
+    /* Back to Apps, which has what was installed. */
+    swipe_back();
+    see("Activity");
+    see("Clawdmeter");
+    assert(!shows("Pomodoro") && s_closes == 2);
+    tap("Activity");
+    assert(!strcmp(s_went, "activity"));
+}
+
+static void screenshot(const char *path)
+{
+    FILE *f = fopen(path, "wb");
+    assert(f);
+    fprintf(f, "P6\n%d %d\n255\n", SIZE, SIZE);
+    for (int i = 0; i < SIZE * SIZE; i++) {
+        uint16_t p = s_frame[i];
+        uint8_t rgb[3] = { (uint8_t)((p >> 11) * 255 / 31), (uint8_t)(((p >> 5) & 63) * 255 / 63),
+                           (uint8_t)((p & 31) * 255 / 31) };
+        fwrite(rgb, 1, sizeof(rgb), f);
+    }
+    assert(fclose(f) == 0);
+}
+
+static void scene(const char *name)
+{
+    if (!strcmp(name, "apps")) return;
+    open_store();
+    answer(!strcmp(name, "store-offline") ? MUSE_APPS_ONLINE_NO_WIFI : MUSE_APPS_ONLINE_OK);
+    static const struct { const char *scene, *app, *button; bool fails; } PAGES[] = {
+        { "store-install", "Clawdmeter", NULL, false },     { "store-installing", "Clawdmeter", "Install", false },
+        { "store-failed", "Clawdmeter", "Install", true },  { "store-update", "Pomodoro", NULL, false },
+        { "store-long", "Weather for t...", NULL, false },  { "store-newer", "Zen", NULL, false },
+        { "store-remove", "Pomodoro", "Remove", false },
+    };
+    for (size_t i = 0; i < sizeof(PAGES) / sizeof(PAGES[0]); i++) {
+        if (strcmp(name, PAGES[i].scene)) continue;
+        if (!shows(PAGES[i].app)) scroll_down();
+        tap(PAGES[i].app);
+        if (PAGES[i].button) {
+            if (!shows(PAGES[i].button)) scroll_down();
+            tap(PAGES[i].button);
+            if (PAGES[i].fails) answer(MUSE_APPS_ONLINE_FAILED);
+        }
+        return;
+    }
+    assert(!strcmp(name, "store") || !strcmp(name, "store-offline"));
+}
+
+int main(int argc, char **argv)
+{
+    assert(argc == 2 || argc == 3);
+    lv_init();
+    lv_tick_set_cb(now);
+    lv_display_t *d = lv_display_create(SIZE, SIZE);
+    lv_display_set_color_format(d, LV_COLOR_FORMAT_RGB565);
+    lv_display_set_buffers(d, s_draw, NULL, sizeof s_draw, LV_DISPLAY_RENDER_MODE_PARTIAL);
+    lv_display_set_flush_cb(d, flush);
+    lv_indev_t *finger = lv_indev_create();
+    lv_indev_set_type(finger, LV_INDEV_TYPE_POINTER);
+    lv_indev_set_read_cb(finger, read_finger);
+    s_root = lv_obj_create(lv_screen_active());
+    lv_obj_remove_style_all(s_root);
+    lv_obj_set_size(s_root, SIZE, SIZE);
+
+    installed("pomodoro", "Pomodoro", "timer", "red", OLD);
+    assert(muse_apps_launcher_show(false));
+    run(600);
+    if (!strcmp(argv[1], "flow")) {
+        flow();
+        printf("ok\n");
+    } else {
+        assert(argc == 3);
+        scene(argv[1]);
+        run(600);
+        lv_refr_now(d);
+        screenshot(argv[2]);
+        char command[256];
+        while (fgets(command, sizeof(command), stdin)) {
+            command[strcspn(command, "\r\n")] = 0;
+            assert(!strncmp(command, ">ui?", 4));
+            muse_ui_query_print(command + 4);
+        }
+    }
+    lv_obj_delete(s_root);
+    lv_deinit();
+    return 0;
+}

@@ -41,6 +41,7 @@
 #include "freertos/task.h"
 #include "muse_app_view.h"
 #include "muse_apps_flash.h"
+#include "muse_apps_online.h"
 #include "muse_apps_priv.h"
 #include "muse_apps_wamr_mem.h"
 #include "muse_board.h"
@@ -817,6 +818,12 @@ void muse_apps_reply(const muse_apps_origin_t *o, cJSON *result)
         }
         return;
     }
+#if CONFIG_MUSE_APPS_ONLINE
+    if (o->from == MUSE_APPS_FROM_ONLINE) {
+        const char *code = cJSON_GetStringValue(cJSON_GetObjectItem(cJSON_GetObjectItem(result, "error"), "code"));
+        muse_apps_online_done(cJSON_IsTrue(cJSON_GetObjectItem(result, "ok")) ? NULL : code ? code : "failed");
+    }
+#endif
     if (o->from == MUSE_APPS_FROM_CONSOLE) {
         char *text = cJSON_PrintUnformatted(result);
         printf("@app %s\n", text ? text : "{\"ok\":false}");

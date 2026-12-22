@@ -39,11 +39,13 @@
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "mbedtls/md.h"
+#include "muse_apps_api.h"
 
 static const char *TAG = "muse_apps";
 
 #define CATALOG "catalog.json"
 #define CATALOG_MAX (16 * 1024)
+#define MODULE_MIN 8              // a module's own header
 #define HEADROOM (32 * 1024)      // left free in the directory for its own bookkeeping
 #define MEMORY_MAX (1024 * 1024)  // all apps together, without a directory
 
@@ -97,10 +99,10 @@ static bool valid_sha(const char *s) {
 }
 
 // A name cut to fit, never inside a UTF-8 character.
-static void set_name(char *dst, const char *src) {
+static void set_name(char *dst, const char *src, size_t cap) {
     size_t n = strlen(src);
-    if (n >= MUSE_APPS_NAME_MAX) {
-        n = MUSE_APPS_NAME_MAX - 1;
+    if (n >= cap) {
+        n = cap - 1;
         while (n && ((unsigned char)src[n] & 0xC0) == 0x80) n--;
     }
     memcpy(dst, src, n);
@@ -235,7 +237,7 @@ static bool delete_unnamed(void) {
 
 // Whether sha's module is there at bytes. Only a missing file (ENOENT) or
 // another size says it isn't: a flash error (EIO) leaves it as listed.
-static bool module_there(const char *sha, double bytes) {
+static bool module_there(const char *sha, uint32_t bytes) {
     char file[224];
     struct stat st;
     app_path(file, sizeof(file), sha);
@@ -247,6 +249,27 @@ static void forget_all(void) {
     for (int i = 0; i < s_count; i++) free(s_apps[i].ram);
     memset(s_apps, 0, sizeof(s_apps));
     s_count = 0;
+}
+
+// An app as catalog.json and the App Store's list give it; false if it isn't one.
+static bool read_entry(const cJSON *item, muse_apps_entry_t *e) {
+    const char *id = cJSON_GetStringValue(cJSON_GetObjectItem(item, "id"));
+    const char *name = cJSON_GetStringValue(cJSON_GetObjectItem(item, "name"));
+    const char *sha = cJSON_GetStringValue(cJSON_GetObjectItem(item, "sha256"));
+    const char *icon = cJSON_GetStringValue(cJSON_GetObjectItem(item, "icon"));
+    const char *color = cJSON_GetStringValue(cJSON_GetObjectItem(item, "color"));
+    const cJSON *bytes = cJSON_GetObjectItem(item, "bytes");
+    if (!id || !name || !sha || !valid_id(id) || !valid_sha(sha) || !cJSON_IsNumber(bytes) ||
+        !(bytes->valuedouble >= MODULE_MIN && bytes->valuedouble <= MUSE_APPS_MODULE_MAX)) {
+        return false;
+    }
+    snprintf(e->id, sizeof(e->id), "%s", id);
+    set_name(e->name, name, sizeof(e->name));
+    snprintf(e->sha256, sizeof(e->sha256), "%s", sha);
+    e->bytes = (uint32_t)bytes->valuedouble;
+    set_look(e->icon, icon, muse_apps_glyph_find(icon) >= 0);
+    set_look(e->color, color, muse_apps_color_find(color) >= 0);
+    return true;
 }
 
 void muse_apps_catalog_open(const char *dir) {
@@ -270,23 +293,11 @@ void muse_apps_catalog_open(const char *dir) {
     bool dropped = false;
     cJSON *item;
     cJSON_ArrayForEach(item, cJSON_GetObjectItem(root, "apps")) {
-        const char *id = cJSON_GetStringValue(cJSON_GetObjectItem(item, "id"));
-        const char *name = cJSON_GetStringValue(cJSON_GetObjectItem(item, "name"));
-        const char *sha = cJSON_GetStringValue(cJSON_GetObjectItem(item, "sha256"));
-        const char *icon = cJSON_GetStringValue(cJSON_GetObjectItem(item, "icon"));
-        const char *color = cJSON_GetStringValue(cJSON_GetObjectItem(item, "color"));
-        cJSON *bytes = cJSON_GetObjectItem(item, "bytes");
-        if (id && name && sha && valid_id(id) && valid_sha(sha) && cJSON_IsNumber(bytes) && find(id) < 0 &&
-            s_count < MUSE_APPS_MAX && module_there(sha, bytes->valuedouble)) {
-            slot_t *s = &s_apps[s_count++];
-            snprintf(s->e.id, sizeof(s->e.id), "%s", id);
-            set_name(s->e.name, name);
-            snprintf(s->e.sha256, sizeof(s->e.sha256), "%s", sha);
-            s->e.bytes = (uint32_t)bytes->valuedouble;
-            set_look(s->e.icon, icon, muse_apps_glyph_find(icon) >= 0);
-            set_look(s->e.color, color, muse_apps_color_find(color) >= 0);
+        muse_apps_entry_t e = {0};
+        if (read_entry(item, &e) && find(e.id) < 0 && s_count < MUSE_APPS_MAX && module_there(e.sha256, e.bytes)) {
+            s_apps[s_count++].e = e;
         } else {
-            ESP_LOGW(TAG, "dropped %s from the installed apps: its module is missing", id ? id : "an entry");
+            ESP_LOGW(TAG, "dropped %s from the installed apps: its module is missing", e.id[0] ? e.id : "an entry");
             dropped = true;
         }
     }
@@ -326,7 +337,7 @@ const char *muse_apps_catalog_install(const char *id, const char *name, const ch
         snprintf(err, err_len, "no colour %.16s: app.install's description lists them", color);
         return "bad_color";
     }
-    if (len < 8 || memcmp(data, "\0asm", 4)) return fail(err, err_len, "invalid_app", "not a WebAssembly module");
+    if (len < MODULE_MIN || memcmp(data, "\0asm", 4)) return fail(err, err_len, "invalid_app", "not a WebAssembly module");
     char sha[MUSE_APPS_SHA_HEX + 1];
     muse_apps_sha256_hex(data, len, sha);
     if (want_sha256 && *want_sha256 && strcasecmp(want_sha256, sha)) {
@@ -335,7 +346,7 @@ const char *muse_apps_catalog_install(const char *id, const char *name, const ch
     }
     int i = find(id);
     char new_name[MUSE_APPS_NAME_MAX];
-    set_name(new_name, name && *name ? name : i >= 0 ? s_apps[i].e.name : id);
+    set_name(new_name, name && *name ? name : i >= 0 ? s_apps[i].e.name : id, sizeof(new_name));
     char new_icon[MUSE_APPS_LOOK_MAX], new_color[MUSE_APPS_LOOK_MAX];
     set_look(new_icon, icon && *icon ? icon : i >= 0 ? s_apps[i].e.icon : "", true);
     set_look(new_color, color && *color ? color : i >= 0 ? s_apps[i].e.color : "", true);
@@ -507,3 +518,36 @@ cJSON *muse_apps_catalog_json(void) {
     }
     return apps;
 }
+
+#if CONFIG_MUSE_APPS_ONLINE
+muse_apps_online_t *muse_apps_catalog_parse_online(const char *json, int *count) {
+    *count = 0;
+    cJSON *root = cJSON_Parse(json);
+    const cJSON *version = cJSON_GetObjectItem(root, "version"), *apps = cJSON_GetObjectItem(root, "apps"), *item;
+    int listed = cJSON_GetArraySize(apps);
+    if (listed > MUSE_APPS_MAX) listed = MUSE_APPS_MAX;
+    muse_apps_online_t *list = NULL;
+    if (cJSON_IsNumber(version) && version->valueint == 1 && listed > 0) list = alloc(listed * sizeof(*list));
+    if (!list) apps = NULL;
+    cJSON_ArrayForEach(item, apps) {
+        if (*count == listed) break;
+        muse_apps_online_t *o = &list[*count];
+        const char *description = cJSON_GetStringValue(cJSON_GetObjectItem(item, "description"));
+        const char *api = cJSON_GetStringValue(cJSON_GetObjectItem(item, "api"));
+        int major, minor;
+        if (!read_entry(item, &o->app) || !description || !api || sscanf(api, "%d.%d", &major, &minor) != 2) continue;
+        int same = 0;
+        while (strcmp(list[same].app.id, o->app.id)) same++;
+        if (same < *count) continue;
+        set_name(o->description, description, sizeof(o->description));
+        o->supported = major == MUSE_APPS_API_MAJOR && minor <= MUSE_APPS_API_MINOR;
+        (*count)++;
+    }
+    cJSON_Delete(root);
+    if (!*count) {
+        free(list);
+        list = NULL;
+    }
+    return list;
+}
+#endif

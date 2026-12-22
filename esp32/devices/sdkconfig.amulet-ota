@@ -1,5 +1,6 @@
 # Both OTA profiles are signed separately, after validating the unsigned app.
 CONFIG_MUSE_CHARM_OTA=y
+CONFIG_MUSE_APPS_ONLINE=y
 CONFIG_HOMEHUB_DEV_BUILD=n
 CONFIG_SECURE_BOOT_BUILD_SIGNED_BINARIES=n
 CONFIG_GADGET_SDK_TOKEN=""
