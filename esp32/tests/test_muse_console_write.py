@@ -123,6 +123,14 @@ class SnapshotAbort(unittest.TestCase):
 #define LV_USE_SNAPSHOT 1
 #define CONFIG_MUSE_CHARM_WIRELESS_BENCH 1
 #define LV_COLOR_FORMAT_RGB565 0
+#define LV_OBJ_FLAG_HIDDEN 1
+typedef int lv_obj_t;
+static lv_obj_t children[] = {1, 1};
+static lv_obj_t *lv_layer_top(void) {return children;}
+static unsigned lv_obj_get_child_count(lv_obj_t *p) {(void)p;return 2;}
+static lv_obj_t *lv_obj_get_child(lv_obj_t *p,unsigned i) {return p+i;}
+static bool lv_obj_has_flag(lv_obj_t *p,int flag) {return *p & flag;}
+static int blends;
 static int failure, writes, destroyed, ended;
 static bool s_snapshot = true;
 static bool muse_settings_private_screen(void) {return failure == -1;}
@@ -132,7 +140,7 @@ static lv_draw_buf_t buffer={{150,2,300},pixels};
 static void *lv_screen_active(void) {return NULL;}
 static lv_draw_buf_t *lv_snapshot_take(void *s,int f) {(void)s;(void)f;return &buffer;}
 static void lv_draw_buf_destroy(lv_draw_buf_t *b) {(void)b;destroyed++;}
-static void blend_top_layer(lv_draw_buf_t *b) {(void)b;}   /* the top layer over it: not what's tested here */
+static void blend_top_layer(lv_draw_buf_t *b) {(void)b;blends++;}
 static int mbedtls_base64_encode(unsigned char *b,size_t cap,size_t *out,const unsigned char *p,size_t n) {
     (void)p;(void)n;(void)cap;*out=4;memcpy(b,"AAAA",4);return 0;
 }
@@ -146,7 +154,14 @@ static bool muse_console_write(const void *p,size_t n) {
         harness += source[start:end]
         harness += '\nstatic void tick(void) {\n' + source[tick:source.index('    image_sync();', tick)] + '}\n'
         harness += r"""
-int main(int argc,char **argv) {(void)argc;failure=atoi(argv[1]);tick();printf("%d %d %d\n",writes,destroyed,ended);}
+int main(int argc,char **argv) {
+    (void)argc;
+    failure=atoi(argv[1]);
+    if (failure == -2) children[1] = 0;
+    tick();
+    if (blends != (failure == -2)) return 1;
+    printf("%d %d %d\n",writes,destroyed,ended);
+}
 """
         with tempfile.TemporaryDirectory() as tmp:
             p=Path(tmp);(p/'test.c').write_text(harness)
@@ -157,6 +172,9 @@ int main(int argc,char **argv) {(void)argc;failure=atoi(argv[1]);tick();printf("
 
     def test_private_screen_never_sent(self):
         self.assertEqual(self.run_snapshot(-1), [0, 0, 0])
+
+    def test_visible_overlay_is_blended(self):
+        self.assertEqual(self.run_snapshot(-2), [8, 1, 1])
 
     def test_complete_snapshot_frees_buffer_and_ends(self):
         self.assertEqual(self.run_snapshot(0),[8,1,1])

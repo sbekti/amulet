@@ -4997,16 +4997,23 @@ static void blend_top_layer(lv_draw_buf_t *screen)
     }
     lv_draw_buf_destroy(top);
 }
-#endif
 
-#if LV_USE_SNAPSHOT
 static lv_draw_buf_t *capture_snapshot(void)
 {
 #if CONFIG_MUSE_CHARM_TAILNET || CONFIG_MUSE_CHARM_WIRELESS_BENCH
     if (muse_settings_private_screen()) return NULL;
 #endif
     lv_draw_buf_t *buf = lv_snapshot_take(lv_screen_active(), LV_COLOR_FORMAT_RGB565);
-    if (buf) blend_top_layer(buf);
+    if (!buf) return NULL;
+    /* The transparent top layer needs a 900 KiB ARGB buffer at 480 px only when an overlay is shown. */
+    lv_obj_t *top = lv_layer_top();
+    uint32_t count = lv_obj_get_child_count(top);
+    for (uint32_t i = 0; i < count; i++) {
+        if (!lv_obj_has_flag(lv_obj_get_child(top, i), LV_OBJ_FLAG_HIDDEN)) {
+            blend_top_layer(buf);
+            break;
+        }
+    }
     return buf;
 }
 
