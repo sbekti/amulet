@@ -193,6 +193,8 @@ def doctor():
         sys.exit(f"No authenticated reply. Check amulet connect, the lock screen and TCP {PORT} access.")
     print("Authenticated", status["version"], status["sha"])
     print("Trial" if status["trial"] else "Confirmed", "on USB" if status["usb"] else "without USB")
+    if status.get("slot") and status.get("update_slot"):
+        print("Running", status["slot"], "  Next update overwrites", status["update_slot"])
     print("Uptime", status["uptime_us"] // 1000000, "s   Dropped messages", status["dropped"])
 
 

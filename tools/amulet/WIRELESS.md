@@ -35,6 +35,7 @@ tools/amulet/amulet wireless status
 tools/amulet/amulet --wifi mem --json
 tools/amulet/amulet --wifi console '>status'
 tools/amulet/amulet --wifi console '>power'
+tools/amulet/amulet --wifi console '>guard?'
 tools/amulet/amulet --wifi console '>wake'
 tools/amulet/amulet --wifi shot /tmp/charm.png
 tools/amulet/amulet --wifi log 10
@@ -47,6 +48,10 @@ Add `--json` for the full report with `delta_bytes`. Comparisons require the sam
 link states and complete task and heap reports. Wireless samples also record the running ELF
 and check USB power, screen sleep and trial state. Match the workloads, route, enabled features
 and boot history separately. Heap minima cover the whole boot. Internal and DMA pools overlap.
+
+Recent bench builds report the running and next update slots in `amulet --wifi doctor`
+and accept `>guard?` for boot counts and the last crash since power-on. Older builds omit
+slot labels and reject the new command. Slot labels alone do not verify an image's contents.
 
 The remote console accepts diagnostics, wake, the auxiliary key, return to face, speaker restore and
 UI operations used by these tests. Direct USB setup, reset and recovery commands are unavailable.

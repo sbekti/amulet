@@ -7,6 +7,7 @@
 #include <string.h>
 #include "esp_app_desc.h"
 #include "esp_heap_caps.h"
+#include "esp_ota_ops.h"
 #include "esp_timer.h"
 #include "esp_tls.h"
 #include "freertos/FreeRTOS.h"
@@ -264,13 +265,17 @@ static void command(esp_tls_t *tls, const char *line)
     }
     if (!strcmp(line, ">bench?")) {
         const esp_app_desc_t *app = esp_app_get_description();
+        const esp_partition_t *running = esp_ota_get_running_partition();
+        const esp_partition_t *target = esp_ota_get_next_update_partition(NULL);
         char sha[65];
         hex(sha, app->app_elf_sha256, 32);
         muse_power_t p = muse_state_power();
         muse_bench_printf("@bench {\"version\":\"%s\",\"sha\":\"%s\",\"trial\":%s,\"usb\":%s,"
+                          "\"slot\":\"%s\",\"update_slot\":\"%s\","
                           "\"battery_pct\":%d,\"battery_mv\":%d,\"asleep\":%s,\"uptime_us\":%lld,"
                           "\"internal_free\":%u,\"psram_free\":%u,\"stack_free_min\":%u,\"dropped\":%u}\n",
                           app->version, sha, charm_trial() ? "true" : "false", p.usb ? "true" : "false",
+                          running ? running->label : "", target ? target->label : "",
                           p.battery_pct, p.battery_mv, muse_state_asleep() ? "true" : "false", esp_timer_get_time(),
                           (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
                           (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT),
@@ -292,7 +297,8 @@ static void command(esp_tls_t *tls, const char *line)
         return;
     }
     static const char *const words[] = {
-        ">status", ">tasks", ">power", ">ambient", ">page?", ">page=face", ">wake", ">wake?", ">key=aux", ">ui?", ">ui.idle"
+        ">status", ">tasks", ">guard?", ">power", ">ambient", ">page?", ">page=face", ">wake", ">wake?",
+        ">key=aux", ">ui?", ">ui.idle"
     };
     static const char *const prefixes[] = {
         ">press=", ">tap=home.", ">tap=set.", ">ui?name=", ">ui?text=", ">ui.tap=name=", ">ui.tap=text=", ">ui.idle="
