@@ -707,12 +707,14 @@ static void check_stalls(void) {
 static int notified;
 static bool notify_times_out;
 static jmp_buf blocked;
-#if !VIBE_MODE_BUILD
+#endif
+#if (CONFIG_HOMEHUB_OTA_BOOT && !VIBE_MODE_BUILD) || CONFIG_MUSE_CHARM_OTA
 #include "bootloader_common.h"
 /* otadata, read plainly (never mapped): the running slot's entry in the first
  * copy, in this state. The CRC stands in as 1. */
 static esp_ota_img_states_t boot_running_state = ESP_OTA_IMG_VALID;
 static bool otadata_read_fails;
+static unsigned entry_copy;
 static const esp_partition_t otadata_part = {
     .type = ESP_PARTITION_TYPE_DATA, .subtype = ESP_PARTITION_SUBTYPE_DATA_OTA,
     .address = 0xd000, .label = "otadata", .erase_size = 0x1000 };
@@ -729,7 +731,7 @@ esp_err_t esp_partition_read(const esp_partition_t *partition, size_t src_offset
     if (otadata_read_fails) return -1;
     esp_ota_select_entry_t entry;
     memset(&entry, 0xff, sizeof(entry));
-    if (src_offset == 0) {
+    if (src_offset == entry_copy * partition->erase_size) {
         entry.ota_seq = running_part == &ota_0 ? 1 : 2;
         entry.ota_state = boot_running_state;
         entry.crc = 1;
@@ -742,6 +744,7 @@ bool bootloader_common_ota_select_valid(const esp_ota_select_entry_t *s) {
 }
 #endif
 
+#if CONFIG_HOMEHUB_OTA_BOOT
 static void run_pending_task(void) {
     assert(pending_task);
     TaskFunction_t task = pending_task;
@@ -1085,6 +1088,7 @@ static uint8_t s_sha[32];
 #define portEXIT_CRITICAL(lock) ((void)0)
 #define strlcpy(dst, src, cap) snprintf(dst, cap, "%s", src)
 #include "offer.inc"
+#include "confirmed.inc"
 
 void charm_result(bool installed, const char *error) {
     (void)error;
@@ -1100,6 +1104,20 @@ static void charm_transfer(bool install) {
     ota_charm_download("http://bench/firmware.bin", install);
 }
 static void check_watch(void) {
+    assert(bench_confirmed());
+    entry_copy = 1;
+    running_part = &ota_1;
+    assert(bench_confirmed());
+    boot_running_state = ESP_OTA_IMG_PENDING_VERIFY;
+    assert(!bench_confirmed());
+    boot_running_state = ESP_OTA_IMG_VALID;
+    otadata_read_fails = true;
+    assert(!bench_confirmed());
+    otadata_read_fails = false;
+    entry_copy = 2;  /* neither copy names this slot */
+    assert(!bench_confirmed());
+    entry_copy = 0;
+    running_part = &ota_0;
     strcpy(incoming.version, "1.2.0+gdeadbeef");
     incoming.app_elf_sha256[0] = 1;
     charm_transfer(false);

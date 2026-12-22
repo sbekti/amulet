@@ -109,6 +109,8 @@ class LinkOtaTest(unittest.TestCase):
             sources = [ROOT / "main/ota.c", ROOT / "tests/link_ota_harness.c"]
             if gadget == "charm":
                 charm = (ROOT / "main/charm.c").read_text()
+                wireless = (ROOT / "main/charm_wireless.c").read_text()
+                (tmp / "confirmed.inc").write_text(function_source(wireless, "static bool bench_confirmed("))
                 (tmp / "offer.inc").write_text("\n".join(function_source(charm, name) for name in
                     ("static bool charm_image(", "bool charm_offer(", "void charm_progress(")))
             if gadget in ("same-board", "charm") or (enabled and not gadget):

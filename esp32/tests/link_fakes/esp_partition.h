@@ -16,6 +16,7 @@
 
 #pragma once
 
+#include <stdbool.h>
 #include <stdint.h>
 
 typedef enum {
@@ -40,6 +41,7 @@ typedef struct {
     uint32_t address;
     char label[17];
     uint32_t erase_size;
+    bool encrypted;
 } esp_partition_t;
 
 const esp_partition_t *esp_partition_find_first(esp_partition_type_t type,

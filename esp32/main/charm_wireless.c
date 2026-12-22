@@ -5,6 +5,7 @@
 #include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
+#include "bootloader_common.h"
 #include "esp_app_desc.h"
 #include "esp_heap_caps.h"
 #include "esp_ota_ops.h"
@@ -25,6 +26,7 @@
 #include "muse_owner_keys.h"
 #include "muse_passcode.h"
 #include "muse_settings.h"
+#include "muse_stack.h"
 #include "muse_state.h"
 #include "muse_ui.h"
 #include "muse_voice.h"
@@ -41,7 +43,8 @@
 #define TAIL_S 15
 
 static SemaphoreHandle_t s_lock;
-static TaskHandle_t s_task;
+static muse_task_slot_t s_slot;
+static bool s_running;
 static RingbufHandle_t s_out;
 static atomic_bool s_enabled, s_connected;
 static atomic_uint s_generation;
@@ -163,6 +166,29 @@ static bool snapshot_line(const void *data, size_t len)
     return true;
 }
 
+/* esp_ota_get_state_partition maps flash, unsafe on a PSRAM stack. As in
+ * running_image_rollback_pending(), read otadata directly. Require positive
+ * confirmation here. The internal-stack update worker rechecks charm_trial(). */
+static bool bench_confirmed(void)
+{
+    const esp_partition_t *app = esp_ota_get_running_partition();
+    const esp_partition_t *data = esp_partition_find_first(ESP_PARTITION_TYPE_DATA,
+                                                           ESP_PARTITION_SUBTYPE_DATA_OTA, NULL);
+    unsigned slots = esp_ota_get_app_partition_count();
+    if (!app || !data || data->encrypted || !slots) return false;
+    unsigned slot = app->subtype - ESP_PARTITION_SUBTYPE_APP_OTA_MIN;
+    if (slot >= slots) return false;
+    bool confirmed = false;
+    for (unsigned i = 0; i < 2; ++i) {
+        esp_ota_select_entry_t entry;
+        if (esp_partition_read(data, i * data->erase_size, &entry, sizeof(entry)) != ESP_OK) return false;
+        if (!bootloader_common_ota_select_valid(&entry) || (entry.ota_seq - 1) % slots != slot) continue;
+        if (entry.ota_state != ESP_OTA_IMG_VALID) return false;
+        confirmed = true;
+    }
+    return confirmed;
+}
+
 static bool idle_on_battery(void)
 {
 #if CONFIG_MUSE_CHARM_TAILNET
@@ -171,7 +197,7 @@ static bool idle_on_battery(void)
     if (state.enabled || strcmp(state.status, "Off")) return false;
 #endif
     return muse_state_on_battery_real() && muse_state_asleep() && muse_state_mode(NULL) == MUSE_MODE_IDLE &&
-           muse_voice_resting() && !charm_busy() && !charm_trial() && !muse_passcode_locked();
+           muse_voice_resting() && !charm_busy() && bench_confirmed() && !muse_passcode_locked();
 }
 
 /* One in-memory result, owned by the socket task. Only a complete ACK arms the timer. */
@@ -244,7 +270,7 @@ static void update(const char *line)
     bool ok = false;
     if (!strcmp(line, ">update?")) {
         ok = true;
-    } else if (charm_server_enabled() && !charm_trial()) {
+    } else if (charm_server_enabled() && bench_confirmed()) {
         if (!strcmp(line, ">update.check")) {
             ok = charm_start(CHARM_CHECK);
         } else if (!strncmp(line, ">update.install=", 16)) {
@@ -304,7 +330,7 @@ static void command(esp_tls_t *tls, const char *line)
                           "\"wake_in_s\":%d,\"saver\":%s,"
                           "\"battery_pct\":%d,\"battery_mv\":%d,\"asleep\":%s,\"uptime_us\":%lld,"
                           "\"internal_free\":%u,\"psram_free\":%u,\"stack_free_min\":%u,\"dropped\":%u}\n",
-                          app->version, sha, charm_trial() ? "true" : "false", p.usb ? "true" : "false",
+                          app->version, sha, bench_confirmed() ? "false" : "true", p.usb ? "true" : "false",
                           running ? running->label : "", target ? target->label : "", hold_seconds(),
                           muse_keep_wake_in_s(), muse_battery_saver() ? "true" : "false",
                           p.battery_pct, p.battery_mv, muse_state_asleep() ? "true" : "false", esp_timer_get_time(),
@@ -472,10 +498,9 @@ static void wireless_task(void *arg)
         xSemaphoreTake(s_lock, portMAX_DELAY);
         if (s_deadline && esp_timer_get_time() >= s_deadline) stop();
         if (!s_enabled) {
-            s_task = NULL;
+            s_running = false;
             xSemaphoreGive(s_lock);
-            vTaskDelete(NULL);
-            return;
+            MUSE_TASK_END();
         }
         int64_t deadline = s_deadline;
         unsigned generation = s_generation;
@@ -526,7 +551,7 @@ static void wireless_task(void *arg)
             measure();
             continue;
         }
-        ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(1000));
+        vTaskDelay(pdMS_TO_TICKS(1000));
     }
 }
 
@@ -536,10 +561,12 @@ static void start(bool pair)
     if (!muse_settings_developer()) return;
     if (!s_out) s_out = xRingbufferCreateWithCaps(32 * 1024, RINGBUF_TYPE_BYTEBUF, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     if (!s_out || !log_tee_add(&sink) ||
-        (!s_task && xTaskCreate(wireless_task, "charm_wifi", 8192, NULL, 4, &s_task) != pdPASS)) {
+        (!s_running && muse_task_slot_run(&s_slot, wireless_task, "charm_wifi", 8192, NULL, 4,
+                                          NULL, tskNO_AFFINITY) != pdPASS)) {
         s_error = "Low memory. Restart and try again.";
         return;
     }
+    s_running = true;
     if (pair) {
         if (!secure_random(s_key, sizeof(s_key))) {
             s_error = "Connect to Wi-Fi and try again.";
@@ -549,7 +576,6 @@ static void start(bool pair)
     }
     s_enabled = true;
     s_error = NULL;
-    xTaskNotifyGive(s_task);
 }
 
 void muse_wireless_init(void)
