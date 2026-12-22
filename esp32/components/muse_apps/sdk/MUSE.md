@@ -816,6 +816,7 @@ As C defines, for an app:
 #define INFO_MEM_BUDGET 10  /* The app's memory budget in bytes: limits.budget_bytes, or less on a gadget short of PSRAM. */
 #define INFO_MEM_USED 11  /* Bytes of the budget in use. */
 #define INFO_CONNECTED 12  /* 1 while the gadget is connected to its VM. */
+#define INFO_CLOCK_24H 13  /* 1 if the person reads a 24-hour clock, 0 for a 12-hour one (Settings, Date & Time). ERR_ARG on older firmware. */
 
 /*
  * Why an app is being closed (on_stop).

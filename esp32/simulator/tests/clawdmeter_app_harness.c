@@ -147,6 +147,10 @@ static void flow(void)
     see("40%");
     see("Resets in 5d 14h");
     see("15:13");
+    s_clock_24h = false;
+    run(6000);
+    see("3:13");
+    s_clock_24h = true;
     see("Too fast");
 
     /* The other account, each way there is. */

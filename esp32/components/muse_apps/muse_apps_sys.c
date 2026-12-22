@@ -26,6 +26,7 @@
 #include "muse_app_view.h"
 #include "muse_apps_priv.h"
 #include "muse_board.h"
+#include "muse_clock.h"
 #include "muse_keep.h"
 #include "muse_link.h"
 #include "muse_state.h"
@@ -96,6 +97,7 @@ int32_t gadget_sys_info(wasm_exec_env_t env, int32_t key)
     case GADGET_INFO_MEM_BUDGET: return (int32_t)muse_apps_mem_budget();
     case GADGET_INFO_MEM_USED: return (int32_t)muse_apps_mem_used();
     case GADGET_INFO_CONNECTED: return muse_link_state() == MUSE_LINK_ONLINE;
+    case GADGET_INFO_CLOCK_24H: return muse_clock_24h();
     default: return GADGET_ERR_ARG;
     }
 }

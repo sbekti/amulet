@@ -47,7 +47,7 @@ whose immediate-mode canvas and raw VM requests are gone.
 1.4 added `sys_ambient` and `EV_SCREEN` 2 (dim): the always-on dim look, on
 gadgets built with `CONFIG_MUSE_AMBIENT`.
 
-1.9 is 1.8 with folders in the `music` device, on gadgets built with `CONFIG_MUSE_MUSIC`.
+1.9 added `INFO_CLOCK_24H`, and folders in the `music` device on gadgets built with `CONFIG_MUSE_MUSIC`.
 
 1.8 added `sys_keep` and `sys_kept`: time that goes on after the app closes, on gadgets built with
 `CONFIG_MUSE_CHARM_UI`.

@@ -115,7 +115,11 @@ bool muse_apps_post(int type, int a, int b)
     return true;
 }
 
-int32_t sys_info(int32_t key) { return key == GADGET_INFO_SCREEN_WIDTH || key == GADGET_INFO_SCREEN_HEIGHT ? SIZE : 0; }
+static bool s_clock_24h = true;
+int32_t sys_info(int32_t key)
+{
+    return key == GADGET_INFO_SCREEN_WIDTH || key == GADGET_INFO_SCREEN_HEIGHT ? SIZE : key == GADGET_INFO_CLOCK_24H && s_clock_24h;
+}
 int32_t sys_millis(void) { return (int32_t)s_now; }
 int32_t sys_timer(int32_t id, int32_t ms, int32_t repeat)
 {

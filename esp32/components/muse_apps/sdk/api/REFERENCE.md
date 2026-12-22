@@ -1313,7 +1313,7 @@ A device with one of these names has exactly these fields, actions and events, s
 ## Constants
 
 - **error**: `ERR_ARG`, `ERR_HANDLE`, `ERR_NO_MEMORY`, `ERR_LIMIT`, `ERR_BUSY`, `ERR_OFFLINE`, `ERR_DENIED`, `ERR_UNSUPPORTED`, `ERR_TOO_LARGE`, `ERR_NOT_FOUND`, `ERR_TIMEOUT`, `ERR_FAILED`. Why a call failed. Every one is negative.
-- **info**: `INFO_API_VERSION`, `INFO_SCREEN_WIDTH`, `INFO_SCREEN_HEIGHT`, `INFO_ROUND`, `INFO_SAFE_INSET`, `INFO_TOUCH`, `INFO_BUTTONS`, `INFO_KNOB`, `INFO_MEM_BUDGET`, `INFO_MEM_USED`, `INFO_CONNECTED`. What sys_info reports.
+- **info**: `INFO_API_VERSION`, `INFO_SCREEN_WIDTH`, `INFO_SCREEN_HEIGHT`, `INFO_ROUND`, `INFO_SAFE_INSET`, `INFO_TOUCH`, `INFO_BUTTONS`, `INFO_KNOB`, `INFO_MEM_BUDGET`, `INFO_MEM_USED`, `INFO_CONNECTED`, `INFO_CLOCK_24H`. What sys_info reports.
 - **stop**: `STOP_USER`, `STOP_REPLACED`, `STOP_CALL`, `STOP_VIDEO`, `STOP_EXIT`, `STOP_UPDATE`. Why an app is being closed (on_stop).
 - **keep**: `KEEP_NONE`, `KEEP_COUNTDOWN`, `KEEP_STOPWATCH`. What the gadget keeps for sys_keep.
 - **button**: `BUTTON_PRIMARY`, `BUTTON_SECONDARY`, `BUTTON_UP`, `BUTTON_DOWN`, `BUTTON_LEFT`, `BUTTON_RIGHT`, `BUTTON_ENTER`, `BUTTON_BACK`. Buttons, by role. Which exist depends on the board (INFO_BUTTONS). The power key always closes the app and is never reported. Holding BUTTON_PRIMARY (the talk button) for 2 s closes it too: device.guide names it as exit_hold; the app sees its BTN_DOWN and BTN_LONG, then on_stop, and never its BTN_UP. If the app gives the talk button back to Muse with muse_talk_key(1), that hold is reserved for talking instead; provide an on-screen Close control or use app.stop.

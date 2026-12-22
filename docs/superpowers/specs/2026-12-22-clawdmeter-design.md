@@ -64,6 +64,7 @@ screen the character walks a few steps a minute, so it never stands on the same 
 - The accounts are two pages, as in Music: swipe left for Codex and right for Claude. Right button, a tap on the name, or a
   swipe up or down: the other account. Left button, or a swipe right from Claude: Back.
 - When a session starts to wait, its account comes up, a dim screen lights, and the charm chimes once.
+- The time follows the charm's 24-Hour Time setting, through `sys_info(INFO_CLOCK_24H)`.
 - After the screen timeout on USB power, a dim look with thin gray numbers. On battery the screen goes dark.
   Without a reading there is no battery, so that counts as USB power.
 

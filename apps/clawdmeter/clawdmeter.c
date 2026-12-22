@@ -259,8 +259,9 @@ static void draw(void)
     int local = usage.now ? (now() + usage.offset) / 60 % 1440 : -1;
     char *end = line;
     if (local >= 0) {
-        end = add(charm_two_digits(end, local / 60), ":");
-        end = charm_two_digits(end, local % 60);
+        int hour = local / 60;
+        end = sys_info(INFO_CLOCK_24H) ? charm_two_digits(end, hour) : add_number(end, (hour + 11) % 12 + 1);
+        end = charm_two_digits(add(end, ":"), local % 60);
     }
     *end = 0;
     ui_set_text(clock_label, P_TEXT, line);
