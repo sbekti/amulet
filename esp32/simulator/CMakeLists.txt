@@ -810,7 +810,7 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_simulator.py
     endif()
     if(AMULET_TAILNET)
         target_compile_definitions(amulet_settings PRIVATE CONFIG_MUSE_CHARM_TAILNET=1)
-        foreach(scene tailnet connected login crowded)
+        foreach(scene tailnet connecting connected approval login crowded)
             add_test(NAME amulet_settings_${scene}
                      COMMAND amulet_settings 480 480 0 2.16 ${scene} ${scene}.ppm)
         endforeach()

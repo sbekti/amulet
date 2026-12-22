@@ -74,7 +74,7 @@ void muse_tailnet_status(muse_tailnet_status_t *out)
     if (s_save_failed) out->status = "Couldn't save setting";
     if (!out->enabled) {
         out->ip = 0;
-        out->needs_login = false;
+        out->needs_login = out->connecting = out->problem = false;
     }
 }
 
@@ -117,40 +117,51 @@ static void worker(void *arg)
                     status.status = "Sign-out failed";
                 }
             }
-            if (on && failed && !client) status.status = "Connection failed";
-            else if (online && !muse_bootguard_is_healthy()) status.status = "Starting";
+            if (on && failed && !client) {
+                status.status = "Connection failed";
+                status.problem = true;
+            } else if (online && !muse_bootguard_is_healthy()) {
+                status.status = "Starting";
+                status.connecting = true;
+            }
             if (!on) failed = false;
         } else if (failed) {
             status.status = "Connection failed";
+            status.problem = true;
         } else if (!client) {
             const microlink_config_t config = {
                 .device_name = "amulet", .enable_derp = true, .enable_stun = true,
                 .enable_disco = true, .max_peers = CONFIG_ML_MAX_PEERS,
             };
             status.status = "Connecting";
+            status.connecting = true;
             publish(&status, NULL);
             client = microlink_init(&config);
             if (!client || microlink_start(client) != ESP_OK) {
                 failed = true;
                 stopping = client != NULL;
                 status.status = "Connection failed";
+                status.connecting = false;
+                status.problem = true;
             }
         } else {
             switch (microlink_get_state(client)) {
             case ML_STATE_CONNECTED:
                 status.ip = microlink_get_vpn_ip(client);
                 status.status = status.ip ? "Connected" : "Connecting";
+                status.connecting = !status.ip;
                 break;
-            case ML_STATE_AUTH_FAILED: status.status = "Check device approval"; break;
+            case ML_STATE_AUTH_FAILED: status.status = "Check device approval"; status.problem = true; break;
             case ML_STATE_NEEDS_LOGIN:
                 status.status = "Sign in required";
+                status.problem = true;
                 status.needs_login = microlink_get_auth_url(client, url, sizeof(url)) == ESP_OK &&
                     !strncmp(url, "https://login.tailscale.com/", sizeof("https://login.tailscale.com/") - 1);
                 if (!status.needs_login) status.status = "Sign-in unavailable";
                 break;
-            case ML_STATE_RECONNECTING: status.status = "Reconnecting"; break;
-            case ML_STATE_ERROR: status.status = "Connection failed"; break;
-            default: status.status = "Connecting"; break;
+            case ML_STATE_RECONNECTING: status.status = "Reconnecting"; status.connecting = true; break;
+            case ML_STATE_ERROR: status.status = "Connection failed"; status.problem = true; break;
+            default: status.status = "Connecting"; status.connecting = true; break;
             }
         }
         publish(&status, status.needs_login ? url : NULL);
@@ -179,7 +190,7 @@ static void request(enum mode mode, bool restore)
     if (!s_worker) {
         TaskHandle_t task;
         if (muse_task_create(worker, "tailnet", 6144, NULL, 4, &task, tskNO_AFFINITY) != pdPASS) {
-            publish(&(muse_tailnet_status_t){ .status = "Low memory" }, NULL);
+            publish(&(muse_tailnet_status_t){ .status = "Low memory", .problem = true }, NULL);
             return;
         }
         s_worker = task;

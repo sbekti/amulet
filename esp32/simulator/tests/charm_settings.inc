@@ -179,12 +179,17 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
         tailnet = (muse_tailnet_status_t){ .enabled = true, .status = "Connected", .ip = 0x64401222 };
     if (!strcmp(scenario, "login"))
         tailnet = (muse_tailnet_status_t){ .enabled = true, .status = "Sign in required",
-                                          .needs_login = true };
+                                          .needs_login = true, .problem = true };
+    if (!strcmp(scenario, "connecting"))
+        tailnet = (muse_tailnet_status_t){ .enabled = true, .status = "Connecting", .connecting = true };
+    if (!strcmp(scenario, "approval"))
+        tailnet = (muse_tailnet_status_t){ .enabled = true, .status = "Check device approval", .problem = true };
 #endif
     muse_settings_ui_build(s_tile);
     if (!strcmp(scenario, "settings") || crowded_bar) muse_settings_ui_tick(true);
 #if CONFIG_MUSE_CHARM_TAILNET
-    else if (!strcmp(scenario, "tailnet") || !strcmp(scenario, "connected")) open_page(&TAILNET);
+    else if (!strcmp(scenario, "tailnet") || !strcmp(scenario, "connected") || !strcmp(scenario, "connecting") ||
+             !strcmp(scenario, "approval")) open_page(&TAILNET);
     else if (!strcmp(scenario, "login")) {
         open_page(&TAILNET);
         sign_in(NULL);
@@ -347,6 +352,16 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
         tick_tailnet();
         assert(lv_obj_is_visible(s_login_code) && muse_settings_private_screen());
         assert(!strcmp(lv_label_get_text(s_login_note), "Scan with your phone"));
+    }
+    if (!strcmp(scenario, "connecting")) {   /* the logo and the gray dots take turns, then the logo stays */
+        lv_obj_t *mark = lv_obj_get_child(lv_obj_get_child(s_tailnet, 2), 4);
+        for (int second = 0; second < 6; second++) {
+            bool gray = lv_obj_has_state(mark, LV_STATE_DISABLED);
+            if (second == 3) tailnet = (muse_tailnet_status_t){ .enabled = true, .status = "Connected", .ip = 1 };
+            lv_tick_inc(1000);
+            lv_timer_handler();
+            assert(lv_obj_has_state(mark, LV_STATE_DISABLED) == (second < 3 && !gray));
+        }
     }
     if (!strcmp(scenario, "tailnet")) {
         assert(!tailnet.enabled);

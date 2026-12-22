@@ -8,6 +8,8 @@ typedef struct {
     const char *status;
     uint32_t ip;
     bool needs_login;
+    bool connecting;
+    bool problem;   /* stopped until the owner acts, signing in included */
     unsigned login_generation;
 } muse_tailnet_status_t;
 

@@ -114,13 +114,14 @@ static void tailnet_icon(lv_event_t *e)
     lv_draw_rect_dsc_t dot;
     lv_draw_rect_dsc_init(&dot);
     dot.bg_color = lv_obj_get_style_text_color(lv_event_get_target(e), 0);
+    bool logo = !lv_obj_has_state(lv_event_get_target(e), LV_STATE_DISABLED);
     int size = lv_area_get_width(&area) / 4;
     dot.radius = LV_RADIUS_CIRCLE;
     for (int i = 0; i < 9; i++) {
         int x = area.x1 + size * 3 * (i % 3) / 2;
         int y = area.y1 + size * 3 * (i / 3) / 2;
         lv_area_t box = { x, y, x + size - 1, y + size - 1 };
-        dot.bg_opa = (i >= 3 && i <= 5) || i == 7 ? LV_OPA_COVER : LV_OPA_40;
+        dot.bg_opa = logo && ((i >= 3 && i <= 5) || i == 7) ? LV_OPA_COVER : LV_OPA_40;
         lv_draw_rect(lv_event_get_layer(e), &dot, &box);
     }
 }
@@ -134,6 +135,17 @@ lv_obj_t *muse_charm_tailnet_icon(lv_obj_t *parent, int size, uint32_t color)
     lv_obj_set_style_text_color(mark, lv_color_hex(color), 0);
     lv_obj_add_event_cb(mark, tailnet_icon, LV_EVENT_DRAW_MAIN, NULL);
     return mark;
+}
+
+void muse_charm_tailnet_icon_set(lv_obj_t *mark, bool logo, uint32_t color)
+{
+    if (logo == lv_obj_has_state(mark, LV_STATE_DISABLED)) {
+        lv_obj_set_state(mark, LV_STATE_DISABLED, !logo);
+        lv_obj_invalidate(mark);   /* no style depends on the state */
+    }
+    if (!lv_color_eq(lv_obj_get_style_text_color(mark, 0), lv_color_hex(color))) {
+        lv_obj_set_style_text_color(mark, lv_color_hex(color), 0);
+    }
 }
 #endif
 
