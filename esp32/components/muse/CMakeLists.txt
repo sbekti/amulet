@@ -125,6 +125,9 @@ if(CONFIG_MUSE_ENABLED)
         if(NOT CONFIG_MUSE_CHARM_OTA OR CONFIG_MUSE_BENCH_IMAGE)
             list(APPEND embed "test_reply.mp3")   # muse_chat_mp3_selftest
         endif()
+        if(CONFIG_MUSE_MUSIC)
+            list(APPEND srcs "muse_music.c")
+        endif()
         if(CONFIG_MUSE_RESEND_NOTES)
             list(APPEND srcs "muse_resend.c")   # when a note that didn't send goes again
         endif()
@@ -525,4 +528,12 @@ elseif(CONFIG_MUSE_ENABLED)
             target_compile_options(${_muse_adapter_lib} PRIVATE -Wno-error=cpp)
         endif()
     endif()
+endif()
+
+if(CONFIG_MUSE_MUSIC AND NOT CONFIG_MUSE_BENCH_IMAGE)
+    # The card driver's own messages, off outside the bench: constants take PSRAM too, and muse_music.c says what failed.
+    foreach(_muse_card sdmmc esp_driver_sdspi)
+        idf_component_get_property(_muse_card_lib ${_muse_card} COMPONENT_LIB)
+        target_compile_definitions(${_muse_card_lib} PRIVATE LOG_LOCAL_LEVEL=ESP_LOG_NONE)
+    endforeach()
 endif()

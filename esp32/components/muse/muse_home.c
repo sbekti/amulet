@@ -792,7 +792,7 @@ static void build_slider(void)
 }
 
 /* by: the source line for a change made from outside, NULL for the
- * user's own tap on Speaker. */
+ * user's own tap on Speaker or an app's volume button. */
 static void slider_open_by(const char *by)
 {
     if (!s_slider_box) {
@@ -833,7 +833,7 @@ bool muse_home_volume_by(const char *by)
     }
     slider_open_by(by);
     show_speaker();
-    ESP_LOGI(TAG, "volume overlay: %d%% (%s)", muse_settings_speaker_on() ? muse_settings_volume() : 0, by);
+    ESP_LOGI(TAG, "volume overlay: %d%% (%s)", muse_settings_speaker_on() ? muse_settings_volume() : 0, by ? by : "an app");
     return true;
 }
 

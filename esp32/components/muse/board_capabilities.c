@@ -26,6 +26,9 @@
 #if CONFIG_MUSE_APP_SPEAKER
 #include "muse_voice.h"
 #endif
+#if CONFIG_MUSE_MUSIC
+#include "muse_music.h"
+#endif
 
 /* The well-known battery, exactly as components/muse_apps/sdk/api/api.json has it. */
 static const capability_field_t s_battery_fields[] = {
@@ -204,5 +207,8 @@ void board_capabilities_init(void)
     }
 #if CONFIG_MUSE_APP_SPEAKER
     capabilities_registry_register(&s_speaker);
+#endif
+#if CONFIG_MUSE_MUSIC
+    muse_music_init();
 #endif
 }

@@ -44,6 +44,7 @@
 #endif
 #include "muse_settings.h"
 #include "muse_motion.h"
+#include "muse_music.h"
 #include "muse_state.h"
 #include "muse_wakeword_glue.h"
 #include "muse_wifi.h"
@@ -2977,7 +2978,7 @@ static void voice_task(void *arg)
             bool notes = false;
 #endif
             bool rest = asleep && battery && !s_chirp && !notes && !s_mp3test && !s_loopback && !client_playing() &&
-                        !muse_wakeword_enabled();
+                        !muse_wakeword_enabled() && !muse_music_playing();
 #if CONFIG_MUSE_REALTIME_VOICE
             rest = rest && !call_waiting();   /* a call asked for (muse_input_call wakes this wait) starts now */
 #endif
@@ -3111,8 +3112,15 @@ static void voice_task(void *arg)
                 }
                 continue;
             }
-            /* The 20 ms read paces this loop. */
-            idle_capture(false);
+            /* The 20 ms read, or 20 ms of music, paces this loop. */
+            int music_hz = client_playing() ? 0 : muse_music_read(s_chunk, MUSE_AUDIO_CHUNK);
+            if (music_hz) {
+                voice_fed();
+                muse_audio_write_at(s_chunk, MUSE_AUDIO_CHUNK, music_hz);
+                s_settle = SETTLE_CHUNKS;   /* the music on the speaker isn't pre-roll */
+            } else {
+                idle_capture(false);
+            }
 #if CONFIG_MUSE_REALTIME_VOICE
             if (s_call_kept) {
                 ev = s_call_req;   /* a call asked for while something else ran */

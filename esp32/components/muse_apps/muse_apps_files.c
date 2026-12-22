@@ -32,6 +32,9 @@
 #include "muse_apps_priv.h"
 #include "muse_apps_vm.h"
 #include "muse_link.h"
+#if CONFIG_MUSE_MUSIC
+#include "muse_music.h"
+#endif
 
 static const char *TAG = "muse_apps_files";
 
@@ -341,6 +344,18 @@ int32_t gadget_file_read(wasm_exec_env_t env, const char *path, int32_t offset, 
     if (offset < 0 || !buf || !buf_size) {
         return GADGET_ERR_ARG;
     }
+#if CONFIG_MUSE_MUSIC
+    /* The music device's songs: devices can only give numbers. */
+    if (path && !strcmp(path, "/music") && offset == 0 && muse_apps_device_allowed("music")) {
+        int32_t op = muse_apps_op_begin(env, buf, buf_size);
+        if (op >= 0) {
+            size_t len = 0;
+            char *names = muse_music_names(&len);
+            muse_apps_op_finish(op, (int32_t)(len < buf_size ? len : buf_size), names, len);
+        }
+        return op;
+    }
+#endif
     if (path && path[0] == '/') {
         return gadget_read(env, path, offset, buf, buf_size);
     }

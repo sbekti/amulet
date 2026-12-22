@@ -389,6 +389,7 @@ static float s_mic_scale;
 static esp_codec_dev_handle_t s_spk;
 static esp_codec_dev_handle_t s_mic;
 static bool s_open;
+static int s_rate = MUSE_AUDIO_RATE;
 static bool s_want_open;
 static bool s_short;
 static volatile int s_mic_gain_override = -1;
@@ -407,7 +408,7 @@ static fake_dma_t dma_budget(void) { fake_dma_t b = { 960, 12512 }; return b; }
 static void speech_chain_init(void) {}
 ''' + "\n".join(function(audio, n) for n in (
             "lock", "unlock", "codec_power", "codecs_reachable", "apply_volume", "muse_audio_mic_gain", "apply_mic_gain", "open_codecs",
-            "muse_audio_set_volume", "muse_audio_set_mic_gain", "muse_audio_mic_gain_override", "muse_audio_init", "open_locked",
+            "muse_audio_set_volume", "muse_audio_set_mic_gain", "muse_audio_mic_gain_override", "muse_audio_init", "open_locked", "close_locked",
             "muse_audio_power")) + r'''
 static void expect(const char *want) {
     if (strcmp(ev, want)) { printf("got:  %s\nwant: %s\n", ev, want); exit(1); }

@@ -42,7 +42,7 @@ which pulls in `waveshare/esp_lcd_touch_cst9217`.
 | Power | AXP2101. DCDC1 is VCC3V3 and ALDO1 is the codecs' A3V3; the schematic leaves the other rails unconnected. Its IRQ line is not wired to the ESP32 |
 | IMU | QMI8658 at 0x6b (INT1 17, INT2 21, not used: it is polled), read only with `CONFIG_MUSE_MOTION_GESTURES` |
 | Clock chip | PCF85063A at 0x51, kept in UTC. It runs from the AXP2101's RTCLDO, so it goes on while the board is off as long as a battery, or a cell on the backup pads (VBAT2), has charge. INT 13 is not used |
-| Other, not used by Muse | TF slot on SPI (CMD 1, CLK 2, D0 3, CS 41) |
+| TF slot | SPI: CMD 1, CLK 2, D0 3, CS 41, on SPI3; no card-detect pin. Used only with `CONFIG_MUSE_MUSIC` |
 
 ## Build and flash
 
@@ -113,6 +113,10 @@ icon under BOOT.
   charm wakes and rings when a countdown is over. Tap the main button or press and release KEY3 to start, pause or
   resume. Swipe right or press BOOT to go back.
   In Pomodoro only completed focus periods count toward the long break, and each phase waits to be started.
+- **Music** (`CONFIG_MUSE_MUSIC`, `apps/music/music.c`): plays the MP3s in a FAT32 card's main folder in mono, on
+  other screens and with the screen off too, whenever Muse is idle. The firmware's player (`muse_music.c`) is the apps
+  API's `music` device, and the app is its screens. The card is only read. The player takes about 53 KB of PSRAM, and
+  only while the app is open or a song plays.
 - Replies from Muse are text and show as captions; there is no spoken output
   yet (see `../README.md`, "Replies from Muse are text").
 - Settings > Date & Time: Automatic keeps the clock right from NTP, the phone or both (Sync From); off, the date and
@@ -124,7 +128,7 @@ icon under BOOT.
   meter first: the schematic shows no reverse protection, and pin 1 of J1 is positive.
 - Battery Protection charges to 4.1 V, about 90 %. Battery Saver halves the brightness, turns the screen off within 10 s
   and stops the always-on look. It turns on at 15 %, or from Settings or Quick Settings, and off with USB.
-- The TF card is not integrated. The IMU serves Lift to Wake and Flip to Mute (Face-Down Quiet on other boards)
+- The IMU serves Lift to Wake and Flip to Mute (Face-Down Quiet on other boards)
   (`CONFIG_MUSE_MOTION_GESTURES`) and Settings > Display > Rotation > Auto (`CONFIG_MUSE_AUTO_ROTATE`).
 - Touch is single-point only (LVGL gesture recognition is off).
 

@@ -137,7 +137,7 @@ bool muse_home_bench_point(const char *what, muse_touch_gesture_t *g);
 
 /* A speaker change the gadget didn't make: the
  * volume overlay Speaker's tap opens, with the source line under the level
- * ("Set by phone"), closed 3 s later. False: no home or no Speaker here.
+ * ("Set by phone"; NULL: none), closed 3 s later. False: no home or no Speaker here.
  * LVGL task. */
 bool muse_home_volume_by(const char *by);
 /* The top row's icon height (the battery's; 0 with no home), for an icon

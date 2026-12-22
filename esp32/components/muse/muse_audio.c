@@ -48,6 +48,7 @@ static const char *TAG = "muse_audio";
 static esp_codec_dev_handle_t s_spk;
 static esp_codec_dev_handle_t s_mic;
 static bool s_open;
+static int s_rate = MUSE_AUDIO_RATE;   /* the codecs' now */
 /* The codecs should be open (initialized, not resting) but aren't: their DMA
  * buffers didn't fit (open_codecs). Reads and writes try again, at most once
  * a second, and wait out their audio meanwhile. */
@@ -199,7 +200,7 @@ static bool dma_fits(void)
 static esp_err_t open_codecs(void)
 {
     esp_codec_dev_sample_info_t fs = {
-        .sample_rate = MUSE_AUDIO_RATE,
+        .sample_rate = s_rate,
         .channel = CHANNELS,
         .bits_per_sample = 16,
     };
@@ -342,6 +343,25 @@ static void open_locked(void)
     }
 }
 
+/* The other way round: the amp first, so it never passes on their power-down. Call with the lock. */
+static void close_locked(void)
+{
+    if (muse_board->audio_power) {
+        muse_board->audio_power(false);
+    }
+    /* The shared I2S bus gets disabled twice (once per codec), which logs a
+     * harmless error. */
+    esp_log_level_t lvl = esp_log_level_get("i2s_common");
+    esp_log_level_set("i2s_common", ESP_LOG_NONE);
+    esp_codec_dev_close(s_spk);
+    if (s_mic) {
+        esp_codec_dev_close(s_mic);
+    }
+    esp_log_level_set("i2s_common", lvl);
+    s_open = false;
+    codec_power(false);
+}
+
 void muse_audio_power(bool on)
 {
     LOCK();
@@ -359,48 +379,40 @@ void muse_audio_power(bool on)
         unlock();
         return;
     }
-    /* The shared I2S bus gets disabled twice (once per codec), which logs a
-     * harmless error. */
-    esp_log_level_t lvl = esp_log_level_get("i2s_common");
-    esp_log_level_set("i2s_common", ESP_LOG_NONE);
     /* The codecs' supply comes up before they open and goes once both have
      * closed. The amp goes on once they're open and set, and off before they
      * close, so it never passes on their power-up or power-down. If they
      * won't open, the next wake (or read or write) tries again. */
     if (on) {
+        s_rate = MUSE_AUDIO_RATE;
         open_locked();
     } else {
-        if (muse_board->audio_power) {
-            muse_board->audio_power(false);
-        }
-        esp_codec_dev_close(s_spk);
-        if (s_mic) {
-            esp_codec_dev_close(s_mic);
-        }
-        s_open = false;
-        codec_power(false);
+        close_locked();
     }
-    esp_log_level_set("i2s_common", lvl);
     unlock();
 }
 
 /*
- * Reads and writes: the codecs are open, or open now. While they should be
+ * Reads and writes: the codecs are open at hz, or open now. While they should be
  * open but their DMA buffers don't fit (open_codecs), they try again at most
  * once a second; false meanwhile.
  */
-static bool ensure_open(void)
+static bool ensure_open(int hz)
 {
-    if (s_open || muse_board->mic_init) {
+    if ((s_open && s_rate == hz) || muse_board->mic_init) {
         return true;
     }
-    if (!s_want_open || esp_timer_get_time() < s_retry_us) {
+    if (!s_want_open || (!s_open && esp_timer_get_time() < s_retry_us)) {
         return false;
     }
     if (!lock_within(5000, __func__)) {
         return false;
     }
+    if (s_open && s_rate != hz) {
+        close_locked();   /* a write still going on ends first (i2s_channel_disable) */
+    }
     if (!s_open && s_want_open && s_spk) {
+        s_rate = hz;
         s_retry_us = esp_timer_get_time() + 1000 * 1000;
         open_locked();
     }
@@ -607,7 +619,7 @@ void muse_audio_loopback_test(int volume)
 
 esp_err_t muse_audio_read(int16_t *mono, size_t frames)
 {
-    if (!ensure_open()) {
+    if (!ensure_open(MUSE_AUDIO_RATE)) {
         return closed_wait(frames);
     }
     apply_pending_mic_gain();
@@ -668,21 +680,12 @@ void muse_audio_write_end(void)
     }
 }
 
-esp_err_t muse_audio_write_chained(const int16_t *mono, size_t frames)
+static esp_err_t write_open(const int16_t *mono, size_t frames, bool silent)
 {
-    bool mirror_only = muse_mirror_audio_playback(mono, frames);
-    if (muse_board->mic_init) {
-        (void)mono;
-        vTaskDelay(pdMS_TO_TICKS((frames * 1000 + MUSE_AUDIO_RATE - 1) / MUSE_AUDIO_RATE));
-        return ESP_OK;
-    }
-    if (!ensure_open()) {
-        return closed_wait(frames);
-    }
     /* Speaker off still plays silence at the same pace, so captions timed to
      * the audio scroll as if it were heard. */
     while (frames) {
-        bool mute = mirror_only || !muse_settings_speaker_on() || muse_motion_quiet();
+        bool mute = silent || !muse_settings_speaker_on() || muse_motion_quiet();
         /* Pieces that stay in one DMA buffer, so a barge-in's clear knows where each went (muse_audio_tx.h). */
         size_t n = muse_audio_tx_note_begin(frames > MUSE_AUDIO_CHUNK ? MUSE_AUDIO_CHUNK : frames);
         for (size_t i = 0; i < n; i++) {
@@ -697,6 +700,22 @@ esp_err_t muse_audio_write_chained(const int16_t *mono, size_t frames)
         frames -= n;
     }
     return ESP_OK;
+}
+
+esp_err_t muse_audio_write_at(const int16_t *mono, size_t frames, int hz)
+{
+    return ensure_open(hz) ? write_open(mono, frames, false) : closed_wait(frames);
+}
+
+esp_err_t muse_audio_write_chained(const int16_t *mono, size_t frames)
+{
+    bool mirror_only = muse_mirror_audio_playback(mono, frames);
+    if (muse_board->mic_init) {
+        (void)mono;
+        vTaskDelay(pdMS_TO_TICKS((frames * 1000 + MUSE_AUDIO_RATE - 1) / MUSE_AUDIO_RATE));
+        return ESP_OK;
+    }
+    return ensure_open(MUSE_AUDIO_RATE) ? write_open(mono, frames, mirror_only) : closed_wait(frames);
 }
 
 float muse_audio_dbfs(const int16_t *mono, size_t frames)

@@ -5149,9 +5149,18 @@ static bool image_held_off(void)
  * faces (no volume card), the caption line, as their speaker key's "Speaker
  * on" / "Speaker off". muse_app.c wakes a dark panel for it. LVGL task. */
 static muse_vol_watch_t s_vol_watch;
+static atomic_bool s_volume_asked;
+
+void muse_ui_show_volume(void)
+{
+    atomic_store(&s_volume_asked, true);
+}
 
 static void volume_watch(void)
 {
+    if (atomic_exchange(&s_volume_asked, false) && s_home && !muse_passcode_ui_covering()) {
+        muse_home_volume_by(NULL);
+    }
     muse_vol_by_t by_who;
     uint32_t changes = muse_settings_volume_changes(&by_who);   /* sets by_who: before it's passed */
     const char *by = muse_vol_watch(&s_vol_watch, changes, by_who);

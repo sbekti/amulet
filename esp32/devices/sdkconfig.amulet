@@ -84,3 +84,9 @@ CONFIG_BT_NIMBLE_MAX_CCCDS=40
 
 # A silent radio alone is not a crash. Keep the crash-loop guard and SAFE mode.
 CONFIG_MUSE_BOOTGUARD_BLE_REACHABLE=n
+
+# Music: MP3s from the microSD card, with file names in UTF-8. SDIO cards need 4 KB more code, for
+# nothing here.
+CONFIG_MUSE_MUSIC=y
+CONFIG_FATFS_API_ENCODING_UTF_8=y
+CONFIG_SD_ENABLE_SDIO_SUPPORT=n

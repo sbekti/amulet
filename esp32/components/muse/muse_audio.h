@@ -24,7 +24,7 @@
 
 /*
  * The board's mic and speaker codecs share one duplex I2S bus, so both run at
- * the same format: 16 kHz, 16-bit, 2 slots. This module hides that and
+ * the same format: 16 kHz (music: its own rate), 16-bit, 2 slots. This module hides that and
  * exposes mono buffers. Captured audio is high-passed to remove DC and rumble.
  */
 
@@ -66,6 +66,8 @@ esp_err_t muse_audio_read(int16_t *mono, size_t frames);
  * go through it first: the device's own sounds and replies (one chain for
  * all of them, on the voice task). */
 esp_err_t muse_audio_write(const int16_t *mono, size_t frames);
+/* Music, at its own rate: the codecs change to it, and back to MUSE_AUDIO_RATE at the next read or other write. */
+esp_err_t muse_audio_write_at(const int16_t *mono, size_t frames, int hz);
 /* The same for samples that already went through the board's chain or
  * never should: written as they are. The musegadgets player runs its own
  * chain instance, so a barge-in's clear hands its rewind back post-chain

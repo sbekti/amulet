@@ -65,6 +65,8 @@ bool muse_ui_volume_swiping(void);
 /* From any task, without waiting: the next frame shows the vertical volume
  * indicator for a board's own volume control (a rotary crown). */
 void muse_ui_show_volume_hint(int volume);
+/* An app's volume button: Speaker's volume card (muse_home.h), over the app. Any task. */
+void muse_ui_show_volume(void);
 
 #if CONFIG_MUSE_CHARM_UI && CONFIG_MUSE_BOARD_WAVESHARE_S3_216
 bool muse_ui_has_drawn(void);
