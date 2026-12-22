@@ -1,6 +1,6 @@
 /*
  * The App Store's list and downloads. apps.json and each app, named by its
- * SHA-256, are assets of the repository's "apps" release, which the Publish
+ * SHA-256, are assets of the repository's "app-store" release, which the Publish
  * Apps workflow fills (tools/amulet/apps.py); Developer's Custom Update Server
  * can stand in for it.
  *
@@ -28,7 +28,7 @@
 
 static const char *TAG = "muse_apps_online";
 
-#define SERVER "https://github.com/sbekti/amulet/releases/download/apps"
+#define SERVER "https://github.com/sbekti/amulet/releases/download/app-store"
 #define LIST_FILE "apps.json"
 #define LIST_MAX_BYTES 8192   /* as tools/amulet/apps.py */
 #define TIMEOUT_MS 10000      /* each socket operation */

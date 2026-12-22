@@ -10,7 +10,7 @@
 #include "muse_apps_online.h"
 #include "muse_apps_priv.h"
 
-#define GITHUB "https://github.com/sbekti/amulet/releases/download/apps/"
+#define GITHUB "https://github.com/sbekti/amulet/releases/download/app-store/"
 #define SHA "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
 
 static const char LIST[] = "{\"version\":1,\"apps\":[{\"id\":\"timer\",\"name\":\"Timer\",\"description\":\"Count down.\","

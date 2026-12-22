@@ -43,19 +43,15 @@ jobs:
         with:
           name: apps
           path: apps
-      # A prerelease: the charm's firmware follows the latest release, which a prerelease never is.
-      - name: Create the release the first time
-        run: |
-          gh release view apps > /dev/null 2>&1 ||
-            gh release create apps --prerelease --latest=false --target "$GITHUB_SHA" \
-              --title "Apps" --notes "The apps in the charm's App Store. The charm downloads them from here."
-      # The list goes last, so it never names an app that isn't there. Older apps stay for charms with an older list.
+      # The release has to exist: created here, with the repository's releases immutable, it would lock while empty
+      # (tools/amulet/OTA.md). The list goes last, so it never names an app that isn't there. Older apps stay for charms
+      # with an older list.
       - name: Publish new apps, then the list
         run: |
           # An upload GitHub failed can leave an asset that isn't "uploaded": replace it.
-          gh release view apps --json assets --jq '.assets[] | select(.state == "uploaded") | .name' \
+          gh release view app-store --json assets --jq '.assets[] | select(.state == "uploaded") | .name' \
             > "$RUNNER_TEMP/published"
           for app in apps/*.wasm; do
-            grep -qxF "$(basename "$app")" "$RUNNER_TEMP/published" || gh release upload apps "$app" --clobber
+            grep -qxF "$(basename "$app")" "$RUNNER_TEMP/published" || gh release upload app-store "$app" --clobber
           done
-          gh release upload apps apps/apps.json --clobber
+          gh release upload app-store apps/apps.json --clobber

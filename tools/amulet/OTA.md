@@ -43,9 +43,11 @@ Only the signed application belongs in the release. Keep the RSA-3072 private ke
 The charm's App Store lists the apps in [`apps/`](../../apps). They are published on their own, without a firmware release.
 
 1. Put each app in `apps/<name>/`. Its manifest needs `title`, `icon`, `color` and a `description` of at most 60 characters.
-2. Merge it into `main`, then run the [Publish Apps workflow](../../.github/workflows/amulet-apps.yml) from GitHub's Actions page. It builds every app and uploads the new ones, then `apps.json`, to the [`apps` release](https://github.com/sbekti/amulet/releases/tag/apps).
+2. Merge it into `main`, then run the [Publish Apps workflow](../../.github/workflows/amulet-apps.yml) from GitHub's Actions page. It builds every app and uploads the new ones, then `apps.json`, to the [`app-store` release](https://github.com/sbekti/amulet/releases/tag/app-store).
 
-An app that needs a newer app API than the charm's firmware can't be installed until the charm is updated, so release that firmware first. Keep `apps` a prerelease: the charm takes its firmware from the latest release. Keep GitHub's immutable releases off, because `apps.json` is replaced in place.
+An app that needs a newer app API than the charm's firmware can't be installed until the charm is updated, so release that firmware first. Keep `app-store` a prerelease: the charm takes its firmware from the latest release.
+
+Don't delete the `app-store` release. This repository's releases are [immutable](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases), but `app-store` was published while that setting was off, so its files can still be replaced. A release published with the setting on locks at once, and its tag name can never be used again.
 
 To try apps before publishing them, run `tools/amulet/amulet apps --serve` and turn on **Custom Update Server** as described below. It serves the apps only, so Software Update finds nothing there.
 

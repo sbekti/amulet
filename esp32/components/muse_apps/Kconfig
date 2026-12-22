@@ -67,7 +67,7 @@ menu "Muse apps"
         default n
         help
             An App Store in the apps list: browse, install and update the
-            apps in the repository's "apps" release, over Wi-Fi.
+            apps in the repository's "app-store" release, over Wi-Fi.
 
     config MUSE_AMBIENT
         bool "Always-on dim look"

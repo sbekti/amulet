@@ -19,7 +19,7 @@ updates and new Muse commands. There is one publisher, the repository's owner.
 
 | Approach | Trade-off |
 |---|---|
-| **One `apps` prerelease in this repository (chosen)** | Apps stay beside their SDK and update without firmware. The list is replaced in place; git keeps its history. |
+| **One `app-store` prerelease in this repository (chosen)** | Apps stay beside their SDK and update without firmware. The list is replaced in place; git keeps its history. |
 | A separate apps repository | Cleaner release history, but a second repository and an SDK version to keep in sync. |
 | Inside each firmware release | Least to build, but every app change needs a firmware release. |
 
@@ -52,14 +52,16 @@ through `releases/latest`, and a prerelease cannot take that place
 - Apps have no version numbers. An installed app whose SHA-256 differs from the list's has an update.
 - The list holds at most 24 apps, the charm's own limit, in at most 8 KB.
 - GitHub's [immutable releases](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases)
-  must stay off for this repository, because `apps.json` is replaced in place.
+  lock a release's files as it is published, and this repository uses them for its firmware. The `app-store` release was
+  published with the setting off, so `apps.json` can be replaced in place. The Publish Apps workflow never creates the
+  release: with the setting on, an empty one would lock, and GitHub never frees its tag name.
 
 Anyone who can publish to the repository can publish apps. The hashes catch damage, not a stolen account. Reconsider
 signing if anyone else contributes apps.
 
 ## On the charm
 
-- **Address:** `https://github.com/sbekti/amulet/releases/download/apps`, or the Custom Update Server when it is on, so
+- **Address:** `https://github.com/sbekti/amulet/releases/download/app-store`, or the Custom Update Server when it is on, so
   apps can be tested before they are published. Only that server may use HTTP.
 - **Download:** one bounded GET with `esp_http_client` and the certificate bundle, a 10 s socket timeout and an overall
   deadline. ESP-IDF 6.0.3 refuses a redirect from HTTPS to HTTP.
