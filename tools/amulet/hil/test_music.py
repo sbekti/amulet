@@ -14,8 +14,8 @@ def test_music_goes_on_at_home(board):
         board.swipe("back")
         pytest.skip("no card with songs")
     board.ui(text="Music").wait()   # the list: nothing plays yet
-    songs = [item for item in board.query() if item["role"] == "label" and item["h"] > 80]
-    board.press(songs[-1]["x"] + 20, songs[-1]["y"] + 50)
+    song = next(item for item in board.query() if item["role"] == "button" and item["text"])
+    board.ui(text=song["text"]).tap()
     board.ui(text=PAUSE).wait()
     board.ui(text=VOLUME).tap()
     board.ui(name="home.volume").wait()
