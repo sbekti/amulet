@@ -90,11 +90,18 @@ with `amulet ota --release` to return to a release after revoking the pairing.
 
 ## Timed battery measurements
 
-Use `amulet power check` to read the charm over the paired bridge. It never contacts the PPK2
+Use `amulet power check --seconds 60` to read the charm over the paired bridge. It never contacts the PPK2
 or arms a measurement. Exit 0 means the board reports it can accept a run now. Exit 1 lists
 blockers, including USB power, an unavailable gauge or older firmware without a readiness flag.
 The last run's `valid` flag describes only that run. The board rechecks conditions at arm time.
 This check cannot verify wiring or supply state.
+
+Use the same duration for the check and the run. On supporting builds, `wake_in_s` reports
+whole seconds to the next background countdown. A value of -1 means none, 0 means due or
+waiting for the clock. The charm refuses runs that overlap a countdown, including the 20 s
+of measurement guards. Stopwatches can keep running. The result records Battery Saver at
+arming and is invalid if it differs at either board sample. Compare runs with matching
+Battery Saver state. Older builds report neither field, so check timers and Saver manually.
 
 For battery work use a reachable LAN address with Tailscale off. Allow TCP 4556 from the
 paired computer. Use a DHCP reservation if possible. A change of network or DHCP address

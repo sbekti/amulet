@@ -42,6 +42,10 @@ class PowerTest(unittest.TestCase):
             ({"usb": True, "battery_pct": -1}, {"ready": True}, False),
             ({"asleep": False}, {"ready": True}, False),
             ({"trial": True}, {"ready": True}, False),
+            ({"wake_in_s": -1}, {"ready": True}, True),
+            ({"wake_in_s": 0}, {"ready": True}, False),
+            ({"wake_in_s": 80}, {"ready": True}, False),
+            ({"wake_in_s": 81}, {"ready": True}, True),
         ):
             with self.subTest(changes=changes, measurement=measurement), patch.object(
                 power, "query", side_effect=[status | changes, measurement]
@@ -103,3 +107,15 @@ class PowerTest(unittest.TestCase):
             power.compare(c, b, a)
         with self.assertRaises(ValueError):
             power.compare(a, b | dict(voltage_mv=4200), c)
+
+    def test_compare_requires_matching_saver_state(self):
+        runs = [run_fixture(i) for i in (0, 30, 60)]
+        for run in runs:
+            run["board"]["saver"] = False
+        power.compare(*runs)
+        runs[1]["board"]["saver"] = True
+        with self.assertRaisesRegex(ValueError, "Battery Saver"):
+            power.compare(*runs)
+        del runs[1]["board"]["saver"]
+        with self.assertRaisesRegex(ValueError, "Battery Saver"):
+            power.compare(*runs)

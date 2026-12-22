@@ -35,3 +35,5 @@ bool muse_keep_due(muse_keep_t *out);
 void muse_keep_seen(const char *app);
 /* The one to show: one that's over and not seen yet, else the next to end, else a stopwatch. */
 bool muse_keep_first(muse_keep_t *out);
+/* Whole seconds before a countdown can wake the charm. -1 if none, 0 if due or waiting for the clock. */
+int muse_keep_wake_in_s(void);

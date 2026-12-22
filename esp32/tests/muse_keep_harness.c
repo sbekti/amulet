@@ -102,14 +102,19 @@ int main(void)
     muse_keep_t k;
     muse_keep_start();
     assert(!muse_keep_first(&k) && !muse_keep_due(&k) && left("a") == -1);
+    assert(muse_keep_wake_in_s() == -1);
 
     /* A countdown wakes the charm at its end, rings once, and stays until it's seen, then until the app takes it. */
     assert(count("a", 60) && left("a") == 60000);
+    assert(count("b", 45) && muse_keep_wake_in_s() == 45);
+    assert(none("b") && muse_keep_wake_in_s() == 60);
     after(59);
     assert(left("a") == 1000 && !s_wakes && !muse_keep_due(&k));
     after(2);
     assert(s_wakes == 1 && left("a") == 0);
+    assert(muse_keep_wake_in_s() == 0);
     assert(muse_keep_due(&k) && !strcmp(k.app, "a") && !strcmp(k.name, "Name") && !strcmp(k.text, "Done"));
+    assert(muse_keep_wake_in_s() == -1);
     assert(!muse_keep_due(&k) && !strcmp(first(), "a"));
     muse_keep_seen("a");
     assert(!muse_keep_first(&k) && left("a") == 0);
@@ -154,6 +159,7 @@ int main(void)
     s_clock = false;
     reboot(100);
     assert(left("a") == -1 && !muse_keep_first(&k) && !s_fires);   /* until the clock is known */
+    assert(muse_keep_wake_in_s() == 0);
     after(10);
     s_clock = true;
     assert(!strcmp(first(), "a") && left("a") == 390000 && left("w") == 210000 && s_fires == s_us + 390000000LL);

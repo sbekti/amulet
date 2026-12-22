@@ -230,6 +230,21 @@ void muse_keep_seen(const char *app)
     unlock();
 }
 
+int muse_keep_wake_in_s(void)
+{
+    lock();
+    int64_t now = esp_timer_get_time();
+    int seconds = -1;
+    for (int i = 0; i < SLOTS; i++) {
+        const muse_keep_t *k = &s_kept[i];
+        if (k->kind != MUSE_KEEP_COUNTDOWN || k->state != RUNNING) continue;
+        int left = k->utc || k->at <= now ? 0 : (int)((k->at - now) / 1000000);
+        if (seconds < 0 || left < seconds) seconds = left;
+    }
+    unlock();
+    return seconds;
+}
+
 bool muse_keep_first(muse_keep_t *out)
 {
     const muse_keep_t *first = NULL;

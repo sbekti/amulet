@@ -77,7 +77,7 @@ def collect(run):
     return run
 
 
-def blockers(status):
+def blockers(status, seconds):
     reasons = []
     if status["usb"]:
         reasons.append("USB power detected")
@@ -87,27 +87,31 @@ def blockers(status):
         reasons.append("Firmware trial unconfirmed")
     if not status["asleep"]:
         reasons.append("Screen awake")
+    # Include the board's 5 s settling time and 15 s after the capture.
+    if 0 <= status.get("wake_in_s", -1) <= seconds + 20:
+        reasons.append("Countdown may wake the charm during this run")
     return reasons
 
 
-def check_board():
+def check_board(seconds=60):
     status = query(">bench?", "bench")
     measurement = query(">measure?", "measure")
-    reasons = blockers(status)
+    reasons = blockers(status, seconds)
     if "ready" not in measurement:
         reasons.append("Firmware cannot confirm idle and Tailscale state. Check them on the charm.")
     elif not reasons and measurement["ready"] is not True:
         reasons.append("Wait for idle with Tailscale off and the charm unlocked")
     return dict(version=status["version"], sha=status["sha"], usb=status["usb"],
                 battery_pct=status["battery_pct"], battery_mv=status["battery_mv"],
-                asleep=status["asleep"], board_ready=not reasons, blockers=reasons)
+                asleep=status["asleep"], saver=status.get("saver"), wake_in_s=status.get("wake_in_s"),
+                seconds=seconds, board_ready=not reasons, blockers=reasons)
 
 
 def measure(args):
     before = control(args)
     check_owner(before)
     status = query(">bench?", "bench")
-    reasons = blockers(status)
+    reasons = blockers(status, args.seconds)
     if reasons:
         raise ValueError(", ".join(reasons))
     identity = secrets.token_hex(8)
@@ -144,6 +148,8 @@ def compare(a, b, c):
         validate(run)
         if any(run[k] != a[k] for k in ("voltage_mv", "seconds", "origin")):
             raise ValueError("Use equal voltage and duration within one PPK2 session")
+        if run["board"].get("saver") != a["board"].get("saver"):
+            raise ValueError("Use the same Battery Saver state for all three runs")
     if (a["profile"], a["sha"]) != (c["profile"], c["sha"]):
         raise ValueError("References must use the same firmware and profile")
     x, y, z = (run["capture"] for run in (a, b, c))
@@ -161,21 +167,24 @@ def compare(a, b, c):
 def main():
     parser = argparse.ArgumentParser(prog="amulet power", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("check", help="read charm readiness without contacting the PPK2")
+    check = sub.add_parser("check", help="read charm readiness without contacting the PPK2")
     run = sub.add_parser("run")
     run.add_argument("profile", choices=PROFILES)
     run.add_argument("--control-dir", required=True, help="absolute path on the bench host")
-    run.add_argument("--seconds", type=int, default=60)
+    for command in (check, run):
+        command.add_argument("--seconds", type=int, default=60)
     sub.add_parser("compare").add_argument("files", nargs=3, type=Path, metavar="JSON")
     args = parser.parse_args(sys.argv[3:])
+    if args.command != "compare" and not 10 <= args.seconds <= 3600:
+        parser.error("Use 10..3600 seconds")
     if args.command == "check":
-        result = check_board()
+        result = check_board(args.seconds)
     elif args.command == "compare":
         result = compare(*(json.loads(path.read_text()) for path in args.files))
     else:
         args.host, args.repo = sys.argv[1:3]
-        if not 10 <= args.seconds <= 3600 or not Path(args.control_dir).is_absolute():
-            parser.error("Use 10..3600 seconds and an absolute control directory")
+        if not Path(args.control_dir).is_absolute():
+            parser.error("Use an absolute control directory")
         result = measure(args)
     print(json.dumps(result, indent=2, allow_nan=False))
     if args.command == "check" and not result["board_ready"]:

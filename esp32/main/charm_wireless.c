@@ -21,6 +21,7 @@
 #include "muse_battery.h"
 #include "muse_console.h"
 #include "muse_input.h"
+#include "muse_keep.h"
 #include "muse_owner_keys.h"
 #include "muse_passcode.h"
 #include "muse_settings.h"
@@ -35,6 +36,8 @@
 #define KEY "debug_psk"
 #define PORT 4556
 #define PAIR_US (120 * 1000000LL)
+#define SETTLE_S 5
+#define TAIL_S 15
 
 static SemaphoreHandle_t s_lock;
 static TaskHandle_t s_task;
@@ -57,7 +60,7 @@ static struct {
     int seconds;
     int64_t armed_us, wifi_start_us, wifi_end_us;
     muse_battery_counters_t start, end;
-    bool valid;
+    bool valid, saver;
 } s_run;
 
 static unsigned hold_seconds(void)
@@ -186,6 +189,11 @@ static void arm(esp_tls_t *tls, const char *args)
         muse_bench_printf("@armed {\"error\":\"Require new ID, supported profile, confirmed idle asleep on battery\"}\n");
         return;
     }
+    int wake = muse_keep_wake_in_s();
+    if (wake >= 0 && wake <= seconds + SETTLE_S + TAIL_S) {
+        muse_bench_printf("@armed {\"error\":\"Countdown may wake the charm during this run\"}\n");
+        return;
+    }
     char ack[96];
     int len = snprintf(ack, sizeof(ack), "@armed {\"id\":\"%s\",\"seconds\":%d}\n", id, seconds);
     int64_t now = esp_timer_get_time();
@@ -195,6 +203,7 @@ static void arm(esp_tls_t *tls, const char *args)
         s_run.profile = profile;
         s_run.seconds = seconds;
         s_run.armed_us = now;
+        s_run.saver = muse_battery_saver();
         s_profile = profile;
     }
     s_connected = false;
@@ -202,14 +211,14 @@ static void arm(esp_tls_t *tls, const char *args)
 
 static void measure(void)
 {
-    vTaskDelay(pdMS_TO_TICKS(5000));   /* allow the station to leave before taking the first snapshot */
+    vTaskDelay(pdMS_TO_TICKS(SETTLE_S * 1000));   /* allow the station to leave before the first snapshot */
     s_run.wifi_start_us = wifi_mgr_connected_at_us();
-    s_run.valid = idle_on_battery();
+    s_run.valid = idle_on_battery() && s_run.saver == muse_battery_saver();
     s_run.start = muse_battery_counters();
-    vTaskDelay(pdMS_TO_TICKS((s_run.seconds + 15) * 1000));
+    vTaskDelay(pdMS_TO_TICKS((s_run.seconds + TAIL_S) * 1000));
     s_run.end = muse_battery_counters();
     s_run.wifi_end_us = wifi_mgr_connected_at_us();
-    s_run.valid &= idle_on_battery() && s_enabled;
+    s_run.valid &= idle_on_battery() && s_enabled && s_run.saver == muse_battery_saver();
     /* Match the host's reconnect deadline. No radio demand during the measured window. */
     s_retrieve_until_s = esp_timer_get_time() / 1000000 + 90;
     s_profile = DEBUGGING;
@@ -219,10 +228,12 @@ static void result(void)
 {
     muse_battery_counters_t a = s_run.start, b = s_run.end;
     muse_bench_printf("@measure {\"id\":\"%s\",\"profile\":\"%s\",\"valid\":%s,\"ready\":%s,\"armed_us\":%lld,"
+                      "\"saver\":%s,"
                       "\"start_us\":%lld,\"end_us\":%lld,\"wifi_start_us\":%lld,\"wifi_end_us\":%lld,"
                       "\"off_us\":%lld,\"rest_us\":%lld,\"slept_us\":%lld,\"sleeps\":%lu}\n",
                       s_run.id, profiles[s_run.profile], s_run.valid ? "true" : "false",
                       idle_on_battery() ? "true" : "false", s_run.armed_us,
+                      s_run.saver ? "true" : "false",
                       a.at_us, b.at_us, s_run.wifi_start_us, s_run.wifi_end_us, b.off_us - a.off_us,
                       b.rest_us - a.rest_us, b.slept_us - a.slept_us, (unsigned long)(b.sleeps - a.sleeps));
 }
@@ -289,10 +300,12 @@ static void command(esp_tls_t *tls, const char *line)
         muse_power_t p = muse_state_power();
         muse_bench_printf("@bench {\"version\":\"%s\",\"sha\":\"%s\",\"trial\":%s,\"usb\":%s,"
                           "\"slot\":\"%s\",\"update_slot\":\"%s\",\"wifi_hold_s\":%u,"
+                          "\"wake_in_s\":%d,\"saver\":%s,"
                           "\"battery_pct\":%d,\"battery_mv\":%d,\"asleep\":%s,\"uptime_us\":%lld,"
                           "\"internal_free\":%u,\"psram_free\":%u,\"stack_free_min\":%u,\"dropped\":%u}\n",
                           app->version, sha, charm_trial() ? "true" : "false", p.usb ? "true" : "false",
                           running ? running->label : "", target ? target->label : "", hold_seconds(),
+                          muse_keep_wake_in_s(), muse_battery_saver() ? "true" : "false",
                           p.battery_pct, p.battery_mv, muse_state_asleep() ? "true" : "false", esp_timer_get_time(),
                           (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
                           (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT),
