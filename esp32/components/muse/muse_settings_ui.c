@@ -3988,8 +3988,8 @@ static lv_obj_t *progress_bar(lv_obj_t *list)
 #define ACTIVITY_REFRESH_US 2000000
 
 static EXT_RAM_BSS_ATTR struct {
-    lv_obj_t *cpu, *cpu_bar, *ram, *ram_bar, *psram, *psram_bar;
-    lv_obj_t *cores, *lowest, *largest, *app, *uptime;
+    lv_obj_t *cpu[2], *cpu_bar[2], *ram, *ram_bar, *psram, *psram_bar;
+    lv_obj_t *lowest, *largest, *app, *uptime;
     int64_t shown_us, cpu_at_us, busy_us[2];
 } s_act;
 
@@ -4013,11 +4013,10 @@ static void build_activity(lv_obj_t *tile)
 {
     lv_obj_t *list;
     s_activity = page(tile, "Activity Monitor", true, &list);
-    s_act.cpu = meter(list, "CPU", &s_act.cpu_bar);
+    s_act.cpu[0] = meter(list, "CPU 1", &s_act.cpu_bar[0]);
+    s_act.cpu[1] = meter(list, "CPU 2", &s_act.cpu_bar[1]);
     s_act.ram = meter(list, "RAM", &s_act.ram_bar);
     s_act.psram = meter(list, "PSRAM", &s_act.psram_bar);
-    s_act.cores = info_row(list, "CPU Cores");
-    set_text(s_act.cores, "-");
     s_act.lowest = info_row(list, "Lowest Free RAM");
     s_act.largest = info_row(list, "Largest Free Block");
     s_act.app = info_row(list, "Last App");
@@ -4028,40 +4027,34 @@ static void build_activity(lv_obj_t *tile)
 static void show_cpu(void)
 {
     int64_t at_us, busy_us[2];
-    if (!muse_battery_cpu_us(&at_us, busy_us)) {
+    if (!muse_battery_cpu_us(&at_us, busy_us) || at_us == s_act.cpu_at_us) {
         return;
     }
     int64_t span = at_us - s_act.cpu_at_us;
-    if (s_act.cpu_at_us && span > 0) {
-        int core[2];
-        for (int i = 0; i < 2; i++) {
-            core[i] = LV_CLAMP(0, (int)((busy_us[i] - s_act.busy_us[i]) * 100 / span), 100);
-        }
-        int both = (core[0] + core[1]) / 2;
-        char text[40];
-        snprintf(text, sizeof(text), "%d%%", both);
-        set_text(s_act.cpu, text);
-        lv_bar_set_value(s_act.cpu_bar, both, LV_ANIM_ON);
-        snprintf(text, sizeof(text), "%d%% and %d%%", core[0], core[1]);
-        set_text(s_act.cores, text);
+    for (int i = 0; s_act.cpu_at_us && i < 2; i++) {
+        int pct = LV_CLAMP(0, (int)((busy_us[i] - s_act.busy_us[i]) * 100 / span), 100);
+        char text[16];
+        snprintf(text, sizeof(text), "%d%%", pct);
+        set_text(s_act.cpu[i], text);
+        lv_bar_set_value(s_act.cpu_bar[i], pct, LV_ANIM_ON);
     }
     s_act.cpu_at_us = at_us;
     memcpy(s_act.busy_us, busy_us, sizeof(busy_us));
 }
 
-/* A heap: what's free, and a bar of what's used. */
+/* A heap: how much of it is used, in text and as the bar. */
 static void show_heap(lv_obj_t *value, lv_obj_t *bar, uint32_t caps)
 {
-    size_t free = heap_caps_get_free_size(caps), total = heap_caps_get_total_size(caps);
-    char text[24];
-    if (free < 1024 * 1024) {
-        snprintf(text, sizeof(text), "%u KB free", (unsigned)(free / 1024));
+    size_t total = heap_caps_get_total_size(caps), used = total - heap_caps_get_free_size(caps);
+    char text[32];
+    if (total < 1024 * 1024) {
+        snprintf(text, sizeof(text), "%u / %u KB", (unsigned)(used / 1024), (unsigned)(total / 1024));
     } else {
-        unsigned tenths = free / (1024 * 1024 / 10);
-        snprintf(text, sizeof(text), "%u.%u MB free", tenths / 10, tenths % 10);
+        unsigned u = used / (1024 * 1024 / 10), t = total / (1024 * 1024 / 10);   /* tenths of a MB */
+        snprintf(text, sizeof(text), "%u.%u / %u.%u MB", u / 10, u % 10, t / 10, t % 10);
     }
     set_text(value, text);
-    lv_bar_set_value(bar, 100 - (int)(free / (total / 100)), LV_ANIM_ON);
+    lv_bar_set_value(bar, (int)(used / (total / 100)), LV_ANIM_ON);
 }
 
 static void tick_activity(void)

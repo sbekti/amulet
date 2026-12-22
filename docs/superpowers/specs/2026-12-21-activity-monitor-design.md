@@ -32,19 +32,19 @@ shows CPU and memory for each process.
 
 **Activity** in the Apps menu, after the installed apps, opens it. The full name doesn't fit beside that menu's icon.
 
-Three meters, each a name, a value and Software Update's progress bar, then rows as in About.
+Four meters, each a name, a value and Software Update's progress bar, then rows as in About.
 
 | Item | Shows |
 |---|---|
-| CPU | Share of both cores' time spent busy since the last refresh; "-" until there are two readings |
-| RAM, PSRAM | The bar is the share in use. The text is what's free |
-| CPU Cores | The first core's share, then the second's |
+| CPU 1, CPU 2 | Share of each core's time spent busy since the last refresh; "-" until there are two readings |
+| RAM, PSRAM | Used and total, such as "236 / 297 KB". The bar fills as memory is used |
 | Lowest Free RAM | The least free since restart |
 | Largest Free Block | The largest single piece of RAM that could be allocated |
 | Last App | Its name and peak memory, or "None since restart" |
 | Uptime | Time since restart |
 
 - It refreshes every 2 seconds, and only while it shows.
+- The totals are what the firmware can allocate, so they are less than the chip's 512 KB and 8 MB.
 - A nearly full RAM bar is normal on this charm, so it has no warning colour.
 - Swipe back returns to the Apps menu. The 30 s idle close works as in Settings.
 
