@@ -25,7 +25,7 @@ enum mode { OFF, ON, ERASE, DRAIN, QUIESCED };
 static _Atomic enum mode s_mode;
 static atomic_bool s_save_failed;
 static pthread_mutex_t s_control = PTHREAD_MUTEX_INITIALIZER;
-static TaskHandle_t s_worker;
+static _Atomic(TaskHandle_t) s_worker;
 static char s_login[MICROLINK_AUTH_URL_MAX];
 
 static bool save(enum mode mode)
@@ -92,9 +92,10 @@ static void worker(void *arg)
     for (;;) {
         enum mode mode = s_mode;
         bool on = mode == ON;
+        bool online = on && wifi_mgr_is_connected();
         char url[MICROLINK_AUTH_URL_MAX] = {0};
         muse_tailnet_status_t status = { .status = on ? "Waiting for Wi-Fi" : "Off" };
-        if (stopping || !on || !wifi_mgr_is_connected() || !muse_bootguard_is_healthy()) {
+        if (stopping || !online || !muse_bootguard_is_healthy()) {
             if (client) {
                 status.status = "Disconnecting";
                 publish(&status, NULL);
@@ -117,7 +118,7 @@ static void worker(void *arg)
                 }
             }
             if (on && failed && !client) status.status = "Connection failed";
-            else if (on && !muse_bootguard_is_healthy()) status.status = "Starting";
+            else if (online && !muse_bootguard_is_healthy()) status.status = "Starting";
             if (!on) failed = false;
         } else if (failed) {
             status.status = "Connection failed";
@@ -154,9 +155,15 @@ static void worker(void *arg)
         }
         publish(&status, status.needs_login ? url : NULL);
         explicit_bzero(url, sizeof(url));
-        if (ulTaskNotifyTake(pdTRUE, client || (on && !failed) ? pdMS_TO_TICKS(1000) : portMAX_DELAY))
+        if (ulTaskNotifyTake(pdTRUE, client || (online && !failed) ? pdMS_TO_TICKS(1000) : portMAX_DELAY))
             failed = false;
     }
+}
+
+void muse_tailnet_wifi_changed(void)
+{
+    TaskHandle_t task = s_worker;
+    if (task && s_mode == ON) xTaskNotifyGive(task);
 }
 
 static void request(enum mode mode, bool restore)
@@ -169,9 +176,13 @@ static void request(enum mode mode, bool restore)
         publish(&(muse_tailnet_status_t){ .status = "Off" }, NULL);
         return;
     }
-    if (!s_worker && muse_task_create(worker, "tailnet", 6144, NULL, 4, &s_worker, tskNO_AFFINITY) != pdPASS) {
-        publish(&(muse_tailnet_status_t){ .status = "Low memory" }, NULL);
-        return;
+    if (!s_worker) {
+        TaskHandle_t task;
+        if (muse_task_create(worker, "tailnet", 6144, NULL, 4, &task, tskNO_AFFINITY) != pdPASS) {
+            publish(&(muse_tailnet_status_t){ .status = "Low memory" }, NULL);
+            return;
+        }
+        s_worker = task;
     }
     xTaskNotifyGive(s_worker);
 }

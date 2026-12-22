@@ -12,6 +12,7 @@ typedef struct {
 } muse_tailnet_status_t;
 
 void muse_tailnet_init(void);
+void muse_tailnet_wifi_changed(void);
 void muse_tailnet_enable(bool enabled);
 bool muse_tailnet_quiesce(void);
 void muse_tailnet_resume_off(void);

@@ -15,7 +15,8 @@
 #define portMAX_DELAY (-1)
 #define pdPASS 1
 #define muse_task_create(fn, name, bytes, arg, prio, handle, core) (*(handle) = 1)
-#define xTaskNotifyGive(task) ((void)(task))
+static unsigned notifications;
+#define xTaskNotifyGive(task) (assert(task), notifications++)
 #define vTaskDelay(ticks) ((void)0)
 #define ulTaskNotifyTake(clear, ticks) advance(ticks)
 #define strlcpy(dst, src, len) snprintf(dst, len, "%s", src)
@@ -59,8 +60,8 @@ static int advance(int ticks)
     muse_tailnet_status_t status;
     muse_tailnet_status(&status);
     switch (++step) {
-    case 1: assert(!starts); healthy = true; break;
-    case 2: assert(!starts); wifi = true; break;
+    case 1: assert(!starts && ticks == portMAX_DELAY); wifi = true; muse_tailnet_wifi_changed(); break;
+    case 2: assert(!starts && notifications == 2 && ticks == 1000); healthy = true; break;
     case 3: assert(starts == 1); break;
     case 4:
         assert(status.needs_login);
@@ -73,7 +74,7 @@ static int advance(int ticks)
         break;
     case 6: assert(!status.needs_login); state = ML_STATE_CONNECTED; break;
     case 7: assert(status.ip == 42); wifi = false; break;
-    case 8: assert(!live && saved == ON); wifi = true; break;
+    case 8: assert(!live && saved == ON && ticks == portMAX_DELAY); wifi = true; muse_tailnet_wifi_changed(); break;
     case 9: assert(starts == 2); muse_tailnet_enable(false); break;
     case 10:
         assert(!live && !resets && saved == OFF && ticks == portMAX_DELAY);

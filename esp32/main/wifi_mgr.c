@@ -15,6 +15,9 @@
  */
 
 #include "wifi_mgr.h"
+#if CONFIG_MUSE_CHARM_TAILNET
+#include "muse_tailnet.h"
+#endif
 #include "wifi_known.h"
 #include "network_proxy_tls.h"
 
@@ -23,7 +26,6 @@
 #include <stdatomic.h>
 
 #include "esp_wifi.h"
-#include "esp_attr.h"
 #include "esp_event.h"
 #include "esp_netif.h"
 #include "esp_log.h"
@@ -120,6 +122,7 @@ static SemaphoreHandle_t s_sta_cfg_mutex;
 #define RECONNECT_BACKOFF_MAX_MS 60000
 
 #if CONFIG_MUSE_CHARM_OTA && CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY
+#include "esp_attr.h"
 #define SCAN_BSS EXT_RAM_BSS_ATTR
 #else
 #define SCAN_BSS
@@ -570,6 +573,9 @@ static void event_handler(void *arg, esp_event_base_t base,
         }
 
         xEventGroupClearBits(s_events, BIT_CONNECTED | BIT_GOT_IP);
+#if CONFIG_MUSE_CHARM_TAILNET
+        muse_tailnet_wifi_changed();
+#endif
         atomic_store(&s_sta_idle, true);
         const wifi_event_sta_disconnected_t *event =
             (const wifi_event_sta_disconnected_t *)data;
@@ -620,6 +626,9 @@ static void event_handler(void *arg, esp_event_base_t base,
         s_keep_connected = true;
         s_reconnect_backoff_ms = RECONNECT_BACKOFF_MIN_MS;  // reset on success
         xEventGroupSetBits(s_events, BIT_CONNECTED | BIT_GOT_IP);
+#if CONFIG_MUSE_CHARM_TAILNET
+        muse_tailnet_wifi_changed();
+#endif
     }
 }
 
