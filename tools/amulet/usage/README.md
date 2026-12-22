@@ -27,9 +27,18 @@ moving either tool.
   that `usage.py` doesn't know counts as no reading, never as 0%.
 - **Codex:** `account/rateLimits/read` of the [Codex app-server](https://developers.openai.com/codex/app-server/).
 - **Working:** a session's log on this computer changed in the last 90 seconds.
+- **Waiting for you:** optional, below.
 
 The tools run only when the charm asks, at most every 5 minutes and once after a reset. After a failure the wait doubles
 from 1 minute up to 30, and the last reading stays with its time.
+
+## When a session waits for you
+
+`tools/amulet/amulet usage hooks` prints what to add to the settings of
+[Claude Code](https://code.claude.com/docs/en/hooks) and [Codex](https://developers.openai.com/codex/hooks). Each hook
+tells the service that a session asks something, or that you haven't answered for a minute after its turn. The wait ends
+when the session goes on, or after 10 minutes. The service takes hooks from this computer only and keeps nothing but the
+session's log path and the time.
 
 ## The answer
 
@@ -45,7 +54,7 @@ Each account's line has:
 
 1. its state: 0 read, 1 signed out, 2 not read yet
 2. when it was read
-3. 1 while a session works
+3. what its sessions do: 0 nothing, 1 work, 2 wait for you
 4. the 5-hour limit: percent used and when it resets
 5. the weekly limit: percent used and when it resets
 

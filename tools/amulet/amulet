@@ -17,7 +17,7 @@
 #   amulet apps [--serve]              the App Store's list and apps, to build/apps/; --serve offers
 #                                  them to the charm's Custom Update Server over HTTP
 #   amulet shell [ARGS...]             a shell (bash ARGS) in the container
-#   amulet usage install ADDRESS | status | uninstall   this computer's service for Clawdmeter
+#   amulet usage install ADDRESS | status | hooks | uninstall   this computer's service for Clawdmeter
 #                                  (usage/README.md)
 #
 #   amulet setup                       the Python environments, here and on the bench host

@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+import json
 import os
 from pathlib import Path
 import tempfile
@@ -55,7 +56,7 @@ class Claude(unittest.TestCase):
             self.assertEqual(self.windows(text)[SESSION], (0, 0))
 
     def test_signed_out_or_without_a_subscription(self):
-        for text in ("Invalid API key · Please run /login", "Estimated cost:        $0.0000\nTotal duration (API):  0s"):
+        for text in ("Invalid API key · Please run /login", "Estimated cost:        $0.0000\nTotal duration:  0s"):
             with self.assertRaises(usage.SignedOut):
                 self.windows(text)
 
@@ -130,13 +131,53 @@ class Service(unittest.TestCase):
         self.assertTrue(self.provider.working(NOW + usage.WORKING_S - 1))
         self.assertFalse(self.provider.working(NOW + usage.WORKING_S + 1))
 
-    def test_the_charm_gets_numbers_once_it_has_asked(self):
-        self.replies.append({SESSION: (37, NOW), WEEK: (42, NOW + 1)})
+    def test_a_session_waits_until_its_log_goes_on(self):
+        log = self.logs / "session.jsonl"
+
+        def write(when):
+            log.touch()
+            os.utime(log, (when, when))
+        write(NOW)
+        self.provider.hook({"hook_event_name": "Notification", "transcript_path": str(log)}, NOW)
+        write(NOW + 1)   # the question itself
+        self.assertEqual(self.provider.line(NOW + 2).split()[2], "2")
+        write(NOW + 30)
+        self.assertEqual(self.provider.line(NOW + 31).split()[2], "1")
+
+        self.provider.hook({"hook_event_name": "Stop", "transcript_path": str(log)}, NOW + 40)
+        self.assertFalse(self.provider.waiting(NOW + 41))
+        self.assertTrue(self.provider.waiting(NOW + 101))
+        self.assertFalse(self.provider.waiting(NOW + 101 + usage.WAITING_MAX_S))
+        self.assertEqual(self.provider.waits, {})
+        self.provider.hook({"hook_event_name": "Stop", "transcript_path": None}, NOW)
+        self.assertEqual(self.provider.waits, {})
+
+    def serve(self):
         server = usage.Server(("127.0.0.1", 0), [self.provider])
         self.addCleanup(server.server_close)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         self.addCleanup(server.shutdown)
-        url = f"http://127.0.0.1:{server.server_port}/"
+        return f"http://127.0.0.1:{server.server_port}/"
+
+    def test_hooks_reach_the_service(self):
+        url = self.serve()
+
+        def post(path, body):
+            try:
+                with urlopen(url + path, body) as reply:
+                    return reply.status
+            except HTTPError as error:
+                error.close()
+                return error.code
+        event = json.dumps({"hook_event_name": "PermissionRequest", "transcript_path": "/none"}).encode()
+        self.assertEqual(post("test", event), 204)
+        self.assertTrue(self.provider.waiting(time.time()))
+        self.assertEqual([post("other", event), post("test", b"{"), post("test", b"[]"), post("test", b"")],
+                         [404, 400, 400, 404])
+
+    def test_the_charm_gets_numbers_once_it_has_asked(self):
+        self.replies.append({SESSION: (37, NOW), WEEK: (42, NOW + 1)})
+        url = self.serve()
 
         def ask():
             with urlopen(url + "usage") as reply:

@@ -11,15 +11,16 @@
 #define MANIFEST(json) GADGET_MANIFEST(json)   /* with APP_ID in place */
 MANIFEST("{\"api\":\"1.7\",\"name\":\"" APP_ID "\",\"title\":\"Clawdmeter\",\"icon\":\"chart\",\"color\":\"orange\","
          "\"description\":\"See your Claude and Codex usage limits.\","
-         "\"requires\":[\"usage\"],\"uses\":[\"battery\"]}");
+         "\"requires\":[\"usage\"],\"uses\":[\"battery\",\"speaker\"]}");
 
 enum { CLAUDE, CODEX, ACCOUNTS };
 enum { SESSION, WEEK, PERIODS };
 enum { READ, SIGNED_OUT, UNREAD };
+enum { QUIET, WORKS, WAITS };
 enum { TICK = 1 };
 /* Why there are no numbers, or no new ones. */
-enum { NOTHING, CONNECT, NO_WIFI, NO_ANSWER, WAITING, SIGN_IN };
-enum { ASK_MS = 20000, ASK_DIM_MS = 60000, ASK_SOON_MS = 3000, OLD_S = 900 };
+enum { NOTHING, CONNECT, NO_WIFI, NO_ANSWER, STARTING, SIGN_IN };
+enum { ASK_MS = 5000, OLD_S = 900 };
 enum { GREEN = 0x97b975, AMBER = 0xffbb66, RED = 0xff8376, DIM = 0x6e6a80 };
 enum { INSET = 10 };
 
@@ -28,7 +29,7 @@ typedef struct {
     int used, reset;   /* percent, or -1 without this limit; Unix seconds, or 0 before the period starts */
 } period_t;
 typedef struct {
-    int state, observed, working;
+    int state, observed, sessions;
     period_t periods[PERIODS];
 } account_t;
 typedef struct {
@@ -43,8 +44,8 @@ static const struct {
 } reasons[] = {
     [CONNECT] = {"Connect your computer", "Run amulet usage install there, then enter its address."},
     [NO_WIFI] = {"No Wi-Fi", "Turn it on in Settings."},
-    [NO_ANSWER] = {"Can't reach your computer", "Is it on, and is the address right?"},
-    [WAITING] = {"Getting your limits...", ""},
+    [NO_ANSWER] = {"Can't reach your computer", "Is it on? Is the address right?"},
+    [STARTING] = {"Getting your limits...", ""},
     [SIGN_IN] = {"Signed out", "Sign in again on your computer."},
 };
 static const int lengths[PERIODS] = {300 * 60, 10080 * 60};
@@ -55,10 +56,10 @@ static usage_t usage = {.accounts = {{.state = UNREAD}, {.state = UNREAD}}};
 static char answer[1024];
 static int problem;   /* why the last answer didn't come */
 static int reading, next_ms, got_ms, failures;
-static int shown, saved, loading, switched, dim, minute;
+static int shown, saved, loading, switched, dark, dim, minute;
 static int device, battery;
 
-static int greet, clock_label, dots[ACCOUNTS];
+static int greet, clock_label, alert, alert_label, dots[ACCOUNTS];
 static charm_action_t name;
 static struct meter {
     int card, percent, period, note, pace, track, fill, mark;
@@ -116,11 +117,14 @@ static int passed_of(period_t p, int length)
 
 static int too_fast(period_t p, int length) { return left_of(p) && used_of(p) > passed_of(p, length) + 10; }
 
+/* One lost answer is nothing to show. */
+static int lost(void) { return failures > 1; }
+
 static void ask(void)
 {
     reading = file_read("/usage", 0, answer, sizeof(answer));
     if (reading < 0) reading = 0;
-    next_ms = sys_millis() + ASK_SOON_MS;
+    next_ms = sys_millis() + ASK_MS;
 }
 
 static int parse(int size, usage_t *out)
@@ -153,8 +157,7 @@ static void answered(int size)
         failures++;
         problem = size == ERR_NOT_FOUND ? CONNECT : size == ERR_OFFLINE ? NO_WIFI : NO_ANSWER;
     }
-    int waiting = problem || usage.accounts[CLAUDE].state == UNREAD || usage.accounts[CODEX].state == UNREAD;
-    next_ms = sys_millis() + (waiting ? ASK_SOON_MS : dim ? ASK_DIM_MS : ASK_MS);
+    next_ms = sys_millis() + ASK_MS;
 }
 
 /* ---- The screen ---- */
@@ -243,7 +246,7 @@ static void draw_meter(struct meter *m, period_t p, int length, const char *old)
 
 static int missing(const account_t *a)
 {
-    return a->state == READ ? NOTHING : problem ? problem : a->state == SIGNED_OUT ? SIGN_IN : WAITING;
+    return a->state == READ ? NOTHING : problem ? problem : a->state == SIGNED_OUT ? SIGN_IN : STARTING;
 }
 
 static void draw(void)
@@ -262,6 +265,12 @@ static void draw(void)
     *end = 0;
     ui_set_text(clock_label, P_TEXT, line);
     ui_set(clock_label, P_TEXT_COLOR, dim ? DIM : MUSE_CHARM_ON_SURFACE);
+    int waits = a->sessions == WAITS && !lost();
+    ui_set(clock_label, P_HIDDEN, waits);
+    ui_set(alert, P_HIDDEN, !waits);
+    ui_set(alert, P_BG_OPA, dim ? 0 : 255);
+    ui_set(alert, P_BG_COLOR, accents[shown]);
+    ui_set(alert_label, P_TEXT_COLOR, dim ? DIM : MUSE_CHARM_BACKGROUND);
 
     ui_set_text(name.label, P_TEXT, names[shown]);
     ui_set(name.label, P_TEXT_COLOR, dim ? DIM : accents[shown]);
@@ -271,10 +280,10 @@ static void draw(void)
     }
 
     const char *old = 0;
-    if (failures > 1) {
+    if (lost()) {
         old = reasons[problem].title;
     } else if (now() - a->observed > OLD_S) {
-        add(add_number(add(line, "Updated "), (now() - a->observed) / 60), " min ago");
+        add(add_span(add(line, "Updated "), now() - a->observed), " ago");
         old = line;
     }
     int alone = a->periods[SESSION].used < 0 || a->periods[WEEK].used < 0;
@@ -304,30 +313,55 @@ static void draw(void)
 static int mood_of(const account_t *a)
 {
     int fast = 0, used_up = 0;
-    if (a->state != READ || failures > 1) return IDLE;
+    if (a->state != READ || lost()) return IDLE;
     for (int i = 0; i < PERIODS; i++) {
         fast |= too_fast(a->periods[i], lengths[i]);
         used_up |= used_of(a->periods[i]) >= 100;
     }
-    return a->working == 2 ? NEEDED : used_up ? USED_UP : !a->working ? IDLE : fast ? FAST : WORKING;
+    return a->sessions == WAITS ? NEEDED : used_up ? USED_UP : a->sessions == QUIET ? IDLE : fast ? FAST : WORKING;
 }
 
 /* ---- What happens ---- */
 
-static void switch_account(void)
+static void show_account(int account)
 {
-    shown = !shown;
+    shown = account;
     switched = 1;
-    character_mood(mood_of(&usage.accounts[shown]));
-    state_local_save(&shown, sizeof(shown));
-    character_show(shown);
+    character_show(shown, mood_of(&usage.accounts[shown]));
+    draw();
+}
+
+/* A new answer came. A session that starts to wait for you comes on the screen, lights it, and chimes once. */
+static void update(int size)
+{
+    static const charm_note_t CHIME[] = {{784, 160}, {1047, 420}};
+    const usage_t was = usage;
+    answered(size);
+    for (int k = 0; k < ACCOUNTS; k++) {
+        int i = (shown + k) % ACCOUNTS;   /* the one on the screen first */
+        if (usage.accounts[i].sessions != WAITS || was.accounts[i].sessions == WAITS) continue;
+        if (was.now) {   /* not one from before the app opened */
+            sys_ambient(0);   /* until the next tick() */
+            charm_play(CHIME, 2);
+        }
+        if (i != shown) show_account(i);
+        break;
+    }
+    const account_t *a = &usage.accounts[shown];
+    period_t before = was.accounts[shown].periods[SESSION], after = a->periods[SESSION];
+    character_mood(mood_of(a));
+    if (a->state == READ && before.reset && after.reset != before.reset && after.used < before.used) {
+        character_act(HAPPY);
+    }
     draw();
 }
 
 static void tick(void)
 {
+    if (dark) return;
     gadget_reading_t power;
-    sys_ambient(battery > 0 && dev_read(battery, &power, sizeof(power)) > DEV_BATTERY_USB && power.v[DEV_BATTERY_USB] > 0);
+    int known = battery > 0 ? dev_read(battery, &power, sizeof(power)) : 0;
+    sys_ambient(known > DEV_BATTERY_USB && power.v[DEV_BATTERY_USB] > 0);
     if (!reading && (int)((uint32_t)sys_millis() - (uint32_t)next_ms) >= 0) ask();
     if (usage.now && now() / 60 != minute) {
         draw();
@@ -347,6 +381,10 @@ GADGET_EXPORT(on_start) void on_start(void)
     ui_on(greet, UI_CLICKED);
     clock_label = charm_label(UI_ROOT, FONT_48, 0);
     ui_align(clock_label, ALIGN_CENTER, charm_px(60), charm_px(-98));
+    alert = part(UI_ROOT, 96, 30, 15, 0);
+    ui_align(alert, ALIGN_CENTER, charm_px(60), charm_px(-96));
+    alert_label = charm_label(alert, FONT_BODY, 0);
+    ui_set_text(alert_label, P_TEXT, "Needs you");
     name = charm_action(60, -63, 100, 0);
     ui_set(name.button, P_BG_OPA, 0);
     ui_style(name.button, STATE_PRESSED, P_BG_OPA, 255);
@@ -367,7 +405,7 @@ GADGET_EXPORT(on_start) void on_start(void)
     loading = state_local_load(&saved, sizeof(saved));
     ask();
     sys_timer(TICK, 1000, 1);
-    character_show(shown);
+    character_show(shown, IDLE);
     draw();
 }
 
@@ -379,7 +417,8 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
         sys_exit();
     } else if (button == BUTTON_PRIMARY || (tapped && tapped == name.button) ||
                (type == EV_GESTURE && (a == GESTURE_UP || a == GESTURE_DOWN))) {
-        switch_account();
+        show_account(!shown);
+        state_local_save(&shown, sizeof(shown));
     } else if (tapped && (tapped == change.button || tapped == enter.button)) {
         dev_call(device, 0, 0, 0, "");
     } else if (tapped && tapped == retry.button) {
@@ -393,18 +432,13 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
         if (a == FRAME) character_frame();
         else tick();
     } else if (type == EV_DONE && a == reading) {
-        period_t before = usage.accounts[shown].periods[SESSION];
-        answered(b);
-        character_mood(mood_of(&usage.accounts[shown]));
-        if (usage.accounts[shown].periods[SESSION].used < before.used) character_act(HAPPY);
-        draw();
+        update(b);
     } else if (type == EV_DONE && a == loading && b == sizeof(saved) && saved == CODEX && !switched) {
-        shown = saved;
-        character_show(shown);
-        draw();
+        show_account(saved);
     } else if (type == EV_SCREEN) {
+        dark = a == 0;
         dim = a == 2;
-        character_dim(dim);
+        character_screen(a);
         if (a == 1) next_ms = sys_millis();
         draw();
     }

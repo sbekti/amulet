@@ -46,8 +46,8 @@ MUSIC_SCENES = {
 }
 CLAWDMETER_SCENES = {
     "clawdmeter": "25%", "clawdmeter-codex": "Used up", "clawdmeter-new": "Not started yet",
-    "clawdmeter-week": "12%", "clawdmeter-old": "Updated 25 min ago", "clawdmeter-dim": "40%",
-    "clawdmeter-connect": "Enter Address", "clawdmeter-unreachable": "Try Again",
+    "clawdmeter-week": "12%", "clawdmeter-old": "Updated 25m ago", "clawdmeter-dim": "40%",
+    "clawdmeter-waits": "Needs you", "clawdmeter-connect": "Enter Address", "clawdmeter-unreachable": "Try Again",
 }
 SCENES |= APPS_SCENES | TIME_SCENES | MUSIC_SCENES | CLAWDMETER_SCENES
 

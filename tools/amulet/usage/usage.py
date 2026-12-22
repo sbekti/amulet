@@ -22,6 +22,10 @@ POLL_S = 300
 RETRY_MAX_S = 1800
 REPLY_S = 30
 WORKING_S = 90               # since the last line of a session's log
+IDLE_S = 60                  # after a finished turn, before it counts as waiting (as Claude Code's idle_prompt)
+SETTLE_S = 5                 # a log's last line can follow the hook
+WAITING_MAX_S = 600          # then the session was probably closed
+HOOK_MAX_BYTES = 1 << 20
 
 NAME = "amulet-usage"
 COPY = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")) / "amulet/usage/usage.py"
@@ -111,6 +115,13 @@ def read_codex():
     return codex_windows(reply["result"], time.time())
 
 
+def written(log):
+    try:
+        return log.stat().st_mtime
+    except OSError:   # not there, or removed since it was listed
+        return 0
+
+
 class Provider:
     """One account: its last reading, and when to take the next."""
 
@@ -118,6 +129,7 @@ class Provider:
         self.name, self.read, self.logs = name, read, logs
         self.state, self.observed, self.windows = UNREAD, 0, {}
         self.next, self.failures = 0, 0
+        self.waits = {}   # a session's log, and when its hook ran and its waiting starts
 
     def due(self, now):
         reset = any(self.observed < at <= now for _, at in self.windows.values())
@@ -136,16 +148,23 @@ class Provider:
         self.observed = int(time.time())
         self.next, self.failures = self.observed + POLL_S, 0
 
+    def hook(self, event, now):
+        """A session asks something or has finished its turn."""
+        if log := event.get("transcript_path"):
+            self.waits[Path(log)] = now, now + (IDLE_S if event.get("hook_event_name") == "Stop" else 0)
+
+    def waiting(self, now):
+        """Whether a session waits: until its log goes on, which needs no second hook."""
+        for log, (asked, start) in list(self.waits.items()):
+            if now > start + WAITING_MAX_S or written(log) > asked + SETTLE_S:
+                self.waits.pop(log, None)
+        return any(start <= now for _, start in list(self.waits.values()))
+
     def working(self, now):
-        def written(path):
-            try:
-                return path.stat().st_mtime
-            except OSError:   # removed since it was listed
-                return 0
         return any(now - written(log) < WORKING_S for log in self.logs.rglob("*.jsonl"))
 
     def line(self, now):
-        numbers = [self.state, self.observed, int(self.working(now))]
+        numbers = [self.state, self.observed, 2 if self.waiting(now) else int(self.working(now))]
         for minutes in (SESSION, WEEK):
             numbers += self.windows.get(minutes, (-1, 0))
         return " ".join(map(str, numbers))
@@ -191,6 +210,21 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def do_POST(self):
+        """A hook of Claude Code or Codex, from this computer only."""
+        provider = next((p for p in self.server.providers if self.path == f"/{p.name.lower()}"), None)
+        length = int(self.headers.get("Content-Length") or 0)
+        if not provider or self.client_address[0] != self.server.server_address[0] or not 0 < length <= HOOK_MAX_BYTES:
+            self.send_error(404)
+            return
+        try:
+            provider.hook(json.loads(self.rfile.read(length)), time.time())
+        except (ValueError, AttributeError, TypeError):
+            self.send_error(400)
+            return
+        self.send_response(204)
+        self.end_headers()
+
 
 def serve(address):
     claude = Path(os.environ.get("CLAUDE_CONFIG_DIR", Path.home() / ".claude"))
@@ -216,8 +250,14 @@ def listening(address):
     sys.exit(f"{address} isn't an address of this computer.")
 
 
+def installed_address():
+    if not UNIT.exists():
+        sys.exit("Not installed.")
+    return UNIT.read_text().split(" serve ")[1].split()[0]
+
+
 def answer(tries=1):
-    address = UNIT.read_text().split(" serve ")[1].split()[0]
+    address = installed_address()
     for left in reversed(range(tries)):
         try:
             with urlopen(f"http://{address}:{PORT}/usage", timeout=5) as reply:
@@ -258,9 +298,23 @@ WantedBy=default.target
     print(f"On the charm, enter http://{address}:{PORT}")
 
 
+def hooks():
+    """What to add to both tools' settings for the charm to say when a session waits for you."""
+    address = installed_address()
+
+    def run(name, matcher=None):
+        command = f"curl -s -m 2 --data-binary @- http://{address}:{PORT}/{name} || true"
+        return [{**({"matcher": matcher} if matcher else {}), "hooks": [{"type": "command", "command": command}]}]
+    claude = {"Notification": run("claude", "permission_prompt|idle_prompt|elicitation_dialog"),
+              "PreToolUse": run("claude", "AskUserQuestion")}
+    codex = {"PermissionRequest": run("codex"), "Stop": run("codex")}
+    for file, found in (("~/.claude/settings.json", claude), ("~/.codex/hooks.json", codex)):
+        print(f"{file}:\n{json.dumps({'hooks': found}, indent=2)}\n")
+    print("Codex asks you to trust its hooks the next time it starts.")
+
+
 def status():
-    if not UNIT.exists():
-        sys.exit("Not installed.")
+    installed_address()
     systemctl("--no-pager", "--lines=5", "status", NAME)
     print(f"\n{answer()}", end="")
 
@@ -276,7 +330,7 @@ def main():
     logging.basicConfig(format="%(message)s")
     parser = argparse.ArgumentParser(prog="amulet usage", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    for run in (install, status, uninstall, serve):
+    for run in (install, status, hooks, uninstall, serve):
         command = commands.add_parser(run.__name__)
         command.set_defaults(run=run)
         if run in (install, serve):

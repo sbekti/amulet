@@ -21,6 +21,7 @@ int32_t ui_align(int32_t o, int32_t a, int32_t x, int32_t y) { return 0; }
 int32_t sys_info(int32_t k) { return 480; }
 int32_t sys_millis(void) { return 0; }
 int32_t sys_timer(int32_t id, int32_t ms, int32_t r) { return 0; }
+int32_t sys_timer_stop(int32_t id) { return 0; }
 int32_t cv_fill(int32_t c, int32_t color) { return 0; }
 int32_t cv_rect(int32_t c, int32_t x, int32_t y, int32_t w, int32_t h, int32_t r, int32_t color) { return 0; }
 void image_set_scale(int32_t o, int32_t s) {}

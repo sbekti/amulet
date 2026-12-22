@@ -35,8 +35,9 @@ static void stage_size(int height, int scale)
 
 #ifndef ART
 
-static void character_show(int account)
+static void character_show(int account, int use)
 {
+    (void)use;
     static const signed char parts[][4] = {
         {18, 5, 19, 13}, {14, 10, 27, 5}, {20, 2, 4, 3}, {31, 2, 4, 3},
         {20, 18, 3, 4}, {25, 18, 3, 4}, {30, 18, 3, 4}, {34, 18, 3, 4},
@@ -51,7 +52,7 @@ static void character_show(int account)
 }
 static void character_mood(int use) { (void)use; }
 static void character_act(int use) { (void)use; }
-static void character_dim(int on) { ui_set(stage, P_OPA, on ? 100 : 255); }
+static void character_screen(int state) { ui_set(stage, P_OPA, state == 2 ? 100 : 255); }
 static void character_walk(void) {}
 static void character_frame(void) {}
 
@@ -67,7 +68,7 @@ struct scene {
 
 enum { ROUND_MS = 12000, REST_MS = 4000 };
 
-static int character, mood, last_scene = -1;
+static int character, mood, last_scene;
 static const struct scene *playing;
 static int frame, started_ms, resting, dimmed, walked, left;
 
@@ -191,24 +192,24 @@ static void draw_frame(void)
 
 static void wait_frame(int ms) { sys_timer(FRAME, ms, 0); }
 
-/* One of the scenes for this, another than last time if there is one. False without any. */
+/* The next scene for this, in turn. False without any. */
 static int play(int use)
 {
-    int found = -1, count = 0;
-    unsigned chance = (unsigned)sys_millis() / 7;
-    for (int i = 0; i < (int)(sizeof(scenes) / sizeof(scenes[0])); i++) {
-        if (scenes[i].account != character || scenes[i].use != use || (i == last_scene && found >= 0)) continue;
-        if (found == last_scene || chance % (unsigned)++count == 0) found = i;
-    }
-    if (found < 0) return 0;
-    if (playing != &scenes[found]) unpack(scenes[found].packed);
-    playing = &scenes[found];
-    last_scene = found;
-    frame = resting = 0;
-    started_ms = sys_millis();
-    draw_frame();
-    wait_frame(playing->steps[1] * 10);
-    return 1;
+    const int count = sizeof(scenes) / sizeof(scenes[0]);
+    int next = last_scene;
+    do {
+        next = (next + 1) % count;
+        if (scenes[next].account != character || scenes[next].use != use) continue;
+        if (playing != &scenes[next]) unpack(scenes[next].packed);
+        playing = &scenes[next];
+        last_scene = next;
+        frame = resting = 0;
+        started_ms = sys_millis();
+        draw_frame();
+        wait_frame(playing->steps[1] * 10);
+        return 1;
+    } while (next != last_scene);
+    return 0;
 }
 
 /* Every scene's first picture is the character standing. */
@@ -254,9 +255,10 @@ static void character_mood(int use)
     if (resting && was != use && !dimmed) character_frame();
 }
 
-static void character_show(int account)
+static void character_show(int account, int use)
 {
     character = account;
+    mood = use;
     stage_size(account == CLAUDE ? 37 : 48, account == CLAUDE ? 4 : 3);
     if (!play(HELLO)) rest();
 }
@@ -268,18 +270,19 @@ static void character_walk(void)
     if (!play(WALK)) play(FAST);
 }
 
-static void character_dim(int on)
+/* As EV_SCREEN says: 0 off, 1 lit, 2 dim. */
+static void character_screen(int state)
 {
-    if (on == dimmed) return;
-    dimmed = on;
-    ui_set(stage, P_OPA, on ? 100 : 255);
-    if (on) {
+    sys_timer_stop(FRAME);
+    dimmed = state == 2;
+    ui_set(stage, P_OPA, dimmed ? 100 : 255);
+    if (dimmed) {
         character_walk();
-        return;
+    } else if (state) {
+        walked = left = 0;
+        ui_align(stage, ALIGN_CENTER, charm_px(STAGE_X), charm_px(STAGE_Y));
+        if (!play(mood)) play(IDLE);
     }
-    walked = left = 0;
-    ui_align(stage, ALIGN_CENTER, charm_px(STAGE_X), charm_px(STAGE_Y));
-    if (!play(mood)) play(IDLE);
 }
 
 #endif

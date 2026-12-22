@@ -124,6 +124,7 @@ int32_t sys_timer(int32_t id, int32_t ms, int32_t repeat)
     s_once[id] = repeat ? 0 : s_now + (uint32_t)ms;
     return 0;
 }
+int32_t sys_timer_stop(int32_t id) { s_timers[id] = 0; s_once[id] = 0; return 0; }
 void sys_exit(void) { s_exited = true; }
 int32_t ui_create(int32_t type, int32_t parent) { return gadget_ui_create(NULL, type, parent); }
 int32_t ui_clean(int32_t obj) { return gadget_ui_clean(NULL, obj); }
