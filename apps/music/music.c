@@ -10,7 +10,7 @@ enum { PLAY, PAUSE, SEEK, SHOW_VOLUME, OPEN, SKIP, SHUFFLE, REPEAT };
 enum { REPEAT_OFF, REPEAT_FOLDER, REPEAT_SONG };
 enum { MESSAGE, LIST, PLAYER, BARS };
 enum { FOLDER = 1, NAME = 2 };   /* what to read */
-enum { MAX_ROWS = 100, MAX_OBJECTS = 240, NAMES = 32768, STEPS = 1000, TICK = 1, TWICE_MS = 400, BAR_COUNT = 19, BAR_ROWS = 28, BARS_FPS = 20 };
+enum { MAX_ROWS = 100, MAX_OBJECTS = 240, NAMES = 32768, STEPS = 1000, TICK = 1, TWICE_MS = 400, BAR_COUNT = 19, BAR_ROWS = 20, BARS_FPS = 20 };
 
 static int32_t music;
 static gadget_reading_t now;
@@ -31,14 +31,17 @@ static int list, marked, mark;
 static charm_action_t rows[MAX_ROWS], current;
 static int title, place, cover;
 static charm_seek_t seek;
-/* The analyser: charts on top of each other, from the back: the peaks, the black under them, the bars in three tones, and
- * black lines that cut them all into segments. That is one area to redraw, not one for each bar. */
-enum { PEAKS, GAPS, HIGH, MIDDLE, LOW, LINES };
+/* The analyser: charts on top of each other, from the back: the peaks, the black under them, the bars in three tones, then
+ * black lines that cut them into segments. So one area is redrawn, not one for each bar. Each shape costs time as well:
+ * a chart leaves out the bars that wouldn't show. */
+enum { PEAKS, GAPS, HIGH, MIDDLE, LOW, CHARTS, NO_BAR = 0x7fffffff };
 static struct {
     int chart, series, values[BAR_COUNT];
-} layers[LINES];
+} charts[CHARTS];
 static struct {
-    unsigned char now[BAR_COUNT];   /* what the sound has, 0 to 100 */
+    unsigned char now[BAR_COUNT];   /* how loud the sound is, 0 to 255 */
+    float loudest;                  /* of late: a quiet song fills the screen too */
+    /* On screen, 0 to 100. */
     float level[BAR_COUNT], peak[BAR_COUNT], speed[BAR_COUNT];
 } bars;
 
@@ -135,12 +138,6 @@ static void mark_song(void)
     charm_row_indent(rows[marked - 1], 44);
     ui_set_parent(mark, rows[marked - 1].button);
     ui_align(mark, ALIGN_LEFT_MID, charm_px(14), 0);
-}
-
-static void show_cover(int shown)
-{
-    if (shown) ui_animate(cover, P_IMAGE_OPA, 255, 300, EASE_OUT);
-    else ui_animate_stop(cover, P_IMAGE_OPA), ui_set(cover, P_IMAGE_OPA, 0);
 }
 
 static void show_title(void)
@@ -279,22 +276,27 @@ static void draw_bars(void)
 {
     for (int i = 0; i < BAR_COUNT; i++) {
         int level = (int)(bars.level[i] * BAR_ROWS / 100), peak = (int)(bars.peak[i] * BAR_ROWS / 100);
-        layers[PEAKS].values[i] = peak;
-        layers[GAPS].values[i] = peak ? peak - 1 : 0;
-        layers[HIGH].values[i] = level;
-        layers[MIDDLE].values[i] = level < BAR_ROWS * 3 / 4 ? level : BAR_ROWS * 3 / 4;
-        layers[LOW].values[i] = level < BAR_ROWS / 2 ? level : BAR_ROWS / 2;
+        charts[LOW].values[i] = !level ? NO_BAR : level < BAR_ROWS / 2 ? level : BAR_ROWS / 2;
+        charts[MIDDLE].values[i] = level <= BAR_ROWS / 2 ? NO_BAR : level < BAR_ROWS * 3 / 4 ? level : BAR_ROWS * 3 / 4;
+        charts[HIGH].values[i] = level > BAR_ROWS * 3 / 4 ? level : NO_BAR;
+        charts[PEAKS].values[i] = peak > level ? peak : NO_BAR;
+        charts[GAPS].values[i] = peak > level + 1 ? peak - 1 : NO_BAR;
     }
-    for (int i = 0; i < LINES; i++) ui_chart_set(layers[i].chart, layers[i].series, layers[i].values, sizeof layers[i].values);
+    for (int i = 0; i < CHARTS; i++) ui_chart_set(charts[i].chart, charts[i].series, charts[i].values, sizeof charts[i].values);
 }
 
 /* A bar jumps up with the sound and falls slowly. Its peak waits, then falls ever faster. */
 static void move_bars(void)
 {
     int still = 1;
+    bars.loudest *= 0.995f;   /* half in 7 seconds */
+    if (bars.loudest < 40) bars.loudest = 40;
     for (int i = 0; i < BAR_COUNT; i++) {
-        float level = bars.level[i] - 8, peak = bars.peak[i] - bars.speed[i];
-        if (level < bars.now[i]) level = bars.now[i];
+        if (bars.loudest < bars.now[i]) bars.loudest = bars.now[i];
+    }
+    for (int i = 0; i < BAR_COUNT; i++) {
+        float level = bars.level[i] - 8, peak = bars.peak[i] - bars.speed[i], now = bars.now[i] * 100 / bars.loudest;
+        if (level < now) level = now;
         bars.speed[i] += 0.4f;
         if (peak <= level) {
             peak = level;
@@ -308,35 +310,40 @@ static void move_bars(void)
     if (still && !value(PLAYING)) sys_frame_rate(0);
 }
 
+static int bars_chart(int width, int lines)
+{
+    int chart = ui_create(W_CHART, UI_ROOT);
+    ui_set(chart, P_WIDTH, charm_px(width));
+    ui_set(chart, P_HEIGHT, charm_px(140));
+    ui_set(chart, P_BG_OPA, 0);
+    ui_set(chart, P_BORDER_WIDTH, 0);
+    ui_set(chart, P_RADIUS, 0);
+    ui_set(chart, P_PAD_ALL, 0);
+    ui_set(chart, P_PAD_COLUMN, charm_px(2));
+    ui_set(chart, P_CLICKABLE, 0);
+    ui_set(chart, P_CHART_TYPE, CHART_BAR);
+    ui_set(chart, P_POINT_COUNT, BAR_COUNT);
+    ui_set(chart, P_MAX_VALUE, BAR_ROWS);
+    ui_set(chart, P_HOR_DIV_LINES, lines);
+    ui_set(chart, P_VER_DIV_LINES, 0);
+    ui_set(chart, P_LINE_WIDTH, charm_px(2));
+    ui_set(chart, P_LINE_COLOR, MUSE_CHARM_BACKGROUND);
+    ui_style(chart, PART_ITEMS, P_RADIUS, 0);
+    ui_align(chart, ALIGN_CENTER, 0, charm_px(26));
+    return chart;
+}
+
 static void show_bars(void)
 {
-    static const int COLORS[LINES] = { MUSE_CHARM_ON_SURFACE, MUSE_CHARM_BACKGROUND, MUSE_CHARM_PRIMARY, 0xa48fd6, 0x6f5aa8 };
     clear(BARS);
     show_title();
     show_song();
-    for (int i = 0; i <= LINES; i++) {
-        int chart = ui_create(W_CHART, UI_ROOT);
-        ui_set(chart, P_WIDTH, charm_px(i == LINES ? 190 : 188));   /* a line ends a pixel early */
-        ui_set(chart, P_HEIGHT, charm_px(140));
-        ui_set(chart, P_BG_OPA, 0);
-        ui_set(chart, P_BORDER_WIDTH, 0);
-        ui_set(chart, P_RADIUS, 0);
-        ui_set(chart, P_PAD_ALL, 0);
-        ui_set(chart, P_PAD_COLUMN, charm_px(2));
-        ui_set(chart, P_CLICKABLE, 0);
-        ui_set(chart, P_CHART_TYPE, CHART_BAR);
-        ui_set(chart, P_POINT_COUNT, BAR_COUNT);
-        ui_set(chart, P_MAX_VALUE, BAR_ROWS);
-        ui_set(chart, P_HOR_DIV_LINES, i == LINES ? BAR_ROWS + 1 : 0);
-        ui_set(chart, P_LINE_WIDTH, charm_px(3) / 2);
-        ui_set(chart, P_LINE_COLOR, MUSE_CHARM_BACKGROUND);
-        ui_set(chart, P_VER_DIV_LINES, 0);
-        ui_style(chart, PART_ITEMS, P_RADIUS, 0);
-        ui_align(chart, ALIGN_CENTER, 0, charm_px(26));
-        if (i == LINES) break;
-        layers[i].chart = chart;
-        layers[i].series = ui_chart_series(chart, COLORS[i]);
+    static const int COLORS[CHARTS] = { MUSE_CHARM_ON_SURFACE, MUSE_CHARM_BACKGROUND, MUSE_CHARM_PRIMARY, 0xa48fd6, 0x6f5aa8 };
+    for (int i = 0; i < CHARTS; i++) {
+        charts[i].chart = bars_chart(188, 0);
+        charts[i].series = ui_chart_series(charts[i].chart, COLORS[i]);
     }
+    bars_chart(190, BAR_ROWS + 1);   /* a line ends a pixel early */
     charm_page_dots(2, 1);
     for (int i = 0; i < BAR_COUNT; i++) bars.now[i] = 0, bars.level[i] = bars.peak[i] = bars.speed[i] = 0;
     draw_bars();
@@ -579,7 +586,7 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
         asleep = !a;
         if (!asleep) refresh();
     } else if (type == EV_UI && a == cover && screen == PLAYER) {
-        show_cover(b == UI_LOADED);
+        ui_set(cover, P_IMAGE_OPA, b == UI_LOADED ? 255 : 0);   /* at once: each frame of a fade would take too long */
     } else if (type == EV_UI && b == UI_CLICKED) {
         tapped(a);
     } else if (type == EV_UI && a == seek.bar && screen == PLAYER) {

@@ -342,27 +342,30 @@ static int loudest(const uint8_t *bars)
     return most;
 }
 
+static uint8_t tone(uint8_t *bars, int rate, int hz, double height)
+{
+    static float sound[MUSE_MUSIC_BARS_SAMPLES];
+    for (int i = 0; i < MUSE_MUSIC_BARS_SAMPLES; i++) sound[i] = (float)(height * sin(2 * M_PI * hz * i / rate));
+    muse_music_bars(sound, rate, bars);
+    return bars[loudest(bars)];
+}
+
 static void test_bars(void)
 {
     static const int RATES[] = { 32000, 44100, 48000 };
-    static float sound[MUSE_MUSIC_BARS_SAMPLES];
-    uint8_t bars[MUSE_MUSIC_BARS];
+    uint8_t bars[MUSE_MUSIC_BARS], louder[MUSE_MUSIC_BARS];
     for (int r = 0; r < 3; r++) {
         int before = -1;
-        for (int hz = 100; hz < 16000; hz *= 2) {   /* a tone is in one place, further right the higher it is */
-            for (int i = 0; i < MUSE_MUSIC_BARS_SAMPLES; i++) sound[i] = (float)(3000 * sin(2 * M_PI * hz * i / RATES[r]));
-            muse_music_bars(sound, RATES[r], bars);
+        for (int hz = 80; hz < 16000; hz *= 2) {   /* a tone is in one place, further right the higher it is */
+            uint8_t level = tone(bars, RATES[r], hz, 3000);
             int most = loudest(bars);
-            CHECK(most > before && bars[most] > 70);
-            for (int i = 0; i < MUSE_MUSIC_BARS; i++) CHECK(abs(i - most) < 3 || bars[i] == 0);
+            CHECK(most > before && level > 30);
+            for (int i = 0; i < MUSE_MUSIC_BARS; i++) CHECK(abs(i - most) < 3 || bars[i] < level / 6);
             before = most;
+            if (hz > 200) CHECK(near(tone(louder, RATES[r], hz, 3000 * sqrt(10)) / (double)level, 2, 0.1) || louder[most] == 255);
         }
-        for (int i = 0; i < MUSE_MUSIC_BARS_SAMPLES; i++) sound[i] = i & 32 ? -32768 : 32767;
-        muse_music_bars(sound, RATES[r], bars);
-        CHECK(bars[loudest(bars)] == 100);
-        memset(sound, 0, sizeof(sound));
-        muse_music_bars(sound, RATES[r], bars);
-        CHECK(bars[loudest(bars)] == 0);
+        CHECK(tone(bars, RATES[r], 1000, 1000000) == 255 && tone(bars, RATES[r], 1000, 0) == 0);
+        CHECK(tone(bars, RATES[r], 50, 10000) < tone(louder, RATES[r], 1000, 10000));   /* as heard */
     }
 }
 
@@ -496,14 +499,14 @@ static void test_tags(const uint8_t *mp3, size_t len, const char *folder)
     memcpy(body, "\0image/jpeg\0\3\0", 14);
     memcpy(body + 14, cover, cover_n);
     tag_frame(&t, "APIC", 2, stuffed, stuff(stuffed, body, 14 + cover_n));
-    tag_frame(&t, "TPE1", 0, "\3Ren\xc3\xa9" "e", 8);
+    tag_frame(&t, "TPE1", 0, "\3Ren\xc3\xa9" "e\n\xe5\x98\x80", 12);   /* what the fonts can't show goes */
     tag_end(&t, "a/3.mp3", mp3, len);
 
     /* 2.3, all of it unsynchronised. */
     tag_start(&t, 3, 0);
     tag_frame(&t, "TIT2", 0, "\1\xff\xfeH\0o\0", 7);
     tag_frame(&t, "APIC", 0, body, 14 + cover_n);
-    tag_frame(&t, "TPE1", 0, "\0After", 6);
+    tag_frame(&t, "TPE1", 0, "\1\xff\xfe" "A\0f\0t\0e\0r\0\0V", 15);   /* and stray bytes after the text */
     size_t stuffed_n = stuff(stuffed, t.b + 10, t.n - 10);
     t.n = 10;
     t.b[5] = 0x80;
@@ -901,7 +904,7 @@ int main(int argc, char **argv)
     CHECK(call(PLAY, 2) == 0);
     heap_caps_free(levels);
     listen((size_t)length / 2, 2);
-    while (!loaded() || s_player->ring_len < MUSE_MUSIC_BARS_SAMPLES) usleep(100);
+    while (!loaded() || s_player->ring_len < 2 * MUSE_MUSIC_BARS_SAMPLES + 512) usleep(100);
     levels = (uint8_t *)muse_music_text("/bars", &n);
     CHECK(n == MUSE_MUSIC_BARS && levels[loudest(levels)] > 20);
     heap_caps_free(levels);

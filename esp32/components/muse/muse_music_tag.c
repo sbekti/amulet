@@ -61,7 +61,7 @@ static size_t put_utf8(char *out, size_t len, size_t cap, uint32_t c)
 
 enum { LATIN1, UTF16, UTF16_BE, UTF8 };
 
-/* A tag's text, up to its first 0, for the screen's fonts. Characters past U+FFFF go. */
+/* A tag's text, up to its first 0, in letters the screen's fonts have. Others go, as do the stray bytes some tags end in. */
 static void text(char *out, size_t cap, int encoding, const uint8_t *b, UINT n)
 {
     size_t len = 0;
@@ -74,9 +74,14 @@ static void text(char *out, size_t cap, int encoding, const uint8_t *b, UINT n)
         if (encoding == UTF8 && len + 1 < cap) out[len++] = (char)c;
         else if (encoding != UTF8 && (c < 0xd800 || c > 0xdfff)) len = put_utf8(out, len, cap, c);
     }
-    while (len && out[len - 1] == ' ') len--;   /* ID3v1 pads with them */
     out[len] = 0;
     muse_text_to_ascii(out, cap);
+    len = 0;
+    for (const char *at = out; *at; at++) {
+        if (*at > 0 && *at < 0x7f) out[len++] = *at < ' ' ? ' ' : *at;   /* a line's end would end the text for the app */
+    }
+    while (len && out[len - 1] == ' ') len--;   /* ID3v1 pads with them */
+    out[len] = 0;
 }
 
 /* A picture's frame, up to its file: an encoding, a format or MIME type, a kind, and a description. */

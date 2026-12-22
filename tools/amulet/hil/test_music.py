@@ -1,7 +1,7 @@
 import pytest
 
 from charm import until
-from fixtures import FOLDER, PAUSE, PLAY, VOLUME
+from fixtures import FOLDER, NEXT, PAUSE, PLAY, VOLUME
 
 
 def rows(board):
@@ -22,16 +22,21 @@ def test_music_goes_on_at_home(board):
         board.swipe("back")
         board.swipe("back")
         pytest.skip("no card with songs")
-    if board.ui(text=VOLUME).exists():   # the last song's player
-        board.swipe("back")
-    for _ in range(4):   # into the first folder until there are songs
+    if board.ui(text=NEXT).exists():   # the last song's player
+        board.ask(">key=aux", "key aux pressed")   # a swipe could start on the seek bar
+        board.idle()
+    for _ in range(4):   # down each list, then into its last folder, until there are songs
+        seen = None
+        while not rows(board)[1] and rows(board) != seen:
+            seen = rows(board)
+            board.swipe("nudge")
         folders, songs = rows(board)
         if songs or not folders:
             break
-        board.ui(text=folders[0]).tap()
+        board.ui(text=folders[-1]).tap()
         until(lambda: rows(board) != (folders, songs), 5, "the folder")
-    board.ui(text=songs[0]).tap()
-    board.ui(text=VOLUME).wait()
+    board.ui(text=songs[0]).scroll_into_view().tap()
+    board.ui(text=NEXT).wait()
     if board.ui(text=PLAY).exists():   # that last song
         board.ui(text=PLAY).tap()
     board.ui(text=PAUSE).wait()

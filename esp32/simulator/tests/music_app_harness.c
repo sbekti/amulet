@@ -126,6 +126,7 @@ int32_t ui_image_load(int32_t obj, const char *path)
             px[i] = (uint16_t)(((r * 77 >> 3) + p) >> 8 << 11 | ((g * 77 >> 2) + p) >> 8 << 5 | ((b * 77 >> 3) + p) >> 8);
         }
         assert(!image_attach(obj_arg(obj), img));
+        lv_image_set_antialias(obj_arg(obj)->obj, false);
     }
     muse_apps_post(GADGET_EV_UI, obj, s_cover ? GADGET_UI_LOADED : GADGET_UI_LOAD_FAILED);
     return 0;

@@ -125,8 +125,6 @@ int32_t ui_set(int32_t obj, int32_t prop, int32_t value)
     assert(!r);
     return r;
 }
-int32_t ui_animate(int32_t o, int32_t p, int32_t to, int32_t ms, int32_t e) { return gadget_ui_animate(NULL, o, p, to, ms, e); }
-int32_t ui_animate_stop(int32_t o, int32_t p) { return gadget_ui_animate_stop(NULL, o, p); }
 int32_t ui_chart_series(int32_t o, int32_t color) { return gadget_ui_chart_series(NULL, o, color); }
 int32_t ui_chart_set(int32_t o, int32_t s, const void *v, int32_t n) { assert(!gadget_ui_chart_set(NULL, o, s, v, (uint32_t)n)); return 0; }
 int32_t ui_get(int32_t obj, int32_t prop) { return gadget_ui_get(NULL, obj, prop); }

@@ -45,8 +45,8 @@ The App Store publishes the app as it does any folder in `apps/`.
 - **Title and artist** come from the file's ID3 tag, also on Home. Without a tag the title is the file's name, and without an artist its line
   says "3 of 24".
 - **Cover:** the picture in the file, or else `cover.jpg` or `folder.jpg` beside it, fills the screen behind the controls. It is darkened to
-  30%, so that the secondary text keeps [4.5:1](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html) on a white one (5:1). It fades in once read,
-  and the one before stays until then. Without a cover the screen is black. Wear OS's guidance says nothing about artwork here.
+  30%, so that the secondary text keeps [4.5:1](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html) on a white one (5:1). It appears once read,
+  without a fade, because each full redraw takes too long, and the one before stays until then. Without a cover the screen is black. Wear OS's guidance says nothing about artwork here.
 - **Seek bar:** a thin slider with a round handle. Drag it, or tap anywhere on it, and the song jumps on
   letting go. Its touch area is taller than the bar looks, and a drag along it never counts as the swipe back.
   The time played is under its left end and the song's length under its right, as in Media3 and most players. During a
@@ -119,9 +119,16 @@ other sounds.
 - **The last song** is one NVS value (`muse_music`, up to about 0.5 KB): its path, place, length, shuffle and repeat. It is written only on a
   pause, on leaving Music and when playing ends, and only if it changed, to spare the flash. The length is there because a paused song isn't
   decoded. A factory reset erases it with everything else of the owner.
-- **Visualizer** (`muse_music_bars.c`): a 1,024-point FFT of the sound about to play, done on the app's thread when it asks. Winamp's scale, mostly
-  logarithmic, and louder for higher notes, of which music has less. It needs 4 KB for the moment it runs. The app draws six charts on top of each
-  other, one area to redraw; a widget for each bar would make LVGL redraw the whole screen.
+- **Visualizer** (`muse_music_bars.c`): a 1,024-point FFT, done on the app's thread when it asks, in 4 KB held only for that moment. It takes the
+  sound that plays 1/32 s later, about when the bars are on screen. The bars show what people hear, which is linear in neither pitch nor level:
+  - Each bar has two of the ear's own filters, on the [ERB scale](https://ccrma.stanford.edu/~jos/bbt/Equivalent_Rectangular_Bandwidth.html), and all the
+    energy in them.
+  - Notes count as in [ITU-R BS.1770](https://www.itu.int/rec/R-REC-BS.1770)'s K-weighting, by which the loudness of music is measured, plus 1.5 dB an octave, so
+    that average music comes out level. [cava](https://github.com/karlstav/cava) evens it out about as much.
+  - Height is loudness by [Stevens's law](https://en.wikipedia.org/wiki/Sone): 10 dB more is twice as high. The app scales it to the loudest of late, so quiet
+    songs fill the screen too.
+- **Drawing it:** six charts on top of each other, one area to redraw; a widget for each bar would make LVGL redraw the whole screen. Each shape
+  costs time as well, so bars that wouldn't show are left out.
 - The disk registered with FatFs is read-only, so the firmware has no way to write to or format a card.
 
 **Speaker: a few lines in `muse_voice.c`, and the rate in `muse_audio.c`**

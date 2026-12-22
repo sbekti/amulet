@@ -3149,6 +3149,7 @@ static void *loader(void *arg)
     if (s_session == job->session) {
         slot_t *s = find(job->handle);
         if (img && !result && s && s->type == GADGET_W_IMAGE && image_attach(s, img) == 0) {
+            if (job->cover) lv_image_set_antialias(s->obj, false);   /* nearly half the time to draw, and it looks the same */
             img = NULL;
             result = 0;
         } else if (!result) {
