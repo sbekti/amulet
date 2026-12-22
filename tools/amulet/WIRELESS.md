@@ -32,7 +32,7 @@ for a healthy boot and Wi-Fi before connecting. Turning it off keeps the charm s
 Reset Preferences keeps network credentials and the switch. Sign Out erases the charm's
 identity and its list of devices. If it fails, tap Sign Out again before reconnecting.
 
-On a computer running Tailscale in userspace, use `amulet connect tailscale:100.x.y.z` with the
+Over Tailscale the charm keeps one address on every network. Use `amulet connect tailscale:100.x.y.z` with the
 IPv4 address shown in Settings → Tailscale. The same prefix works for `amulet pair`. This runs
 `tailscale nc` with the existing TLS pairing checks and has no LAN fallback. Check that the computer
 can reach the charm on TCP 4556 in [Preview rules](https://tailscale.com/docs/features/tailnet-policy-file/manage-tailnet-policies).
@@ -59,9 +59,8 @@ link states and complete task and heap reports. Wireless samples also record the
 and check USB power, screen sleep and trial state. Match the workloads, route, enabled features
 and boot history separately. Heap minima cover the whole boot. Internal and DMA pools overlap.
 
-Recent bench builds report the running and next update slots in `amulet --wifi doctor`
-and accept `>guard?` for boot counts and the last crash since power-on. Older builds omit
-slot labels and reject the new command. Slot labels alone do not verify an image's contents.
+`amulet --wifi doctor` reports the running slot and the one the next update overwrites. `>guard?` gives boot
+counts and the last crash since power-on. Slot labels alone do not verify an image's contents.
 
 Commands run through the USB console's own code, so `amulet --wifi` takes the same words, apps (`app SRC.c --install`),
 device tests and benchmarks (`fps`) as the cable. `amulet --wifi log` starts with the last 16 KB the charm kept, from
@@ -106,17 +105,17 @@ with `amulet ota --release` to return to a release after revoking the pairing.
 
 Use `amulet power check --seconds 60` to read the charm over the paired bridge. It never contacts the PPK2
 or arms a measurement. Exit 0 means the board reports it can accept a run now. Exit 1 lists
-blockers, including USB power, an unavailable gauge or older firmware without a readiness flag.
+blockers, including USB power or an unavailable gauge.
 The last run's `valid` flag describes only that run. The board rechecks conditions at arm time.
 This check cannot verify wiring or supply state.
 
-Use the same duration for the check and the run. On supporting builds, `wake_in_s` reports
+Use the same duration for the check and the run. `wake_in_s` reports
 whole seconds to the next background countdown. A value of -1 means none, 0 means due or
 waiting for the clock. The charm refuses runs that overlap a countdown, including the 20 s
 of measurement guards. Stopwatches can keep running. The result records Battery Saver, Tailscale,
 the phone's Bluetooth connection and the Wi-Fi signal (`rssi`) at arming. It is invalid if any of
 the first three differs at either board sample. `compare` needs the same Battery Saver state and
-phone connection in all three runs. Older builds report less, so check those by hand.
+phone connection in all three runs.
 Stop playback before arming. Even with the screen off, active audio prevents the charm from resting.
 
 For battery work connect to a LAN address, not through Tailscale. Allow TCP 4556 from the

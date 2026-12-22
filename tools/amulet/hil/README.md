@@ -14,6 +14,9 @@ related changes, for example `amulet hil display rotation`. The hardware tests
 exercise the installed firmware. Start on the unlocked face with no app running.
 Leave the charm untouched during the run.
 
+`amulet --wifi hil FEATURE` runs them without the cable. `board`, `charging` and `passcode` need it and are skipped:
+they read the boot, or lock the charm, which ends the Wi-Fi session.
+
 ## What to check
 
 | Feature | What a person should be able to do |

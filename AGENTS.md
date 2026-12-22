@@ -6,9 +6,12 @@ Read it before using the board. See `esp32/AGENTS.md` for the Muse Gadget SDK an
 ## Machines
 
 - This machine builds everything in Docker (`.devcontainer/Dockerfile`: ESP-IDF v6.0.3) and runs the tests.
-- The bench host owns the board's USB: `AMULET_BENCH`, default `sbekti@10.20.100.148`, over SSH with keys. The board is
+- The charm needs only power and Wi-Fi: `amulet --wifi COMMAND` (`tools/amulet/WIRELESS.md`). USB is for `flash`,
+  `backup`, rescue and the device tests marked `usb`.
+- The bench host owns the board's USB when it is plugged in there: `AMULET_BENCH`, default `sbekti@10.20.100.148`, over
+  SSH with keys. The board is
   `/dev/serial/by-id/usb-Espressif_USB_JTAG_serial_debug_unit_C4:9E:7E:1D:94:90-if00` there. Its only port is the
-  ESP32-S3's USB-Serial-JTAG, so flashing has to run on the bench host.
+  ESP32-S3's USB-Serial-JTAG, so flashing over USB has to run on the bench host.
 - `amulet` needs `rsync`, and `gh` lives in Linuxbrew: `export PATH="$PATH:/home/linuxbrew/.linuxbrew/bin"`.
 - First time, and after changing `tools/amulet/bench/requirements.txt`: `tools/amulet/amulet setup` (Python
   environments here and on the bench host), then `amulet doctor`.
@@ -24,7 +27,7 @@ on the bench host.
 ## Commands
 
 Run from the repository root as `tools/amulet/amulet COMMAND`. With a charm paired over Wi-Fi, `amulet --wifi COMMAND` does the
-same without the cable, except `flash` and `backup` (`tools/amulet/WIRELESS.md`).
+same without the cable, except `flash` and `backup`.
 
 | Command | What it does |
 |---|---|
@@ -42,6 +45,8 @@ same without the cable, except `flash` and `backup` (`tools/amulet/WIRELESS.md`)
 | `apps [--serve]` | Every app in `apps/` and the App Store's list, into `build/apps/`; `--serve` offers them on port 8080 to the charm's Custom Update Server |
 | `test PATTERN` | Host tests in `esp32/tests` (`test_*.py`: all, about an hour) |
 | `test-ui SCREEN...` | Compare named 480 px screens. Use `--update-goldens` with reviewed screen names, or `--release` to compare all. |
+| `pair HOST`, `connect [HOST]`, `devices` | Pair with the charm's six-digit PIN, open the Wi-Fi link, list it. `HOST` can be `tailscale:100.x.y.z` |
+| `power check\|run\|compare` | Timed battery measurements with a PPK2 (`tools/amulet/WIRELESS.md`) |
 | `backup` | The whole flash, kept privately on both machines |
 
 Profiles: bench builds (`build-amulet-bench`) have the bench console, automation and USB commands; release builds
@@ -110,8 +115,10 @@ Never run host tests during a firmware build: both rewrite `esp32/managed_compon
 
 ## Leave the board as you found it
 
-- On the face, no app open, no passcode, sleep 30 s, speaker on, only the owner's Pomodoro, Timer and Stopwatch installed, Developer off.
+- On the face, no app open, no passcode, sleep 30 s, speaker on, only the owner's apps installed (`>app.list` before
+  a test), and Developer and Tailscale as they were. Turning Developer off erases the Wi-Fi pairing.
 - Volume and brightness are the owner's: read them with `>status` before a test and put them back.
+- Custom Update Server off once an update is done: the App Store uses that server too.
 - A face-down `>motion.accel` mutes the speaker (Flip to Mute) until a face-up reading.
 - Settings closes 30 s after the last input. A tap on a sleeping screen is refused: `>wake` first.
 - Ask the owner not to touch the charm during `amulet hil`: a real touch fails the settings check.

@@ -8,5 +8,6 @@ description: Drive and check the amulet board (Waveshare ESP32-S3-Touch-AMOLED-2
 Everything about driving this charm lives in the repository's root `AGENTS.md`: the bench link and `amulet` commands,
 building and installing, console words, the `charm.py` test API, and how to leave the board. Read it first, then:
 
-- `tools/amulet/amulet doctor` checks the setup; `amulet console '>status'` shows the charm is reachable.
-- `amulet flash` installs the bench build; `amulet hil -k NAME` runs the device tests that cover your change.
+- `tools/amulet/amulet --wifi doctor` shows the charm is reachable; `amulet doctor` checks the USB setup.
+- `amulet --wifi ota` installs the bench build, once the owner approves it; `amulet --wifi hil FEATURE` runs the device
+  tests that cover your change.
