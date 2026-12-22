@@ -6,7 +6,7 @@ from pathlib import Path
 
 BUILD = Path(__file__).resolve().parents[1] / "hil" / "build"
 
-PLAY, PAUSE, RESET, CLOSE = "\ue037", "\ue034", "\uf053", "\ue5cd"
+PLAY, PAUSE, RESET, CLOSE, VOLUME = "\ue037", "\ue034", "\uf053", "\ue5cd", "\ue050"
 
 
 def inventory(command):

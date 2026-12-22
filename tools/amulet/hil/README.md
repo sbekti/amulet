@@ -25,6 +25,7 @@ Leave the charm untouched during the run.
 | `rotation` | Turn sideways, lay the charm flat, then lock orientation and turn again. The bench supplies sensor readings. |
 | `pomodoro` | Open the installed, paused Pomodoro, cancel a reset and keep the remaining time. Start it, leave, and come back to it from Home. Uses a few seconds of its time. |
 | `activity` | Open Activity from Apps, see how busy each core is, then go back to Apps. |
+| `music` | Play a song from the microSD card, open the volume card, go Home while it plays, come back and pause it. Needs Music installed and a FAT32 card with songs. |
 | `store` | Open the App Store, read about Pomodoro and go back. Needs Wi-Fi, the internet and published apps. Installs nothing. |
 | `charging` | Choose another charging current, restart, and find it kept. Restores the original. |
 | `passcode` | Sleep, unlock and check the delay after repeated wrong codes. Requires a charm without a passcode. Only the temporary code is cleared. |

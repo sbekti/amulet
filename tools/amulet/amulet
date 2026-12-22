@@ -226,7 +226,7 @@ test)
 test-ui)
     if [ "$#" -eq 0 ]; then exec python3 "$root/tools/amulet/test_ui.py"; fi
     run bash -ec 'cmake -S simulator -B simulator/build -G Ninja -DCMAKE_BUILD_TYPE=Debug &&
-        cmake --build simulator/build --target amulet_settings amulet_apps amulet_time_apps &&
+        cmake --build simulator/build --target amulet_settings amulet_apps amulet_time_apps amulet_music_app &&
         python ../tools/amulet/test_ui.py "$@"' _ "$@"
     ;;
 sim)

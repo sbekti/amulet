@@ -117,6 +117,7 @@ int32_t sys_millis(void) { return (int32_t)s_now; }
 int32_t sys_timer(int32_t id, int32_t ms, int32_t repeat) { assert(id == 1 && repeat); s_timer = ms; return 0; }
 void sys_exit(void) { s_exited = true; }
 int32_t ui_create(int32_t type, int32_t parent) { return gadget_ui_create(NULL, type, parent); }
+int32_t ui_clean(int32_t obj) { return gadget_ui_clean(NULL, obj); }
 int32_t ui_set(int32_t obj, int32_t prop, int32_t value)
 {
     int32_t r = gadget_ui_set(NULL, obj, prop, value);
@@ -130,7 +131,12 @@ int32_t ui_on(int32_t obj, int32_t events) { return gadget_ui_on(NULL, obj, even
 int32_t ui_align(int32_t o, int32_t a, int32_t x, int32_t y) { return gadget_ui_align(NULL, o, a, x, y); }
 int32_t ui_set_parent(int32_t obj, int32_t parent) { assert(!gadget_ui_set_parent(NULL, obj, parent)); return 0; }
 int32_t ui_scroll_to(int32_t o, int32_t x, int32_t y, int32_t anim) { return gadget_ui_scroll_to(NULL, o, x, y, anim); }
+int32_t ui_scroll_to_view(int32_t obj, int32_t animate) { return gadget_ui_scroll_to_view(NULL, obj, animate); }
+int32_t ui_text_height(int32_t font, int32_t w, const char *t) { return gadget_ui_text_height(NULL, font, w, t); }
 int32_t ui_style(int32_t o, int32_t s, int32_t p, int32_t v) { assert(!gadget_ui_style(NULL, o, s, p, v)); return 0; }
+int32_t ui_style_create(void) { return gadget_ui_style_create(NULL); }
+int32_t ui_style_set(int32_t s, int32_t p, int32_t v) { assert(!gadget_ui_style_set(NULL, s, p, v)); return 0; }
+int32_t ui_style_add(int32_t o, int32_t s, int32_t sel) { assert(!gadget_ui_style_add(NULL, o, s, sel)); return 0; }
 
 /* ---- Working it: the harness says how an event and the time passing reach its app ---- */
 

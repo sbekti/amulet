@@ -638,42 +638,45 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_simulator.py
     endif()
     add_test(NAME amulet_apps_flow COMMAND amulet_apps flow)
     set_tests_properties(amulet_apps_flow PROPERTIES TIMEOUT 60)
-    # Pomodoro, Timer and Stopwatch (apps/) with the firmware's app widgets, and their screens for amulet test-ui.
-    add_executable(amulet_time_apps tests/time_apps_harness.c ${charm_fonts}
-        "${MUSE_COMPONENT_DIR}/fonts/charm/muse_font_charm_digit_480.c"
-        "${MUSE_COMPONENT_DIR}/fonts/charm/muse_font_charm_face_time_480.c"
-        "${MUSE_COMPONENT_DIR}/fonts/charm/muse_font_charm_face_date_480.c"
-        "${MUSE_COMPONENT_DIR}/../muse_apps/muse_apps_text.c"
-        "${MUSE_COMPONENT_DIR}/../muse_apps/muse_apps_charm_theme.c"
-        "${MUSE_COMPONENT_DIR}/muse_charm_ui.c" "${MUSE_COMPONENT_DIR}/muse_type.c" ${MUSE_TYPE_FONTS}
-        "${MUSE_COMPONENT_DIR}/muse_ui_query.c" ../tests/link_fakes/cJSON.c)
+    # The charm's apps (apps/) with the firmware's app widgets, and their screens for amulet test-ui.
+    foreach(harness time_apps music_app)
+        add_executable(amulet_${harness} tests/${harness}_harness.c ${charm_fonts}
+            "${MUSE_COMPONENT_DIR}/fonts/charm/muse_font_charm_digit_480.c"
+            "${MUSE_COMPONENT_DIR}/fonts/charm/muse_font_charm_face_time_480.c"
+            "${MUSE_COMPONENT_DIR}/fonts/charm/muse_font_charm_face_date_480.c"
+            "${MUSE_COMPONENT_DIR}/../muse_apps/muse_apps_text.c"
+            "${MUSE_COMPONENT_DIR}/../muse_apps/muse_apps_charm_theme.c"
+            "${MUSE_COMPONENT_DIR}/muse_charm_ui.c" "${MUSE_COMPONENT_DIR}/muse_type.c" ${MUSE_TYPE_FONTS}
+            "${MUSE_COMPONENT_DIR}/muse_ui_query.c" ../tests/link_fakes/cJSON.c)
+        target_include_directories(amulet_${harness} BEFORE PRIVATE tests/apps_ui_fakes)
+        target_include_directories(amulet_${harness} PRIVATE ${caption_includes} ../tests/link_fakes
+            "${MUSE_COMPONENT_DIR}/../muse_apps" "${MUSE_COMPONENT_DIR}/../capabilities_registry/include"
+            tests/apps_lvgl_fakes)   # after the others: only its wasm_export.h
+        target_compile_definitions(amulet_${harness} PRIVATE _DEFAULT_SOURCE CONFIG_MUSE_CHARM_UI=1 CONFIG_MUSE_APPS_NAV=1)
+        target_link_libraries(amulet_${harness} PRIVATE ${MUSE_SIM_LVGL_TARGET} ${MUSE_SIM_SDL_TARGET} Threads::Threads m)
+        # The simulator's LVGL has no PNG or JPEG decoder: muse_apps_ui.c's decode leaves its inputs unused.
+        target_compile_options(amulet_${harness} PRIVATE -Wall -Wextra -Werror -Wno-unused-parameter -Wno-unused-function
+            -ffunction-sections -fdata-sections)
+        if(APPLE)
+            target_link_options(amulet_${harness} PRIVATE -Wl,-dead_strip)
+            target_link_libraries(amulet_${harness} PRIVATE ${MUSE_SIM_IOKIT_FRAMEWORK})
+        else()
+            target_link_options(amulet_${harness} PRIVATE -Wl,--gc-sections)
+        endif()
+        if(MUSE_SIM_SANITIZERS)
+            target_compile_options(amulet_${harness} PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
+            target_link_options(amulet_${harness} PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
+        endif()
+        add_test(NAME amulet_${harness}_flow COMMAND amulet_${harness} flow)
+        set_tests_properties(amulet_${harness}_flow PROPERTIES TIMEOUT 60)
+    endforeach()
+    target_sources(amulet_music_app PRIVATE ../../apps/music/music.c)
     foreach(app pomodoro timer stopwatch)
         set(source "${CMAKE_CURRENT_SOURCE_DIR}/../../apps/${app}/${app}.c")
         target_sources(amulet_time_apps PRIVATE "${source}")
         set_source_files_properties("${source}" PROPERTIES COMPILE_DEFINITIONS
             "on_start=${app}_start;on_event=${app}_event;on_stop=${app}_stop;on_frame=${app}_frame")
     endforeach()
-    target_include_directories(amulet_time_apps BEFORE PRIVATE tests/apps_ui_fakes)
-    target_include_directories(amulet_time_apps PRIVATE ${caption_includes} ../tests/link_fakes
-        "${MUSE_COMPONENT_DIR}/../muse_apps" "${MUSE_COMPONENT_DIR}/../capabilities_registry/include"
-        tests/apps_lvgl_fakes)   # after the others: only its wasm_export.h
-    target_compile_definitions(amulet_time_apps PRIVATE _DEFAULT_SOURCE CONFIG_MUSE_CHARM_UI=1 CONFIG_MUSE_APPS_NAV=1)
-    target_link_libraries(amulet_time_apps PRIVATE ${MUSE_SIM_LVGL_TARGET} ${MUSE_SIM_SDL_TARGET} Threads::Threads m)
-    # The simulator's LVGL has no PNG or JPEG decoder: muse_apps_ui.c's decode leaves its inputs unused.
-    target_compile_options(amulet_time_apps PRIVATE -Wall -Wextra -Werror -Wno-unused-parameter -Wno-unused-function
-        -ffunction-sections -fdata-sections)
-    if(APPLE)
-        target_link_options(amulet_time_apps PRIVATE -Wl,-dead_strip)
-        target_link_libraries(amulet_time_apps PRIVATE ${MUSE_SIM_IOKIT_FRAMEWORK})
-    else()
-        target_link_options(amulet_time_apps PRIVATE -Wl,--gc-sections)
-    endif()
-    if(MUSE_SIM_SANITIZERS)
-        target_compile_options(amulet_time_apps PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
-        target_link_options(amulet_time_apps PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
-    endif()
-    add_test(NAME amulet_time_apps_flow COMMAND amulet_time_apps flow)
-    set_tests_properties(amulet_time_apps_flow PROPERTIES TIMEOUT 60)
     add_test(
         NAME muse_simulator_headless
         COMMAND "${Python3_EXECUTABLE}"

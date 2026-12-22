@@ -33,7 +33,12 @@ TIME_SCENES = {
     "timer-paused": "Paused", "timer-over": "Time's up", "timer-dim": "min", "stopwatch": "Start",
     "stopwatch-laps": "Reset", "stopwatch-hours": "Reset",
 }
-SCENES |= APPS_SCENES | TIME_SCENES
+MUSIC_SCENES = {
+    "music": "Cafe del Mar", "music-current": "\ue037", "music-many": "First 100 songs", "music-reading": "Reading your card...",
+    "music-no-card": "Try Again", "music-empty": "Try Again", "music-player": "1 of 6", "music-paused": "\ue037",
+    "music-long": "3 of 6",
+}
+SCENES |= APPS_SCENES | TIME_SCENES | MUSIC_SCENES
 
 
 def check(scene, text, update):
@@ -43,6 +48,7 @@ def check(scene, text, update):
         frame = Path(tmp) / "frame.ppm"
         command = ([BUILD / "amulet_apps", scene, frame] if scene in APPS_SCENES else
                    [BUILD / "amulet_time_apps", scene, frame] if scene in TIME_SCENES else
+                   [BUILD / "amulet_music_app", scene, frame] if scene in MUSIC_SCENES else
                    [BUILD / "amulet_settings", "480", "480", "0", "2.16", scene, frame])
         with subprocess.Popen(command,
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as proc:
