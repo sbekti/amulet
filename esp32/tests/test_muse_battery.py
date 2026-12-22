@@ -232,6 +232,27 @@ class BatteryTest(HarnessCase):
         self.assertEqual((read["rate10"], read["full_h"]), (-1, -1))   # under 10 minutes
         self.assertEqual((read["slept_pm"], read["busy_pm"]), (600, 100))
 
+    def test_cpu_time_of_each_core(self) -> None:
+        # Readable with no measurement on battery, and leaves a running one as it was.
+        before, = self.run_harness(START, "cpu")
+        self.assertEqual(before, [1, 10 * S, 9 * S, 6 * S])
+        cpu, meter = self.measure("cpu", "r")
+        self.assertEqual(cpu, [1, 110 * S, 29 * S, 16 * S])
+        self.assertEqual((meter["running"], meter["busy_pm"]), (1, 100))
+
+    def test_cpu_time_past_a_long_lock_list(self) -> None:
+        # The cores' locks are made first, so IDF prints them last.
+        many = [(f"lock{i}", "NO_LIGHT_SLEEP", 1, 0) for i in range(26)]
+        cores = [("rtos1", "CPU_FREQ_MAX", 1, 2 * S), ("rtos0", "CPU_FREQ_MAX", 1, 3 * S)]
+        cpu, = self.run_harness(dump(10 * S, many + cores, {"CPU_MAX": (240, 4 * S)}), "cpu")
+        self.assertEqual(cpu, [1, 10 * S, 3 * S, 2 * S])
+
+    def test_cpu_time_unknown(self) -> None:
+        one_core = dump(10 * S, [("rtos0", "CPU_FREQ_MAX", 1, 3 * S)], {"CPU_MAX": (240, 3 * S)})
+        self.assertEqual(self.run_harness(one_core, "cpu")[0][0], 0)
+        binary = build_harness(Path(self.tmp.name) / "no-profiling", "MUSE_TEST_NO_PM_PROFILING")
+        self.assertEqual(self.run_harness(START, "cpu", binary=binary)[0][0], 0)
+
     def test_wireless_window_preserves_the_running_meter(self) -> None:
         binary = build_harness(Path(self.tmp.name) / "wireless", "CONFIG_MUSE_CHARM_WIRELESS_BENCH=1")
         start, end, meter = self.run_harness(*self.MEASURE, "counters", "w 500000", "t 111000000",

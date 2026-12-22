@@ -19,6 +19,7 @@
 #include <stdatomic.h>
 #include <string.h>
 
+#include "esp_attr.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "lvgl.h"
@@ -412,6 +413,23 @@ unsigned muse_app_view_buttons_present(void)
              (1u << MUSE_APP_BUTTON_RIGHT) | (1u << MUSE_APP_BUTTON_ENTER) | (1u << MUSE_APP_BUTTON_BACK);
     }
     return b;
+}
+
+static EXT_RAM_BSS_ATTR char s_last_title[48];   /* under LVGL's lock, as its peak */
+static EXT_RAM_BSS_ATTR size_t s_last_peak;
+
+void muse_app_view_set_last(const char *title, size_t peak)
+{
+    muse_app_view_lock();
+    strlcpy(s_last_title, title, sizeof(s_last_title));
+    s_last_peak = peak;
+    muse_app_view_unlock();
+}
+
+const char *muse_app_view_last(size_t *peak)
+{
+    *peak = s_last_peak;
+    return s_last_title[0] ? s_last_title : NULL;
 }
 
 static void (*_Atomic s_home)(void);

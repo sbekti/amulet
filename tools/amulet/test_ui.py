@@ -14,7 +14,8 @@ SCENES = {
     "settings": "Settings", "wifi": "Other Network", "display": "Brightness",
     "developer": "Server Address", "reset": "Cancel", "available": "Download & Install",
     "download": "Downloading 42%", "verify": "Verifying update...", "current": "Up to date",
-    "failed": "Try Again",
+    "failed": "Try Again", "activity": "23%", "activity-more": "Pomodoro, peak 84 KB",
+    "activity-start": "CPU",
 }
 
 

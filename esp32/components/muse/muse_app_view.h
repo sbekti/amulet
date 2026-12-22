@@ -90,6 +90,11 @@ bool muse_app_view_app_running(void);
 bool muse_app_view_ambient(void);
 bool muse_app_view_keep_awake(void);
 
+/* The app that stopped last, for the Activity Monitor: its title and the most memory it took, from the app's task
+ * without LVGL's lock. The title is NULL until one has; read it with the lock held. */
+void muse_app_view_set_last(const char *title, size_t peak);
+const char *muse_app_view_last(size_t *peak);
+
 /* While on, the talk key records for Muse rather than going to the app. */
 void muse_app_view_talk_to_muse(bool on);
 void muse_app_view_size(int *w, int *h, bool *round);

@@ -1,6 +1,7 @@
 /* Deterministic device services for the 480 px Settings layout tests. */
 #include "muse_ui_query.h"
 
+static bool started;
 static charm_status_t update = {.version="1.1.0", .bytes=3500000, .percent=42};
 void charm_status(charm_status_t *out) { *out = update; }
 bool charm_busy(void) { return update.phase == CHARM_WRITING; }
@@ -25,6 +26,19 @@ lv_obj_t *muse_status_bar_create(lv_obj_t *parent, int mid)
     return bar;
 }
 #endif
+/* Activity Monitor: readings 2 s apart, and none for the CPU before the second. */
+bool muse_battery_cpu_us(int64_t *at_us, int64_t busy_us[2])
+{
+    static int64_t reads;
+    reads++;
+    *at_us = 2000000 * reads;
+    busy_us[0] = 620000 * reads;
+    busy_us[1] = 300000 * reads;
+    return true;
+}
+const char *muse_app_view_last(size_t *peak) { *peak = 84 * 1024; return started ? "Pomodoro" : NULL; }
+static bool went_to_apps;
+bool muse_app_view_home(void) { return went_to_apps = true; }
 bool muse_clock_local(struct tm *out) { *out = (struct tm){.tm_hour=9,.tm_min=41}; return true; }
 bool muse_clock_24h(void) { return true; }
 bool muse_clock_automatic(void) { return true; }
@@ -81,6 +95,16 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
     else if (!strcmp(scenario, "wifi")) open_page(&ADD_NETWORK);
     else if (!strcmp(scenario, "display")) open_page(&SLEEP);
     else if (!strcmp(scenario, "developer")) open_page(&DEV);
+    else if (!strncmp(scenario, "activity", 8)) {
+        started = strcmp(scenario, "activity-start");
+        open_page(&ACTIVITY);
+        if (started) {
+            s_act.shown_us = 0;   /* 2 s later */
+            muse_settings_ui_tick(true);
+        }
+        if (!strcmp(scenario, "activity-more"))
+            lv_obj_scroll_to_view_recursive(lv_obj_get_parent(s_act.uptime), LV_ANIM_OFF);
+    }
     else if (!strcmp(scenario, "reset")) {
         open_page(&RESET_OPTIONS);
         confirm_preferences(NULL);
@@ -116,6 +140,14 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
     }
 #endif
     screenshot(path);
+    if (!strcmp(scenario, "activity-start")) {
+        go_back();
+        assert(went_to_apps);
+        assert(s_current == s_activity);   /* until the Apps menu covers it */
+        muse_settings_ui_go_home();
+        assert(!s_activity);
+        open_page(&ACTIVITY);
+    }
 #if CONFIG_MUSE_CHARM_TAILNET
     if (!strcmp(scenario, "tailnet")) {
         assert(!tailnet.enabled);

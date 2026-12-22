@@ -54,6 +54,7 @@ typedef struct {
 typedef struct {
     int64_t at_us;   /* 0 if they couldn't be read */
     int64_t mode_us[MODE_COUNT];
+    int64_t core_us[2];   /* each core running a task: its rtos0 or rtos1 lock */
     long rejects;    /* light sleeps refused, a wake-up already pending */
     int n;
     lock_stat_t locks[MAX_LOCKS];
@@ -177,13 +178,19 @@ static void pm_read(pm_stats_t *out)
         } else if (!strncmp(line, "light_sleep_counts:", 19)) {
             char *r = strstr(line, "reject_counts:");
             out->rejects = r ? strtol(r + 14, NULL, 10) : 0;
-        } else if ((n = split(line, w, 8)) >= 7 && section == LOCKS && strcmp(w[0], "Name") && out->n < MAX_LOCKS) {
+        } else if ((n = split(line, w, 8)) >= 7 && section == LOCKS && strcmp(w[0], "Name")) {
             /* Name Type Arg Active Total_count Time(us) Time(%), and "5  %" is two words */
-            lock_stat_t *l = &out->locks[out->n++];
-            strlcpy(l->name, w[0], sizeof(l->name));
-            strlcpy(l->type, w[1], sizeof(l->type));
-            l->taken = atoi(w[4]);
-            l->held_us = strtoll(w[5], NULL, 10);
+            int64_t held_us = strtoll(w[5], NULL, 10);
+            if (!strcmp(w[0], "rtos0") || !strcmp(w[0], "rtos1")) {
+                out->core_us[w[0][4] - '0'] = held_us;   /* the oldest locks come last: maybe past MAX_LOCKS */
+            }
+            if (out->n < MAX_LOCKS) {
+                lock_stat_t *l = &out->locks[out->n++];
+                strlcpy(l->name, w[0], sizeof(l->name));
+                strlcpy(l->type, w[1], sizeof(l->type));
+                l->taken = atoi(w[4]);
+                l->held_us = held_us;
+            }
         } else if (section == MODES && n >= 3) {
             /* Mode CPU_freq Time(us) Time(%), the frequency "240M" or "40 M" */
             int t = w[1][strlen(w[1]) - 1] == 'M' ? 2 : 3;
@@ -241,6 +248,23 @@ static void accrue(int64_t now)
         s_rest_us += s_resting ? now - s_last_us : 0;
     }
     s_last_us = now;
+}
+
+bool muse_battery_cpu_us(int64_t *at_us, int64_t busy_us[2])
+{
+#if CONFIG_PM_PROFILING
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    pm_stats_t *pm = &s_now->pm;
+    pm_read(pm);
+    *at_us = pm->at_us;
+    memcpy(busy_us, pm->core_us, sizeof(pm->core_us));
+    xSemaphoreGive(s_lock);
+    return *at_us && busy_us[0] && busy_us[1];
+#else
+    (void)at_us;
+    (void)busy_us;
+    return false;
+#endif
 }
 
 #if CONFIG_MUSE_CHARM_WIRELESS_BENCH

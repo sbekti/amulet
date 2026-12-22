@@ -48,6 +48,7 @@
 #include "muse_text.h"
 #if CONFIG_MUSE_APPS_NAV
 #include "muse_nav_core.h"
+#include "muse_settings_ui.h"
 #include "muse_ui.h"
 #include "muse_state.h"
 #endif
@@ -93,9 +94,9 @@ typedef struct {
 } look_t;
 
 static EXT_RAM_BSS_ATTR muse_apps_entry_t s_apps[MUSE_APPS_MAX];
-static EXT_RAM_BSS_ATTR look_t s_looks[MUSE_APPS_MAX + 1];      /* and the Close row's */
-static EXT_RAM_BSS_ATTR lv_obj_t *s_rows[MUSE_APPS_MAX + 1];
-static int s_count;          /* apps listed; the Close row is row s_count */
+static EXT_RAM_BSS_ATTR look_t s_looks[MUSE_APPS_MAX + 1];      /* and the rows' after the apps */
+static EXT_RAM_BSS_ATTR lv_obj_t *s_rows[MUSE_APPS_MAX + 2];   /* and those after the apps (last_row()) */
+static int s_count;          /* apps listed */
 static int s_sel;            /* the selected row */
 static bool s_show_sel;      /* highlighted: always without touch, else after a button */
 static view_t s_view;
@@ -342,8 +343,9 @@ static lv_obj_t *add_row(int i, const char *name, const look_t *look, const char
     lv_obj_set_style_bg_opa(disc, LV_OPA_COVER, 0);
     lv_obj_remove_flag(disc, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
 #if CONFIG_MUSE_APPS_NAV
-    if (LIST_NAV && i == s_count) {
-        lv_obj_center(muse_charm_icon(disc, MUSE_CHARM_ICON_SETTINGS, MUSE_CHARM_ON_SURFACE));
+    if (LIST_NAV && i >= s_count) {
+        lv_obj_center(muse_charm_icon(disc, i == s_count ? MUSE_CHARM_ICON_SPEED : MUSE_CHARM_ICON_SETTINGS,
+                                      MUSE_CHARM_ON_SURFACE));
     } else
 #endif
     if (look->glyph) {
@@ -363,6 +365,12 @@ static lv_obj_t *add_row(int i, const char *name, const look_t *look, const char
     lv_label_set_long_mode(n, LV_LABEL_LONG_MODE_DOTS);
     lv_obj_set_flex_grow(n, 1);
     return r;
+}
+
+/* After the apps: Close, or on a touch charm the Activity Monitor and Settings. */
+static int last_row(void)
+{
+    return s_count + (LIST_NAV ? 1 : 0);
 }
 
 static void build_rows(void)
@@ -391,7 +399,8 @@ static void build_rows(void)
 #if CONFIG_MUSE_APPS_NAV
     if (LIST_NAV) {
         s_looks[s_count] = (look_t){.disc = MUSE_CHARM_SURFACE_HIGH};
-        s_rows[s_count] = add_row(s_count, "Settings", &s_looks[s_count], NULL);
+        s_rows[s_count] = add_row(s_count, "Activity", &s_looks[s_count], NULL);
+        s_rows[last_row()] = add_row(last_row(), "Settings", &s_looks[s_count], NULL);
         return;
     }
 #endif
@@ -401,7 +410,7 @@ static void build_rows(void)
 
 static void show_selection(void)
 {
-    for (int i = 0; i <= s_count; i++) {
+    for (int i = 0; i <= last_row(); i++) {
         if (s_rows[i]) {
 #if CONFIG_MUSE_APPS_NAV
             if (LIST_NAV) {
@@ -695,7 +704,7 @@ static int find(const char *id)
 
 static void select_row(int row)
 {
-    s_sel = row < 0 ? s_count : row > s_count ? 0 : row;
+    s_sel = row < 0 ? last_row() : row > last_row() ? 0 : row;
     s_show_sel = true;
     show_selection();
     set_hints();
@@ -705,7 +714,10 @@ static void open_row(int row)
 {
     if (row >= s_count) {
 #if CONFIG_MUSE_APPS_NAV
-        if (LIST_NAV && row == s_count) muse_ui_open_settings();   /* before the list goes: never the face between */
+        if (LIST_NAV) {
+            muse_ui_open_settings();   /* before the list goes: never the face between */
+            if (row == s_count) muse_settings_ui_open("activity");
+        }
 #endif
         muse_apps_launcher_close();
         return;
@@ -870,7 +882,7 @@ void muse_apps_launcher_frame(uint32_t now_ms)
         s_count = n;
         build_rows();
         int i = find(sel_id);
-        s_sel = i >= 0 ? i : (s_sel > s_count ? s_count : s_sel);
+        s_sel = i >= 0 ? i : (s_sel > last_row() ? last_row() : s_sel);
         if (s_ask_id[0] && find(s_ask_id) < 0) {
             answer(false);   /* removed meanwhile */
         }

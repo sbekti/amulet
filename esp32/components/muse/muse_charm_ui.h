@@ -77,6 +77,7 @@
 #define MUSE_CHARM_ICON_PHONELINK_LOCK "\xEE\x83\x9C"
 #define MUSE_CHARM_ICON_CLOUD_OFF "\xEE\x8B\x81"
 #define MUSE_CHARM_ICON_POWER "\xEE\x98\xBC"
+#define MUSE_CHARM_ICON_SPEED "\xEE\xA7\xA4"
 
 typedef enum {
     MUSE_CHARM_TITLE,       /* TitleMedium: a list's header */

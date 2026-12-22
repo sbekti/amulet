@@ -78,6 +78,7 @@
 #endif
 #include "network_proxy.h"
 #if CONFIG_MUSE_APP_VIEW
+#include "esp_attr.h"
 #include "muse_app_view.h"
 #endif
 #if CONFIG_MUSE_VIDEO
@@ -1265,7 +1266,7 @@ static lv_timer_t *s_level_timer;
 static lv_obj_t *s_apps_page, *s_timeout, *s_rotation, *s_gestures, *s_account, *s_usage;
 static lv_obj_t *s_rotation_row, *s_timeout_value, *s_rotation_value;
 #if CONFIG_MUSE_CHARM_UI
-static lv_obj_t *s_home_date, *s_date_time, *s_sync_from, *s_zones, *s_region, *s_picker, *s_system, *s_micp, *s_mic_row;
+static lv_obj_t *s_home_date, *s_date_time, *s_sync_from, *s_zones, *s_region, *s_picker, *s_system, *s_micp, *s_mic_row, *s_activity;
 #if CONFIG_MUSE_CHARM_OTA
 static lv_obj_t *s_update, *s_reset, *s_update_row, *s_reset_row;
 #if CONFIG_MUSE_CHARM_TAILNET
@@ -1285,7 +1286,7 @@ static lv_obj_t **const s_pages[] = { &s_wifi, &s_muse, &s_ble, &s_sound, &s_sle
                                  &s_calibration, &s_apps_page, &s_timeout, &s_rotation, &s_gestures, &s_account, &s_usage,
                                  &s_facep, &s_proxy, &s_add, &s_saved_page, &s_network, &s_advanced,
 #if CONFIG_MUSE_CHARM_UI
-                                 &s_date_time, &s_sync_from, &s_zones, &s_region, &s_picker, &s_system, &s_micp,
+                                 &s_date_time, &s_sync_from, &s_zones, &s_region, &s_picker, &s_system, &s_micp, &s_activity,
 #if CONFIG_MUSE_CHARM_OTA
                                  &s_update, &s_reset,
 #if CONFIG_MUSE_CHARM_TAILNET
@@ -1416,6 +1417,12 @@ static void go_back(void)
         show(s_confirm_parent);
     } else if (s_current == s_proxy) {
         show(s_network ? s_network : s_wifi);
+#if CONFIG_MUSE_APPS_NAV
+    } else if (s_current == s_activity) {
+        if (!muse_app_view_home()) {   /* the Apps menu it opened from, which then drops this page */
+            muse_ui_show_face();
+        }
+#endif
     } else if (s_page && s_page->parent && s_current == *s_page->obj) {
         open_page(s_page->parent);
     } else if (s_current != s_home) {
@@ -3960,6 +3967,135 @@ static void tick_about(void)
     }
 }
 
+#if CONFIG_MUSE_CHARM_UI
+/* A thin bar from 0 to 100, as Wear's LinearProgressIndicator. */
+static lv_obj_t *progress_bar(lv_obj_t *list)
+{
+    lv_obj_t *bar = lv_bar_create(list);
+    lv_obj_set_size(bar, lv_pct(90), muse_charm_px(4));
+    lv_obj_set_style_bg_color(bar, lv_color_hex(MUSE_CHARM_SURFACE_HIGH), LV_PART_MAIN);
+    lv_obj_set_style_bg_color(bar, lv_color_hex(MUSE_CHARM_PRIMARY_DIM), LV_PART_INDICATOR);
+    lv_obj_set_style_radius(bar, LV_RADIUS_CIRCLE, LV_PART_MAIN);
+    lv_obj_set_style_radius(bar, LV_RADIUS_CIRCLE, LV_PART_INDICATOR);
+    lv_obj_set_style_anim_duration(bar, 100, 0);
+    return bar;
+}
+#endif
+
+#if CONFIG_MUSE_APPS_NAV
+/* ---------- Activity Monitor (opened from the Apps menu) ---------- */
+
+#define ACTIVITY_REFRESH_US 2000000
+
+static EXT_RAM_BSS_ATTR struct {
+    lv_obj_t *cpu, *cpu_bar, *ram, *ram_bar, *psram, *psram_bar;
+    lv_obj_t *cores, *lowest, *largest, *app, *uptime;
+    int64_t shown_us, cpu_at_us, busy_us[2];
+} s_act;
+
+/* A name with its value at the end of the line, over a bar. */
+static lv_obj_t *meter(lv_obj_t *list, const char *name, lv_obj_t **bar)
+{
+    lv_obj_t *line = lv_obj_create(list);
+    lv_obj_remove_style_all(line);
+    lv_obj_set_size(line, lv_pct(90), LV_SIZE_CONTENT);
+    lv_obj_remove_flag(line, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_flex_flow(line, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(line, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    label(line, s_font_label, COLOR_TEXT, name);
+    lv_obj_t *value = label(line, s_font_value, COLOR_DIM, "-");
+    *bar = progress_bar(list);
+    lv_obj_set_style_margin_bottom(*bar, muse_charm_px(8), 0);
+    return value;
+}
+
+static void build_activity(lv_obj_t *tile)
+{
+    lv_obj_t *list;
+    s_activity = page(tile, "Activity Monitor", true, &list);
+    s_act.cpu = meter(list, "CPU", &s_act.cpu_bar);
+    s_act.ram = meter(list, "RAM", &s_act.ram_bar);
+    s_act.psram = meter(list, "PSRAM", &s_act.psram_bar);
+    s_act.cores = info_row(list, "CPU Cores");
+    set_text(s_act.cores, "-");
+    s_act.lowest = info_row(list, "Lowest Free RAM");
+    s_act.largest = info_row(list, "Largest Free Block");
+    s_act.app = info_row(list, "Last App");
+    s_act.uptime = info_row(list, "Uptime");
+    s_act.shown_us = s_act.cpu_at_us = 0;
+}
+
+static void show_cpu(void)
+{
+    int64_t at_us, busy_us[2];
+    if (!muse_battery_cpu_us(&at_us, busy_us)) {
+        return;
+    }
+    int64_t span = at_us - s_act.cpu_at_us;
+    if (s_act.cpu_at_us && span > 0) {
+        int core[2];
+        for (int i = 0; i < 2; i++) {
+            core[i] = LV_CLAMP(0, (int)((busy_us[i] - s_act.busy_us[i]) * 100 / span), 100);
+        }
+        int both = (core[0] + core[1]) / 2;
+        char text[40];
+        snprintf(text, sizeof(text), "%d%%", both);
+        set_text(s_act.cpu, text);
+        lv_bar_set_value(s_act.cpu_bar, both, LV_ANIM_ON);
+        snprintf(text, sizeof(text), "%d%% and %d%%", core[0], core[1]);
+        set_text(s_act.cores, text);
+    }
+    s_act.cpu_at_us = at_us;
+    memcpy(s_act.busy_us, busy_us, sizeof(busy_us));
+}
+
+/* A heap: what's free, and a bar of what's used. */
+static void show_heap(lv_obj_t *value, lv_obj_t *bar, uint32_t caps)
+{
+    size_t free = heap_caps_get_free_size(caps), total = heap_caps_get_total_size(caps);
+    char text[24];
+    if (free < 1024 * 1024) {
+        snprintf(text, sizeof(text), "%u KB free", (unsigned)(free / 1024));
+    } else {
+        unsigned tenths = free / (1024 * 1024 / 10);
+        snprintf(text, sizeof(text), "%u.%u MB free", tenths / 10, tenths % 10);
+    }
+    set_text(value, text);
+    lv_bar_set_value(bar, 100 - (int)(free / (total / 100)), LV_ANIM_ON);
+}
+
+static void tick_activity(void)
+{
+    int64_t now = esp_timer_get_time();
+    if (s_act.shown_us && now - s_act.shown_us < ACTIVITY_REFRESH_US) {
+        return;
+    }
+    s_act.shown_us = now;
+    char text[80];
+    show_cpu();
+    show_heap(s_act.ram, s_act.ram_bar, MALLOC_CAP_INTERNAL);
+    show_heap(s_act.psram, s_act.psram_bar, MALLOC_CAP_SPIRAM);
+    snprintf(text, sizeof(text), "%u KB since restart",
+             (unsigned)(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL) / 1024));
+    set_text(s_act.lowest, text);
+    /* This one walks the heap with its lock held: fine for internal RAM, too long for PSRAM. */
+    snprintf(text, sizeof(text), "%u KB", (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024));
+    set_text(s_act.largest, text);
+    size_t peak;
+    const char *app = muse_app_view_last(&peak);
+    if (app) {
+        snprintf(text, sizeof(text), "%s, peak %u KB", app, (unsigned)(peak / 1024));
+        muse_text_to_ascii(text, sizeof(text));
+    }
+    set_text(s_act.app, app ? text : "None since restart");
+    int64_t up = now / 1000000;
+    snprintf(text, sizeof(text), "%d h %02d min", (int)(up / 3600), (int)(up / 60 % 60));
+    set_text(s_act.uptime, text);
+}
+
+static const page_t ACTIVITY = { &s_activity, build_activity, NULL };
+#endif
+
 /* ---------- Battery ---------- */
 
 static void on_battery_reset(lv_event_t *e)
@@ -5147,14 +5283,8 @@ static void build_update(lv_obj_t *tile)
     s_update = page(tile, "Software Update", true, &list);
     lv_obj_set_style_pad_bottom(list, muse_charm_px(16), 0);
     s_update_note = wrapped(list, s_font_label, COLOR_TEXT, "");
-    s_progress = lv_bar_create(list);
+    s_progress = progress_bar(list);
     lv_obj_set_hidden(s_progress, true);
-    lv_obj_set_size(s_progress, lv_pct(90), muse_charm_px(4));
-    lv_obj_set_style_bg_color(s_progress, lv_color_hex(MUSE_CHARM_SURFACE_HIGH), LV_PART_MAIN);
-    lv_obj_set_style_bg_color(s_progress, lv_color_hex(MUSE_CHARM_PRIMARY_DIM), LV_PART_INDICATOR);
-    lv_obj_set_style_radius(s_progress, LV_RADIUS_CIRCLE, LV_PART_MAIN);
-    lv_obj_set_style_radius(s_progress, LV_RADIUS_CIRCLE, LV_PART_INDICATOR);
-    lv_obj_set_style_anim_duration(s_progress, 100, 0);
     s_update_build = wrapped(list, s_font_value, COLOR_DIM, "");
     lv_obj_set_style_pad_bottom(s_update_build, muse_charm_px(8), 0);
     s_install = button(list, "Download & Install", COLOR_TEXT, confirm_update, NULL);
@@ -5685,6 +5815,9 @@ static const char *const BENCH_PAGES[][2] = {
 #if CONFIG_MUSE_CHARM_UI
     { "datetime", "datetime" },
 #endif
+#if CONFIG_MUSE_APPS_NAV
+    { "activity", "activity" },
+#endif
 #if CONFIG_MUSE_UI_THEME
     { "appearance", "appearance" },
 #endif
@@ -5821,6 +5954,10 @@ void muse_settings_ui_tick(bool visible)
         tick_face();
     } else if (s_current == s_battery || s_current == s_usage) {
         tick_battery();
+#if CONFIG_MUSE_APPS_NAV
+    } else if (s_current == s_activity) {
+        tick_activity();
+#endif
     } else if (s_current == s_talk) {
         tick_talk();
     } else if (s_current == s_aboutp) {
@@ -5865,6 +6002,9 @@ void muse_settings_ui_open(const char *name)
         { "passcode", &PASS }, { "homescreen", &FACE },
 #if CONFIG_MUSE_CHARM_UI
         { "datetime", &DATE_TIME }, { "system", &SYSTEM }, { "microphone", &MIC },
+#endif
+#if CONFIG_MUSE_APPS_NAV
+        { "activity", &ACTIVITY },
 #endif
 #if CONFIG_MUSE_UI_THEME
         { "appearance", &APPEARANCE },
@@ -6070,7 +6210,7 @@ const char *muse_settings_ui_page_name(void)
         { s_tests, "tests" }, { s_vib, "vibration" }, { s_passp, "passcode" }, { s_pass_lockp, "passcode_lock" },
         { s_facep, "homescreen" }, { s_proxy, "proxy" },
 #if CONFIG_MUSE_CHARM_UI
-        { s_date_time, "datetime" }, { s_sync_from, "syncfrom" }, { s_zones, "timezone" }, { s_region, "cities" }, { s_picker, "picker" }, { s_system, "system" }, { s_micp, "microphone" },
+        { s_date_time, "datetime" }, { s_sync_from, "syncfrom" }, { s_zones, "timezone" }, { s_region, "cities" }, { s_picker, "picker" }, { s_system, "system" }, { s_micp, "microphone" }, { s_activity, "activity" },
 #if CONFIG_MUSE_CHARM_OTA
         { s_update, "update" }, { s_reset, "reset" },
 #endif

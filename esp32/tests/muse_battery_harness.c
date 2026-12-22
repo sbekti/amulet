@@ -315,6 +315,10 @@ int main(void)
             printf("[%lld,%lld,%lld,%lld,%lu]\n", (long long)c.at_us, (long long)c.off_us,
                    (long long)c.rest_us, (long long)c.slept_us, (unsigned long)c.sleeps);
 #endif
+        } else if (!strcmp(line, "cpu")) {
+            int64_t at_us = 0, busy_us[2] = { 0 };
+            bool ok = muse_battery_cpu_us(&at_us, busy_us);
+            printf("[%d,%lld,%lld,%lld]\n", ok, (long long)at_us, (long long)busy_us[0], (long long)busy_us[1]);
         } else if (!strcmp(line, "r")) {
             muse_battery_t m;
             muse_battery_read(&m);

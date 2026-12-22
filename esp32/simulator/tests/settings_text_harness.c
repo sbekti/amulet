@@ -244,7 +244,14 @@ bool muse_state_on_battery_real(void) { abort(); }
 bool mg_ble_haptic_test_caps(mght_caps_t *c) { (void)c; return false; }   /* no actuator: no Vibration tests */
 mght_result_t mg_ble_haptic_test(const mght_cmd_t *c) { (void)c; abort(); }
 void mg_ble_haptic_test_status(mght_status_t *st) { (void)st; abort(); }
+#if CONFIG_MUSE_APPS_NAV
+size_t heap_caps_get_free_size(uint32_t caps) { return caps == MALLOC_CAP_SPIRAM ? 3040870 : 38 * 1024 + 500; }
+size_t heap_caps_get_total_size(uint32_t caps) { return caps == MALLOC_CAP_SPIRAM ? 5000000 : 343 * 1024; }
+size_t heap_caps_get_minimum_free_size(uint32_t caps) { assert(caps == MALLOC_CAP_INTERNAL); return 22 * 1024; }
+size_t heap_caps_get_largest_free_block(uint32_t caps) { assert(caps == MALLOC_CAP_INTERNAL); return 23 * 1024; }
+#else
 size_t heap_caps_get_free_size(uint32_t caps) { (void)caps; SWEEP_ONLY(); return 123456; }
+#endif
 void esp_log_write(esp_log_level_t level, const char *tag, const char *format, ...) { (void)level; (void)tag; (void)format; }
 size_t muse_sim_strlcpy(char *dst, const char *src, size_t cap)
 {

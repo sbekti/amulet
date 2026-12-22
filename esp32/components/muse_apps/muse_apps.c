@@ -47,6 +47,9 @@
 #include "capabilities_registry.h"
 #include "muse_link.h"
 #include "muse_settings.h"
+#if CONFIG_MUSE_APPS_NAV
+#include "muse_settings_ui.h"
+#endif
 #include "muse_state.h"
 #include "muse_ui.h"
 #include "muse_voice.h"
@@ -978,6 +981,7 @@ static void stop(int reason, const char *message, bool keep_view)
     s_last.at_us = esp_timer_get_time();
     s_last.frames = s_app.frames;
     s_last.peak = peak;
+    muse_app_view_set_last(s_app.title[0] ? s_app.title : s_app.name, peak);
     muse_apps_log("stopped (%s%s%s) after %u frames, %u events, peak %u KB", s_last.reason, message ? ": " : "",
                   message ? message : "", (unsigned)s_app.frames, (unsigned)s_app.events, (unsigned)(peak / 1024));
     unload();
@@ -1008,6 +1012,12 @@ static void show_launcher(const char *note, bool back)
         if (!shown) {
             muse_app_view_close();
         }
+#if CONFIG_MUSE_APPS_NAV
+        if (shown) {   /* under the list: going home finds the face, not the Activity Monitor */
+            muse_settings_ui_go_home();
+            muse_ui_show_face();
+        }
+#endif
     }
     muse_app_view_unlock();
     if (!shown) {
