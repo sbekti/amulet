@@ -1,6 +1,7 @@
 """Exercise the real TLS and local socket transports without a charm."""
 import asyncio
 import base64
+import io
 import json
 import os
 from pathlib import Path
@@ -13,6 +14,22 @@ import wireless
 
 CLI = Path(__file__).resolve().parents[1] / "amulet"
 VENV = Path(".local/share/amulet/venv")
+
+
+class TailnetTest(unittest.TestCase):
+    @patch("wireless.subprocess.run")
+    def test_only_reports_the_requested_peer(self, run):
+        peer = dict(TailscaleIPs=["100.64.0.1"], Online=True, Relay="dfw", HostName="private")
+        state = dict(BackendState="Running", Peer={"secret": peer})
+        run.return_value.returncode = 0
+        run.return_value.stdout = json.dumps(state)
+        with patch("sys.stdout", new_callable=io.StringIO) as output:
+            wireless.tailnet("100.64.0.1")
+        self.assertIn("dfw", output.getvalue())
+        self.assertNotIn("private", output.getvalue())
+        self.assertNotIn("secret", output.getvalue())
+        with self.assertRaisesRegex(SystemExit, "absent"):
+            wireless.tailnet("100.64.0.2")
 
 
 @unittest.skipUnless(getattr(ssl, "HAS_PSK", False), "requires Python 3.13+ and OpenSSL PSK")

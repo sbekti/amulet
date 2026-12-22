@@ -180,6 +180,32 @@ async def serve(key, pairing):
         await server.serve_forever()
 
 
+def tailnet(address):
+    try:
+        result = subprocess.run(["tailscale", "status", "--json"], capture_output=True, timeout=5)
+    except subprocess.TimeoutExpired:
+        sys.exit("Tailscale status timed out.")
+    if result.returncode:
+        sys.exit("Cannot read Tailscale status. Check the local Tailscale service.")
+    status = json.loads(result.stdout)
+    if status.get("BackendState") != "Running":
+        sys.exit("Local Tailscale client is not running.")
+    for peer in (status.get("Peer") or {}).values():
+        if address not in (peer.get("TailscaleIPs") or []):
+            continue
+        if not peer.get("Online"):
+            sys.exit(f"{address} is offline.")
+        print(address, "online")
+        if peer.get("CurAddr"):
+            print("Direct endpoint available")
+        elif peer.get("Relay"):
+            print("No direct endpoint. Home relay", peer["Relay"])
+        print("Received", peer.get("RxBytes", 0), "B   Sent", peer.get("TxBytes", 0), "B")
+        print("Check the authenticated bridge with amulet --wifi doctor.")
+        return
+    sys.exit(f"{address} is absent from the local peer map. Check sign-in and tailnet policy.")
+
+
 def doctor():
     if not KEY.is_file():
         sys.exit("No paired computer. Run amulet pair HOST.")
@@ -202,14 +228,18 @@ def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=("pair", "start", "status", "forget", "connect", "devices",
-                                            "disconnect", "maintain", "doctor"))
+                                            "disconnect", "maintain", "doctor", "tailnet"))
     parser.add_argument("host", nargs="?")
     args = parser.parse_args()
-    if args.command == "connect" and not args.host and TARGET.is_file():
+    if args.command == "tailnet" and args.host:
+        args.host = "tailscale:" + args.host
+    if args.command in ("connect", "tailnet") and not args.host and TARGET.is_file():
         args.host = TARGET.read_text().strip()
     if args.command in ("connect", "maintain") and not args.host:
         parser.error("No saved target. Run amulet connect HOST.")
-    if args.host and args.command not in ("pair", "connect", "maintain"):
+    if args.command == "tailnet" and not (args.host or "").startswith("tailscale:"):
+        parser.error("Run amulet tailnet with the charm's Tailscale IPv4 address.")
+    if args.host and args.command not in ("pair", "connect", "maintain", "tailnet"):
         parser.error("Unexpected HOST")
     if args.host and args.host.startswith("tailscale:"):
         address = ipaddress.IPv4Address(args.host.removeprefix("tailscale:"))
@@ -217,6 +247,9 @@ def main():
             parser.error("Expected the charm's Tailscale IPv4 address.")
         if not shutil.which("tailscale"):
             parser.error("Install the Tailscale CLI to use tailscale: addresses.")
+        if args.command == "tailnet":
+            tailnet(str(address))
+            return
     if args.command == "doctor":
         doctor()
         return

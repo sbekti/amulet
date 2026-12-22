@@ -29,6 +29,8 @@ IPv4 address shown in Settings → Tailscale. The same prefix works for `amulet 
 `tailscale nc` with the existing TLS pairing checks and has no LAN fallback. Check that the computer
 can reach the charm on TCP 4556 in [Preview rules](https://tailscale.com/docs/features/tailnet-policy-file/manage-tailnet-policies).
 A discovery ping alone does not verify access. Use `amulet devices` to confirm the authenticated connection.
+Use `amulet tailnet` to inspect the saved Tailscale peer or `amulet tailnet IP` to check a specific
+charm address. This reads the local client only. A home relay indicates a possible path.
 
 ```sh
 tools/amulet/amulet wireless status
