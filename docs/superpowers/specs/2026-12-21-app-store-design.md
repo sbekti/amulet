@@ -137,13 +137,13 @@ Measured by building all four profiles before and after:
 
 | | Release | Bench | Release + Tailscale | Bench + Tailscale |
 |---|---:|---:|---:|---:|
-| Code | +4,724 B | +4,548 B | +4,632 B | +4,696 B |
-| Constants and icons | +2,064 B | +2,064 B | +2,064 B | +2,064 B |
+| Code | +4,844 B | +4,680 B | +4,752 B | +4,820 B |
+| Constants and icons | +2,784 B | +2,768 B | +2,784 B | +2,768 B |
 | Signed image, padded to 64 KB | 0 | 0 | 0 | 0 |
 | PSRAM reserved for code, in 64 KB pages | 0 | 0 | 0 | 0 |
 | Static PSRAM | -4,520 B | -4,520 B | -4,520 B | -4,520 B |
 | Static internal RAM | +64 B | +80 B | +80 B | +48 B |
-| Code that still fits the current pages | 12.8 KB | 28.6 KB | 43.7 KB | 59.1 KB |
+| Code that still fits the current pages | 9.3 KB | 24.5 KB | 40.5 KB | 54.9 KB |
 
 Static PSRAM falls because the launcher kept a second copy of the installed apps only to notice changes. A revision number
 from the store replaces it. HTTPS, certificates, JSON and the UI parts were already linked.
@@ -162,6 +162,19 @@ The store task's 8 KB stack kept at least 2.1 KB free throughout. The screens ad
 menu uses with four apps listed, measured in the 64-bit simulator, whose pointers are twice the charm's. With 24 apps that
 is about 45 KB, an estimate.
 
+On the charm, with the bench build, Wi-Fi and both Muse links up:
+
+| | Tailscale off | Tailscale connected |
+|---|---:|---:|
+| Internal RAM free, App Store closed | 61,755 B | 57,659 B |
+| Internal RAM free, App Store open with two apps | 61,755 B | 57,695 B |
+| Lowest internal RAM free since the restart, downloads included | 48,387 B | 46,579 B |
+| Lowest free stack of the store task: HTTP, then HTTPS to GitHub | 3,252 B | 2,676 B |
+
+After seven rounds of open, install, remove and close, internal RAM was the same to the byte and PSRAM was 208 B higher.
+The other rounds ran in the emulator, which spares the charm's flash. The list took 0.4 s from a local server, and an
+install about 1 s.
+
 ## Limits
 
 - Signed image size and reserved code pages stay the same in all four profiles: release and bench, each with and without
@@ -170,14 +183,15 @@ is about 45 KB, an estimate.
   less than 1.5 KB of it stays free during a download.
 - A download starts only if it leaves the 16 KB DMA reserve that Noise needs to send, and passes the memory check
   `image_fetch.c` makes for HTTPS.
-- Free memory returns to its starting level after 20 rounds of open, install and close.
+- Free memory returns to its starting level after 20 rounds of open, install and close, run in the emulator: repeated
+  installs wear the charm's flash.
 
 ## Verification
 
 - **Host:** the catalog tool (`tools/amulet/test_apps.py`); the list's parser with valid, malformed, oversized,
   duplicate and newer-API entries (`test_app_store.py`); downloads, redirects, failures and closing mid-request against a
   scripted server (`test_app_online.py`). An unchanged app builds to the same SHA-256.
-- **Screens:** the simulator's `amulet_apps flow` works them with a finger, and `amulet test-ui` compares ten of them with
+- **Screens:** the simulator's `amulet_apps flow` works them with a finger, and `amulet test-ui` compares eleven of them with
   reference images.
 - **Size and memory:** `amulet size` for the four profiles. `amulet mem --json` with the store closed, open, downloading
   and after 20 rounds, with both links up. Repeat with Tailscale running before shipping that profile.
