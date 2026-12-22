@@ -50,6 +50,8 @@ bool wifi_mgr_joins(wifi_known_auth_t auth);
 // Whether an access point of this auth mode asks for a password, as a scan
 // list shows it: not an open or OWE one.
 bool wifi_mgr_authmode_asks_password(uint8_t authmode);
+// Whether it asks for a username too, in a way this build can answer.
+bool wifi_mgr_authmode_asks_username(uint8_t authmode);
 
 // Cuts a join short, from another task: a wifi_mgr_connect() waiting for its
 // join returns false at once (the cached access point kept), and a

@@ -799,7 +799,7 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_simulator.py
             set_property(TARGET amulet_settings PROPERTY ${prop} "${value}")
         endif()
     endforeach()
-    target_compile_definitions(amulet_settings PRIVATE CONFIG_MUSE_CHARM_UI=1 CONFIG_MUSE_CHARM_OTA=1
+    target_compile_definitions(amulet_settings PRIVATE CONFIG_MUSE_CHARM_UI=1 CONFIG_MUSE_CHARM_OTA=1 CONFIG_MUSE_ENTERPRISE_WIFI=1
         CONFIG_MUSE_APP_VIEW=1 CONFIG_MUSE_APPS_NAV=1 CONFIG_MUSE_MUSIC=1)
     target_sources(amulet_settings PRIVATE "${MUSE_COMPONENT_DIR}/muse_status_bar.c"
         "${MUSE_COMPONENT_DIR}/muse_quick_ui.c")

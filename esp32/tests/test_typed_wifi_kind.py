@@ -86,6 +86,15 @@ static bool wifi_known_lookup(const char *ssid, bool *found, wifi_known_auth_t *
     return !g_lookup_fails;
 }
 static int g_saved_hidden;
+static const char *g_username = "";
+static int g_sign_ins;
+static const char *g_signed_in;   /* the username saved; NULL: kept */
+static bool wifi_enterprise_save(const char *ssid, const char *username) {
+    (void)ssid;
+    g_sign_ins++;
+    g_signed_in = username;
+    return true;
+}
 static bool wifi_known_remember(const char *ssid, const char *pass, wifi_known_auth_t auth, int hidden) {
     (void)ssid;
     g_saved = auth;
@@ -139,7 +148,7 @@ static wifi_known_auth_t typed(const char *pass, bool open, bool owe) {
     g_heard_open = open;
     g_heard_owe = owe;
     g_saved = (wifi_known_auth_t)-1;
-    app_wifi_set_credentials("net", pass, false);
+    app_wifi_set_credentials("net", g_username, pass, false);
     return g_saved;
 }
 
@@ -199,6 +208,18 @@ int main(void) {
     EXPECT(typed("secret", false, true) == WIFI_KNOWN_AUTH_SAE, "WPA3 and OWE, a password: WPA3");
     g_heard_wpa3 = false;
     EXPECT(typed(NULL, false, true) == WIFI_KNOWN_AUTH_OWE && !g_saved_pass[0], "no password at all");
+    // With a username, an enterprise network; no other kind has a sign-in.
+    EXPECT(g_sign_ins == 0, "no sign-in for a password alone");
+    g_username = "ana";
+    EXPECT(typed("secret", false, false) == WIFI_KNOWN_AUTH_EAP && !strcmp(g_signed_in, "ana"), "a username: enterprise");
+    // It stays one: a new password, or none (its certificate trusted), keeps the username.
+    g_username = "";
+    g_was = WIFI_KNOWN_AUTH_EAP;
+    EXPECT(typed("new", false, false) == WIFI_KNOWN_AUTH_EAP && !g_signed_in && !strcmp(g_saved_pass, "new"),
+           "saved enterprise, a new password");
+    EXPECT(typed("", true, false) == WIFI_KNOWN_AUTH_EAP && !strcmp(g_saved_pass, "saved-secret"),
+           "saved enterprise, none: its saved one");
+    g_was = WIFI_KNOWN_AUTH_UNKNOWN;
     // The person's change ends a Wi-Fi trial, so a revert never undoes it.
     g_trial_ends = 0;
     typed("secret", false, false);
@@ -217,7 +238,7 @@ int main(void) {
     g_cached = false;
     typed("secret", false, false);
     EXPECT(g_saved_hidden == WIFI_KNOWN_HIDDEN_UNKNOWN, "new, not listed: unknown");
-    app_wifi_set_credentials("net", "secret", true);
+    app_wifi_set_credentials("net", "", "secret", true);
     EXPECT(g_saved_hidden == 1, "said hidden: hidden");
     // Saved networks that can't be read can't say what it's saved as:
     // nothing saved over it.
@@ -296,7 +317,7 @@ class TypedWifiKindTest(unittest.TestCase):
                                    (ROOT / "main" / "wifi_known.h").read_text(), re.M)
         self.assertIsNotNone(hidden_unknown, "wifi_known.h's WIFI_KNOWN_HIDDEN_UNKNOWN")
         source = HARNESS.replace("@FUNCTION@", function_source(
-            app, "void app_wifi_set_credentials(const char *ssid, const char *password, bool hidden) {")).replace(
+            app, "void app_wifi_set_credentials(const char *ssid, const char *username, const char *password, bool hidden) {")).replace(
             "@REMEMBER@", function_source(app, "static bool remember_joined_wifi(")).replace(
             "@HIDDEN_UNKNOWN@", hidden_unknown.group(0))
         with tempfile.TemporaryDirectory() as name:

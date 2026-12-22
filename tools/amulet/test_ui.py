@@ -11,7 +11,7 @@ TOOLS = Path(__file__).resolve().parent
 BUILD = TOOLS.parents[1] / "esp32/simulator/build"
 GOLDENS = TOOLS / "hil/goldens"
 SCENES = {
-    "settings": "Settings", "wifi": "Other Network", "display": "Brightness",
+    "settings": "Settings", "wifi": "Other Network", "wifi-trust": "CA Fingerprint", "display": "Brightness",
     "developer": "Server Address", "reset": "Cancel", "available": "Download & Install",
     "download": "Downloading 42%", "verify": "Verifying update...", "current": "Up to date",
     "failed": "Try Again", "activity": "31%", "activity-more": "Pomodoro, 108 KB",

@@ -46,6 +46,7 @@ HARNESS = r'''
 #define portEXIT_CRITICAL(l) ((void)(l))
 #define MUSE_SSID_MAX 32
 #define MUSE_PASS_MAX 64
+#define MUSE_WIFI_USER_MAX 64
 #define MUSE_WIFI_SAVED_MAX 4
 #define SCAN_MAX 8
 #define KEEP_SAVE 1
@@ -58,6 +59,7 @@ typedef struct {
     network_proxy_config_t proxy;
 } saved_net_t;
 static int s_lock;
+static char s_username[MUSE_WIFI_USER_MAX + 1];
 static char s_ssid[MUSE_SSID_MAX + 1], s_pass[MUSE_PASS_MAX + 1], s_fail[40];
 static uint32_t s_creds_gen;
 static volatile bool s_editing, s_chosen, s_away;
@@ -108,7 +110,9 @@ class MuseWifiTypedHiddenTest(unittest.TestCase):
             self.skipTest("C compiler unavailable")
         glue = GLUE.read_text()
         source = HARNESS.replace("@SEEN@", function_source(glue, "static bool seen_in_scan_locked(")).replace(
-            "@SET@", function_source(glue, "static void op_wifi_set(const char *ssid, const char *pass) {"))
+            "@SET@", "\n".join(function_source(glue, f"static void op_wifi_{name} {{") for name in (
+                "sign_in(const char *ssid, const char *username, const char *pass)",
+                "set(const char *ssid, const char *pass)")))
         with tempfile.TemporaryDirectory() as name:
             tmp = Path(name)
             (tmp / "harness.c").write_text(source)

@@ -111,6 +111,7 @@ typedef enum {
     WIFI_AUTH_WAPI_PSK,
     WIFI_AUTH_OWE,
     WIFI_AUTH_WPA3_ENTERPRISE = 15,
+    WIFI_AUTH_WPA2_WPA3_ENTERPRISE,
 } wifi_auth_mode_t;
 enum {
     WIFI_EVENT_STA_START = 2,

@@ -59,7 +59,9 @@ of `g_wifi_osi_funcs`. EAP is on only for a join of an enterprise network.
 | Certificate expired or broken | Server certificate isn't valid | Fix the server |
 | Sign-in refused | Check username and password | Pick the network again |
 
-The dialog shows the server, the issuer, the expiry date and the whole SHA-256. It opens by itself once after signing in.
+The dialog shows the whole SHA-256, the server, the issuer and the expiry date. It opens by itself once after signing in.
+Meanwhile the charm may be back on another saved network, so the enterprise one's page in Saved Networks has Check
+Certificate too, and Trust picks that network again with its saved password. Cancel keeps it saved, unable to join.
 
 ## Limits
 

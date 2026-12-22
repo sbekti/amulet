@@ -197,7 +197,9 @@ int main(int argc, char **argv) {
     } else if (!strcmp(which, "off")) {
         CHECK(join(path[CHAIN]) == false && s_eap.on);
         wifi_enterprise_end();
-        CHECK(!s_eap.on && !esp_crt_bundle_attach_fn && !problem()[0]);
+        CHECK(!s_eap.on && !esp_crt_bundle_attach_fn);
+        shown();   // still there to check, on whatever network the charm is meanwhile
+        CHECK(!wifi_enterprise_stop(WIFI_REASON_BEACON_TIMEOUT));   // which keeps its own retries
     } else if (!strcmp(which, "task")) {
         TaskHandle_t task = NULL;
         CHECK(g_wifi_osi_funcs._task_create(NULL, "wifi", 1, NULL, 1, &task) == 1 && !strcmp(s_created, "wifi"));

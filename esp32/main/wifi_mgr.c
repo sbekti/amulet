@@ -195,6 +195,12 @@ bool wifi_mgr_authmode_asks_password(uint8_t authmode) {
     return auth_rank(authmode) >= 2;
 }
 
+bool wifi_mgr_authmode_asks_username(uint8_t authmode) {
+    return wifi_mgr_joins(WIFI_KNOWN_AUTH_EAP)
+           && (authmode == WIFI_AUTH_WPA2_ENTERPRISE || authmode == WIFI_AUTH_WPA3_ENTERPRISE
+               || authmode == WIFI_AUTH_WPA2_WPA3_ENTERPRISE);
+}
+
 // The cached AP for ssid that a join of this kind can take, or -1. Called
 // under s_bssid_lock.
 static int cached_ap_locked(const char *ssid, wifi_known_auth_t auth) {

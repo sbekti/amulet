@@ -65,6 +65,7 @@
 #endif
 #include "device_key.h"
 #include "wifi_mgr.h"
+#include "wifi_enterprise.h"
 #include "wifi_known.h"
 #include "network_proxy_tls.h"
 #include "customer_product_info.h"
@@ -6104,7 +6105,7 @@ static void heartbeat_wake(void) {
 #if CONFIG_MUSE_ENABLED
 // ---- Muse hooks (app.h) -----------------------------------------------------
 
-void app_wifi_set_credentials(const char *ssid, const char *password, bool hidden) {
+void app_wifi_set_credentials(const char *ssid, const char *username, const char *password, bool hidden) {
     if (!ssid || !ssid[0]) {
         wifi_known_forget_all();
         ui_set_wifi(NULL);
@@ -6113,6 +6114,7 @@ void app_wifi_set_credentials(const char *ssid, const char *password, bool hidde
     // Typed in by the person (Settings, the console): a password is a secured
     // network (WPA3 if it was saved so, or a scan heard it so); none an open
     // one, or OWE where it was saved so or a scan (the picker's) heard it so.
+    // With a username it's an enterprise one, and stays so without.
     const char *pass = password ? password : "";
     bool saved_there = false;
     wifi_known_auth_t saved = WIFI_KNOWN_AUTH_UNKNOWN;
@@ -6129,7 +6131,7 @@ void app_wifi_set_credentials(const char *ssid, const char *password, bool hidde
         ESP_LOGW(TAG, "a saved network of a kind this build can't name: not changed without a password");
         return;
     }
-    bool secured = saved == WIFI_KNOWN_AUTH_PSK || saved == WIFI_KNOWN_AUTH_SAE;
+    bool secured = wifi_known_auth_secured(saved);
     char kept[WIFI_KNOWN_PASS_MAX + 1] = "";
     if (!pass[0] && saved_there && secured) {
         // The whole list, read whole (wifi_known_snapshot(): none when part of it can't be read), so an entry whose
@@ -6147,8 +6149,10 @@ void app_wifi_set_credentials(const char *ssid, const char *password, bool hidde
         }
         pass = kept;
     }
+    bool enterprise = username[0] || saved == WIFI_KNOWN_AUTH_EAP;
     wifi_known_auth_t heard = wifi_mgr_heard_network_auth(ssid, pass[0] != '\0');
-    wifi_known_auth_t kind = kept[0] ? saved   // its saved kind too: what a scan heard under its name never changes it
+    wifi_known_auth_t kind = enterprise ? WIFI_KNOWN_AUTH_EAP
+                             : kept[0] ? saved   // its saved kind too: what a scan heard under its name never changes it
                              : pass[0] ? (saved == WIFI_KNOWN_AUTH_SAE || heard == WIFI_KNOWN_AUTH_SAE
                                             ? WIFI_KNOWN_AUTH_SAE : WIFI_KNOWN_AUTH_PSK)
                              : saved == WIFI_KNOWN_AUTH_OWE || heard == WIFI_KNOWN_AUTH_OWE ? WIFI_KNOWN_AUTH_OWE
@@ -6159,7 +6163,8 @@ void app_wifi_set_credentials(const char *ssid, const char *password, bool hidde
     // takes broadcasts the name (join_saved_network()): another one showing
     // the name in a scan says nothing of a hidden one under it.
     int visibility = hidden ? 1 : saved_there ? -1 : WIFI_KNOWN_HIDDEN_UNKNOWN;
-    bool remembered = wifi_known_remember(ssid, pass, kind, visibility);
+    bool remembered = (!enterprise || wifi_enterprise_save(ssid, username[0] ? username : NULL))
+                      && wifi_known_remember(ssid, pass, kind, visibility);
     mbedtls_platform_zeroize(kept, sizeof(kept));
     if (!remembered) {
         ESP_LOGW(TAG, "failed to save wifi network");

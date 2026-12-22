@@ -102,10 +102,13 @@ static bool store(void) {
 bool wifi_enterprise_save(const char *ssid, const char *username) {
     load();
     bool same = !strcmp(s_saved.ssid, ssid);
-    if (!same && !username) return false;
+    if (!username) {
+        if (same) set_problem(PROBLEM_NONE);
+        return same;
+    }
     if (!same) memset(&s_saved, 0, sizeof(s_saved));
     snprintf(s_saved.ssid, sizeof(s_saved.ssid), "%s", ssid);
-    if (username) snprintf(s_saved.username, sizeof(s_saved.username), "%s", username);
+    snprintf(s_saved.username, sizeof(s_saved.username), "%s", username);
     return store();
 }
 
@@ -224,13 +227,12 @@ bool wifi_enterprise_begin(const char *ssid, const char *password) {
 void wifi_enterprise_end(void) {
     if (!s_on) return;
     esp_wifi_sta_enterprise_disable();
-    set_problem(PROBLEM_NONE);
     s_on = false;
 }
 
 bool wifi_enterprise_stop(uint8_t reason) {
     if (s_server_passed && reason == WIFI_REASON_802_1X_AUTH_FAILED) set_problem(PROBLEM_REFUSED);
-    return s_problem != PROBLEM_NONE;
+    return s_on && s_problem != PROBLEM_NONE;
 }
 
 const char *wifi_enterprise_problem(void) {

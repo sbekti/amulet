@@ -63,6 +63,7 @@
 #endif
 #include "token_fp.h"
 #include "stack_monitor.h"
+#include "wifi_enterprise.h"
 #include "wifi_known.h"
 #include "network_proxy_tls.h"
 #include "wifi_mgr.h"
@@ -136,6 +137,8 @@ static muse_task_slot_t s_boot_slot;
 static portMUX_TYPE s_lock = portMUX_INITIALIZER_UNLOCKED;
 static char s_ssid[MUSE_SSID_MAX + 1];      // the first saved network
 static char s_pass[MUSE_PASS_MAX + 1];
+EXT_RAM_BSS_ATTR static char s_username[MUSE_WIFI_USER_MAX + 1];   // to save with them: an enterprise network's
+EXT_RAM_BSS_ATTR static muse_wifi_cert_t s_trust;                  // and the certificate to trust for it
 static uint32_t s_creds_gen;
 static volatile bool s_linked;
 static volatile bool s_joining;
@@ -311,9 +314,10 @@ static bool seen_in_scan_locked(const char *ssid) {
     return false;
 }
 
-static void op_wifi_set(const char *ssid, const char *pass) {
+static void op_wifi_sign_in(const char *ssid, const char *username, const char *pass) {
     portENTER_CRITICAL(&s_lock);
     strlcpy(s_ssid, ssid, sizeof(s_ssid));
+    strlcpy(s_username, username, sizeof(s_username));
     strlcpy(s_pass, ssid[0] ? pass : "", sizeof(s_pass));
     s_creds_gen++;
     s_fail[0] = '\0';
@@ -344,6 +348,22 @@ static void op_wifi_set(const char *ssid, const char *pass) {
     }
     portEXIT_CRITICAL(&s_lock);
     keeper_kick(KEEP_SAVE);
+}
+
+static void op_wifi_set(const char *ssid, const char *pass) {
+    op_wifi_sign_in(ssid, "", pass);
+}
+
+static bool op_wifi_untrusted(muse_wifi_cert_t *out) {
+    return !s_editing && wifi_enterprise_untrusted(out);
+}
+
+// Picks the network again, with the password it's saved with.
+static void op_wifi_trust(const muse_wifi_cert_t *shown) {
+    portENTER_CRITICAL(&s_lock);
+    s_trust = *shown;
+    portEXIT_CRITICAL(&s_lock);
+    op_wifi_set(shown->ssid, "");
 }
 
 static int op_wifi_saved(muse_wifi_saved_t *out, int max) {
@@ -437,6 +457,7 @@ static void scan_task(void *arg) {
             strlcpy(ap->ssid, found[i].ssid, sizeof(ap->ssid));
             ap->rssi = found[i].rssi;
             ap->secure = wifi_mgr_authmode_asks_password(found[i].auth_mode);   // not OWE either
+            ap->enterprise = wifi_mgr_authmode_asks_username(found[i].auth_mode);
             if (saved_locked(ap->ssid)) s_saw_saved_us = now;
         }
         s_scan_gen++;
@@ -550,6 +571,9 @@ static const muse_link_ops_t s_ops = {
     .wifi_apply = op_wifi_apply,
     .wifi_get = op_wifi_get,
     .wifi_set = op_wifi_set,
+    .wifi_sign_in = op_wifi_sign_in,
+    .wifi_untrusted = op_wifi_untrusted,
+    .wifi_trust = op_wifi_trust,
     .wifi_scan = op_wifi_scan,
     .wifi_scanning = op_wifi_scanning,
     .wifi_scan_results = op_wifi_scan_results,
@@ -621,7 +645,7 @@ static bool save_saved(uint32_t pending, int64_t *next_try) {
     waiting = false;
     char gone[MUSE_WIFI_SAVED_MAX][MUSE_SSID_MAX + 1];
     int n_gone = 0;
-    char ssid[MUSE_SSID_MAX + 1], pass[MUSE_PASS_MAX + 1];
+    char ssid[MUSE_SSID_MAX + 1], pass[MUSE_PASS_MAX + 1], username[MUSE_WIFI_USER_MAX + 1];
     portENTER_CRITICAL(&s_lock);
     // Before reading the copies: a change after this marks them again.
     s_editing = false;
@@ -631,6 +655,7 @@ static bool save_saved(uint32_t pending, int64_t *next_try) {
     }
     strlcpy(ssid, s_ssid, sizeof(ssid));
     strlcpy(pass, s_pass, sizeof(pass));
+    strlcpy(username, s_username, sizeof(username));
     // As op_wifi_set() judged it.
     bool hidden = ssid[0] && s_saved_count && strcmp(s_saved[0].ssid, ssid) == 0 && s_saved[0].hidden;
     portEXIT_CRITICAL(&s_lock);
@@ -642,8 +667,10 @@ static bool save_saved(uint32_t pending, int64_t *next_try) {
 
     if (pending & KEEP_SAVE) {
         // Link's boot scan may have seen it where Muse's list hadn't.
-        app_wifi_set_credentials(ssid, pass, hidden && !wifi_mgr_cached_scan_has(ssid));
+        app_wifi_set_credentials(ssid, username, pass, hidden && !wifi_mgr_cached_scan_has(ssid));
+        if (s_trust.ssid[0] && !strcmp(s_trust.ssid, ssid)) wifi_enterprise_trust(&s_trust);
     }
+    s_trust.ssid[0] = '\0';
     network_proxy_wipe(pass, sizeof(pass));
     if (n_gone) {
         wifi_ap_record_t ap;
@@ -847,7 +874,8 @@ static void keeper_task(void *arg) {
                 away_backoff = away_backoff * 2 > AWAY_MAX_US ? AWAY_MAX_US : away_backoff * 2;
                 ESP_LOGI(TAG, "no saved wifi network nearby; looking again in %d s", (int)(wait / 1000000));
             } else if (r == APP_WIFI_FAILED) {
-                set_fail("Can't join; retrying");
+                const char *problem = wifi_enterprise_problem();
+                set_fail(problem ? problem : "Can't join; retrying");
                 s_away = false;
                 // Waking the screen or a talk press retries at once
                 // (muse_wifi_apply).

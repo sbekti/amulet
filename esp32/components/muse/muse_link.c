@@ -498,6 +498,25 @@ int muse_wifi_scan_results(muse_wifi_ap_t *out, int max, uint32_t *gen)
     return 0;
 }
 
+void muse_wifi_sign_in(const char *ssid, const char *username, const char *pass)
+{
+    if (s_ops && s_ops->wifi_sign_in) {
+        s_ops->wifi_sign_in(ssid, username, pass);
+    }
+}
+
+bool muse_wifi_untrusted(muse_wifi_cert_t *out)
+{
+    return s_ops && s_ops->wifi_untrusted && s_ops->wifi_untrusted(out);
+}
+
+void muse_wifi_trust(const muse_wifi_cert_t *shown)
+{
+    if (s_ops && s_ops->wifi_trust) {
+        s_ops->wifi_trust(shown);
+    }
+}
+
 int muse_wifi_saved(muse_wifi_saved_t *out, int max)
 {
     return s_ops && s_ops->wifi_saved ? s_ops->wifi_saved(out, max) : 0;

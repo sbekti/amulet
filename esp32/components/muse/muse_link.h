@@ -75,6 +75,9 @@ typedef struct {
     void (*wifi_apply)(void);                     /* on/off or credentials changed */
     void (*wifi_get)(char *ssid, char *pass);     /* MUSE_SSID_MAX+1 / MUSE_PASS_MAX+1; pass may be NULL */
     void (*wifi_set)(const char *ssid, const char *pass);
+    void (*wifi_sign_in)(const char *ssid, const char *username, const char *pass);
+    bool (*wifi_untrusted)(muse_wifi_cert_t *out);
+    void (*wifi_trust)(const muse_wifi_cert_t *shown);
     esp_err_t (*wifi_scan)(void);
     bool (*wifi_scanning)(void);
     int (*wifi_scan_results)(muse_wifi_ap_t *out, int max, uint32_t *gen);

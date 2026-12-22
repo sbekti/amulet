@@ -6,6 +6,21 @@
 #include "muse_ui_query.h"
 
 static bool started;
+/* An enterprise network whose server's certificate waits for the person. */
+static bool untrusted, trusted;
+bool muse_wifi_untrusted(muse_wifi_cert_t *out)
+{
+    *out = (muse_wifi_cert_t){.ssid="Home Enterprise", .server="radius.home.example.com", .issuer="Home Root CA",
+        .year=2028, .month=3, .day=3, .ca=true,
+        .sha256="3F9A11C25B7E04D86AE1935C2F70B84DE6129C5A83D7410FBB26E95807CA31F4"};
+    return untrusted;
+}
+void muse_wifi_trust(const muse_wifi_cert_t *shown) { trusted = !strcmp(shown->issuer, "Home Root CA"); untrusted = false; }
+void muse_wifi_sign_in(const char *ssid, const char *username, const char *pass)
+{
+    assert(!strcmp(ssid, "Home Enterprise") && !strcmp(username, "ana") && !strcmp(pass, "secret"));
+    untrusted = true;
+}
 static charm_status_t update = {.version="1.1.0", .bytes=3500000, .percent=42};
 void charm_status(charm_status_t *out) { *out = update; }
 bool charm_busy(void) { return update.phase == CHARM_WRITING; }
@@ -176,6 +191,20 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
     }
 #endif
     else if (!strcmp(scenario, "wifi")) open_page(&ADD_NETWORK);
+    else if (!strcmp(scenario, "wifi-trust")) {
+        open_page(&ADD_NETWORK);
+        strlcpy(s_join_ssid, "Home Enterprise", sizeof(s_join_ssid));
+        for (int pass = 0; pass < 2; pass++) {   /* trusted, then shown again for the snapshot */
+            on_enterprise_username("ana");
+            assert(s_current == s_text);
+            close_text();
+            on_enterprise_pass("secret");
+            muse_settings_ui_tick(true);
+            assert(s_current == s_confirm);
+            if (!pass) lv_obj_send_event(lv_obj_get_child(lv_obj_get_child(s_confirm, 0), -2), LV_EVENT_CLICKED, NULL);
+            assert(pass || (trusted && s_current == s_add));
+        }
+    }
     else if (!strcmp(scenario, "display")) open_page(&SLEEP);
     else if (!strcmp(scenario, "developer")) open_page(&DEV);
     else if (!strncmp(scenario, "activity", 8)) {

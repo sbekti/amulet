@@ -123,6 +123,11 @@ icon under BOOT.
 - Settings > Date & Time: Automatic keeps the clock right from NTP, the phone or both (Sync From); off, the date and
   time are set by hand. The clock chip gives the time at a power-on, before Wi-Fi or a phone. A time zone chosen there
   follows daylight saving; the phone's, if Automatic, is only known while the Muse app has connected since the start.
+- Enterprise Wi-Fi (`CONFIG_MUSE_ENTERPRISE_WIFI`): WPA2 or WPA3 with PEAP-MSCHAPv2, one network at a time. Pick it in
+  Settings > Wi-Fi > Add Network and enter the username and password. Then compare the fingerprint under Trust Network?
+  with your CA's: `openssl x509 -in ca.pem -noout -fingerprint -sha256`. The password is sent only after you choose
+  Trust. Have the RADIUS server send its CA with its certificate; if it doesn't, the charm asks again at each renewal.
+  The server needs TLS 1.2.
 - Settings > Battery > Charging sets the most the battery charges at. The charger starts at 200 mA, and goes back to it
   after losing both USB and battery, or when a battery is fitted or removed on USB. Choose no more than the battery's
   capacity (1C). Use a 3.7 V cell that charges to 4.2 V and has a protection circuit. Check the plug's polarity with a

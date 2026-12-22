@@ -1458,7 +1458,7 @@ static void on_nav(lv_event_t *e)
     open_page(lv_event_get_user_data(e));
 }
 
-static void confirm_button(const char *title, const char *detail, const char *action, uint32_t color, lv_event_cb_t accept)
+static lv_obj_t *confirm_page(const char *title, const char *detail)
 {
     lv_obj_t *list;
     s_confirm_parent = s_current;
@@ -1467,6 +1467,11 @@ static void confirm_button(const char *title, const char *detail, const char *ac
     lv_obj_set_style_pad_hor(lv_obj_get_child(list, 0), muse_charm_px(6), 0);
 #endif
     if (detail) subtitle(list, detail);
+    return list;
+}
+
+static void confirm_buttons(lv_obj_t *list, const char *action, uint32_t color, lv_event_cb_t accept)
+{
 #if CONFIG_MUSE_CHARM_UI
     lv_obj_set_style_pad_bottom(list, muse_charm_px(12), 0);   /* a dialog fits its screen: nothing to scroll */
 #endif
@@ -1478,6 +1483,11 @@ static void confirm_button(const char *title, const char *detail, const char *ac
 #endif
     button(list, "Cancel", COLOR_TEXT, on_back, NULL);   /* last, as people expect it in a stack */
     show(s_confirm);
+}
+
+static void confirm_button(const char *title, const char *detail, const char *action, uint32_t color, lv_event_cb_t accept)
+{
+    confirm_buttons(confirm_page(title, detail), action, color, accept);
 }
 
 static void confirm_action(const char *title, const char *detail, const char *action, lv_event_cb_t accept)
@@ -1828,6 +1838,9 @@ static void open_text(const char *title, const char *initial, bool password, int
 
 /* ---------- Wi-Fi ---------- */
 
+static const char *const MONTHS[] = { "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                                      "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
+
 static void on_wifi_sw(lv_event_t *e)
 {
     muse_settings_set_wifi_on(lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED));
@@ -1854,11 +1867,71 @@ static bool is_saved(const char *ssid)
     return false;
 }
 
+#if CONFIG_MUSE_ENTERPRISE_WIFI
+/* An enterprise network: a username and a password, then its server's certificate to check before the password goes. */
+static EXT_RAM_BSS_ATTR char s_join_username[MUSE_WIFI_USER_MAX + 1];
+static EXT_RAM_BSS_ATTR muse_wifi_cert_t s_cert;   /* as shown */
+static bool s_signing_in;                          /* its certificate opens by itself, once */
+
+static void on_enterprise_pass(const char *pass)
+{
+    s_signing_in = true;
+    muse_wifi_sign_in(s_join_ssid, s_join_username, pass);
+}
+
+static void on_enterprise_username(const char *username)
+{
+    if (!username[0]) {
+        return;
+    }
+    strlcpy(s_join_username, username, sizeof(s_join_username));
+    open_text(s_join_ssid, "", true, MUSE_PASS_MAX, "Password", on_enterprise_pass, s_add);
+}
+
+static void trust_network(lv_event_t *e)
+{
+    (void)e;
+    muse_wifi_trust(&s_cert);
+    go_back();
+}
+
+static bool open_certificate(void)
+{
+    if (!muse_wifi_untrusted(&s_cert)) {
+        return false;
+    }
+    char text[MUSE_WIFI_SHA256_LEN / 4 * 5 + 1] = "";
+    for (int i = 0; i < MUSE_WIFI_SHA256_LEN; i += 4) {
+        snprintf(text + i / 4 * 5, 6, "%.4s ", s_cert.sha256 + i);
+    }
+    lv_obj_t *list = confirm_page("Trust Network?", s_cert.ssid);
+    set_text(info_row(list, s_cert.ca ? "CA Fingerprint" : "Server Fingerprint"), text);
+    set_text(info_row(list, "Server"), s_cert.server);
+    set_text(info_row(list, "Issued By"), s_cert.issuer);
+    snprintf(text, sizeof(text), "%s %d, %d", MONTHS[(s_cert.month + 11) % 12], s_cert.day, s_cert.year);
+    set_text(info_row(list, "Expires"), text);
+    confirm_buttons(list, "Trust", COLOR_ACCENT, trust_network);
+    return true;
+}
+
+static void on_certificate(lv_event_t *e)
+{
+    (void)e;
+    open_certificate();
+}
+#endif
+
 /* A saved network asks again too, in case its password changed. */
 static void on_wifi_ap(lv_event_t *e)
 {
     const muse_wifi_ap_t *ap = &s_aps[(int)(intptr_t)lv_event_get_user_data(e)];
     strlcpy(s_join_ssid, ap->ssid, sizeof(s_join_ssid));
+#if CONFIG_MUSE_ENTERPRISE_WIFI
+    if (ap->enterprise) {
+        open_text(ap->ssid, "", false, MUSE_WIFI_USER_MAX, "Username", on_enterprise_username, s_add);
+        return;
+    }
+#endif
     if (ap->secure) {
         open_text(ap->ssid, "", true, MUSE_PASS_MAX, "Password", on_wifi_pass, s_add);
     } else {
@@ -1901,6 +1974,9 @@ static void on_connected(lv_event_t *e)
     muse_wifi_status_t w;
     muse_wifi_status(&w);
     if (w.state == MUSE_WIFI_CONNECTED) open_network(w.ssid);
+#if CONFIG_MUSE_ENTERPRISE_WIFI
+    else open_certificate();
+#endif
 }
 
 static void forget_network(lv_event_t *e)
@@ -2177,6 +2253,11 @@ static void build_network(lv_obj_t *tile)
         set_text(info_row(list, "IP Address"), w.ip);
         set_val(info_row(list, "Signal"), "%d dBm", w.rssi);
     }
+#if CONFIG_MUSE_ENTERPRISE_WIFI
+    if (muse_wifi_untrusted(&s_cert) && !strcmp(s_cert.ssid, s_network_ssid)) {
+        row(list, NULL, "Check Certificate", NULL, on_certificate, NULL);
+    }
+#endif
     row(list, NULL, "Change Password", NULL, on_password, NULL);
     s_proxy_row = row(list, NULL, "Proxy", NULL, on_wifi_proxy, NULL);
     s_forget_row = button(list, "Forget Network", COLOR_DANGER, on_forget, NULL);
@@ -2243,6 +2324,12 @@ static void build_wifi_page(lv_obj_t *tile)
 
 static void tick_wifi(void)
 {
+#if CONFIG_MUSE_ENTERPRISE_WIFI
+    if (s_signing_in && open_certificate()) {
+        s_signing_in = false;
+        return;
+    }
+#endif
     muse_wifi_status_t w;
     muse_wifi_status(&w);
     if (s_current == s_saved_page) {
@@ -2578,9 +2665,6 @@ static lv_obj_t *second_line(lv_obj_t *card)
     lv_obj_add_flag(v, LV_OBJ_FLAG_HIDDEN);
     return v;
 }
-
-static const char *const MONTHS[] = { "Jan", "Feb", "Mar", "Apr", "May", "Jun",
-                                      "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
 
 static void format_time(const struct tm *tm, char *out, size_t n)
 {

@@ -50,6 +50,7 @@ typedef struct {
     char ssid[MUSE_SSID_MAX + 1];
     int8_t rssi;
     bool secure;
+    bool enterprise;          /* asks for a username too */
 } muse_wifi_ap_t;
 
 /* An enterprise network's server certificate, for the person to check before it gets their password. */
@@ -94,6 +95,13 @@ esp_err_t muse_wifi_scan(void);
 bool muse_wifi_scanning(void);
 /* Copies the latest results (strongest first); *gen changes when they do. */
 int muse_wifi_scan_results(muse_wifi_ap_t *out, int max, uint32_t *gen);
+
+/* Saves an enterprise network and joins it, up to its server's certificate the first time. */
+void muse_wifi_sign_in(const char *ssid, const char *username, const char *pass);
+/* The certificate that stopped the last such join, if the person may trust it. */
+bool muse_wifi_untrusted(muse_wifi_cert_t *out);
+/* Trusts the certificate they were shown and joins its network. */
+void muse_wifi_trust(const muse_wifi_cert_t *shown);
 
 /* Saved networks, most recently joined first. Returns the count. */
 int muse_wifi_saved(muse_wifi_saved_t *out, int max);

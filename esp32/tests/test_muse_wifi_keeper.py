@@ -146,6 +146,13 @@ static void set_fail(const char *s) { (void)s; }
 #define MUSE_WIFI_SAVED_MAX 1
 #define MUSE_SSID_MAX 32
 #define MUSE_PASS_MAX 64
+#define MUSE_WIFI_USER_MAX 64
+typedef struct { char ssid[MUSE_SSID_MAX + 1]; } muse_wifi_cert_t;
+static char s_username[MUSE_WIFI_USER_MAX + 1];
+static muse_wifi_cert_t s_trust;
+static int trusts;
+static bool wifi_enterprise_trust(const muse_wifi_cert_t *cert) { (void)cert; trusts++; return true; }
+static const char *wifi_enterprise_problem(void) { return NULL; }
 static char s_pass[MUSE_PASS_MAX + 1];
 static unsigned s_edit_setup_gen, setup_gen;
 static int creds_saves, forgets;
@@ -153,7 +160,7 @@ static bool gate_held;
 static bool app_setup_gate_try(void) { if (gate_busy || gate_held) return false; return gate_held = true; }
 static void app_setup_gate_give(void) { assert(gate_held); gate_held = false; }
 static unsigned app_setup_generation(void) { return setup_gen; }
-static void app_wifi_set_credentials(const char *ssid, const char *pass, bool hidden) { (void)ssid; (void)pass; (void)hidden; creds_saves++; }
+static void app_wifi_set_credentials(const char *ssid, const char *username, const char *pass, bool hidden) { (void)ssid; (void)username; (void)pass; (void)hidden; creds_saves++; }
 static bool app_wifi_forget(const char *ssid) { (void)ssid; forgets++; return true; }
 static bool wifi_mgr_cached_scan_has(const char *ssid) { (void)ssid; return false; }
 static void stack_monitor_poll(stack_monitor_t *s) { (void)s; }
@@ -260,8 +267,10 @@ int main(int argc, char **argv) {
     }
     case 12: { // Wi-Fi changes made before the pairing changed hands are dropped, under the gate.
         s_editing = true; s_edit_setup_gen = 1; setup_gen = 2; s_saved[0].forgotten = true; strcpy(s_ssid, "Home");
+        strcpy(s_trust.ssid, "Home");
         int64_t next = 99;
         assert(save_saved(KEEP_SAVE | KEEP_FORGET, &next));
+        assert(!trusts && !s_trust.ssid[0]);
         assert(creds_saves == 0 && forgets == 0 && !gate_held && !s_editing && next == 99);
         break;
     }
@@ -276,7 +285,13 @@ int main(int argc, char **argv) {
         s_editing = true; s_edit_setup_gen = setup_gen = 3; s_saved[0].forgotten = true; strcpy(s_ssid, "Home");
         int64_t next = 99;
         assert(save_saved(KEEP_SAVE | KEEP_FORGET, &next));
-        assert(creds_saves == 1 && forgets == 1 && !gate_held && !s_editing);
+        assert(creds_saves == 1 && forgets == 1 && !gate_held && !s_editing && !trusts);
+        // A certificate goes to the network it was shown for, once.
+        strcpy(s_trust.ssid, "Home");
+        assert(save_saved(KEEP_SAVE, &next) && trusts == 1);
+        assert(save_saved(KEEP_SAVE, &next) && trusts == 1);
+        strcpy(s_trust.ssid, "Office");
+        assert(save_saved(KEEP_SAVE, &next) && trusts == 1);
         break;
     }
     default: return 2;

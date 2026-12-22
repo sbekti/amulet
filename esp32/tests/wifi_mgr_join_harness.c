@@ -1314,6 +1314,9 @@ int main(int argc, char **argv) {
         s_eap_stops = true;
         calls = s_connect_calls;
         CHECK(!join_as("corp", "longpassword", WIFI_KNOWN_AUTH_EAP) && s_connect_calls == calls + 1);
+        CHECK(wifi_mgr_authmode_asks_username(WIFI_AUTH_WPA2_ENTERPRISE)
+              && wifi_mgr_authmode_asks_username(WIFI_AUTH_WPA3_ENTERPRISE)
+              && !wifi_mgr_authmode_asks_username(WIFI_AUTH_WPA3_PSK));
         // Any other network turns EAP off.
         int home = add_ap("home", 6, -50, WIFI_AUTH_WPA2_PSK, "longpassword");
         CHECK(join("home", "longpassword") && on(home) && !s_eap_on);

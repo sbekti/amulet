@@ -17,6 +17,7 @@
 #pragma once
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #include "sdkconfig.h"
@@ -50,7 +51,8 @@ void wifi_enterprise_end(void);
 // server's certificate didn't pass, or a trusted server refused the sign-in,
 // which more tries could lock. From any task.
 bool wifi_enterprise_stop(uint8_t reason);
-// Why, for the person; NULL for neither.
+// Why, for the person; NULL for neither. Kept until the next join of this
+// network or a change to its sign-in, whatever else is joined meanwhile.
 const char *wifi_enterprise_problem(void);
 
 // The certificate the last join stopped at, if trusting it would let the next
@@ -63,6 +65,11 @@ bool wifi_enterprise_trust(const struct muse_wifi_cert *shown);
 #else
 
 static inline void wifi_enterprise_init(void) {}
+static inline bool wifi_enterprise_save(const char *ssid, const char *username) {
+    (void)ssid;
+    (void)username;
+    return false;
+}
 static inline bool wifi_enterprise_begin(const char *ssid, const char *password) {
     (void)ssid;
     (void)password;
@@ -71,6 +78,15 @@ static inline bool wifi_enterprise_begin(const char *ssid, const char *password)
 static inline void wifi_enterprise_end(void) {}
 static inline bool wifi_enterprise_stop(uint8_t reason) {
     (void)reason;
+    return false;
+}
+static inline const char *wifi_enterprise_problem(void) { return NULL; }
+static inline bool wifi_enterprise_untrusted(struct muse_wifi_cert *out) {
+    (void)out;
+    return false;
+}
+static inline bool wifi_enterprise_trust(const struct muse_wifi_cert *shown) {
+    (void)shown;
     return false;
 }
 

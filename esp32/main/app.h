@@ -70,7 +70,7 @@ bool app_resetup_open(void);
 // for one saved as secured keeps its saved password and kind: it's never
 // saved open (forgetting it first does that); one saved with a kind this
 // build can't name is left as it is.
-void app_wifi_set_credentials(const char *ssid, const char *password, bool hidden);
+void app_wifi_set_credentials(const char *ssid, const char *username, const char *password, bool hidden);
 // Forgets one saved network; the next takes its place if it was first.
 bool app_wifi_forget(const char *ssid);
 
