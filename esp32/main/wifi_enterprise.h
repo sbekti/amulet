@@ -40,6 +40,9 @@ void wifi_enterprise_init(void);
 // saved one (a new password for the same network). The same network's trusted
 // certificate stays. False if there's no username to keep, or it isn't stored.
 bool wifi_enterprise_save(const char *ssid, const char *username);
+// Forgets the sign-in to ssid (NULL: to any network) and the trusted
+// certificate. False if it's still stored.
+bool wifi_enterprise_forget(const char *ssid);
 
 // Turns EAP on for a join of ssid. False without a sign-in for it, or after its
 // server refused the one saved (wifi_enterprise_stop()).
@@ -69,6 +72,10 @@ static inline bool wifi_enterprise_save(const char *ssid, const char *username) 
     (void)ssid;
     (void)username;
     return false;
+}
+static inline bool wifi_enterprise_forget(const char *ssid) {
+    (void)ssid;
+    return true;
 }
 static inline bool wifi_enterprise_begin(const char *ssid, const char *password) {
     (void)ssid;

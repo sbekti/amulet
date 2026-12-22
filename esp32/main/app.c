@@ -6108,6 +6108,7 @@ static void heartbeat_wake(void) {
 void app_wifi_set_credentials(const char *ssid, const char *username, const char *password, bool hidden) {
     if (!ssid || !ssid[0]) {
         wifi_known_forget_all();
+        wifi_enterprise_forget(NULL);
         ui_set_wifi(NULL);
         return;
     }
@@ -6175,7 +6176,8 @@ void app_wifi_set_credentials(const char *ssid, const char *username, const char
 }
 
 bool app_wifi_forget(const char *ssid) {
-    return wifi_known_forget(ssid);
+    bool forgotten = wifi_known_forget(ssid);
+    return wifi_enterprise_forget(ssid) && forgotten;
 }
 
 #define MUSE_VM_RETRY_MIN_US (5LL * 1000 * 1000)

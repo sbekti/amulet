@@ -44,7 +44,8 @@ FAKES = {
     "esp_log.h": "#define ESP_LOGW(tag, ...) ((void)(tag))\n#define ESP_LOGI(tag, ...) ((void)(tag))\n",
     "config_store.h": "#include <stdbool.h>\n#include <stddef.h>\n"
                       "bool config_get_str(const char *key, char *out, size_t cap);\n"
-                      "bool config_set_str(const char *key, const char *value);\n",
+                      "bool config_set_str(const char *key, const char *value);\n"
+                      "bool config_erase_key(const char *key);\n",
     "esp_eap_client.h": """#pragma once
 #include <stdbool.h>
 #include "esp_err.h"
@@ -196,6 +197,9 @@ class WifiEnterpriseTest(unittest.TestCase):
 
     def test_a_refused_sign_in_is_not_tried_again(self) -> None:
         self.run_case("refused")
+
+    def test_forgetting_the_network_forgets_its_sign_in_and_trust(self) -> None:
+        self.run_case("forget")
 
     def test_other_networks_leave_eap_off(self) -> None:
         self.run_case("off")

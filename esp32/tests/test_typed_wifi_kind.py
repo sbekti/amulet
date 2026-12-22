@@ -95,6 +95,7 @@ static bool wifi_enterprise_save(const char *ssid, const char *username) {
     g_signed_in = username;
     return true;
 }
+static bool wifi_enterprise_forget(const char *ssid) { (void)ssid; return true; }
 static bool wifi_known_remember(const char *ssid, const char *pass, wifi_known_auth_t auth, int hidden) {
     (void)ssid;
     g_saved = auth;

@@ -38,12 +38,12 @@ is the outer identity, which PEAP sends unencrypted.
 **Check.** mbedTLS checks the chain's signatures, dates and purpose. `wifi_enterprise.c` adds what mbedTLS can't know:
 the top certificate the server sent must have the trusted SHA-256, and the server's must carry the trusted name (its
 CN, or its first DNS name without one). A server that sends only its own certificate, or one its CA didn't sign, has
-that one trusted. Dates count
-once the clock is set. ESP-IDF attaches the check through `esp_crt_bundle_attach_fn`, an internal symbol: renamed, the
-build fails to link; ignored, a private CA is refused.
+that one trusted. Dates count once the clock is set. ESP-IDF attaches the check through `esp_crt_bundle_attach_fn`, an
+internal symbol: renamed, the build fails to link; ignored, a private CA is refused.
 
 **Storage.** One JSON string, `wifi_eap`, holds the network's name, the username, the server's name and the SHA-256.
-The password stays with the other saved networks'. Signing in to a second enterprise network replaces the record.
+The password stays with the other saved networks'. Signing in to a second enterprise network replaces the
+record; forgetting the network erases it, trust included.
 
 **Refusals.** After a trusted server refuses the username and password, the charm doesn't try again until the owner
 signs in again or it restarts. A server that can't be reached is retried as usual.
@@ -84,5 +84,16 @@ Against the build without the feature:
 | Static internal RAM | +64 B | +48 B | +64 B | +32 B |
 | Static PSRAM | +2.2 KB | +2.2 KB | +2.2 KB | +2.2 KB |
 | PSRAM reserved for code, in 64 KB pages | 0 | 0 | +64 KB | +64 KB |
+
+On the charm (bench build), five hours after a start and joined to the enterprise network, against the same build on a
+WPA2 network soon after a start:
+
+| | WPA2 | Enterprise |
+|---|---|---|
+| Internal RAM free | 74 KB | 72 KB |
+| Its lowest since the start | 61 KB | 60 KB |
+| Its largest block | 54 KB | 52 KB |
+
+The EAP task's stack is in PSRAM; 3 KB of its 6.5 KB was used at most.
 
 The release build has 504 bytes of constants left in its last page.

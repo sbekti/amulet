@@ -44,6 +44,11 @@ bool config_set_str(const char *key, const char *value) {
     s_writes++;
     return true;
 }
+bool config_erase_key(const char *key) {
+    CHECK(!strcmp(key, "wifi_eap"));
+    s_record[0] = '\0';
+    return true;
+}
 
 // ESP-IDF's EAP client: turning it off clears what was set.
 static struct { bool on, bundle; char identity[65], username[65], password[65]; int methods; } s_eap;
@@ -194,6 +199,14 @@ int main(int argc, char **argv) {
         CHECK(wifi_enterprise_save("Corp", NULL) && !problem()[0]);   // a new password: the same username
         CHECK(join(path[CHAIN]) && !strcmp(s_eap.username, "ana"));
         CHECK(!wifi_enterprise_save("Lab", NULL));                     // no username to keep for another network
+    } else if (!strcmp(which, "forget")) {
+        CHECK(!join(path[CHAIN]) && (cert = shown(), wifi_enterprise_trust(&cert)));
+        CHECK(!join(path[OTHER_CA]) && wifi_enterprise_forget("Lab") && s_record[0]);   // another network
+        shown();
+        CHECK(wifi_enterprise_forget("Corp") && !s_record[0] && !problem()[0]);
+        CHECK(!wifi_enterprise_trust(&cert) && !wifi_enterprise_begin("Corp", "secret"));
+        CHECK(wifi_enterprise_save("Corp", "ana") && !join(path[CHAIN]));   // added again: its certificate is asked about
+        CHECK(wifi_enterprise_forget(NULL) && !s_record[0]);                // every network
     } else if (!strcmp(which, "off")) {
         CHECK(join(path[CHAIN]) == false && s_eap.on);
         wifi_enterprise_end();

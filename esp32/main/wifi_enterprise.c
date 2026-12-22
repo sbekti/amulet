@@ -112,6 +112,14 @@ bool wifi_enterprise_save(const char *ssid, const char *username) {
     return store();
 }
 
+bool wifi_enterprise_forget(const char *ssid) {
+    load();
+    if (ssid && strcmp(s_saved.ssid, ssid) != 0) return true;
+    memset(&s_saved, 0, sizeof(s_saved));
+    set_problem(PROBLEM_NONE);
+    return config_erase_key(RECORD_KEY);
+}
+
 bool wifi_enterprise_trust(const muse_wifi_cert_t *shown) {
     load();
     if (strcmp(s_saved.ssid, shown->ssid) != 0) return false;
