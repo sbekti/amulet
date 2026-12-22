@@ -7,7 +7,6 @@
 #include <string.h>
 #include "esp_app_desc.h"
 #include "esp_heap_caps.h"
-#include "esp_random.h"
 #include "esp_timer.h"
 #include "esp_tls.h"
 #include "freertos/FreeRTOS.h"
@@ -26,6 +25,7 @@
 #include "muse_settings.h"
 #include "muse_state.h"
 #include "muse_ui.h"
+#include "secure_random.h"
 #include "wifi_mgr.h"
 #if CONFIG_MUSE_CHARM_TAILNET
 #include "muse_tailnet.h"
@@ -496,7 +496,10 @@ static void start(bool pair)
         return;
     }
     if (pair) {
-        esp_fill_random(s_key, sizeof(s_key));
+        if (!secure_random(s_key, sizeof(s_key))) {
+            s_error = "Connect to Wi-Fi and try again.";
+            return;
+        }
         s_deadline = esp_timer_get_time() + PAIR_US;
     }
     s_enabled = true;

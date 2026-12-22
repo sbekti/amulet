@@ -70,6 +70,7 @@ NOT_SECURITY = {
 
 # Files that hold security draws: none of them may call the RNG directly.
 SECURITY_FILES = [
+    "main/charm_wireless.c",
     "main/link_pairing.c",
     "components/muse_gadget_ble/mg_ble.c",
     "components/muse_gadget_ble/mg_proto.c",
