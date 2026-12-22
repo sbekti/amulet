@@ -295,7 +295,7 @@ WantedBy=default.target
     systemctl("enable", "--quiet", NAME)
     systemctl("restart", NAME)
     answer(tries=10)
-    print(f"On the charm, enter http://{address}:{PORT}")
+    print(f"On the charm, enter {address}")
 
 
 def hooks():
