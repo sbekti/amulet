@@ -253,6 +253,9 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
         saver = true;
         muse_charm_alert("Replaced", "By the one under it.", "OK", NULL, NULL, NULL);
         muse_charm_alert("Battery Low", "15% left.\nBattery Saver is on.", "OK", NULL, "Turn Off Saver", saver_off);
+    } else if (!strcmp(scenario, "crash")) {
+        muse_charm_alert("Restarted After a Problem", "The screen stopped responding.\nmuse_input, muse_ui 0x4200abcd\n"
+                         "1234567 s up\n1.2.0+g01234567.dirty", "OK", NULL, NULL, NULL);
     } else if (!strcmp(scenario, "plugged")) {
         power_now = (muse_power_t){.battery_pct=42, .battery_mv=3780, .usb=true, .charging=true, .charge_hot=true};
         muse_charm_charging(42, muse_settings_ui_charge_status(&power_now));

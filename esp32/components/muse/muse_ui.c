@@ -40,6 +40,7 @@
 #include <stdatomic.h>
 #include <string.h>
 
+#include "esp_app_desc.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -66,6 +67,7 @@
 #include "muse_keep.h"
 #include "muse_chat.h"
 #include "muse_console.h"
+#include "muse_crashrec.h"
 #include "muse_wireless.h"
 #include "muse_lang.h"
 #include "muse_link.h"
@@ -5332,6 +5334,26 @@ static void ring_tick(void)
     }
 }
 
+/* The last run crashed: says so, with what helps to debug it, on every wake until the person dismisses it. */
+static enum { CRASH_DUE, CRASH_SHOWN, CRASH_SEEN } s_crash;
+
+static void crash_seen(void)
+{
+    s_crash = CRASH_SEEN;
+}
+
+static void crash_alert(void)
+{
+    char brief[140], text[180];
+    if (!muse_crashrec_this_boot_brief(brief, sizeof(brief))) {
+        s_crash = CRASH_SEEN;
+        return;
+    }
+    s_crash = CRASH_SHOWN;
+    snprintf(text, sizeof(text), "%s\n%s", brief, esp_app_get_description()->version);
+    muse_charm_alert("Restarted After a Problem", text, "OK", crash_seen, NULL, NULL);
+}
+
 /* An alert waits for a turn, a call, a card or the video view to end, and goes when one starts or the screen turns off.
  * The charging screen doesn't wait: later, it would be old news. */
 static void alert_tick(void)
@@ -5348,6 +5370,9 @@ static void alert_tick(void)
         atomic_store(&s_plugged_in, false);
         charging_at = 0;
         s_rings = 0;
+        if (s_crash == CRASH_SHOWN) s_crash = CRASH_DUE;
+    } else if (s_crash == CRASH_DUE) {
+        crash_alert();   /* first: a newer alert replaces it, never the other way */
     } else if (atomic_exchange(&s_plugged_in, false) && p.usb && p.battery_pct >= 0) {
         /* The charger may take a moment to start. */
         bool started = p.charging || p.charge_done;

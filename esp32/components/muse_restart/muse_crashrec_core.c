@@ -134,3 +134,15 @@ void muse_crashrec_describe(const muse_crashrec_t *r, char *out, size_t cap)
              muse_crashrec_kind_name(r->kind), (unsigned)r->core, ms / 1000, (ms % 1000) / 100,
              (unsigned long)r->pc, a, b, sn ? "; didn't reset the task watchdog: " : "", st, (unsigned)r->count);
 }
+
+void muse_crashrec_brief(const muse_crashrec_t *r, char *out, size_t cap)
+{
+    char running[MUSE_CRASHREC_NAME + 1];
+    bool starved = r->kind == MUSE_CRASH_TASK_WDT && r->starved[0];
+    const char *what = starved && strstr(r->starved, "muse_ui") ? "The screen stopped responding."
+                       : r->kind == MUSE_CRASH_TASK_WDT || r->kind == MUSE_CRASH_INT_WDT ? "The charm stopped responding."
+                       : "The software crashed.";
+    snprintf(out, cap, "%s\n%s 0x%08lx\n%lld s up", what,
+             starved ? r->starved : name_or_dash(r->running[r->core & 1], MUSE_CRASHREC_NAME, running),
+             (unsigned long)r->pc, (long long)(r->up_us / 1000000));
+}

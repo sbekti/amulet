@@ -60,6 +60,14 @@ static void feed(muse_crashrec_t *r, const char *const *pieces, int n)
     }
 }
 
+static void brief(const char *name, const muse_crashrec_t *r)
+{
+    char text[200];
+    muse_crashrec_brief(r, text, sizeof(text));
+    for (char *c = text; *c; c++) if (*c == '\n') *c = '|';
+    printf("%s %s\n", name, text);
+}
+
 int main(void)
 {
     muse_crashrec_t r;
@@ -88,6 +96,13 @@ int main(void)
     printf("tw_valid %d\n", muse_crashrec_valid(&r));
     muse_crashrec_describe(&r, line, sizeof(line));
     printf("tw_line %s\n", line);
+    brief("tw_brief", &r);
+    strcpy(r.starved, "muse_input, muse_ui");
+    brief("ui_brief", &r);
+    r.kind = MUSE_CRASH_FAULT;
+    brief("fault_brief", &r);
+    r.kind = MUSE_CRASH_TASK_WDT;
+    strcpy(r.starved, "IDLE0, muse_voice");
     r.pc ^= 1;                                         /* a flipped bit */
     printf("flipped_valid %d\n", muse_crashrec_valid(&r));
 
@@ -196,6 +211,13 @@ class CrashRecordCoreTest(unittest.TestCase):
         self.assertEqual(self.out["tw_line"],
                          "task watchdog on core 0, 312.4 s up, pc 0x4200abcd; running mg_face / IDLE1; "
                          "didn't reset the task watchdog: IDLE0, muse_voice (crash 1 since power-on)")
+
+    def test_brief_for_the_screen(self) -> None:
+        self.assertEqual(self.out["tw_brief"],
+                         "The charm stopped responding.|IDLE0, muse_voice 0x4200abcd|312 s up")
+        self.assertEqual(self.out["ui_brief"],
+                         "The screen stopped responding.|muse_input, muse_ui 0x4200abcd|312 s up")
+        self.assertEqual(self.out["fault_brief"], "The software crashed.|mg_face 0x4200abcd|312 s up")
 
     def test_interrupt_watchdog_line(self) -> None:
         self.assertEqual(self.out["iw_line"],

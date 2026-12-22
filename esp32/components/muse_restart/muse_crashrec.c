@@ -84,6 +84,15 @@ bool muse_crashrec_this_boot(char *out, size_t cap)
     return true;
 }
 
+bool muse_crashrec_this_boot_brief(char *out, size_t cap)
+{
+    if (!s_this_boot) {
+        return false;
+    }
+    muse_crashrec_brief(&s_last, out, cap);
+    return true;
+}
+
 bool muse_crashrec_last(char *out, size_t cap)
 {
     if (!s_have_last) {

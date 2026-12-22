@@ -90,6 +90,10 @@ void muse_crashrec_add_starved(muse_crashrec_t *r, unsigned *seen, const char *p
  * mg_face / IDLE1; didn't reset the task watchdog: IDLE0 (crash 2 since
  * power-on)". */
 void muse_crashrec_describe(const muse_crashrec_t *r, char *out, size_t cap);
+/* For the screen: what happened in a person's words, then who (the starved
+ * tasks, else the one running), the pc and the uptime:
+ * "The screen stopped responding.\nmuse_ui 0x4200abcd\n312 s up". */
+void muse_crashrec_brief(const muse_crashrec_t *r, char *out, size_t cap);
 
 /* ---- on the device ---------------------------------------------------------- */
 
@@ -98,6 +102,8 @@ void muse_crashrec_describe(const muse_crashrec_t *r, char *out, size_t cap);
 void muse_crashrec_boot(void);
 /* This boot began with a crash: its line in out (true); else false. */
 bool muse_crashrec_this_boot(char *out, size_t cap);
+/* The same, for the screen (muse_crashrec_brief). */
+bool muse_crashrec_this_boot_brief(char *out, size_t cap);
 /* The last crash since power-on, this boot's or an earlier one's (true), for
  * "guard?" and status; false if none. */
 bool muse_crashrec_last(char *out, size_t cap);

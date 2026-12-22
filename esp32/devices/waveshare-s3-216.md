@@ -105,6 +105,8 @@ icon under BOOT.
   the timeout at "Never") dims with its Speaker and Call buttons hidden. The picture moves
   a pixel a minute within a 5 x 5 px square. The first touch or key only wakes it; dim
   counts as off for the passcode lock.
+- After a crash or a freeze the charm restarts and says so: the task and address involved, how long it had been up and the
+  version. A photo of it is enough to start debugging. `>guard?` has the full record until the power goes.
 - **Speaker for apps** (`CONFIG_MUSE_APP_SPEAKER`): the apps API's `speaker` device; a tone plays
   as a soft mallet note when Muse is idle (`ERR_BUSY` otherwise), at the speaker's volume.
 - **Pomodoro**, **Timer** and **Stopwatch** (`apps/`), installed from the App Store or with

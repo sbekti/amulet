@@ -18,7 +18,7 @@ SCENES = {
     "activity-start": "CPU 1",
     "battery": "Up to 200 mA", "battery-hot": "Charging slowly to stay cool",
     "battery-full": "Fully charged", "battery-low": "18%  3.61 V",
-    "battery-saver": "Battery Saver", "alert": "Turn Off Saver", "plugged": "42", "plugged-full": "Fully charged", "quick": "Quick Settings", "quick-usb": "Quick Settings",
+    "battery-saver": "Battery Saver", "alert": "Turn Off Saver", "crash": "OK", "plugged": "42", "plugged-full": "Fully charged", "quick": "Quick Settings", "quick-usb": "Quick Settings",
     "charging": "Maximum Current",
     "tailnet": "Off", "tailnet-connecting": "Connecting", "tailnet-connected": "100.64.18.34",
     "tailnet-sign-in": "Sign In", "tailnet-refused": "Not approved", "tailnet-failed": "Couldn't connect",
