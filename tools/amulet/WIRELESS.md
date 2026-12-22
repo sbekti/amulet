@@ -61,6 +61,14 @@ The bridge fans out replies to all local clients. Use one command driver at a ti
 `wireless status` prints JSON with the running image, trial and battery state, available internal RAM
 and PSRAM, minimum free debug task stack (bytes), and dropped or truncated output count since boot.
 
+For a battery-powered development session on a supporting bench build, use
+`amulet --wifi console '>wifi.hold=1'` while connected. It defers Wi-Fi nap for up to 15 minutes
+without keeping the screen on. Check the remaining time with `amulet --wifi doctor`.
+Repeat to renew or send `>wifi.hold=0` to release early. Normal nap may resume immediately.
+The hold clears when the charm detects session loss. It never survives a reboot. An accepted
+timed measurement closes the session and uses its own Wi-Fi policy. Keep the hold off when
+observing normal idle behavior.
+
 **Revoke access.** Tap **Forget Computer** or turn Developer off. Run `amulet disconnect` and then
 `amulet forget` to remove the computer's copy. Changing the update URL leaves pairing intact.
 

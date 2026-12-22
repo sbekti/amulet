@@ -221,6 +221,8 @@ def doctor():
     print("Trial" if status["trial"] else "Confirmed", "on USB" if status["usb"] else "without USB")
     if status.get("slot") and status.get("update_slot"):
         print("Running", status["slot"], "  Next update overwrites", status["update_slot"])
+    if status.get("wifi_hold_s"):
+        print("Wi-Fi nap deferred for", status["wifi_hold_s"], "s")
     print("Uptime", status["uptime_us"] // 1000000, "s   Dropped messages", status["dropped"])
 
 

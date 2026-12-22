@@ -50,6 +50,7 @@ enum profile { DEBUGGING, IDLE, WIFI_ON, WIFI_NAP };
 static const char *const profiles[] = { "debug", "idle", "wifi-on", "wifi-nap" };
 static _Atomic enum profile s_profile;
 static atomic_uint s_retrieve_until_s;
+static atomic_uint s_hold_until_s;
 static struct {
     char id[17];
     enum profile profile;
@@ -59,11 +60,20 @@ static struct {
     bool valid;
 } s_run;
 
+static unsigned hold_seconds(void)
+{
+    unsigned until = s_hold_until_s;
+    unsigned now = esp_timer_get_time() / 1000000;
+    return until > now ? until - now : 0;
+}
+
 bool muse_wireless_nap(bool normal)
 {
     enum profile profile = s_profile;
     if (!s_enabled || profile == IDLE) return normal;
-    if (profile == DEBUGGING) return normal && esp_timer_get_time() / 1000000 >= s_retrieve_until_s;
+    if (profile == DEBUGGING) {
+        return normal && (!s_connected || !hold_seconds()) && esp_timer_get_time() / 1000000 >= s_retrieve_until_s;
+    }
     return profile == WIFI_NAP;
 }
 
@@ -264,6 +274,12 @@ static void command(esp_tls_t *tls, const char *line)
         result();
         return;
     }
+    bool hold = !strcmp(line, ">wifi.hold=1");
+    if (hold || !strcmp(line, ">wifi.hold=0")) {
+        s_hold_until_s = hold ? esp_timer_get_time() / 1000000 + 15 * 60 : 0;
+        muse_bench_printf("@wifi.hold {\"seconds\":%u}\n", hold_seconds());
+        return;
+    }
     if (!strcmp(line, ">bench?")) {
         const esp_app_desc_t *app = esp_app_get_description();
         const esp_partition_t *running = esp_ota_get_running_partition();
@@ -272,11 +288,11 @@ static void command(esp_tls_t *tls, const char *line)
         hex(sha, app->app_elf_sha256, 32);
         muse_power_t p = muse_state_power();
         muse_bench_printf("@bench {\"version\":\"%s\",\"sha\":\"%s\",\"trial\":%s,\"usb\":%s,"
-                          "\"slot\":\"%s\",\"update_slot\":\"%s\","
+                          "\"slot\":\"%s\",\"update_slot\":\"%s\",\"wifi_hold_s\":%u,"
                           "\"battery_pct\":%d,\"battery_mv\":%d,\"asleep\":%s,\"uptime_us\":%lld,"
                           "\"internal_free\":%u,\"psram_free\":%u,\"stack_free_min\":%u,\"dropped\":%u}\n",
                           app->version, sha, charm_trial() ? "true" : "false", p.usb ? "true" : "false",
-                          running ? running->label : "", target ? target->label : "",
+                          running ? running->label : "", target ? target->label : "", hold_seconds(),
                           p.battery_pct, p.battery_mv, muse_state_asleep() ? "true" : "false", esp_timer_get_time(),
                           (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
                           (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT),
@@ -478,6 +494,7 @@ static void wireless_task(void *arg)
                 xSemaphoreGive(s_lock);
                 if (s_connected) session(tls);
                 s_connected = false;
+                s_hold_until_s = 0;
                 s_generation++;
             }
             if (tls) esp_tls_server_session_delete(tls);
