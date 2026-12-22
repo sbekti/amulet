@@ -58,6 +58,27 @@ class WirelessTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(self.keyfile.read_bytes(), self.key)
 
     async def test_host_initiated_console_closes_on_disconnect(self):
+        await self.check_console("127.0.0.1")
+
+    async def test_userspace_tailscale_console(self):
+        cli = self.home / "tailscale"
+        cli.write_text("""#!/usr/bin/env python3
+import select, socket, sys
+assert sys.argv[1:3] == ["nc", "100.64.0.1"]
+local = socket.socket(fileno=0)
+peer = socket.create_connection(("127.0.0.1", int(sys.argv[3])))
+while True:
+    for src in select.select([local, peer], [], [])[0]:
+        data = src.recv(16384)
+        if not data:
+            sys.exit()
+        (peer if src is local else local).sendall(data)
+""")
+        cli.chmod(0o700)
+        with patch.dict(os.environ, PATH=f"{self.home}:{os.environ['PATH']}"):
+            await self.check_console("tailscale:100.64.0.1")
+
+    async def check_console(self, host):
         async def charm(reader, writer):
             writer.write(b"AMULET/1\n")
             writer.write(await reader.readline())
@@ -68,7 +89,7 @@ class WirelessTest(unittest.IsolatedAsyncioTestCase):
             charm, "127.0.0.1", 0, ssl=wireless.context_for(self.key, server=True)
         ) as server:
             with patch.object(wireless, "PORT", server.sockets[0].getsockname()[1]):
-                task = asyncio.create_task(wireless.maintain("127.0.0.1", self.key))
+                task = asyncio.create_task(wireless.maintain(host, self.key))
                 try:
                     while not self.path.exists():
                         await asyncio.sleep(0)

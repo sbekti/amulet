@@ -1,11 +1,14 @@
 """Authenticated Wi-Fi bridge. The local console exists only while the charm is connected."""
 import argparse
 import asyncio
+from contextlib import asynccontextmanager
 import fcntl
 import getpass
+import ipaddress
 import json
 import os
 from pathlib import Path
+import shutil
 import socket
 import ssl
 import subprocess
@@ -41,24 +44,47 @@ def save_key(key):
         out.write(key)
 
 
+@asynccontextmanager
+async def transport(host, context):
+    if not host.startswith("tailscale:"):
+        yield await asyncio.open_connection(host, PORT, ssl=context, ssl_handshake_timeout=5)
+        return
+
+    # Userspace tailscaled has no kernel route. Carry the same PSK session over its byte stream.
+    address = host.removeprefix("tailscale:")
+    local, remote = socket.socketpair()
+    try:
+        with remote:
+            proc = await asyncio.create_subprocess_exec("tailscale", "nc", address, str(PORT),
+                                                        stdin=remote, stdout=remote)
+    except BaseException:
+        local.close()
+        raise
+    try:
+        yield await asyncio.open_connection(sock=local, ssl=context, server_hostname="",
+                                            ssl_handshake_timeout=10)
+    finally:
+        if proc.returncode is None:
+            proc.kill()
+        await proc.wait()
+
+
+@asynccontextmanager
 async def dial(host, context):
-    async with asyncio.timeout(10):
-        reader, writer = await asyncio.open_connection(host, PORT, ssl=context, ssl_handshake_timeout=5)
+    timeout = 15 if host.startswith("tailscale:") else 10
+    async with asyncio.timeout(timeout) as deadline, transport(host, context) as (reader, writer):
         try:
             if await reader.readline() != b"AMULET/1\n":
                 raise ConnectionError("Unexpected bench greeting")
-        except BaseException:
+            deadline.reschedule(None)
+            yield reader, writer
+        finally:
             writer.close()
-            raise
-        return reader, writer
 
 
 async def pair(host, key):
-    _, writer = await dial(host, context_for(key, server=False))
-    try:
+    async with dial(host, context_for(key, server=False)):
         save_key(key)
-    finally:
-        writer.close()
 
 
 async def maintain(host, key):
@@ -66,8 +92,10 @@ async def maintain(host, key):
     bridge = Bridge(key, False)
     while True:
         try:
-            reader, board = await dial(host, context)
-            await bridge.charm(reader, board, greeted=True)
+            async with dial(host, context) as (reader, board):
+                await bridge.charm(reader, board, greeted=True)
+        except FileNotFoundError:
+            raise
         except ssl.SSLError as error:
             sys.exit(f"Authentication failed: {error}")
         except OSError:
@@ -107,10 +135,11 @@ class Bridge:
                 return
             # A DHCP change can leave the old session blocking a new connection.
             sock = board.get_extra_info("socket")
-            sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
-            sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPIDLE, 90)
-            sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPINTVL, 10)
-            sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPCNT, 3)
+            if sock.family != socket.AF_UNIX:
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
+                sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPIDLE, 90)
+                sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPINTVL, 10)
+                sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPCNT, 3)
             if self.pairing:
                 save_key(self.key)
                 self.pairing = False
@@ -154,6 +183,12 @@ def main():
         parser.error("HOST is required")
     if args.host and args.command not in ("pair", "connect", "maintain"):
         parser.error("Unexpected HOST")
+    if args.host and args.host.startswith("tailscale:"):
+        address = ipaddress.IPv4Address(args.host.removeprefix("tailscale:"))
+        if address not in ipaddress.ip_network("100.64.0.0/10"):
+            parser.error("Expected the charm's Tailscale IPv4 address.")
+        if not shutil.which("tailscale"):
+            parser.error("Install the Tailscale CLI to use tailscale: addresses.")
     if args.command == "devices":
         try:
             print(json.dumps([wireless_query(">bench?", "bench")]))
