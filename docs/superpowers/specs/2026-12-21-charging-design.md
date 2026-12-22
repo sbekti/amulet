@@ -66,6 +66,8 @@ Each choice is its own row. 500, 700 and 900 mA are added once a 900 mAh cell ha
   the next boot.
 - A cell fitted or removed while USB is connected keeps the chip powered. A change in battery presence between two
   readings also restores 200 mA. The first reading after a restart is not a change.
+- Not covered: a battery swapped while the charm is off but on USB. The charger keeps its power and the old current.
+  Up to 400 mA that is safe for both planned batteries. It must be solved before higher currents are offered.
 - Until the firmware configures a reset charger, it runs at its own default, 300 mA or 0.75C for 400 mAh.
 - One boot log line gives the current, stop current and voltage read back, and whether the charger had been reset.
 - The board offers the setting through optional `muse_board_t` functions. Settings hides the page without them.

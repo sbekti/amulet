@@ -23,7 +23,7 @@
 #define BATTERY_W 22       /* dp: iOS's battery, a rounded outline with a nub, as tall as the Wi-Fi fan */
 #define BATTERY_H 11
 #define BATTERY_LOW 20     /* %: on battery, the fill turns red at or under it */
-#define SAVER 0xffd60a     /* and with Battery Saver: iOS's yellow */
+#define SAVER 0xffd60a     /* the fill with Battery Saver: iOS's yellow */
 #define TICK_MS 1000
 
 /* The bar's children, left to right. */
@@ -126,7 +126,10 @@ static void tick_battery(lv_obj_t *bar)
     if (lv_obj_get_style_width(fill, 0) != lv_pct(pct)) {
         lv_obj_set_width(fill, lv_pct(pct));
     }
-    uint32_t color = p.charging || p.charge_done ? MUSE_CHARM_CHARGING : saver ? SAVER : !p.usb && pct <= BATTERY_LOW ? MUSE_CHARM_ERROR : MUSE_CHARM_ON_SURFACE;
+    uint32_t color = p.charging || p.charge_done        ? MUSE_CHARM_CHARGING
+                     : saver                            ? SAVER
+                     : !p.usb && pct <= BATTERY_LOW     ? MUSE_CHARM_ERROR
+                                                        : MUSE_CHARM_ON_SURFACE;
     if (!lv_color_eq(lv_obj_get_style_bg_color(fill, 0), lv_color_hex(color))) {
         lv_obj_set_style_bg_color(fill, lv_color_hex(color), 0);
     }

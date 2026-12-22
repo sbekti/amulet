@@ -1088,6 +1088,13 @@ void muse_charm_alert(const char *title, const char *detail, const char *dismiss
 #define CHARGING_RING 136   /* dp */
 LV_FONT_DECLARE(muse_font_charm_face_time_480)
 
+static void ring_line(lv_obj_t *ring, lv_part_t part, uint32_t color)
+{
+    lv_obj_set_style_arc_width(ring, muse_charm_px(8), part);
+    lv_obj_set_style_arc_rounded(ring, true, part);
+    lv_obj_set_style_arc_color(ring, lv_color_hex(color), part);
+}
+
 void muse_charm_charging(int pct, const char *status)
 {
     alert_open();
@@ -1102,11 +1109,8 @@ void muse_charm_charging(int pct, const char *status)
     lv_arc_set_rotation(ring, 270);
     lv_arc_set_bg_angles(ring, 0, 360);
     lv_arc_set_value(ring, pct);
-    for (int part = LV_PART_MAIN; part <= LV_PART_INDICATOR; part += LV_PART_INDICATOR - LV_PART_MAIN) {
-        lv_obj_set_style_arc_width(ring, muse_charm_px(8), part);
-        lv_obj_set_style_arc_rounded(ring, true, part);
-        lv_obj_set_style_arc_color(ring, lv_color_hex(part == LV_PART_MAIN ? MUSE_CHARM_SURFACE : MUSE_CHARM_CHARGING), part);
-    }
+    ring_line(ring, LV_PART_MAIN, MUSE_CHARM_SURFACE);
+    ring_line(ring, LV_PART_INDICATOR, MUSE_CHARM_CHARGING);
 
     lv_obj_t *number = lv_label_create(ring);
     lv_obj_set_style_text_font(number, &muse_font_charm_face_time_480, 0);
