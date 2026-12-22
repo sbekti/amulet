@@ -2216,6 +2216,9 @@ static bool pending_emptied(const char *id)
 
 /* Messages emptied on purpose and not given text again by a row since (the latest MAX_MSGS), whatever turn they were
  * in: a late live event of one never brings its text back to a picker. */
+#if CONFIG_MUSE_CHARM_OTA && CONFIG_MUSE_STATIC_BUFFERS_IN_PSRAM
+EXT_RAM_BSS_ATTR
+#endif
 static char s_withdrawn[MAX_MSGS][80];
 static int s_nwithdrawn;
 
@@ -4813,6 +4816,9 @@ static void post(cmd_type_t type, uint32_t gen)
 
 static void drain_out(void)
 {
+#if CONFIG_MUSE_CHARM_OTA && CONFIG_MUSE_STATIC_BUFFERS_IN_PSRAM
+    EXT_RAM_BSS_ATTR
+#endif
     static int16_t junk[256];
     while (xStreamBufferReceive(s_out, junk, sizeof(junk), 0)) {
     }

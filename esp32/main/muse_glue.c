@@ -163,6 +163,9 @@ static unsigned s_edit_setup_gen;   // the setup the oldest unwritten change was
 static volatile bool s_chosen;  // s_ssid was just chosen: join it, not whichever is nearest
 static volatile bool s_away;    // no saved network showed up in the last scan
 
+#if CONFIG_MUSE_CHARM_OTA && CONFIG_MUSE_STATIC_BUFFERS_IN_PSRAM
+EXT_RAM_BSS_ATTR
+#endif
 static muse_wifi_ap_t s_aps[SCAN_MAX];
 static int s_ap_count;
 static uint32_t s_scan_gen;

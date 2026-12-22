@@ -86,11 +86,14 @@ float muse_state_progress(void);
 /* Room for a page of reply text; longer captions are cut short. A static
  * that holds one takes MUSE_CAPTION_BSS. */
 #if CONFIG_MUSE_BOARD_WXM_WG1200
-#include "esp_attr.h"
 #define MUSE_CAPTION_MAX 1600               /* its 480 px screen reads replies in a small font */
-#define MUSE_CAPTION_BSS EXT_RAM_BSS_ATTR   /* and pages that size stay out of internal RAM */
 #else
 #define MUSE_CAPTION_MAX 400
+#endif
+#if CONFIG_MUSE_BOARD_WXM_WG1200 || (CONFIG_MUSE_CHARM_OTA && CONFIG_MUSE_STATIC_BUFFERS_IN_PSRAM)
+#include "esp_attr.h"
+#define MUSE_CAPTION_BSS EXT_RAM_BSS_ATTR
+#else
 #define MUSE_CAPTION_BSS
 #endif
 
