@@ -272,6 +272,7 @@ typedef struct {
     /* The most the battery charges at, mA, where its owner chooses it (Settings > Battery > Charging). NULL: fixed. */
     esp_err_t (*set_charge_ma)(int ma);
     int (*charge_ma)(void);
+    esp_err_t (*protect_battery)(bool on);   /* Battery Protection: charge to less than full. With set_charge_ma */
     /* A clock chip that runs on while the board is off, in Unix seconds. clock_read fails when its time can't be
      * trusted. From any task. NULL: none. */
     esp_err_t (*clock_read)(int64_t *utc);

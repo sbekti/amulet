@@ -48,6 +48,7 @@ static const char *TAG = "muse_pmu";
 #define REG_IPRECHG 0x61        /* bits[3:0]: pre-charge current, 25 mA a step */
 #define REG_ICC 0x62            /* bits[4:0]: charge current, 25 mA a step to 200 mA (8), then 100 mA a step */
 #define REG_ITERM 0x63          /* bits[3:0]: the current charging stops at, 25 mA a step (reset: 125 mA) */
+#define REG_CV 0x64             /* bits[2:0]: the voltage charged to */
 #define REG_BAT_DETECT 0x68     /* bit0 = battery detection: REG_STATUS1 bit3 */
 #define REG_BAT_PERCENT 0xA4
 
@@ -73,6 +74,8 @@ static const char *TAG = "muse_pmu";
 
 #define PRECHARGE_50MA 2
 #define ITERM_25MA 1
+#define CV_4V1 2
+#define CV_4V2 3
 #define CHARGE_DEFAULT_MA 200   /* 0.5C for 400 mAh, the smallest battery planned for */
 
 static i2c_master_dev_handle_t s_dev;
@@ -270,6 +273,11 @@ int muse_pmu_charge_ma(void)
 esp_err_t muse_pmu_set_charge_ma(int ma)
 {
     return s_dev ? wr(REG_ICC, ma <= 200 ? ma / 25 : ma / 100 + 6) : ESP_ERR_INVALID_STATE;
+}
+
+esp_err_t muse_pmu_protect_battery(bool on)
+{
+    return s_dev ? wr(REG_CV, on ? CV_4V1 : CV_4V2) : ESP_ERR_INVALID_STATE;
 }
 
 esp_err_t muse_pmu_charger_init(void)

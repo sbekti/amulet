@@ -66,6 +66,8 @@ esp_err_t muse_pmu_charger_init(void);
 /* The most the battery charges at, mA: 25-200 in steps of 25, then hundreds up to 1000. The reading is 0 without a PMU. */
 esp_err_t muse_pmu_set_charge_ma(int ma);
 int muse_pmu_charge_ma(void);
+/* Charge to 4.1 V, about 90 % of a battery's capacity, instead of 4.2 V: it lasts about twice as many charges. */
+esp_err_t muse_pmu_protect_battery(bool on);
 
 /* Charge dark: attaches the PMU on bus if muse_pmu_init() hasn't (it
  * then reuses it), logs what turned the board on and off the first time, and

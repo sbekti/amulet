@@ -144,6 +144,11 @@ void muse_app_run(const muse_board_t *board)
 #endif
     muse_battery_init();
     muse_battery_set_shutdown_mv(board->battery_shutdown_mv);   /* low-battery shutdown */
+#if CONFIG_MUSE_CHARM_UI
+    if (board->protect_battery && board->protect_battery(muse_settings_battery_protect()) != ESP_OK) {
+        ESP_LOGW(TAG, "the voltage the battery charges to wasn't set");
+    }
+#endif
 #if CONFIG_MUSE_LATIN_FONT
     muse_text_keep_latin();   /* before the first caption, so it keeps its accents */
 #endif

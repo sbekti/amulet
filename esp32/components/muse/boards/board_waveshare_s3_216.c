@@ -513,6 +513,7 @@ static muse_board_t s_board = {
     .power_button = "PWR",
     .set_charge_ma = muse_pmu_set_charge_ma,
     .charge_ma = muse_pmu_charge_ma,
+    .protect_battery = muse_pmu_protect_battery,
 #endif
     .talk_button = "key", .aux_button = "boot",
     .talk_hint = TALK_HINT,

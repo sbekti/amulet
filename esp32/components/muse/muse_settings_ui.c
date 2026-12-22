@@ -4199,7 +4199,7 @@ static const page_t USAGE = { &s_usage, build_usage, &BATTERY };
 /* On USB with a battery. */
 static const char *charge_status(const muse_power_t *p)
 {
-    return p->charge_done     ? "Fully charged"
+    return p->charge_done     ? muse_settings_battery_protect() ? "Charged to about 90%" : "Fully charged"
            : !p->charging     ? "Not charging"
            : p->charge_hot    ? "Charging slowly to stay cool"
            : p->charge_ending ? "Almost full"
@@ -4224,6 +4224,13 @@ static void tick_charging(void)
     }
 }
 
+static void on_protect_sw(lv_event_t *e)
+{
+    bool on = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED);
+    muse_settings_set_battery_protect(on);
+    muse_board->protect_battery(on);
+}
+
 static void on_charge_choice(lv_event_t *e)
 {
     muse_board->set_charge_ma((int)(intptr_t)lv_event_get_user_data(e));
@@ -4234,6 +4241,8 @@ static void build_charging(lv_obj_t *tile)
 {
     lv_obj_t *list;
     s_charging = page(tile, "Charging", true, &list);
+    switch_row(list, "Battery Protection", muse_settings_battery_protect(), on_protect_sw);
+    note(list, "Stops at about 90% so the battery lasts longer.");
     section(list, "Maximum Current");
     for (int i = 0; i < CHARGE_COUNT; i++) {
         char text[8];

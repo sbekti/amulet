@@ -18,7 +18,11 @@ size_t muse_sim_strlcat(char *dst, const char *src, size_t size)
     size_t n = strnlen(dst, size);
     return n + muse_sim_strlcpy(dst + n, src, size - n);
 }
-static bool battery_percent = true, saver;
+static bool battery_percent = true, battery_protect, saver;
+bool muse_settings_battery_protect(void) { return battery_protect; }
+void muse_settings_set_battery_protect(bool on) { battery_protect = on; }
+static bool protected;   /* what the charger was told */
+static esp_err_t fake_protect_battery(bool on) { protected = on; return ESP_OK; }
 bool muse_battery_saver(void) { return saver; }
 void muse_battery_set_saver(bool on) { saver = on; }
 /* Quick Settings' own actions, and the names this LVGL is built without. */
@@ -117,6 +121,7 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
     test_board.mic_init = fake_mic_init;
     test_board.charge_ma = fake_charge_ma;
     test_board.set_charge_ma = fake_set_charge_ma;
+    test_board.protect_battery = fake_protect_battery;
     lv_obj_delete(s_wifi);
     lv_obj_delete(s_home);
     s_wifi = s_home = s_current = NULL;
@@ -179,6 +184,8 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
         open_page(&CHARGING);
         lv_obj_send_event(row_card(s_charge_checks[0]), LV_EVENT_CLICKED, NULL);
         assert(charge_ma == 100);
+        lv_obj_send_event(lv_obj_get_child(lv_obj_get_child(s_charging, 0), 1), LV_EVENT_CLICKED, NULL);
+        assert(protected && battery_protect);
     } else if (!strcmp(scenario, "reset")) {
         open_page(&RESET_OPTIONS);
         confirm_preferences(NULL);

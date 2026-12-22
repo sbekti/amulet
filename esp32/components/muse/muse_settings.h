@@ -150,6 +150,8 @@ void muse_settings_set_text_size_default(int size);
 #if CONFIG_MUSE_CHARM_UI
 bool muse_settings_battery_percent(void);   /* the number beside the top bar's battery; on by default */
 void muse_settings_set_battery_percent(bool on);
+bool muse_settings_battery_protect(void);   /* Battery Protection (muse_board_t.protect_battery); off by default */
+void muse_settings_set_battery_protect(bool on);
 #endif
 bool muse_settings_wifi_on(void);
 bool muse_settings_ble_on(void);

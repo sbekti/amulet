@@ -94,7 +94,7 @@ static int s_brightness_min = 10;   /* muse_settings_set_brightness_min */
 static atomic_bool s_voice_notes;
 static atomic_bool s_keep_unlocked;   /* Keep Unlocked Near iPhone */
 #if CONFIG_MUSE_CHARM_UI
-static atomic_bool s_battery_percent = true;
+static atomic_bool s_battery_percent = true, s_battery_protect;
 #endif
 #if CONFIG_MUSE_MOTION_GESTURES
 static atomic_bool s_lift_wake, s_face_down_quiet;
@@ -245,6 +245,7 @@ esp_err_t muse_settings_init(void)
 #endif
 #if CONFIG_MUSE_CHARM_UI
     if (nvs_get_u8(s_nvs, "batt_pct", &b) == ESP_OK) atomic_store(&s_battery_percent, b != 0);
+    if (nvs_get_u8(s_nvs, "batt_prot", &b) == ESP_OK) atomic_store(&s_battery_protect, b != 0);
 #endif
     load_u8("volume", &s.volume);
     if (nvs_get_u8(s_nvs, "speaker", &b) == ESP_OK) {
@@ -504,6 +505,12 @@ void muse_settings_set_battery_percent(bool on)
 {
     atomic_store(&s_battery_percent, on);
     save_u8("batt_pct", on);
+}
+bool muse_settings_battery_protect(void) { return atomic_load(&s_battery_protect); }
+void muse_settings_set_battery_protect(bool on)
+{
+    atomic_store(&s_battery_protect, on);
+    save_u8("batt_prot", on);
 }
 #endif
 bool muse_settings_keep_unlocked(void) { return atomic_load(&s_keep_unlocked); }

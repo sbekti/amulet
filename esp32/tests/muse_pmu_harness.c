@@ -271,6 +271,17 @@ static void battery_swap_on_usb_restores_the_default(void)
     assert(muse_pmu_read_power(&p) == ESP_OK && muse_pmu_charge_ma() == 200);
 }
 
+/* The charger resets to 4.2 V (3); nothing but the switch moves it. */
+static void protection_sets_the_voltage(void)
+{
+    assert(muse_pmu_protect_battery(true) == ESP_ERR_INVALID_STATE);
+    assert(muse_pmu_init(&s_bus, true) == ESP_OK);
+    reset_charger();
+    assert(muse_pmu_protect_battery(true) == ESP_OK && s_regs[0x64] == 2);   /* 4.1 V */
+    assert(muse_pmu_charger_init() == ESP_OK && s_regs[0x64] == 2);
+    assert(muse_pmu_protect_battery(false) == ESP_OK && s_regs[0x64] == 3);
+}
+
 /* Each stage of a charge, as REG00 and REG01 report it. */
 static void charge_stages(void)
 {
@@ -312,6 +323,7 @@ int main(int argc, char **argv)
     case 7: charger_defaults_are_retried(); break;
     case 8: battery_swap_on_usb_restores_the_default(); break;
     case 9: charge_stages(); break;
+    case 10: protection_sets_the_voltage(); break;
     default: return 2;
     }
     return 0;
