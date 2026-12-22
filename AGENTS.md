@@ -100,7 +100,7 @@ Tests and scripts use `tools/amulet/bench/charm.py`, never a layout's coordinate
 board.ui(text="Sound").tap()
 board.ui(name="quick.speaker").wait()
 board.ui(text="Time Zone").scroll_into_view().tap()
-board.swipe("back")            # also up, down, home, nudge: computed from the screen size
+board.swipe("back")            # also next, up, down, home, nudge: computed from the screen size
 until(lambda: board.screen() == "asleep", 45, "the screen sleeping")
 ```
 

@@ -61,9 +61,11 @@ screen the character walks a few steps a minute, so it never stands on the same 
 
 - The line on each bar is how much of the period has passed. Green is on pace, amber is faster, red is used up. "Too fast" and
   "Used up" say the same.
-- Right button, a tap on the name, or a swipe up or down: the other account. Left button: Back.
+- The accounts are two pages, as in Music: swipe left for Codex and right for Claude. Right button, a tap on the name, or a
+  swipe up or down: the other account. Left button, or a swipe right from Claude: Back.
 - When a session starts to wait, its account comes up, a dim screen lights, and the charm chimes once.
 - After the screen timeout on USB power, a dim look with thin gray numbers. On battery the screen goes dark.
+  Without a reading there is no battery, so that counts as USB power.
 
 | State | Text | Next step |
 |---|---|---|

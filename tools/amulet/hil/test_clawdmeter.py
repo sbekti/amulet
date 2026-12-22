@@ -11,7 +11,8 @@ def test_both_accounts(board):
     texts = {item["text"] for item in board.query()}
     assert texts & {"Weekly", "Enter Address", "Try Again", "No Wi-Fi", "Signed out"}, texts
     board.ui(text=first).tap()
-    board.ui(text="Codex" if first == "Claude" else "Claude").tap()
+    board.ui(text="Codex" if first == "Claude" else "Claude").wait()
+    board.swipe("back" if first == "Claude" else "next")
     board.ui(text=first).wait()   # as it was: the app keeps the choice
     board.swipe("home")
     assert board.ask(">page?", r"@page (\S+)").group(1) == "face"

@@ -360,8 +360,8 @@ static void tick(void)
 {
     if (dark) return;
     gadget_reading_t power;
-    int known = battery > 0 ? dev_read(battery, &power, sizeof(power)) : 0;
-    sys_ambient(known > DEV_BATTERY_USB && power.v[DEV_BATTERY_USB] > 0);
+    /* No reading: no battery is fitted, so the charm runs on USB. */
+    sys_ambient(dev_read(battery, &power, sizeof(power)) <= DEV_BATTERY_USB || power.v[DEV_BATTERY_USB] > 0);
     if (!reading && (int)((uint32_t)sys_millis() - (uint32_t)next_ms) >= 0) ask();
     if (usage.now && now() / 60 != minute) {
         draw();
@@ -413,10 +413,11 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
 {
     int button = charm_button_up(type, a, b);
     int tapped = type == EV_UI && b == UI_CLICKED ? a : 0;
-    if (button == BUTTON_SECONDARY || (type == EV_GESTURE && a == GESTURE_RIGHT)) {
+    int swiped = type == EV_GESTURE ? a : 0;
+    if (button == BUTTON_SECONDARY || (swiped == GESTURE_RIGHT && shown == CLAUDE)) {
         sys_exit();
     } else if (button == BUTTON_PRIMARY || (tapped && tapped == name.button) ||
-               (type == EV_GESTURE && (a == GESTURE_UP || a == GESTURE_DOWN))) {
+               (swiped && (swiped != GESTURE_LEFT || shown == CLAUDE))) {   /* Codex is the last page */
         show_account(!shown);
         state_local_save(&shown, sizeof(shown));
     } else if (tapped && (tapped == change.button || tapped == enter.button)) {

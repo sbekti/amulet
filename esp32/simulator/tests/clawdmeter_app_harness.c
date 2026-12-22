@@ -50,7 +50,7 @@ int32_t file_read(const char *path, int32_t offset, void *buf, int32_t size)
 
 /* ---- The charm ---- */
 
-static bool s_usb = true, s_ambient;
+static bool s_battery = true, s_usb = true, s_ambient;
 static int s_kept = -1, s_addresses;
 static int s_chimes;
 int32_t dev_find(const char *n)
@@ -62,6 +62,7 @@ int32_t dev_action(int32_t dev, const char *n) { assert(dev == 3 && !strcmp(n, "
 int32_t dev_read(int32_t dev, void *out, int32_t size)
 {
     assert(dev == 2 && size >= 40);
+    if (!s_battery) return GADGET_ERR_NOT_FOUND;
     ((float *)out)[2 + 3] = s_usb;
     return 4;
 }
@@ -161,6 +162,13 @@ static void flow(void)
     see("Codex");
     press(240, 200, 240, 400);
     see("Claude");
+    press(400, 300, 160, 300);   /* Codex is the page on the right, as the dots show */
+    see("Codex");
+    press(400, 300, 160, 300);
+    see("Codex");
+    swipe_back();
+    see("Claude");
+    assert(!s_exited);
 
     /* It asks every 5 s, and counts down between the answers. */
     int asked = s_asked;
@@ -238,6 +246,9 @@ static void flow(void)
     s_usb = false;
     run(1000);
     assert(!s_ambient);
+    s_battery = false;   /* none is fitted, so it runs on USB */
+    run(1000);
+    assert(s_ambient);
     screen(0);
     asked = s_asked;
     run(60000);
