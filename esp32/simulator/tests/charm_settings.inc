@@ -174,6 +174,12 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
         saver = true;
         muse_charm_alert("Replaced", "By the one under it.", "OK", NULL, NULL);
         muse_charm_alert("Battery Low", "15% left.\nBattery Saver is on.", "OK", "Turn Off Saver", saver_off);
+    } else if (!strcmp(scenario, "plugged")) {
+        power_now = (muse_power_t){.battery_pct=42, .battery_mv=3780, .usb=true, .charging=true, .charge_hot=true};
+        muse_charm_charging(42, muse_settings_ui_charge_status(&power_now));
+    } else if (!strcmp(scenario, "plugged-full")) {
+        power_now = (muse_power_t){.battery_pct=100, .battery_mv=4190, .usb=true, .charge_done=true};
+        muse_charm_charging(100, muse_settings_ui_charge_status(&power_now));
     } else if (!strncmp(scenario, "quick", 5)) {
         bool usb = !strcmp(scenario, "quick-usb");
         power_now = (muse_power_t){.battery_pct=64, .usb=usb, .charging=usb};

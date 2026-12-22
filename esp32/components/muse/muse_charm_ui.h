@@ -189,6 +189,9 @@ lv_obj_t *muse_charm_confirm_button(lv_obj_t *parent);
 void muse_charm_alert(const char *title, const char *detail, const char *dismiss, const char *action,
                       void (*on_action)(void));
 void muse_charm_alert_close(void);
+/* The battery's level in a ring over a line of status, where an alert goes and closed as one is; a tap closes it too. */
+void muse_charm_charging(int pct, const char *status);
+#define MUSE_CHARM_CHARGING 0x30d158   /* a battery charging or full: iOS's green */
 /* An lv_keyboard with a phone's layout (muse_charm_keys.h) in Wear's tonal keys, done in Primary. Wear has no
  * keyboard element of its own. The caller sizes it; every key grows with it. */
 lv_obj_t *muse_charm_keyboard(lv_obj_t *parent);

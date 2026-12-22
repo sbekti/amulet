@@ -1048,8 +1048,8 @@ static void on_alert_gesture(lv_event_t *e)
     }
 }
 
-void muse_charm_alert(const char *title, const char *detail, const char *dismiss, const char *action,
-                      void (*on_action)(void))
+/* What an alert is built on: opaque, over everything, taking every touch. */
+static void alert_open(void)
 {
     muse_charm_alert_close();
     s_alert = lv_obj_create(lv_layer_top());
@@ -1059,7 +1059,12 @@ void muse_charm_alert(const char *title, const char *detail, const char *dismiss
     lv_obj_set_style_bg_opa(s_alert, LV_OPA_COVER, 0);
     lv_obj_remove_flag(s_alert, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_GESTURE_BUBBLE);
     lv_obj_add_event_cb(s_alert, on_alert_gesture, LV_EVENT_GESTURE, NULL);
+}
 
+void muse_charm_alert(const char *title, const char *detail, const char *dismiss, const char *action,
+                      void (*on_action)(void))
+{
+    alert_open();
     lv_obj_t *list = muse_charm_list(s_alert);
     lv_obj_set_style_pad_bottom(list, muse_charm_px(12), 0);   /* it fits its screen: nothing to scroll */
     lv_obj_t *header = muse_charm_header(list, title);
@@ -1078,4 +1083,45 @@ void muse_charm_alert(const char *title, const char *detail, const char *dismiss
         b = muse_charm_text_button(list, NULL, action, MUSE_CHARM_ON_SURFACE);
         lv_obj_add_event_cb(b, on_alert_button, LV_EVENT_CLICKED, on_action);
     }
+}
+
+#define CHARGING_RING 136   /* dp */
+LV_FONT_DECLARE(muse_font_charm_face_time_480)
+
+void muse_charm_charging(int pct, const char *status)
+{
+    alert_open();
+    lv_obj_add_event_cb(s_alert, on_alert_button, LV_EVENT_CLICKED, NULL);
+    muse_charm_top_bar(s_alert);
+
+    lv_obj_t *ring = lv_arc_create(s_alert);
+    lv_obj_remove_style_all(ring);
+    lv_obj_remove_flag(ring, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_size(ring, muse_charm_px(CHARGING_RING), muse_charm_px(CHARGING_RING));
+    lv_obj_align(ring, LV_ALIGN_CENTER, 0, muse_charm_px(2));
+    lv_arc_set_rotation(ring, 270);
+    lv_arc_set_bg_angles(ring, 0, 360);
+    lv_arc_set_value(ring, pct);
+    for (int part = LV_PART_MAIN; part <= LV_PART_INDICATOR; part += LV_PART_INDICATOR - LV_PART_MAIN) {
+        lv_obj_set_style_arc_width(ring, muse_charm_px(8), part);
+        lv_obj_set_style_arc_rounded(ring, true, part);
+        lv_obj_set_style_arc_color(ring, lv_color_hex(part == LV_PART_MAIN ? MUSE_CHARM_SURFACE : MUSE_CHARM_CHARGING), part);
+    }
+
+    lv_obj_t *number = lv_label_create(ring);
+    lv_obj_set_style_text_font(number, &muse_font_charm_face_time_480, 0);
+    lv_obj_set_style_text_color(number, lv_color_hex(MUSE_CHARM_ON_BACKGROUND), 0);
+    lv_label_set_text_fmt(number, "%d", pct);
+    lv_obj_align(number, LV_ALIGN_CENTER, -muse_charm_px(7), 0);   /* it and its "%" centred together */
+    lv_obj_t *percent = lv_label_create(ring);   /* the large font has only digits */
+    muse_charm_text(percent, MUSE_CHARM_TITLE);
+    lv_obj_set_style_text_color(percent, lv_color_hex(MUSE_CHARM_ON_SURFACE_VARIANT), 0);
+    lv_label_set_text(percent, "%");
+    lv_obj_align_to(percent, number, LV_ALIGN_OUT_RIGHT_MID, muse_charm_px(2), 0);
+
+    lv_obj_t *l = lv_label_create(s_alert);
+    muse_charm_text(l, MUSE_CHARM_LABEL);
+    lv_obj_set_style_text_color(l, lv_color_hex(MUSE_CHARM_ON_BACKGROUND), 0);
+    lv_label_set_text(l, status);
+    lv_obj_align(l, LV_ALIGN_BOTTOM_MID, 0, -muse_charm_px(14));
 }

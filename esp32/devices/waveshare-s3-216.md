@@ -122,6 +122,8 @@ icon under BOOT.
   after losing both USB and battery, or when a battery is fitted or removed on USB. Choose no more than the battery's
   capacity (1C). Use a 3.7 V cell that charges to 4.2 V and has a protection circuit. Check the plug's polarity with a
   meter first: the schematic shows no reverse protection, and pin 1 of J1 is positive.
+- Battery Protection charges to 4.1 V, about 90 %. Battery Saver halves the brightness, turns the screen off within 10 s
+  and stops the always-on look. It turns on at 15 %, or from Settings or Quick Settings, and off with USB.
 - The TF card is not integrated. The IMU serves Lift to Wake and Flip to Mute (Face-Down Quiet on other boards)
   (`CONFIG_MUSE_MOTION_GESTURES`) and Settings > Display > Rotation > Auto (`CONFIG_MUSE_AUTO_ROTATE`).
 - Touch is single-point only (LVGL gesture recognition is off).

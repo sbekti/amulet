@@ -966,6 +966,9 @@ static void note_power(const muse_power_t *p, bool ok)
         } else {
             muse_state_poke();
         }
+#if CONFIG_MUSE_CHARM_UI
+        muse_ui_plugged_in();   /* once awake: it shows now or not at all */
+#endif
     }
 }
 

@@ -5262,7 +5262,8 @@ static void power_menu_tick(void)
 #endif
 
 #if CONFIG_MUSE_CHARM_UI
-static atomic_bool s_low_battery;   /* an alert for it is due */
+static atomic_bool s_low_battery, s_plugged_in;   /* an alert, or the charging screen, is due */
+#define CHARGING_MS 3000
 
 void muse_ui_low_battery(bool low)
 {
@@ -5270,23 +5271,37 @@ void muse_ui_low_battery(bool low)
     if (low) muse_state_set_asleep(false);
 }
 
+void muse_ui_plugged_in(void)
+{
+    atomic_store(&s_plugged_in, true);
+}
+
 static void saver_off(void)
 {
     muse_battery_set_saver(false);
 }
 
-/* An alert waits for a turn, a call, a card or the video view to end, and goes when one starts or the screen turns off. */
+/* An alert waits for a turn, a call, a card or the video view to end, and goes when one starts or the screen turns off.
+ * The charging screen doesn't wait: later, it would be old news. */
 static void alert_tick(void)
 {
     bool clear = !muse_state_asleep() && !passcode_busy() && !muse_ui_card_shown();
 #if CONFIG_MUSE_VIDEO
     clear = clear && !muse_video_is_open();
 #endif
-    if (!clear) {
+    static uint32_t charging_at;   /* the charging screen's start; 0 when it isn't up */
+    muse_power_t p = muse_state_power();
+    if (!clear || (charging_at && lv_tick_elaps(charging_at) > CHARGING_MS)) {
         muse_charm_alert_close();
+        atomic_store(&s_plugged_in, false);
+        charging_at = 0;
+    } else if (atomic_exchange(&s_plugged_in, false) && p.usb && p.battery_pct >= 0) {
+        /* The charger may take a moment to start. */
+        muse_charm_charging(p.battery_pct, p.charging || p.charge_done ? muse_settings_ui_charge_status(&p) : "Plugged in");
+        charging_at = lv_tick_get() | 1;
     } else if (atomic_exchange(&s_low_battery, false)) {
         char text[48];
-        snprintf(text, sizeof(text), "%d%% left.\nBattery Saver is on.", muse_state_power().battery_pct);
+        snprintf(text, sizeof(text), "%d%% left.\nBattery Saver is on.", p.battery_pct);
         muse_charm_alert("Battery Low", text, "OK", "Turn Off Saver", saver_off);
     }
 }

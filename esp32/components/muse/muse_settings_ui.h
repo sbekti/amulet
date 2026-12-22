@@ -24,6 +24,7 @@ bool muse_settings_private_screen(void);
 #endif
 
 #include "lvgl.h"
+#include "muse_state.h"
 #include "muse_touch.h"
 
 /*
@@ -58,6 +59,10 @@ void muse_settings_ui_restart(void);
 #endif
 /* The page on show, for the bench: "home", "wifi", "sleep" and so on. */
 const char *muse_settings_ui_page_name(void);
+#if CONFIG_MUSE_CHARM_UI
+/* How a battery on USB is charging, in words. */
+const char *muse_settings_ui_charge_status(const muse_power_t *p);
+#endif
 /* Bench: where a named control is (muse_touch.h; LVGL task): the Sound
  * page's speaker and volume<N>; back (a sub-page's title); about.fw, developer (the Settings row),
  * dev.switch, dev.tests, tests.vibration, vib.pulse<MS>, vib.<preset>,

@@ -70,6 +70,8 @@ void muse_ui_show_volume_hint(int volume);
 bool muse_ui_has_drawn(void);
 /* The battery fell to 15 % on battery (low), or no longer is: wakes the screen for an alert. Any task. */
 void muse_ui_low_battery(bool low);
+/* USB was plugged in: shows the battery's level for a moment. Any task. */
+void muse_ui_plugged_in(void);
 void muse_ui_power_menu_hold(bool held);
 void muse_ui_power_menu_close(void);
 bool muse_ui_power_menu_open(void);

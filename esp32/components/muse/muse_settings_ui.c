@@ -4196,8 +4196,7 @@ static void build_usage(lv_obj_t *tile)
 static const page_t USAGE = { &s_usage, build_usage, &BATTERY };
 
 #if CONFIG_MUSE_CHARM_UI
-/* On USB with a battery. */
-static const char *charge_status(const muse_power_t *p)
+const char *muse_settings_ui_charge_status(const muse_power_t *p)
 {
     return p->charge_done     ? muse_settings_battery_protect() ? "Charged to about 90%" : "Fully charged"
            : !p->charging     ? "Not charging"
@@ -4309,7 +4308,7 @@ static void tick_battery(void)
     }
 #if CONFIG_MUSE_CHARM_UI
     if (p.usb && p.battery_pct >= 0) {
-        strlcpy(buf, charge_status(&p), sizeof(buf));
+        strlcpy(buf, muse_settings_ui_charge_status(&p), sizeof(buf));
     }
 #endif
     set_text(s_batt_status, buf);

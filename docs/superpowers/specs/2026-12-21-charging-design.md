@@ -118,8 +118,9 @@ Saver**. It wakes the screen, and closes with it.
 
 ## Charging screen
 
-Connecting USB shows a large percentage, a level ring and the status for 3 s, or until a tap. It follows the alert's
-rules for what it may cover, and needs a battery. It is the first feature to drop if flash runs short.
+Connecting USB shows a large percentage, a level ring and the status for 3 s, or until a tap. It uses the alert's layer
+and rules, but never waits: if something else has the screen, it isn't shown. It needs a battery. It is the first
+feature to drop if flash runs short.
 
 ## Limits
 
