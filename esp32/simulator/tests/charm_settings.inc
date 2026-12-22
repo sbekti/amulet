@@ -1,3 +1,4 @@
+#include <stdarg.h>
 /* Deterministic device services for the 480 px Settings layout tests. */
 #include "muse_home.h"
 #include "muse_keep.h"
@@ -150,6 +151,23 @@ void muse_tailnet_login_url(char url[256])
 }
 void muse_tailnet_forget(void) { tailnet = (muse_tailnet_status_t){ .status = "Off" }; }
 
+static bool pairing;
+void muse_wireless_pair(void) { pairing = true; }
+void muse_wireless_forget(void) { pairing = false; }
+void muse_wireless_note(char *out, size_t len, char pin[8])
+{
+    strlcpy(out, pairing ? "On your computer, run\namulet pair 192.168.1.20" :
+            "Connect to Wi-Fi. Pair only with a computer you trust to control this charm.", len);
+    strlcpy(pin, pairing ? "012 345" : "", 8);
+}
+void muse_bench_printf(const char *format, ...)
+{
+    va_list args;
+    va_start(args, format);
+    vprintf(format, args);
+    va_end(args);
+}
+
 static int charge_ma = 200;
 static int fake_charge_ma(void) { return charge_ma; }
 static esp_err_t fake_set_charge_ma(int ma) { charge_ma = ma; return ESP_OK; }
@@ -208,6 +226,13 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
     }
     else if (!strcmp(scenario, "display")) open_page(&SLEEP);
     else if (!strcmp(scenario, "developer")) open_page(&DEV);
+    else if (!strcmp(scenario, "developer-pairing")) {
+        open_page(&DEV);
+        assert(!lv_obj_is_visible(s_wireless_pin));
+        pair_computer(NULL);
+        wireless_note();
+        lv_obj_scroll_to_view_recursive(s_wireless_note, LV_ANIM_OFF);
+    }
     else if (!strncmp(scenario, "activity", 8)) {
         started = strcmp(scenario, "activity-start");
         open_page(&ACTIVITY);

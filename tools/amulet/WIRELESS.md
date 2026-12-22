@@ -1,18 +1,21 @@
 # Wireless bench
 
 Use a trusted computer and network. The paired computer can read the screen and logs and operate the UI.
-Treat the pairing key like a password. Keep it out of shell history, screenshots, chat and source control.
 Only the signed bench profile contains this service. A locked charm refuses debugging.
 
 1. Use the [custom server update procedure](OTA.md) for the first bench install. Enable Developer
    and connect the charm to Wi-Fi. The computer connects to the charm on TCP 4556. No update server
    is needed for debugging. On Linux the background bridge uses a transient systemd user service.
-2. Tap **Wireless Debugging** on the charm. In a private terminal run `tools/amulet/amulet pair HOST`
-   with the charm's address and enter the four groups of hexadecimal digits within two minutes.
-   Spaces are optional. Screenshots and UI queries are unavailable while the key is displayed.
-   The bridge uses Python 3.13+ with [OpenSSL PSK support](https://docs.python.org/3/library/ssl.html#ssl.SSLContext.set_psk_server_callback)
-   and [ESP-TLS](https://docs.espressif.com/projects/esp-idf/en/v6.0.3/esp32s3/api-reference/protocols/esp_tls.html).
-   After authentication the key lives in the charm's settings and in `~/.config/amulet/wireless.key`.
+2. Tap **Wireless Debugging** on the charm, run `tools/amulet/amulet pair HOST` with the address it shows and enter the
+   six-digit PIN within two minutes. Three wrong PINs end the pairing. Python 3.13+ is needed, for
+   [OpenSSL PSK support](https://docs.python.org/3/library/ssl.html#ssl.SSLContext.set_psk_client_callback).
+
+   The PIN never leaves either side. Both derive the same random key from it with SRP-6a
+   ([RFC 5054](https://datatracker.ietf.org/doc/html/rfc5054), ESP-IDF's
+   [`esp_srp.h`](https://docs.espressif.com/projects/esp-idf/en/v6.0.3/esp32s3/api-reference/provisioning/provisioning.html#security-2-scheme)),
+   so someone who records or intercepts the pairing can't guess the PIN afterwards. Later connections use that key
+   with [ESP-TLS](https://docs.espressif.com/projects/esp-idf/en/v6.0.3/esp32s3/api-reference/protocols/esp_tls.html).
+   It is kept in the charm's settings and in `~/.config/amulet/wireless.key`. Treat that file like a password.
 3. Use `amulet devices` to check the authenticated link and `amulet disconnect` to stop the bridge.
    Resume with `amulet connect`. The bridge saves the last authenticated address in
    `~/.config/amulet/wireless.host` and removes it on `amulet forget`. Supply `amulet connect HOST`
@@ -21,7 +24,7 @@ Only the signed bench profile contains this service. A locked charm refuses debu
    An empty device list means there is no responding charm. Wi-Fi can nap
    normally and the service reconnects when the charm returns at the same address. Without `--wifi` the existing bench
    commands still use USB. Lost connections close all local clients. Check state before repeating an action.
-   If DHCP assigns the charm a different address, run `amulet disconnect` and then `amulet connect NEW_HOST`.
+   If DHCP assigns the charm a different address, run `amulet connect NEW_HOST`.
    The existing key still works. An idle, unreachable connection can take about two minutes to close.
 
 Tailscale is in both profiles and starts off. Once turned on in Settings, it waits
@@ -38,7 +41,7 @@ Use `amulet tailnet` to inspect the saved Tailscale peer or `amulet tailnet IP` 
 charm address. This reads the local client only. A home relay indicates a possible path.
 
 ```sh
-tools/amulet/amulet wireless status
+tools/amulet/amulet devices
 tools/amulet/amulet --wifi mem --json
 tools/amulet/amulet --wifi console '>status'
 tools/amulet/amulet --wifi console '>power'
@@ -63,7 +66,7 @@ slot labels and reject the new command. Slot labels alone do not verify an image
 The remote console accepts diagnostics, wake, the auxiliary key, return to face, speaker restore and
 UI operations used by these tests. Direct USB setup, reset and recovery commands are unavailable.
 The bridge fans out replies to all local clients. Use one command driver at a time. Logs may drop under load.
-`wireless status` prints JSON with the running image, trial and battery state, available internal RAM
+`amulet devices` prints JSON with the running image, trial and battery state, available internal RAM
 and PSRAM, minimum free debug task stack (bytes), and dropped or truncated output count since boot.
 
 For a battery-powered development session on a supporting bench build, use
@@ -74,13 +77,9 @@ The hold clears when the charm detects session loss. It never survives a reboot.
 timed measurement closes the session and uses its own Wi-Fi policy. Keep the hold off when
 observing normal idle behavior.
 
-**Revoke access.** Tap **Forget Computer** or turn Developer off. Run `amulet disconnect` and then
-`amulet forget` to remove the computer's copy. Changing the update URL leaves pairing intact.
+**Revoke access.** Tap **Forget Computer** or turn Developer off. Run `amulet forget`
+to remove the computer's copy. Changing the update URL leaves pairing intact.
 
-**Migration.** Older bench firmware dials the custom server host. Keep using `amulet wireless pair`
-or `amulet wireless start` with it. After the firmware upgrade, stop that listener before running
-`amulet connect HOST` with the existing key. Use the Wi-Fi connection details to find the new address.
-USB remains available separately.
 Never attach USB to the charm while the PPK2 lead is connected. Follow the [fixture procedure](../../esp32/docs/power/ppk2.md).
 
 ## Signed bench updates
@@ -90,7 +89,7 @@ After pairing, set Developer → Custom Update Server to the computer's reachabl
 `tools/amulet/amulet --wifi ota` builds, signs and serves one bench image. The charm checks the offer
 against the requested ELF SHA and uses the normal [update safeguards](OTA.md). Success requires that
 same firmware to report a confirmed boot. If the connection drops, the tool retries status reads only.
-Check `wireless status` after any timeout. Keep power stable throughout installation. Use the charm UI
+Check `amulet --wifi doctor` after any timeout. Keep power stable throughout installation. Use the charm UI
 with `amulet ota --release` to return to a release after revoking the pairing.
 
 ## Timed battery measurements

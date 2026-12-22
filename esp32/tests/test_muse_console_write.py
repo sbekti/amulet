@@ -121,7 +121,7 @@ class SnapshotAbort(unittest.TestCase):
 #include <stdlib.h>
 #include <string.h>
 #define LV_USE_SNAPSHOT 1
-#define CONFIG_MUSE_CHARM_WIRELESS_BENCH 1
+#define CONFIG_MUSE_CHARM_TAILNET 1
 #define LV_COLOR_FORMAT_RGB565 0
 #define LV_OBJ_FLAG_HIDDEN 1
 typedef int lv_obj_t;

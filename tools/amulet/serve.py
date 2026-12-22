@@ -73,7 +73,7 @@ def install(image, query):
                 raise RuntimeError("Install failed or rolled back. Inspect Software Update.")
         except (ConnectionError, TimeoutError):
             continue
-    raise TimeoutError("Boot unconfirmed. Check wireless status before another update.")
+    raise TimeoutError("Boot unconfirmed. Check amulet --wifi doctor before another update.")
 
 
 if __name__ == "__main__":

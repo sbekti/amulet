@@ -5007,7 +5007,7 @@ static void blend_top_layer(lv_draw_buf_t *screen)
 
 static lv_draw_buf_t *capture_snapshot(void)
 {
-#if CONFIG_MUSE_CHARM_TAILNET || CONFIG_MUSE_CHARM_WIRELESS_BENCH
+#if CONFIG_MUSE_CHARM_TAILNET
     if (muse_settings_private_screen()) return NULL;
 #endif
     lv_draw_buf_t *buf = lv_snapshot_take(lv_screen_active(), LV_COLOR_FORMAT_RGB565);

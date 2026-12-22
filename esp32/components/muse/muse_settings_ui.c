@@ -4580,8 +4580,7 @@ static void custom_server(lv_event_t *e)
 #endif
 
 #if CONFIG_MUSE_CHARM_WIRELESS_BENCH
-static lv_obj_t *s_wireless_note;
-static bool s_showing_key;
+static lv_obj_t *s_wireless_note, *s_wireless_pin;
 
 static void pair_computer(lv_event_t *e)
 {
@@ -4597,10 +4596,11 @@ static void forget_computer(lv_event_t *e)
 
 static void wireless_note(void)
 {
-    char text[120];
-    s_showing_key = muse_wireless_note(text, sizeof(text));
+    char text[120], pin[8];
+    muse_wireless_note(text, sizeof(text), pin);
     set_text(s_wireless_note, text);
-    explicit_bzero(text, sizeof(text));
+    set_text(s_wireless_pin, pin);
+    lv_obj_set_hidden(lv_obj_get_parent(s_wireless_pin), !pin[0]);
 }
 #endif
 
@@ -4620,6 +4620,8 @@ static void build_dev_page(lv_obj_t *tile)
     lv_obj_set_hidden(s_server_note, !charm_server_enabled());
 #if CONFIG_MUSE_CHARM_WIRELESS_BENCH
     button(list, "Wireless Debugging", COLOR_ACCENT, pair_computer, NULL);
+    s_wireless_pin = info_row(list, "PIN");
+    muse_charm_text(s_wireless_pin, MUSE_CHARM_TITLE);
     s_wireless_note = note(list, "");
     wireless_note();
     button(list, "Forget Computer", COLOR_DANGER, forget_computer, NULL);
@@ -5790,17 +5792,8 @@ static void build_tailnet(lv_obj_t *tile)
 
 #endif
 
-#if CONFIG_MUSE_CHARM_TAILNET || CONFIG_MUSE_CHARM_WIRELESS_BENCH
-bool muse_settings_private_screen(void)
-{
-#if CONFIG_MUSE_CHARM_WIRELESS_BENCH
-    if (s_dev && s_showing_key) return true;
-#endif
 #if CONFIG_MUSE_CHARM_TAILNET
-    if (s_login) return true;
-#endif
-    return false;
-}
+bool muse_settings_private_screen(void) { return s_login; }
 #endif
 
 /* Wear OS's order: connections, the charm, security and battery, then System; each row left out when the board

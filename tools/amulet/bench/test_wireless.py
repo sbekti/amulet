@@ -1,6 +1,8 @@
 """Exercise the real TLS and local socket transports without a charm."""
 import asyncio
 import base64
+import contextlib
+from contextlib import asynccontextmanager
 import io
 import json
 import os
@@ -44,39 +46,82 @@ class WirelessTest(unittest.IsolatedAsyncioTestCase):
         self.target = self.keyfile.with_suffix(".host")
         self.enterContext(patch.multiple(wireless, KEY=self.keyfile, TARGET=self.target, WIRELESS_SOCKET=self.path))
         self.key = os.urandom(16)
-        self.bridge = wireless.Bridge(self.key, True)
-        self.server = await asyncio.start_server(self.bridge.charm, "127.0.0.1", 0,
-                                                 ssl=wireless.context_for(self.key, server=True))
-        self.addCleanup(self.server.close)
 
-    async def connect(self, key):
-        context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-        context.check_hostname = False
-        context.verify_mode = ssl.CERT_NONE  # PSK-only suite
+    @asynccontextmanager
+    async def listening(self, charm, **tls):
+        """A charm on this computer: charm(reader, writer) answers each connection."""
+        async with await asyncio.start_server(charm, "127.0.0.1", 0, **tls) as server:
+            with patch.object(wireless, "PORT", server.sockets[0].getsockname()[1]):
+                yield
+
+    def paired(self, charm):
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         context.maximum_version = ssl.TLSVersion.TLSv1_2
         context.set_ciphers("PSK-AES128-GCM-SHA256")
-        context.set_psk_client_callback(lambda hint: ("amulet", key))
-        return await asyncio.open_connection(*self.server.sockets[0].getsockname(), ssl=context)
+        context.set_psk_server_callback(lambda identity: self.key if identity == "amulet" else b"")
+        return self.listening(charm, ssl=context)
 
-    async def test_computer_initiates_and_checks_greeting_before_saving(self):
-        greetings = iter((b"unknown\n", b"AMULET/1\n"))
+    @asynccontextmanager
+    async def connected(self, host="127.0.0.1", key=None):
+        """The bridge running, and the charm's end of its connection."""
+        ends = asyncio.Queue()
 
         async def charm(reader, writer):
-            writer.write(next(greetings))
-            await writer.drain()
+            writer.write(b"AMULET/1\n")
+            await ends.put((reader, writer))
+
+        async with self.paired(charm):
+            bridge = asyncio.create_task(wireless.maintain(host, key or self.key))
+            try:
+                reader, board = await ends.get()
+                while not self.path.exists():
+                    await asyncio.sleep(0)
+                yield reader, board
+                board.close()
+            finally:
+                bridge.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await bridge
+
+    async def pair(self, *charms):
+        """Pairs with a charm that answers each connection as the next of charms does."""
+        answers = iter(charms)
+
+        async def charm(reader, writer):
+            await next(answers)(reader, writer)
             writer.close()
 
-        async with await asyncio.start_server(charm, "127.0.0.1", 0,
-                                              ssl=wireless.context_for(self.key, server=True)) as server:
-            with patch.object(wireless, "PORT", server.sockets[0].getsockname()[1]):
-                with self.assertRaises(ConnectionError):
-                    await wireless.pair("127.0.0.1", self.key)
-                self.assertFalse(self.keyfile.exists())
-                await wireless.pair("127.0.0.1", self.key)
-                self.assertEqual(self.keyfile.read_bytes(), self.key)
+        async with asyncio.timeout(10), self.listening(charm):
+            with patch("wireless.asyncio.sleep"):
+                await wireless.pair("127.0.0.1", "123456")
 
-    async def test_host_initiated_console_closes_on_disconnect(self):
-        await self.check_console("127.0.0.1")
+    async def refuse(self, reader, writer):
+        writer.write(wireless.PAIRING)
+        await reader.readexactly(384)
+        writer.write(bytes(16) + (2).to_bytes(384))
+        await reader.readexactly(64)
+
+    async def test_pairing_needs_a_charm_that_is_pairing_and_the_right_pin(self):
+        async def not_pairing(reader, writer):
+            await reader.read(1)
+
+        async def impostor(reader, writer):
+            await self.refuse(reader, writer)
+            writer.write(bytes(64))
+
+        for charms, message in (([lambda r, w: asyncio.sleep(0)], "Tap Wireless Debugging"),
+                                ([self.refuse, self.refuse], "Wrong PIN"), ([impostor], "doesn't know the PIN")):
+            with self.subTest(message), self.assertRaisesRegex(ConnectionError, message):
+                await self.pair(*charms)
+            self.assertFalse(self.keyfile.exists())
+
+    async def test_a_wrong_key_never_connects(self):
+        loop = asyncio.get_running_loop()
+        loop.set_exception_handler(lambda loop, ctx: None)  # expected failed server handshake
+        async with asyncio.timeout(5), self.paired(lambda reader, writer: None):
+            with self.assertRaises(OSError):
+                async with wireless.dial("127.0.0.1", wireless.tls_for(os.urandom(16))):
+                    self.fail("connected")
 
     async def test_userspace_tailscale_console(self):
         cli = self.home / "tailscale"
@@ -94,65 +139,35 @@ while True:
 """)
         cli.chmod(0o700)
         with patch.dict(os.environ, PATH=f"{self.home}:{os.environ['PATH']}"):
-            await self.check_console("tailscale:100.64.0.1")
-
-    async def check_console(self, host):
-        async def charm(reader, writer):
-            writer.write(b"AMULET/1\n")
-            writer.write(await reader.readline())
-            await writer.drain()
-            writer.close()
-
-        async with asyncio.timeout(5), await asyncio.start_server(
-            charm, "127.0.0.1", 0, ssl=wireless.context_for(self.key, server=True)
-        ) as server:
-            with patch.object(wireless, "PORT", server.sockets[0].getsockname()[1]):
-                task = asyncio.create_task(wireless.maintain(host, self.key))
-                try:
-                    while not self.path.exists():
-                        await asyncio.sleep(0)
-                    self.assertEqual(self.target.read_text().strip(), host)
-                    reader, client = await asyncio.open_unix_connection(self.path)
-                    client.write(b">status\n")
-                    self.assertEqual(await reader.read(), b">status\n")
-                    client.close()
-                    await client.wait_closed()
-                    self.assertFalse(self.path.exists())
-                finally:
-                    task.cancel()
-                    with self.assertRaises(asyncio.CancelledError):
-                        await task
-
-    async def test_wrong_key_never_opens_the_console(self):
-        loop = asyncio.get_running_loop()
-        loop.set_exception_handler(lambda loop, ctx: None)  # expected failed server handshake
-        with self.assertRaises(OSError):
-            await self.connect(os.urandom(16))
-        self.assertFalse(self.keyfile.exists())
-        self.assertFalse(self.path.exists())
+            async with asyncio.timeout(5), self.connected("tailscale:100.64.0.1") as (reader, _):
+                self.assertEqual(self.target.read_text().strip(), "tailscale:100.64.0.1")
+                _, client = await asyncio.open_unix_connection(self.path)
+                client.write(b">status\n")
+                self.assertEqual(await reader.readline(), b">status\n")
+                client.close()
 
     async def test_only_a_matching_arm_delays_reconnect(self):
-        async with asyncio.timeout(5):
-            reader, board = await self.connect(self.key)
-            board.write(b"AMULET/1\n")
-            while not self.path.exists():
-                await asyncio.sleep(0)
+        bridge = wireless.Bridge()
+        with patch.object(wireless, "Bridge", return_value=bridge):
+            await self.check_arm(bridge)
+
+    async def check_arm(self, bridge):
+        async with asyncio.timeout(5), self.connected() as (reader, board):
             rx, client = await asyncio.open_unix_connection(self.path)
             command = b">measure=0123456789abcdef,wifi-on,60\n"
             client.write(command)
             self.assertEqual(await reader.readline(), command)
             board.write(b'@armed {"id":"0000000000000000","seconds":60}\n')
             await rx.readline()
-            self.assertEqual(self.bridge.reconnect_at, 0)
+            self.assertEqual(bridge.reconnect_at, 0)
             board.write(b"@arm")
             self.assertEqual(await rx.readexactly(4), b"@arm")
             start = asyncio.get_running_loop().time()
             board.write(b'ed {"id":"0123456789abcdef","seconds":60}\n')
             await rx.readline()
-            self.assertAlmostEqual(self.bridge.reconnect_at - start, 80, delta=1)
+            self.assertAlmostEqual(bridge.reconnect_at - start, 80, delta=1)
             client.close()
             board.close()
-            await board.wait_closed()
 
     async def cli(self, *args):
         return await asyncio.create_subprocess_exec(CLI, "--wifi", *args, stdout=asyncio.subprocess.PIPE,
@@ -160,11 +175,7 @@ while True:
                                                     env=dict(os.environ, HOME=str(self.home), PYTHONDONTWRITEBYTECODE="1"))
 
     async def test_full_size_snapshot_through_cli(self):
-        async with asyncio.timeout(10):
-            reader, board = await self.connect(self.key)
-            board.write(b"AMULET/1\n")
-            while not self.path.exists():
-                await asyncio.sleep(0)
+        async with asyncio.timeout(10), self.connected() as (reader, board):
             path = self.home / "screen.png"
             proc = await self.cli("shot", path)
             self.assertEqual(await reader.readline(), b"p\n")
@@ -174,14 +185,9 @@ while True:
             self.assertEqual(proc.returncode, 0, out)
             self.assertEqual(path.read_bytes()[16:24], (480).to_bytes(4) * 2)
             board.close()
-            await board.wait_closed()
 
     async def test_refusal_fails_the_command_without_replay(self):
-        async with asyncio.timeout(5):
-            reader, board = await self.connect(self.key)
-            board.write(b"AMULET/1\n")
-            while not self.path.exists():
-                await asyncio.sleep(0)
+        async with asyncio.timeout(5), self.connected() as (reader, board):
             proc = await self.cli("console", ">unsupported")
             self.assertEqual(await reader.readline(), b">unsupported\n")
             board.write(b"@error unsupported\n")
@@ -189,18 +195,13 @@ while True:
             self.assertNotEqual(proc.returncode, 0)
             self.assertIn(b"@error unsupported", out)
             board.close()
-            await board.wait_closed()
 
     @unittest.skipUnless((Path.home() / VENV).is_dir(), "requires amulet setup")
     async def test_sound_journey_over_wireless_cli(self):
         (self.home / VENV).parent.mkdir(parents=True)
         (self.home / VENV).symlink_to(Path.home() / VENV)
         device = dict(volume=50, speaker=True, mic_gain=0, brightness=40, sleep=30)
-        async with asyncio.timeout(15):
-            reader, board = await self.connect(self.key)
-            board.write(b"AMULET/1\n")
-            while not self.path.exists():
-                await asyncio.sleep(0)
+        async with asyncio.timeout(15), self.connected() as (reader, board):
             proc = await self.cli("hil", "sound")
             done = asyncio.create_task(proc.communicate())
             while not done.done():
@@ -232,25 +233,17 @@ while True:
             self.assertEqual(proc.returncode, 0, done.result()[0].decode())
             self.assertTrue(device["speaker"])
             board.close()
-            await board.wait_closed()
 
     async def test_forward_only_complete_lines_and_disconnect_on_link_loss(self):
-        async with asyncio.timeout(5):
-            for _ in range(2):
-                reader, board = await self.connect(self.key)
-                board.write(b"AMULET/1\n")
-                while not self.path.exists():
-                    await asyncio.sleep(0)
-                self.assertEqual(self.keyfile.read_bytes(), self.key)
-                output, client = await asyncio.open_unix_connection(self.path)
-                client.write(b">stat")
-                client.write(b"us\n")
-                self.assertEqual(await reader.readline(), b">status\n")
-                board.write(b"@status {}\n")
-                self.assertEqual(await output.readline(), b"@status {}\n")
-                client.write(b">unfinished")
-                board.close()
-                self.assertEqual(await output.read(), b"")
-                client.close()
-                await client.wait_closed()
-                await board.wait_closed()
+        async with asyncio.timeout(5), self.connected() as (reader, board):
+            output, client = await asyncio.open_unix_connection(self.path)
+            client.write(b">stat")
+            client.write(b"us\n")
+            self.assertEqual(await reader.readline(), b">status\n")
+            board.write(b"@status {}\n")
+            self.assertEqual(await output.readline(), b"@status {}\n")
+            client.write(b">unfinished")
+            board.close()
+            self.assertEqual(await output.read(), b"")
+            client.close()
+            await client.wait_closed()
