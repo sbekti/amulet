@@ -241,6 +241,11 @@ const char *muse_apps_name(void)
     return s_state ? s_app.name : "";
 }
 
+const char *muse_apps_title(void)
+{
+    return s_app.title[0] ? s_app.title : s_app.name;
+}
+
 bool muse_apps_post(int type, int a, int b)
 {
     input_t in = {type, a, b};
@@ -992,7 +997,7 @@ static void stop(int reason, const char *message, bool keep_view)
     s_last.at_us = esp_timer_get_time();
     s_last.frames = s_app.frames;
     s_last.peak = peak;
-    muse_app_view_set_last(s_app.title[0] ? s_app.title : s_app.name, peak);
+    muse_app_view_set_last(muse_apps_title(), peak);
     muse_apps_log("stopped (%s%s%s) after %u frames, %u events, peak %u KB", s_last.reason, message ? ": " : "",
                   message ? message : "", (unsigned)s_app.frames, (unsigned)s_app.events, (unsigned)(peak / 1024));
     unload();
@@ -1065,7 +1070,7 @@ static void crashed(const char *where)
     fflush(stdout);
     bool back = s_app.from_launcher;
     char note[80];
-    snprintf(note, sizeof(note), "%s stopped", s_app.title[0] ? s_app.title : s_app.name);
+    snprintf(note, sizeof(note), "%s stopped", muse_apps_title());
     stop(STOP_TRAP, msg, back);
     if (back) {
         show_launcher(note, true);

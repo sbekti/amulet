@@ -76,6 +76,7 @@ bool muse_apps_manifest_info(const uint8_t *bytes, size_t len, char *name, size_
 
 /* Its name: the manifest's, else its file's, else "console app". */
 const char *muse_apps_name(void);
+const char *muse_apps_title(void);   /* what the person calls it; the app task only */
 /* The manifest lists this permission ("chat.read", "chat.send", "files.home"). */
 bool muse_apps_permitted(const char *perm);
 /* The manifest names this device in requires or uses. */

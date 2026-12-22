@@ -109,7 +109,7 @@ Never run host tests during a firmware build: both rewrite `esp32/managed_compon
 
 ## Leave the board as you found it
 
-- On the face, no app open, no passcode, sleep 30 s, speaker on, only the owner's Pomodoro installed, Developer off.
+- On the face, no app open, no passcode, sleep 30 s, speaker on, only the owner's Pomodoro, Timer and Stopwatch installed, Developer off.
 - Volume and brightness are the owner's: read them with `>status` before a test and put them back.
 - A face-down `>motion.accel` mutes the speaker (Flip to Mute) until a face-up reading.
 - Settings closes 30 s after the last input. A tap on a sleeping screen is refused: `>wake` first.

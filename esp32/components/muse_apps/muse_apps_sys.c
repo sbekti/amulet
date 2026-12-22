@@ -149,7 +149,7 @@ int32_t gadget_sys_keep(wasm_exec_env_t env, int32_t kind, int32_t ms, const cha
         (kind != GADGET_KEEP_NONE && (!text || strlen(text) >= sizeof(((muse_keep_t *)0)->text)))) {
         return GADGET_ERR_ARG;
     }
-    return muse_keep_set(id, muse_apps_name(), (muse_keep_kind_t)kind, ms, text) ? 0 : GADGET_ERR_LIMIT;
+    return muse_keep_set(id, muse_apps_title(), (muse_keep_kind_t)kind, ms, text) ? 0 : GADGET_ERR_LIMIT;
 }
 
 int32_t gadget_sys_kept(wasm_exec_env_t env)
