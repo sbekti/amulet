@@ -1,5 +1,6 @@
 import hashlib
 import http.client
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -26,6 +27,25 @@ class FirmwareTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 1)
                 self.assertIn("preserve ota_1", result.stderr)
             self.assertIn("unlocked", subprocess.check_output([cli, "protect", "off"], text=True))
+
+    def test_failed_build_never_installs_the_previous_image(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            subprocess.run(["git", "init", "-q", tmp], check=True)
+            cli = tmp / "tools/amulet/amulet"
+            cli.parent.mkdir(parents=True)
+            shutil.copy(Path(__file__).with_name("amulet"), cli)
+            (tmp / "key.pem").touch()
+            (cli.parent / "serve.py").write_text("print('installing')")
+            # Only the compile fails. Signing the image left from the last build would work.
+            (tmp / "docker").write_text("#!/bin/sh\ncase \"$*\" in *firmware.py*) exit 1 ;; esac\n")
+            (tmp / "docker").chmod(0o755)
+            env = os.environ | dict(HOME=str(tmp), PATH=f"{tmp}:{os.environ['PATH']}",
+                                    AMULET_SIGNING_KEY_FILE=str(tmp / "key.pem"))
+            for args in (["ota"], ["--wifi", "ota"]):
+                result = subprocess.run([cli, *args], capture_output=True, text=True, env=env)
+                self.assertNotEqual(result.returncode, 0, args)
+                self.assertNotIn("installing", result.stdout, args)
 
     def test_sizes_use_the_matching_image_and_reserve_its_signature(self):
         with tempfile.TemporaryDirectory() as tmp, patch("firmware.ESP", Path(tmp)):

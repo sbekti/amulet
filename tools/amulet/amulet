@@ -45,6 +45,7 @@
 # run there, from a copy of the tools in ~/.cache/amulet/repo.
 # shellcheck disable=SC2029,SC2016  # bench commands: constants expand here, the rest there
 set -euo pipefail
+shopt -s inherit_errexit   # a failed build stops flash and ota: they run it in $(...)
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
 image=amulet-dev

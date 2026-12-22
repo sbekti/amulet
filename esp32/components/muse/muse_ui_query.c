@@ -1,4 +1,5 @@
 #include "muse_ui_query.h"
+#include "sdkconfig.h"
 #if CONFIG_MUSE_CHARM_TAILNET
 #include "muse_settings_ui.h"
 #endif
