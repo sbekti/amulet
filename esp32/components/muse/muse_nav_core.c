@@ -10,10 +10,12 @@ void muse_nav_down(muse_nav_touch_t *t, muse_nav_mode_t mode, int x, int y, int 
     t->y0 = (int16_t)y;
     t->mode = (uint8_t)mode;
     t->list_at_top = list_at_top;
-    t->armed = mode != MUSE_NAV_APP || y >= screen_h - MUSE_NAV_EDGE_PX;
+    int band = screen_h - MUSE_NAV_EDGE_PX;
+    t->above = (int16_t)(mode == MUSE_NAV_APP && y < band ? band - y : 0);
+    t->armed = true;
 }
 
-muse_nav_result_t muse_nav_move(muse_nav_touch_t *t, int x, int y)
+muse_nav_result_t muse_nav_move(muse_nav_touch_t *t, int x, int y, int held_ms, int late_ms)
 {
     if (!t->armed) return MUSE_NAV_NONE;
     int dx = x - t->x0, dy = y - t->y0;
@@ -33,6 +35,7 @@ muse_nav_result_t muse_nav_move(muse_nav_touch_t *t, int x, int y)
     int trigger = (t->mode == MUSE_NAV_FACE || t->mode == MUSE_NAV_SHADE) ? MUSE_NAV_FACE_PX : MUSE_NAV_TRIGGER_PX;
     if (along < trigger || along < 2 * across) return MUSE_NAV_NONE;
     t->armed = false;
+    if (t->above && along * late_ms <= t->above * held_ms) return MUSE_NAV_NONE;   /* it began above the band */
     switch (t->mode) {
     case MUSE_NAV_FACE: return down ? MUSE_NAV_QUICK : MUSE_NAV_OPEN;
     case MUSE_NAV_APP: return MUSE_NAV_HOME;

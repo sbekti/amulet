@@ -34,11 +34,13 @@
 
 /* LVGL reads its pointer every ~30 ms while it runs; quiet this long, it isn't. */
 #define LVGL_QUIET_US 100000
+#define LATE_MAX_MS 150   /* about the longest redraw. A longer gap: LVGL was paused */
 
 static const muse_touch_sink_t *volatile s_sink;
 static lv_indev_t *s_indev;
 static lv_indev_read_cb_t s_board_read;
 static volatile int64_t s_lvgl_read_t;
+static int64_t s_down_t, s_down_gap;   /* the read that first saw the finger down, and the time since the one before */
 static volatile bool s_injecting;      /* a bench touch is on: the panel's own samples wait */
 static muse_touch_script_t s_press;    /* a bench press on Muse's own screen (muse_touch_press) */
 static portMUX_TYPE s_press_mux = portMUX_INITIALIZER_UNLOCKED;
@@ -135,6 +137,10 @@ static void feed(const lv_indev_data_t *d)
 static void read_cb(lv_indev_t *indev, lv_indev_data_t *data)
 {
     int64_t now = esp_timer_get_time();
+    if (!s_user_down) {
+        s_down_t = now;
+        s_down_gap = now - s_lvgl_read_t;
+    }
     s_lvgl_read_t = now;
     s_board_read(indev, data);
     int x = 0, y = 0;
@@ -159,6 +165,13 @@ static void read_cb(lv_indev_t *indev, lv_indev_data_t *data)
     if (ui_stream()) {
         data->state = LV_INDEV_STATE_RELEASED;   /* the phone's picture has the touches */
     }
+}
+
+void muse_touch_timing(int *held_ms, int *late_ms)
+{
+    int64_t late = s_down_gap / 1000 - LV_DEF_REFR_PERIOD;
+    *held_ms = (int)((s_lvgl_read_t - s_down_t) / 1000);
+    *late_ms = late < 0 ? 0 : late > LATE_MAX_MS ? LATE_MAX_MS : (int)late;
 }
 
 bool muse_touch_real(void)

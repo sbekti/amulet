@@ -54,6 +54,9 @@ void muse_touch_attach(lv_indev_t *indev);
 bool muse_touch_real(void);
 /* The touch LVGL read last was a bench press a Nordic UART console line armed. */
 bool muse_touch_press_wireless(void);
+/* The touch under way, by LVGL's reads: how long since its first, and how much later than usual that one came (a long
+ * redraw holds reads up). LVGL task. */
+void muse_touch_timing(int *held_ms, int *late_ms);
 /* A bench press (muse_touch_press) armed or still running. */
 bool muse_touch_bench_pressing(void);
 /* From the input task, every 10 ms: reads the panel itself while LVGL isn't. */

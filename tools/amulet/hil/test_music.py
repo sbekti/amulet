@@ -13,6 +13,11 @@ def rows(board):
     return ([i["text"] for i, f in zip(names, is_folder) if f], [i["text"] for i, f in zip(names, is_folder) if not f])
 
 
+def go_home(board):
+    board.swipe("home")   # >page? says face under an app too
+    until(lambda: board.reply(">app.status", "app", read=True)["payload"]["state"] == "idle", 3, "the app closing")
+
+
 def test_music_goes_on_at_home(board):
     """Needs Music installed, and a card with songs longer than a few seconds."""
     board.swipe("up")
@@ -43,11 +48,9 @@ def test_music_goes_on_at_home(board):
     board.ui(text=VOLUME).tap()
     board.ui(name="home.volume").wait()
     board.ui(name="home.volume").wait_gone()   # by itself
-    board.swipe("home")
-    until(lambda: board.ask(">page?", r"@page (\S+)").group(1) == "face", 5, "the face")
+    go_home(board)
     board.ui(name="home.music").tap()   # still playing
     board.ui(text=PAUSE).tap()
     board.ui(text=PLAY).wait()
-    board.swipe("home")
-    until(lambda: board.ask(">page?", r"@page (\S+)").group(1) == "face", 5, "the face")
+    go_home(board)
     board.ui(name="home.music").wait_gone()

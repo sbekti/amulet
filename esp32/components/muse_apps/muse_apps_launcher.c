@@ -563,7 +563,7 @@ static void on_list_press(lv_event_t *e)
     lv_indev_get_point(indev, &p);
     if (lv_event_get_code(e) == LV_EVENT_PRESSED) {
         muse_nav_down(&s_list_swipe, MUSE_NAV_MENU, p.x, p.y, L.h, lv_obj_get_scroll_y(list) <= 0);
-    } else if (muse_nav_move(&s_list_swipe, p.x, p.y) == MUSE_NAV_CLOSE) {
+    } else if (muse_nav_move(&s_list_swipe, p.x, p.y, 0, 0) == MUSE_NAV_CLOSE) {
         lv_indev_wait_release(indev);   /* the rest of this touch reaches no row */
         if (list == s_list) {
             muse_apps_launcher_close();

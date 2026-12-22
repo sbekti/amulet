@@ -3237,7 +3237,9 @@ static void apps_swipe_sample(void)
 {
     lv_point_t p;
     lv_indev_get_point(s_indev, &p);
-    muse_nav_result_t swipe = muse_nav_move(&s_apps_swipe, p.x, p.y);
+    int held, late;
+    muse_touch_timing(&held, &late);
+    muse_nav_result_t swipe = muse_nav_move(&s_apps_swipe, p.x, p.y, held, late);
     if (swipe == MUSE_NAV_HOME && settings_shown()) {
         drop_held_touch();
         muse_settings_ui_go_home();

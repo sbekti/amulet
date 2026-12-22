@@ -34,6 +34,7 @@
 #include "muse_charm_ui.h"
 #if CONFIG_MUSE_APPS_NAV
 #include "muse_nav_core.h"
+#include "muse_touch.h"
 #endif
 #if CONFIG_MUSE_VIDEO
 #include "muse_video.h"
@@ -173,9 +174,11 @@ static void home_swipe_tick(lv_timer_t *t)
     }
     lv_point_t p;
     lv_indev_get_point(s_home_indev, &p);
-    if (muse_nav_move(&s_home_swipe, p.x, p.y) == MUSE_NAV_HOME) {
+    int held, late;
+    muse_touch_timing(&held, &late);
+    if (muse_nav_move(&s_home_swipe, p.x, p.y, held, late) == MUSE_NAV_HOME) {
         lv_indev_wait_release(s_home_indev);   /* the rest of this touch reaches nothing */
-        ESP_LOGI(TAG, "touch: swipe up from the bottom edge, home");
+        ESP_LOGI(TAG, "touch: swipe up from the bottom edge, home (first read %d ms late)", late);
         if (s_cbs.exit) s_cbs.exit(MUSE_APP_STOP_USER);
     }
 }

@@ -10,7 +10,8 @@
  *   FACE: up, from anywhere (the caller decides whether the face allows it): OPEN;
  *         down, from anywhere: QUICK (Quick Settings).
  *   SHADE: up or right: CLOSE (Quick Settings goes).
- *   APP:  up, from the bottom MUSE_NAV_EDGE_PX only: HOME.
+ *   APP:  up, from the bottom MUSE_NAV_EDGE_PX only: HOME. A touch first read late, after a long redraw, counts
+ *         from where it was at the swipe's speed when a read was due.
  *   MENU: right anywhere or down from the top: CLOSE.
  */
 
@@ -26,11 +27,13 @@ typedef enum { MUSE_NAV_NONE, MUSE_NAV_OPEN, MUSE_NAV_HOME, MUSE_NAV_CLOSE, MUSE
 
 typedef struct {
     int16_t x0, y0;
+    int16_t above;   /* APP: how far above the edge's band it was first seen, 0 in it */
     uint8_t mode;
     bool armed, list_at_top;
 } muse_nav_touch_t;
 
 /* A touch went down at (x, y) on a screen screen_h tall. */
 void muse_nav_down(muse_nav_touch_t *t, muse_nav_mode_t mode, int x, int y, int screen_h, bool list_at_top);
-/* The finger is at (x, y): the touch's result, once; NONE otherwise. */
-muse_nav_result_t muse_nav_move(muse_nav_touch_t *t, int x, int y);
+/* The finger is at (x, y), held_ms after its first read, which came late_ms late (muse_touch_timing): the touch's
+ * result, once; NONE otherwise. */
+muse_nav_result_t muse_nav_move(muse_nav_touch_t *t, int x, int y, int held_ms, int late_ms);

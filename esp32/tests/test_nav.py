@@ -27,6 +27,7 @@ class NavTests(unittest.TestCase):
             run = subprocess.run([str(binary)], capture_output=True, text=True)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
             for line in ("the home swipe needs the edge, the distance and the angle", "edge tap stays the app's",
+                         "a swipe seen late counts from where it landed",
                          "mid-screen drag up is nothing", "the list closes only from its top, downward",
                          "the face opens on a swipe up, not sideways",
                          "a swipe down on the face is Quick Settings", "Quick Settings closes on a swipe up"):
