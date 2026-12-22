@@ -686,7 +686,7 @@ menu "Muse"
         help
             Joins networks that ask for a username and a password, once the
             person has checked their server's certificate (main/wifi_enterprise.h).
-            About 40 KB of flash, most of it ESP-IDF's EAP client, and with
+            About 33 KB of flash, most of it ESP-IDF's EAP client, and with
             SPIRAM_FETCH_INSTRUCTIONS as much PSRAM.
 
     config MUSE_CHARM_TAILNET

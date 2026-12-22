@@ -72,3 +72,17 @@ Certificate too, and Trust picks that network again with its saved password. Can
 | PSRAM after the first enterprise join | 8 KB |
 | Flash | 45 KB |
 | NVS writes | Only on signing in and on Trust |
+
+## Measured
+
+Against the build without the feature:
+
+| | release | bench | release, Tailscale | bench, Tailscale |
+|---|---|---|---|---|
+| Code | +27.7 KB | +29.2 KB | +28.8 KB | +28.5 KB |
+| Constants | +4.0 KB | +4.5 KB | +4.0 KB | +4.0 KB |
+| Static internal RAM | +64 B | +48 B | +64 B | +32 B |
+| Static PSRAM | +2.2 KB | +2.2 KB | +2.2 KB | +2.2 KB |
+| PSRAM reserved for code, in 64 KB pages | 0 | 0 | +64 KB | +64 KB |
+
+The release build has 504 bytes of constants left in its last page.
