@@ -527,8 +527,8 @@ static int trial(void) {
 static int saved_floor(void) {
     // A network saved as secured, sent with no password and no kind: refused,
     // not joined as whatever open access point has its name.
-    const wifi_known_auth_t secured[] = { WIFI_KNOWN_AUTH_PSK, WIFI_KNOWN_AUTH_SAE };
-    for (int i = 0; i < 2; i++) {
+    const wifi_known_auth_t secured[] = { WIFI_KNOWN_AUTH_PSK, WIFI_KNOWN_AUTH_SAE, WIFI_KNOWN_AUTH_EAP };
+    for (int i = 0; i < 3; i++) {
         reset();
         g_saved_auth = secured[i];
         provision("", NULL, NULL);

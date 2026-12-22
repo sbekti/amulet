@@ -3411,7 +3411,7 @@ static void on_provision(const char *ssid, const char *password,
     wifi_known_auth_t kind = auth != WIFI_KNOWN_AUTH_UNKNOWN ? auth
                              : *password ? (saved == WIFI_KNOWN_AUTH_SAE || wifi_mgr_heard_network_auth(ssid, true) == WIFI_KNOWN_AUTH_SAE
                                                 ? WIFI_KNOWN_AUTH_SAE : WIFI_KNOWN_AUTH_PSK)
-                             : saved == WIFI_KNOWN_AUTH_PSK || saved == WIFI_KNOWN_AUTH_SAE ? saved
+                             : wifi_known_auth_secured(saved) ? saved
                              : owe_kept(saved, wifi_mgr_network_auth(ssid));
     if (!wifi_known_auth_fits(kind, password) || !wifi_mgr_joins(kind)) {
         ESP_LOGW(TAG, "%s: not joining it", kind == WIFI_KNOWN_AUTH_UNKNOWN ? "no network by that name heard"

@@ -649,11 +649,13 @@ static void dispatch_command_ex(const uint8_t *data, size_t len, bool decrypted)
                 a->password = dup_str(p->valuestring);
                 // The network's kind, when the app says it (protocols/README.md;
                 // null is none): a value that isn't a kind this firmware knows
-                // is refused there.
+                // is refused there, and so is an enterprise one: the app sends
+                // no username for it.
                 cJSON *wa = cJSON_GetObjectItemCaseSensitive(root, "auth");
                 a->auth = !wa || cJSON_IsNull(wa) ? WIFI_KNOWN_AUTH_UNKNOWN
                         : cJSON_IsString(wa) ? wifi_known_auth_from_name(wa->valuestring)
                         : WIFI_KNOWN_AUTH_UNSUPPORTED;
+                if (a->auth == WIFI_KNOWN_AUTH_EAP) a->auth = WIFI_KNOWN_AUTH_UNSUPPORTED;
             }
             a->access_token = dup_str(at->valuestring);
             a->refresh_token = dup_str(rt->valuestring);

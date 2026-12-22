@@ -29,14 +29,14 @@
             __LINE__, #c, events, fail_at, cut_at); exit(1); } } while (0)
 #define COUNT(a) (sizeof(a) / sizeof((a)[0]))
 typedef struct { char key[32], value[256]; } entry_t;
-static entry_t disk[32];
+static entry_t disk[33];
 static char pending_key[32], pending_value[256];
 static bool pending_erase, namespace_exists, write_through, full_scope;
 static int events, fail_at, commits, cut_at, wifi_started, identity_started;
 static bool recover_on_delay;
 static int boot_delays;
 static int failures_checked, cuts_checked;
-static char event_ops[512];
+static char event_ops[1024];
 static void (*before_open)(void);
 static jmp_buf cut, stalled;
 static const char *const credentials[] = {
@@ -49,7 +49,7 @@ static const char *const credentials[] = {
     "setup_wifi",
 };
 static const char *const wifi_keys[] = {
-    "ssid", "password", "wifi_channel", "wifi_others", "wifi_hidden", "wifi_proxy",
+    "ssid", "password", "wifi_channel", "wifi_others", "wifi_hidden", "wifi_proxy", "wifi_eap",
 };
 static const char *const binding_keys[] = {
     "dev_key", "dev_key_id", "bound_vm_id", "bound_vm_kind",
@@ -323,7 +323,7 @@ static void failure_matrix(bool full, bool immediate, bool resume) {
     if (resume) put("owner_reset", full ? "forget_wifi" : "keep_wifi");
     CHECK(resume ? config_resume_owner_reset() : reset_owner());
     int total = events;
-    char ops[512];
+    char ops[sizeof(event_ops)];
     memcpy(ops, event_ops, sizeof(ops));
     for (int n = 1; n <= total; ++n) {
         fixture(full, immediate);
@@ -356,7 +356,7 @@ static void live_boot_retry(void) {
         put("owner_reset", full ? "forget_wifi" : "keep_wifi");
         CHECK(config_resume_owner_reset());
         int total = events;
-        char ops[512];
+        char ops[sizeof(event_ops)];
         memcpy(ops, event_ops, sizeof(ops));
         // Recover from every boot operation failure in the SAME app_run loop,
         // not only by reconstructing another boot. Consumers stay stopped at

@@ -79,7 +79,7 @@ Against the build without the feature:
 
 | | release | bench | release, Tailscale | bench, Tailscale |
 |---|---|---|---|---|
-| Code | +27.7 KB | +29.2 KB | +28.8 KB | +28.5 KB |
+| Code | +27.8 KB | +29.2 KB | +28.8 KB | +28.5 KB |
 | Constants | +4.0 KB | +4.5 KB | +4.0 KB | +4.0 KB |
 | Static internal RAM | +64 B | +48 B | +64 B | +32 B |
 | Static PSRAM | +2.2 KB | +2.2 KB | +2.2 KB | +2.2 KB |
