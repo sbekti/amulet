@@ -17,6 +17,7 @@ static char s_names[8192];
 static int s_songs;        /* in the shown folder */
 static const char *s_in;   /* that folder */
 static char s_song[96];    /* the one that plays */
+static const char *s_artist = "";
 static const char *s_song_in;
 static char s_asked[64];   /* the last action */
 static void *s_read_into;
@@ -96,11 +97,40 @@ int32_t dev_call(int32_t dev, int32_t action, const void *params, int32_t len, c
     if (action != 3) changed();
     return 0;
 }
+/* Stand-in covers, darkened and patterned as the player's (muse_music_cover.c). */
+static enum { NO_COVER, SUNSET, WHITE } s_cover;
+static void art(int x, int y, int *r, int *g, int *b)
+{
+    int d = (x - 120) * (x - 120) + (y - 104) * (y - 104);
+    *r = 250 - y / 4, *g = 120 - y / 3 + x / 8, *b = 90 + y / 2;
+    if (d < 58 * 58) *r = 255, *g = 214, *b = 120;
+    if (y > 150 + (x * 7 % 90) / 6) *r = 40, *g = 30 + y / 8, *b = 90;
+    if (s_cover == WHITE) *r = *g = *b = 255;
+}
+int32_t ui_image_load(int32_t obj, const char *path)
+{
+    assert(!strcmp(path, "/music/cover"));
+    if (s_cover) {
+        static const uint8_t PATTERN[4][4] = { { 0, 8, 2, 10 }, { 12, 4, 14, 6 }, { 3, 11, 1, 9 }, { 15, 7, 13, 5 } };
+        image_t *img = image_new(240, 240, false);
+        uint16_t *px = (uint16_t *)img->dsc.data;
+        for (int i = 0; i < 240 * 240; i++) {
+            int r, g, b, p = PATTERN[i / 240 & 3][i & 3] * 16;
+            art(i % 240, i / 240, &r, &g, &b);
+            px[i] = (uint16_t)(((r * 77 >> 3) + p) >> 8 << 11 | ((g * 77 >> 2) + p) >> 8 << 5 | ((b * 77 >> 3) + p) >> 8);
+        }
+        assert(!image_attach(obj_arg(obj), img));
+    }
+    muse_apps_post(GADGET_EV_UI, obj, s_cover ? GADGET_UI_LOADED : GADGET_UI_LOAD_FAILED);
+    return 0;
+}
 int32_t file_read(const char *path, int32_t offset, void *buf, int32_t size)
 {
     bool song = !strcmp(path, "/music/song");
     assert((song || !strcmp(path, "/music/folder")) && !offset && !s_read_into);
-    s_read = song ? s_song : s_names;
+    static char about[200];
+    snprintf(about, sizeof(about), "%s\n%s\n", s_song, s_artist);
+    s_read = song ? about : s_names;
     assert(size >= (int32_t)strlen(s_read));
     s_read_into = buf;
     muse_apps_post(GADGET_EV_DONE, 7, (int)strlen(s_read));
@@ -240,9 +270,22 @@ static void flow(void)
     asked("seek 0");
     s_music[PROGRESS] = 40;   /* and it follows the song */
     run(1100);
-    assert(lv_slider_get_value(lv_obj_get_child(s_root, 2)) == 400);
+    assert(lv_slider_get_value(lv_obj_get_child(s_root, 3)) == 400);
     see("1:30");
     see("3:45");
+
+    s_artist = "Someone";   /* its tag says more */
+    s_cover = SUNSET;
+    tap(ICON_NEXT);
+    asked("skip 1");
+    run(600);
+    see("Someone");
+    assert(!shows("2 of 6"));
+    s_artist = "";
+    s_cover = NO_COVER;
+    tap(ICON_PREVIOUS);
+    asked("skip -1");
+    see("1 of 6");
 
     tap(ICON_VOLUME);
     asked("volume 0");
@@ -362,6 +405,10 @@ static void scene(const char *name)
     if (!strcmp(name, "music-many")) { many_songs(); return; }
     some_songs();
     if (!strcmp(name, "music")) return;
+    if (!strcmp(name, "music-cover") || !strcmp(name, "music-cover-white")) {
+        s_cover = name[11] ? WHITE : SUNSET;
+        s_artist = "The Example Orchestra and Friends";
+    }
     if (!strcmp(name, "music-folders") || !strcmp(name, "music-elsewhere")) {
         if (name[6] == 'e') tap("Another Song"), swipe_back();
         tap("Albums");
@@ -371,6 +418,7 @@ static void scene(const char *name)
     if (!strcmp(name, "music-long")) press(240, 300, 240, 200);
     tap(!strcmp(name, "music-long") ? "A Song With a Very Long Title That Go..." : "Another Song");
     s_music[PROGRESS] = 35;
+    run(600);
     if (!strcmp(name, "music-paused")) tap(ICON_PAUSE);
     if (!strcmp(name, "music-current")) swipe_back();
     run(1100);

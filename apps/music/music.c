@@ -22,12 +22,14 @@ static const char *folder;      /* empty for the main one, NULL before it's read
 static const char *titles[MAX_ROWS];
 static int count, folders, entries;   /* `entries` counts those the rows have no room for too */
 static char left[96];           /* the folder just left for the one above */
-static char song_name[96];
+static char song[200];          /* what plays: its title, and its artist or nothing */
+static const char *artist = "";
 
 static charm_row_style_t row_style;
 static int list, marked, mark;
 static charm_action_t rows[MAX_ROWS], current;
-static int title, place, bar;
+static int title, place, cover;
+static charm_seek_t seek;
 static struct time_label {
     int label, shown;
 } elapsed, total;
@@ -107,13 +109,13 @@ static void show_elapsed(float percent)
 
 static void mark_song(void)
 {
-    int song = value(HERE) ? folders + value(HERE) : 0;
-    if (song == marked) return;
+    int row = value(HERE) ? folders + value(HERE) : 0;
+    if (row == marked) return;
     if (marked) {
         ui_set(rows[marked - 1].button, P_BG_COLOR, MUSE_CHARM_SURFACE);
         charm_row_indent(rows[marked - 1], 14);
     }
-    marked = song >= 1 && song <= count ? song : 0;
+    marked = row <= count ? row : 0;
     ui_set(mark, P_HIDDEN, !marked);
     if (!marked) return;
     ui_set(rows[marked - 1].button, P_BG_COLOR, MUSE_CHARM_PRIMARY_CONTAINER);
@@ -122,36 +124,51 @@ static void mark_song(void)
     ui_align(mark, ALIGN_LEFT_MID, charm_px(14), 0);
 }
 
+static void show_cover(int shown)
+{
+    if (shown) ui_animate(cover, P_IMAGE_OPA, 255, 300, EASE_OUT);
+    else ui_animate_stop(cover, P_IMAGE_OPA), ui_set(cover, P_IMAGE_OPA, 0);
+}
+
+/* Its title, then its artist or else its place in the folder. */
+static void show_song(void)
+{
+    char at[16];
+    if (!*artist) {
+        char *p = digits(at, value(SONG));
+        *p++ = ' ', *p++ = 'o', *p++ = 'f', *p++ = ' ';
+        digits(p, value(SONGS));
+    }
+    ui_set_text(title, P_TEXT, song);
+    ui_set_text(place, P_TEXT, *artist ? artist : at);
+}
+
 static void update(void)
 {
     if (screen == LIST) {
         mark_song();
     } else if (screen == PLAYER) {
         static int shown, shown_playing;
-        int song = value(SONG), songs = value(SONGS);
+        int number = value(SONG), songs = value(SONGS);
         if (!title) {
             title = text(FONT_BODY, -88, MUSE_CHARM_ON_SURFACE);
             ui_set(title, P_LONG_MODE, LONG_SCROLL_CIRCULAR);
-            ui_set_text(title, P_TEXT, song_name);
             shown = 0;
             shown_playing = -1;
         }
-        if (song * MAX_ROWS + songs != shown) {
-            char at[16];
-            char *p = digits(at, song);
-            *p++ = ' ', *p++ = 'o', *p++ = 'f', *p++ = ' ';
-            digits(p, songs);
-            ui_set_text(place, P_TEXT, at);
-            enable(previous, song > 1);
-            enable(next, song < songs);
-            shown = song * MAX_ROWS + songs;
+        if (number != shown) {
+            show_song();
+            enable(previous, number > 1);
+            enable(next, number < songs);
+            ui_image_load(cover, "/music/cover");   /* the one before's stays until then */
+            shown = number;
         }
         if (value(PLAYING) != shown_playing) {
             shown_playing = value(PLAYING);
             ui_set_text(play.label, P_TEXT, shown_playing ? CHARM_ICON_PAUSE : CHARM_ICON_PLAY);
         }
         if (!seeking) {
-            ui_set(bar, P_VALUE, (int)(now.v[PROGRESS] * (STEPS / 100)));
+            charm_seek_show(seek, (int)(now.v[PROGRESS] * (STEPS / 100)));
             show_elapsed(now.v[PROGRESS]);
         }
         show_time(&total, value(LENGTH));
@@ -195,7 +212,7 @@ static void show_list(void)
     list = charm_list(*folder ? folder : "Music");
     ui_set(list, P_PAD_ROW, 0);
     if (value(SONG) && !value(HERE)) {   /* the way back to a song of another folder */
-        current = charm_row(list, row_style, song_name);
+        current = charm_row(list, row_style, song);
         ui_set(current.button, P_BG_COLOR, MUSE_CHARM_PRIMARY_CONTAINER);
         charm_row_icon(current, CHARM_ICON_PLAY);
     }
@@ -230,8 +247,16 @@ static void show_list(void)
 static void show_player(void)
 {
     clear(PLAYER);
+    cover = ui_create(W_IMAGE, UI_ROOT);
+    ui_set(cover, P_WIDTH, charm_px(240));
+    ui_set(cover, P_HEIGHT, charm_px(240));
+    ui_set(cover, P_INNER_ALIGN, IMAGE_COVER);
+    ui_set(cover, P_IMAGE_OPA, 0);
+    ui_align(cover, ALIGN_CENTER, 0, 0);
     place = text(FONT_BODY, -65, MUSE_CHARM_ON_SURFACE_VARIANT);
-    bar = charm_seek_bar(-37, 180, STEPS);
+    ui_set(place, P_MAX_HEIGHT, ui_text_height(FONT_BODY, charm_px(180), "A"));
+    ui_set(place, P_LONG_MODE, LONG_DOTS);
+    seek = charm_seek_bar(-37, 180, STEPS);
     elapsed = time_label(-65, TEXT_ALIGN_LEFT);
     total = time_label(65, TEXT_ALIGN_RIGHT);
     previous = icon(CHARM_ICON_PREVIOUS, -68, 18, 48, 0);
@@ -261,7 +286,7 @@ static void read_wanted(void)
     reading = wanted & FOLDER ? FOLDER : NAME;
     wanted &= ~reading;
     read_op = reading == FOLDER ? file_read("/music/folder", 0, names, NAMES)
-                                : file_read("/music/song", 0, song_name, sizeof song_name - 1);
+                                : file_read("/music/song", 0, song, sizeof song - 1);
     if (read_op < 0) read_op = 0;
 }
 
@@ -271,7 +296,7 @@ static void refresh(void)
     if (dev_read(music, &now, sizeof now) < READINGS) return;   /* still reading the card */
     if (value(SONGS) >= 0) {
         read_wanted();
-        if (folder && !changing()) update();
+        if (folder && !changing() && !asleep) update();
     } else if (screen != MESSAGE || wanted) {   /* until Try Again */
         wanted = 0;
         folder = 0;
@@ -318,11 +343,14 @@ static void folder_read(int bytes)
     }
 }
 
-static void name_read(int bytes)
+static void song_read(int bytes)
 {
-    song_name[bytes > 0 ? bytes : 0] = 0;
-    if (title) ui_set_text(title, P_TEXT, song_name);
-    if (current.button) ui_set_text(current.label, P_TEXT, song_name);
+    char *at = song;
+    song[bytes > 0 ? bytes : 0] = 0;
+    line(&at);
+    artist = line(&at);
+    if (title) show_song();
+    if (current.button) ui_set_text(current.label, P_TEXT, song);
 }
 
 /* ---- What the person does ---- */
@@ -381,11 +409,12 @@ static void tapped(int button)
             open_folder(row + 1);
             return;
         }
-        int song = row - folders + 1;
+        int number = row - folders + 1;
         if (row == count && button != current.button) return;
-        if (row < count && song != value(HERE)) {
-            song_name[0] = 0;
-            command_to(PLAY, (float)song);
+        if (row < count && number != value(HERE)) {
+            *song = 0;
+            artist = "";
+            command_to(PLAY, (float)number);
         }
         dev_read(music, &now, sizeof now);
         show_player();
@@ -421,15 +450,19 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
     } else if (type == EV_DONE && a == read_op) {
         read_op = 0;
         if (reading == FOLDER) folder_read(b);
-        else name_read(b);
+        else song_read(b);
         read_wanted();
     } else if (type == EV_SCREEN) {
         asleep = !a;
         if (!asleep) refresh();
+    } else if (type == EV_UI && a == cover && screen == PLAYER) {
+        show_cover(b == UI_LOADED);
     } else if (type == EV_UI && b == UI_CLICKED) {
         tapped(a);
-    } else if (type == EV_UI && a == bar && screen == PLAYER) {
-        float percent = (float)ui_get(bar, P_VALUE) / (STEPS / 100);
+    } else if (type == EV_UI && a == seek.bar && screen == PLAYER) {
+        int at = ui_get(seek.bar, P_VALUE);
+        float percent = (float)at / (STEPS / 100);
+        charm_seek_show(seek, at);
         seeking = b != UI_RELEASED;
         if (seeking) show_elapsed(percent);
         else command_to(SEEK, percent);

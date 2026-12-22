@@ -17,6 +17,8 @@
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "minimp3.h"
+#include "muse_music_cover.h"
+#include "muse_music_tag.h"
 #include "muse_text.h"
 #include "muse_ui.h"
 #include "sdmmc_cmd.h"
@@ -25,6 +27,7 @@ static const char *TAG = "muse_music";
 
 #define ENTRIES_MAX 100         /* of a folder: with their list on screen, under an app's 256 objects */
 #define PATH_BYTES 256          /* of a folder: several levels of long names */
+#define NAME_BYTES 96           /* of the shown folder */
 #define RING 8192               /* samples waiting to play: 170 ms at 48 kHz, for a card's slow moments */
 #define FRAME_ROOM 2304         /* the most samples one MP3 frame gives: 576 at 8 kHz, at four times the rate */
 #define FRAME_BYTES 2308        /* the largest MP3 frame and the next one's header, which minimp3 looks for */
@@ -63,7 +66,8 @@ typedef struct {
     size_t ring_at, ring_len;
     char *names;
     size_t names_len;
-    char title[96];             /* the song's in `file` */
+    char path[PATH_BYTES + FF_LFN_BUF + 1]; /* the song's in `file`; empty until a chosen one is open */
+    muse_music_tag_t tag;       /* its title is the file's name without one */
 } player_t;
 
 static StaticSemaphore_t s_lock_memory;
@@ -71,6 +75,7 @@ static SemaphoreHandle_t s_lock;
 /* Under s_lock. */
 static TaskHandle_t s_task;
 static player_t *s_player;      /* while the task has a card */
+static atomic_bool s_covering;  /* a cover is read from it, on another task */
 static struct {
     bool open;                  /* an app has the device */
     bool scan;                  /* it just opened it: read the card (again) */
@@ -213,7 +218,7 @@ static int read_folder(player_t *p)
 {
     enum { FOLDER = '0', SONG = '1' };   /* folders sort first */
     int count = 0, songs = 0, n = 0, folders = 0;
-    size_t bytes = sizeof(p->title) + 16, len = 0;
+    size_t bytes = NAME_BYTES + 16, len = 0;
     if (f_opendir(&p->dir, p->shown) != FR_OK) return NO_CARD;
     while (next_entry(p)) {
         songs += !is_folder(&p->info);
@@ -233,8 +238,8 @@ static int read_folder(player_t *p)
         }
         qsort(sorted, n, sizeof(*sorted), by_name);
         const char *slash = strrchr(p->shown, '/');
-        strlcpy(names, slash ? slash + 1 : p->shown, sizeof(p->title));
-        muse_text_to_ascii(names, sizeof(p->title));
+        strlcpy(names, slash ? slash + 1 : p->shown, NAME_BYTES);
+        muse_text_to_ascii(names, NAME_BYTES);
         len = strlen(names);
         len += (size_t)snprintf(names + len, bytes - len, "\n%d\n", count);
         for (int i = 0; i < n; i++) {
@@ -254,16 +259,6 @@ static int read_folder(player_t *p)
     p->songs = n - folders;
     unlock();
     return songs;
-}
-
-/* Where the sound starts: after an ID3v2 tag, which can hold a large picture. */
-static FSIZE_t tag_bytes(FIL *file)
-{
-    uint8_t h[10];
-    UINT got;
-    if (f_read(file, h, sizeof(h), &got) != FR_OK || got < sizeof(h) || memcmp(h, "ID3", 3)) return 0;
-    return sizeof(h) + ((h[6] & 0x7f) << 21 | (h[7] & 0x7f) << 14 | (h[8] & 0x7f) << 7 | (h[9] & 0x7f)) +
-           (h[5] & 0x10 ? sizeof(h) : 0);   /* a footer */
 }
 
 static uint32_t big_endian(const uint8_t *b) { return (uint32_t)b[0] << 24 | b[1] << 16 | b[2] << 8 | b[3]; }
@@ -293,16 +288,20 @@ static void read_length(player_t *p)
 
 static bool open_song(player_t *p, int song)
 {
-    char path[PATH_BYTES + sizeof(p->info.fname)];
+    muse_music_tag_t tag;
+    char path[sizeof(p->path)];
     f_close(&p->file);
     if (!find_entry(p, p->folder, p->order[song - 1])) return false;
     snprintf(path, sizeof(path), "%s/%s", p->folder, p->info.fname);
     if (f_open(&p->file, path, FA_READ) != FR_OK) return false;
-    p->start = tag_bytes(&p->file);
+    muse_music_tag(&p->file, &tag);
+    if (!tag.title[0]) title_of(&p->info, tag.title, sizeof(tag.title));
+    p->start = tag.sound;
     read_length(p);
     lock();
     s.length = 0;
-    title_of(&p->info, p->title, sizeof(p->title));
+    p->tag = tag;
+    strlcpy(p->path, path, sizeof(p->path));
     unlock();
     return true;
 }
@@ -457,14 +456,15 @@ static void music_task(void *arg)
         lock();
         s_player = NULL;
         s.song = s.change = 0;
-        s.here = s.take = false;
+        s.start = s.here = s.take = false;
         s.progress = 0;
         if (!done) {
             s.songs = NO_CARD;
             s.ready = true;
-            s.playing = s.start = s.scan = s.ended = false;
+            s.playing = s.scan = s.ended = false;
         }
         unlock();
+        while (atomic_load(&s_covering)) vTaskDelay(pdMS_TO_TICKS(20));   /* it gives up without s_player */
         if (mounted) unmount(p);
         if (p) heap_caps_free(p->names);
         heap_caps_free(p);
@@ -496,7 +496,7 @@ bool muse_music_song(char *title, size_t cap)
     if (!s.playing) return false;
     lock();
     bool playing = s_player && s.playing;
-    if (playing) strlcpy(title, s_player->title, cap);
+    if (playing) strlcpy(title, s_player->tag.title, cap);
     unlock();
     return playing;
 }
@@ -536,14 +536,61 @@ static size_t only_songs(char *text, size_t len)
 
 char *muse_music_text(const char *what, size_t *len)
 {
+    char song[2 * sizeof(s_player->tag.title) + 2];
     lock();
-    const char *from = !s_player ? NULL : !strcmp(what, "/song") ? s_player->title : s_player->names;
-    size_t n = !from ? 0 : from == s_player->title ? strlen(from) : s_player->names_len;
+    bool about_song = !strcmp(what, "/song");
+    if (s_player) snprintf(song, sizeof(song), "%s\n%s\n", s_player->tag.title, s_player->tag.artist);
+    const char *from = !s_player ? NULL : !about_song ? s_player->names : s_player->tag.title[0] ? song : NULL;
+    size_t n = !from ? 0 : about_song ? strlen(from) : s_player->names_len;
     char *copy = n ? heap_caps_malloc(n, PSRAM) : NULL;
     if (copy) memcpy(copy, from, n);
     unlock();
     *len = copy && !*what ? only_songs(copy, n) : copy ? n : 0;
     return copy;
+}
+
+/* The cover being decoded is still the song's. Any task. */
+static bool same_song(void *path)
+{
+    lock();
+    bool same = s_player && !strcmp(s_player->path, path);
+    unlock();
+    return same;
+}
+
+int muse_music_cover(uint16_t *px)
+{
+    static const char *const BESIDE[] = { "cover.jpg", "folder.jpg" };
+    struct { FIL file; char song[sizeof(s_player->path)], path[PATH_BYTES + 16]; } *c = heap_caps_calloc(1, sizeof(*c), PSRAM);
+    int size = 0;
+    if (!c) return 0;
+    while (atomic_exchange(&s_covering, true)) vTaskDelay(pdMS_TO_TICKS(20));   /* the song before's, about to give up */
+    muse_music_part_t part = { 0 };
+    for (int tries = 0; !*c->song && tries < 50; tries++) {   /* a song just chosen opens first */
+        if (tries) vTaskDelay(pdMS_TO_TICKS(20));
+        lock();
+        bool song = s_player && s.song;
+        if (song) {
+            part = s_player->tag.cover;
+            strlcpy(c->song, s_player->path, sizeof(c->song));
+        }
+        unlock();
+        if (!song) break;
+    }
+    if (part.left && f_open(&c->file, c->song, FA_READ) == FR_OK) {
+        size = muse_music_cover_decode(&c->file, part, px, same_song, c->song);
+        f_close(&c->file);
+    }
+    for (int i = 0; i < 2 && !size && *c->song && same_song(c->song); i++) {
+        snprintf(c->path, sizeof(c->path), "%.*s/%s", (int)(strrchr(c->song, '/') - c->song), c->song, BESIDE[i]);
+        if (f_open(&c->file, c->path, FA_READ) != FR_OK) continue;
+        part = (muse_music_part_t){ .left = (uint32_t)f_size(&c->file) };
+        size = muse_music_cover_decode(&c->file, part, px, same_song, c->song);
+        f_close(&c->file);
+    }
+    atomic_store(&s_covering, false);
+    heap_caps_free(c);
+    return size;
 }
 
 enum { PLAY, PAUSE, SEEK, VOLUME, OPEN, SKIP };
@@ -591,6 +638,7 @@ static void choose(int song)
     s.progress = s.length = 0;
     s.ended = false;
     s_player->ring_len = 0;
+    s_player->path[0] = 0;
 }
 
 static int device_call(const capability_t *dev, int action, const float *params, int n, const char *text)
@@ -650,7 +698,8 @@ static const capability_t s_device = {
     .name = "music",
     .desc = "Plays MP3s from the microSD card, a folder at a time. file_read(\"/music/folder\") gives the shown folder's name "
             "(empty for the main one), how many entries it has, then its folders, each with a / at its end, and its songs, "
-            "one per line. file_read(\"/music/song\") gives the song's name.",
+            "one per line. file_read(\"/music/song\") gives the song's title and artist, a line each. "
+            "ui_image_load(image, \"/music/cover\") shows its cover, darkened to have text on it.",
     .fields = FIELDS,
     .n_fields = sizeof(FIELDS) / sizeof(FIELDS[0]),
     .actions = ACTIONS,

@@ -28,6 +28,11 @@ int muse_music_read(int16_t *pcm, size_t frames);
 /* What the device's description says a file_read of "/music" and `what` gives ("/folder", "/song"), in heap_caps memory
  * the caller frees; NULL before there is any. "": the shown folder's songs alone, for apps from before folders. */
 char *muse_music_text(const char *what, size_t *len);
+
+#define MUSE_MUSIC_COVER_PX 240
+/* The song's cover into px, room for MUSE_MUSIC_COVER_PX squared. Returns its side, or 0 without one. It
+ * takes up to a second or two, on a task of low priority. */
+int muse_music_cover(uint16_t *px);
 #else
 static inline bool muse_music_playing(void) { return false; }
 static inline bool muse_music_song(char *title, size_t cap) { (void)title; (void)cap; return false; }

@@ -125,6 +125,8 @@ int32_t ui_set(int32_t obj, int32_t prop, int32_t value)
     assert(!r);
     return r;
 }
+int32_t ui_animate(int32_t o, int32_t p, int32_t to, int32_t ms, int32_t e) { return gadget_ui_animate(NULL, o, p, to, ms, e); }
+int32_t ui_animate_stop(int32_t o, int32_t p) { return gadget_ui_animate_stop(NULL, o, p); }
 int32_t ui_get(int32_t obj, int32_t prop) { return gadget_ui_get(NULL, obj, prop); }
 int32_t ui_set_text(int32_t obj, int32_t prop, const char *t) { assert(!gadget_ui_set_text(NULL, obj, prop, t)); return 0; }
 int32_t ui_on(int32_t obj, int32_t events) { return gadget_ui_on(NULL, obj, events); }

@@ -297,8 +297,12 @@ static inline int charm_row_icon(charm_action_t row, const char *glyph)
     return icon;
 }
 
-/* Material 3's slider, thin: a bar to drag from 0 to max, with a gap around its handle. */
-static inline int charm_seek_bar(int y, int width, int max)
+/* A thin slider to drag from 0 to max. Its own knob is as tall as what a finger has to hit, so a dot shows instead. */
+typedef struct {
+    int bar, dot, width, max;
+} charm_seek_t;
+
+static inline charm_seek_t charm_seek_bar(int y, int width, int max)
 {
     int track = ui_create(W_OBJ, UI_ROOT);
     ui_set(track, P_WIDTH, charm_px(width));
@@ -308,14 +312,24 @@ static inline int charm_seek_bar(int y, int width, int max)
     ui_align(track, ALIGN_CENTER, 0, charm_px(y));
     int bar = ui_create(W_SLIDER, UI_ROOT);
     ui_set(bar, P_WIDTH, charm_px(width + 22));
-    ui_set(bar, P_HEIGHT, charm_px(28));   /* what a finger has to hit, and the handle with its gap */
+    ui_set(bar, P_HEIGHT, charm_px(28));
     ui_set(bar, P_PAD_ALL, charm_px(11));
     ui_set(bar, P_BG_OPA, 0);
     ui_set(bar, P_MAX_VALUE, max);
-    ui_style(bar, PART_KNOB, P_PAD_ALL, 0);
-    ui_style(bar, PART_KNOB, P_BORDER_WIDTH, charm_px(6));
-    ui_style(bar, PART_KNOB, P_BORDER_COLOR, MUSE_CHARM_BACKGROUND);
+    ui_style(bar, PART_KNOB, P_BG_OPA, 0);
     ui_align(bar, ALIGN_CENTER, 0, charm_px(y));
     ui_on(bar, UI_PRESSED | UI_VALUE_CHANGED | UI_RELEASED);
-    return bar;
+    int dot = ui_create(W_OBJ, bar);
+    ui_set(dot, P_WIDTH, charm_px(16));
+    ui_set(dot, P_HEIGHT, charm_px(16));
+    ui_set(dot, P_RADIUS, RADIUS_CIRCLE);
+    ui_set(dot, P_BG_COLOR, MUSE_CHARM_ON_SURFACE);
+    ui_set(dot, P_CLICKABLE, 0);
+    return (charm_seek_t){bar, dot, width, max};
+}
+
+static inline void charm_seek_show(charm_seek_t seek, int value)
+{
+    ui_set(seek.bar, P_VALUE, value);
+    ui_align(seek.dot, ALIGN_LEFT_MID, charm_px(seek.width) * value / seek.max - charm_px(8), 0);
 }

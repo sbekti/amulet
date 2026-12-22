@@ -126,7 +126,7 @@ if(CONFIG_MUSE_ENABLED)
             list(APPEND embed "test_reply.mp3")   # muse_chat_mp3_selftest
         endif()
         if(CONFIG_MUSE_MUSIC)
-            list(APPEND srcs "muse_music.c")
+            list(APPEND srcs "muse_music.c" "muse_music_cover.c" "muse_music_tag.c")
         endif()
         if(CONFIG_MUSE_RESEND_NOTES)
             list(APPEND srcs "muse_resend.c")   # when a note that didn't send goes again

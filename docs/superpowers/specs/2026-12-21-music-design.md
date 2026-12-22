@@ -27,7 +27,7 @@ The App Store publishes the app as it does any folder in `apps/`.
    1. Folder                2. Player
 
       Albums               Song Title →
- ( ▶ Song Title    )         3 of 24
+ ( ▶ Song Title    )         Artist
  ( 📁 First Album  )     ━━━━━━●─────────
  ( 📁 Second Album )     1:18        3:45
  ( Loose Song      )     ( ⏮ )  ( ⏸ )  ( ⏭ )
@@ -42,7 +42,12 @@ The App Store publishes the app as it does any folder in `apps/`.
   tags: they keep an album in order, and reading tags would open every file.
 - **Player** never scrolls and shows every control at once. Play/Pause is 72 dp, the other buttons 48 dp. Long titles
   scroll sideways. KEY3 also plays and pauses.
-- **Seek bar:** Material 3's slider, with a gap around its handle. Drag it, or tap anywhere on it, and the song jumps on
+- **Title and artist** come from the file's ID3 tag, also on Home. Without a tag the title is the file's name, and without an artist its line
+  says "3 of 24".
+- **Cover:** the picture in the file, or else `cover.jpg` or `folder.jpg` beside it, fills the screen behind the controls. It is darkened to
+  30%, so that the secondary text keeps [4.5:1](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html) on a white one (5:1). It fades in once read,
+  and the one before stays until then. Without a cover the screen is black. Wear OS's guidance says nothing about artwork here.
+- **Seek bar:** a thin slider with a round handle. Drag it, or tap anywhere on it, and the song jumps on
   letting go. Its touch area is taller than the bar looks, and a drag along it never counts as the swipe back.
   The time played is under its left end and the song's length under its right, as in Media3 and most players. During a
   drag the left one shows where the finger is.
@@ -72,6 +77,7 @@ screens. Those follow the charm's own screens.
 | An empty card | There are no songs yet. Add MP3 files or folders to the card. | Try Again |
 | An empty folder | No songs here | none |
 | Card removed while playing | As for no card | Try Again |
+| A cover the chip can't decode: progressive JPEG, PNG | As without a cover | none |
 | A song is damaged, or isn't an MP3 | It is skipped after 128 KB without sound | none |
 | Over 100 folders and songs in a folder | "First 100 of 130" under the header | none |
 
@@ -79,7 +85,7 @@ screens. Those follow the charm's own screens.
 pauses while Muse listens, speaks or is in a call, and while a timer rings, then continues. Tap Sound is silent over music. Speaker off and Flip to Mute silence it, as they do
 other sounds.
 
-**Left out:** tags, artwork, shuffle, repeat, other formats, a dim always-on player, resuming after a
+**Left out:** shuffle, repeat, other formats, a dim always-on player, resuming after a
 restart, and formatting cards.
 
 ## Design
@@ -96,6 +102,11 @@ restart, and formatting cards.
 - **Seeking** goes to that share of the file, by the header's table where the bitrate varies, and resets the decoder,
   which finds the next frame by itself. Without a table the place is approximate in such a file. A jump drops the sound
   still waiting to play. Embedded artwork at the start is skipped.
+- **Tags** (`muse_music_tag.c`): ID3v2.2 to 2.4, unsynchronised ones too, and ID3v1. Read once as a song opens, in under 1 KB of stack.
+- **Cover** (`muse_music_cover.c`): the ROM's JPEG decoder shrinks the picture as it decodes, straight from the card, so neither the file nor
+  the whole picture is ever in memory. Blocks are averaged into a 240 px square, darkened, and dithered, because RGB565 has few dark levels.
+  It runs on the thread that loads images for apps, below the player's priority, with the card under FatFs's own lock. It gives up as soon as
+  the song changes or the player closes.
 - The disk registered with FatFs is read-only, so the firmware has no way to write to or format a card.
 
 **Speaker: a few lines in `muse_voice.c`, and the rate in `muse_audio.c`**
@@ -113,8 +124,9 @@ restart, and formatting cards.
 - A `music` device, registered in `board_capabilities.c` beside `speaker`. Readings: `playing`, `song`, `songs`,
   `progress`, `length` and `here` (the song's number in the shown folder). Actions: `play` (a song of the shown folder), `pause`, `seek`,
   `volume`, `open` (a folder, or the one above) and `skip` (within the song's folder). Event: `changed`.
-- Devices return only numbers, so `file_read("/music/folder")` returns the shown folder and `file_read("/music/song")` the song's name. That is a few lines in
-  `muse_apps_files.c`, allowed only for apps that name the `music` device. `file_read("/music")` still gives an app from before folders the
+- Devices return only numbers, so `file_read("/music/folder")` returns the shown folder and `file_read("/music/song")` the song's title and artist.
+  `ui_image_load(image, "/music/cover")` shows its cover. That is a few lines in
+  `muse_apps_files.c` and `muse_apps_ui.c`, allowed only for apps that name the `music` device. `file_read("/music")` still gives an app from before folders the
   main folder's songs. The app needs API 1.9, so the App Store offers it only to firmware with folders.
 
 **App: new `apps/music/music.c`**

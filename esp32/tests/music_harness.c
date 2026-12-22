@@ -10,6 +10,7 @@
 
 #include "muse_audio.h"
 #include "muse_music.c"
+#include "muse_music_cover.c"
 
 #define CHECK(x) do { if (!(x)) { fprintf(stderr, "line %d: %s\n", __LINE__, #x); exit(1); } } while (0)
 
@@ -96,6 +97,15 @@ static void add(const char *name, const void *head, size_t head_len, const void 
     CHECK(f_close(&f) == FR_OK);
 }
 
+/* What FatFs asks of the system. Two tasks read the card: its own Linux port doesn't lock. */
+static pthread_mutex_t s_volume[FF_VOLUMES + 1];
+int ff_mutex_create(int vol) { return !pthread_mutex_init(&s_volume[vol], NULL); }
+void ff_mutex_delete(int vol) { pthread_mutex_destroy(&s_volume[vol]); }
+int ff_mutex_take(int vol) { return !pthread_mutex_lock(&s_volume[vol]); }
+void ff_mutex_give(int vol) { pthread_mutex_unlock(&s_volume[vol]); }
+void *ff_memalloc(UINT size) { return malloc(size); }
+void ff_memfree(void *p) { free(p); }
+
 /* ---- FreeRTOS, memory and the rest ---- */
 
 static atomic_int s_blocks, s_tasks, s_events;
@@ -105,6 +115,7 @@ void heap_caps_free(void *p) { if (p) s_blocks--; free(p); }
 
 SemaphoreHandle_t xSemaphoreCreateMutexStatic(StaticSemaphore_t *m) { pthread_mutex_init(m, NULL); return m; }
 int xSemaphoreTake(SemaphoreHandle_t m, TickType_t wait) { (void)wait; CHECK(!pthread_mutex_lock(m)); return pdTRUE; }
+void vTaskDelay(TickType_t ticks) { usleep(ticks * 100); }
 int xSemaphoreGive(SemaphoreHandle_t m) { CHECK(!pthread_mutex_unlock(m)); return pdTRUE; }
 
 static pthread_mutex_t s_note_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -293,6 +304,223 @@ static void test_rates(void)
     free(p);
 }
 
+/* ---- Tags and covers ---- */
+
+typedef struct { uint8_t b[60000]; size_t n; } bytes_t;
+static void put(bytes_t *t, const void *b, size_t n) { memcpy(t->b + t->n, b, n); t->n += n; }
+static void put_size(uint8_t *at, uint32_t v, int bits) { for (int i = 3; i >= 0; i--, v >>= bits) at[i] = v & ((1 << bits) - 1); }
+
+static void tag_start(bytes_t *t, int version, int flags)
+{
+    const uint8_t h[10] = { 'I', 'D', '3', (uint8_t)version, 0, (uint8_t)flags };
+    t->n = 0;
+    put(t, h, 10);
+}
+static void tag_frame(bytes_t *t, const char *id, int flags, const void *data, size_t n)
+{
+    uint8_t h[10] = { 0 };
+    int version = t->b[3];
+    memcpy(h, id, strlen(id));
+    if (version == 2) h[3] = (uint8_t)(n >> 16), h[4] = (uint8_t)(n >> 8), h[5] = (uint8_t)n;
+    else put_size(h + 4, (uint32_t)n, version == 3 ? 8 : 7), h[9] = (uint8_t)flags;
+    put(t, h, version == 2 ? 6 : 10);
+    put(t, data, n);
+}
+static void tag_end(bytes_t *t, const char *name, const uint8_t *mp3, size_t len)
+{
+    static const uint8_t padding[50];
+    put(t, padding, sizeof(padding));
+    put_size(t->b + 6, (uint32_t)t->n - 10, 7);
+    add(name, t->b, t->n, mp3, len);
+}
+/* A 00 after every FF that something could take for sound. */
+static size_t stuff(uint8_t *out, const uint8_t *in, size_t n)
+{
+    size_t len = 0;
+    for (size_t i = 0; i < n; i++) {
+        out[len++] = in[i];
+        if (in[i] == 0xff && (i + 1 == n || in[i + 1] >= 0xe0 || !in[i + 1])) out[len++] = 0;
+    }
+    return len;
+}
+static size_t read_file(const char *folder, const char *name, uint8_t *out, size_t cap)
+{
+    char path[512];
+    snprintf(path, sizeof(path), "%s/%s", folder, name);
+    FILE *f = fopen(path, "rb");
+    CHECK(f);
+    size_t n = fread(out, 1, cap, f);
+    fclose(f);
+    CHECK(n && n < cap);
+    return n;
+}
+
+static uint16_t s_cover[MUSE_MUSIC_COVER_PX * MUSE_MUSIC_COVER_PX];
+/* The average colour around a place in the cover, 0 to 255 each, brightened back. */
+static void check_colour(int line, int side, int x, int y, int r, int g, int b)
+{
+    double sum[3] = { 0 };
+    for (int j = 0; j < 8; j++) {
+        for (int i = 0; i < 8; i++) {
+            uint16_t px = s_cover[(y + j) * side + x + i];
+            sum[0] += (px >> 11) * 8, sum[1] += (px >> 5 & 63) * 4, sum[2] += (px & 31) * 8;
+        }
+    }
+    const int want[] = { r, g, b };
+    for (int i = 0; i < 3; i++) {
+        double got = sum[i] / 64 * 256 / BRIGHTNESS;
+        if (!near(got, want[i], 14)) {
+            fprintf(stderr, "line %d: colour %d is %.0f, not %d\n", line, i, got, want[i]);
+            exit(1);
+        }
+    }
+}
+static void check_quarters(int line, int side)
+{
+    check_colour(line, side, 0, 0, 255, 255, 255);
+    check_colour(line, side, side - 8, 0, 255, 0, 0);
+    check_colour(line, side, 0, side - 8, 0, 255, 0);
+    check_colour(line, side, side - 8, side - 8, 0, 0, 255);
+    check_colour(line, side, side / 2 - 12, side / 2 - 12, 255, 255, 255);
+    check_colour(line, side, side / 2 + 4, side / 2 + 4, 0, 0, 255);
+}
+/* Plays a song, and says what it is and how large its cover comes out. */
+static int play_about(int line, int song, const char *want)
+{
+    CHECK(call(PLAY, song) == 0);
+    listen(MUSE_AUDIO_CHUNK, song);
+    check_text_at(line, "/song", want);
+    memset(s_cover, 0x55, sizeof(s_cover));
+    return muse_music_cover(s_cover);
+}
+#define about(song, want) play_about(__LINE__, song, want)
+
+static void *read_cover(void *arg) { (void)arg; muse_music_cover(s_cover); return NULL; }
+
+static void test_tags(const uint8_t *mp3, size_t len, const char *folder)
+{
+    static bytes_t t;
+    static uint8_t cover[40000], small[4000], wide[20000], progressive[4000], stuffed[60000], body[60000];
+    size_t cover_n = read_file(folder, "cover.jpg", cover, sizeof(cover)), small_n = read_file(folder, "small.jpg", small, sizeof(small)),
+           wide_n = read_file(folder, "wide.jpg", wide, sizeof(wide)),
+           progressive_n = read_file(folder, "progressive.jpg", progressive, sizeof(progressive));
+    write_card(true);
+    CHECK(f_mkdir("a") == FR_OK && f_mkdir("b") == FR_OK);
+
+    /* 2.3: UTF-16 text, another picture before the front cover, of a thousand pixels a side. */
+    tag_start(&t, 3, 0);
+    tag_frame(&t, "TIT2", 0, "\1\xff\xfe" "C\0a\0f\0\xe9\0\0\0", 13);
+    tag_frame(&t, "TPE1", 0, "\1\xfe\xff" "\0B\0j\0\xf6\0r\0k", 13);
+    memcpy(body, "\0image/jpeg\0\4\0", 14);
+    memcpy(body + 14, small, small_n);
+    tag_frame(&t, "APIC", 0, body, 14 + small_n);
+    memcpy(body, "\1image/jpeg\0\3\xff\xfe" "x\0\0\0", 19);
+    memcpy(body + 19, cover, cover_n);
+    tag_frame(&t, "APIC", 0, body, 19 + cover_n);
+    tag_end(&t, "a/1.mp3", mp3, len);
+
+    /* 2.2, and a cover smaller than the screen's. */
+    tag_start(&t, 2, 0);
+    tag_frame(&t, "TT2", 0, "\0Old", 4);
+    tag_frame(&t, "TP1", 0, "\0Tagger", 7);
+    memcpy(body, "\0JPG\3\0", 6);
+    memcpy(body + 6, small, small_n);
+    tag_frame(&t, "PIC", 0, body, 6 + small_n);
+    tag_end(&t, "a/2.mp3", mp3, len);
+
+    /* 2.4, unsynchronised, with a title that needs it. */
+    tag_start(&t, 4, 0x80);
+    tag_frame(&t, "TIT2", 2, stuffed, stuff(stuffed, (const uint8_t *)"\1\xff\xfeH\0i\0", 7));
+    memcpy(body, "\0image/jpeg\0\3\0", 14);
+    memcpy(body + 14, cover, cover_n);
+    tag_frame(&t, "APIC", 2, stuffed, stuff(stuffed, body, 14 + cover_n));
+    tag_frame(&t, "TPE1", 0, "\3Ren\xc3\xa9" "e", 8);
+    tag_end(&t, "a/3.mp3", mp3, len);
+
+    /* 2.3, all of it unsynchronised. */
+    tag_start(&t, 3, 0);
+    tag_frame(&t, "TIT2", 0, "\1\xff\xfeH\0o\0", 7);
+    tag_frame(&t, "APIC", 0, body, 14 + cover_n);
+    tag_frame(&t, "TPE1", 0, "\0After", 6);
+    size_t stuffed_n = stuff(stuffed, t.b + 10, t.n - 10);
+    t.n = 10;
+    t.b[5] = 0x80;
+    put(&t, stuffed, stuffed_n);
+    tag_end(&t, "a/4.mp3", mp3, len);
+
+    /* Only a tag at the end. */
+    uint8_t v1[128] = "TAG";
+    memset(v1 + 3, ' ', 60);
+    memcpy(v1 + 3, "At the end", 10);
+    memcpy(v1 + 33, "Someone", 7);
+    memcpy(stuffed, mp3, len);
+    memcpy(stuffed + len, v1, 128);
+    add("a/5.mp3", NULL, 0, stuffed, len + 128);
+
+    /* Nonsense sizes and a cut picture end nothing but themselves. */
+    tag_start(&t, 3, 0);
+    tag_frame(&t, "TIT2", 0, "\0Broken", 7);
+    tag_frame(&t, "APIC", 0, body, 14 + cover_n / 2);
+    tag_frame(&t, "TPE1", 0, "", 0);
+    put_size(t.b + t.n - 6, 0x7fffffff, 8);
+    tag_end(&t, "a/6.mp3", mp3, len);
+
+    /* A progressive cover inside, and one the decoder takes beside the songs. */
+    tag_start(&t, 3, 0);
+    memcpy(body + 14, progressive, progressive_n);
+    tag_frame(&t, "APIC", 0, body, 14 + progressive_n);
+    tag_end(&t, "b/1.mp3", mp3, len);
+    add("b/Folder.JPG", NULL, 0, wide, wide_n);
+    card_written();
+
+    open_app();
+    now();
+    CHECK(muse_music_cover(s_cover) == 0);   /* no song */
+    CHECK(call(OPEN, 1) == 0 && now().songs == 6);
+    CHECK(about(1, "Cafe\nBjork\n") == 240);
+    check_quarters(__LINE__, 240);
+    CHECK(about(2, "Old\nTagger\n") == 120);
+    check_quarters(__LINE__, 120);
+    CHECK(s_cover[120 * 120] == 0x5555);   /* nothing past it */
+    CHECK(about(3, "Hi\nRenee\n") == 240);
+    check_quarters(__LINE__, 240);
+    CHECK(about(4, "Ho\nAfter\n") == 240);
+    check_quarters(__LINE__, 240);
+    CHECK(about(5, "At the end\nSomeone\n") == 0);
+    (void)about(6, "Broken\n\n");
+    char title[96];
+    CHECK(muse_music_song(title, sizeof(title)) && !strcmp(title, "Broken"));
+    CHECK(call(OPEN, 0) == 0);
+    now();
+    CHECK(call(OPEN, 2) == 0);
+    now();
+    CHECK(about(1, "1\n\n") == 240);
+    check_colour(__LINE__, 240, 0, 0, 255, 0, 0);   /* the middle of a wide one */
+    check_colour(__LINE__, 240, 232, 232, 255, 0, 0);
+    close_app();
+    CHECK(call(PAUSE, 0) == 0 || true);
+    wait_gone();
+    CHECK(muse_music_cover(s_cover) == 0);   /* no player */
+
+    /* Songs change and the app closes while a cover is read: it gives up, and nothing is left. */
+    for (int i = 0; i < 40; i++) {
+        pthread_t reader;
+        open_app();
+        now();
+        CHECK(call(OPEN, 1) == 0);
+        now();
+        CHECK(call(PLAY, 1) == 0);
+        listen(MUSE_AUDIO_CHUNK, 0);
+        CHECK(!pthread_create(&reader, NULL, read_cover, NULL));
+        usleep((unsigned)(i * 300));
+        if (i % 2) call(SKIP, 1);
+        call(PAUSE, 0);
+        close_app();
+        pthread_join(reader, NULL);
+        wait_gone();
+    }
+}
+
 /* A folder with a very long name: four fit in a path, a fifth doesn't. */
 static void add_deep(char *path, size_t cap)
 {
@@ -334,7 +562,7 @@ static void test_folders(const uint8_t *mp3, size_t len, double length)
     s_heard_n = 0;
     CHECK(call(PLAY, 1) == 0 && now().here == 1);
     listen(MUSE_AUDIO_RATE / 2, 1);
-    check_text("/song", "01 One");
+    check_text("/song", "01 One\n\n");
     CHECK(call(OPEN, 0) == 0);
     listen(MUSE_AUDIO_RATE / 2, 0);
     CHECK(now().playing && now().song == 1 && now().songs == 2 && now().here == 0);
@@ -348,10 +576,10 @@ static void test_folders(const uint8_t *mp3, size_t len, double length)
     /* The same number in another folder is another song. */
     CHECK(call(SKIP, -1) == 0);
     listen(MUSE_AUDIO_RATE / 2, 1);
-    check_text("/song", "01 One");
+    check_text("/song", "01 One\n\n");
     CHECK(call(PLAY, 1) == 0 && now().here == 1);
     listen(MUSE_AUDIO_RATE / 2, 0);
-    check_text("/song", "a song");
+    check_text("/song", "a song\n\n");
     CHECK(now().songs == 1);
 
     /* Opened again: at the song's folder while there is one, else at the main one. */
@@ -389,7 +617,7 @@ static void test_folders(const uint8_t *mp3, size_t len, double length)
 
 int main(int argc, char **argv)
 {
-    CHECK(argc == 2);
+    CHECK(argc == 3);
     static uint8_t mp3[100000], tag[300010], junk[4000000];
     FILE *f = fopen(argv[1], "rb");
     size_t len = f ? fread(mp3, 1, sizeof(mp3), f) : 0;
@@ -597,6 +825,7 @@ int main(int argc, char **argv)
     wait_gone();
 
     test_folders(mp3, len, length);
+    test_tags(mp3, len, argv[2]);
 
     write_card(true);
     card_written();

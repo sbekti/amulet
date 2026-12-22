@@ -39,6 +39,9 @@
 #include "muse_apps_priv.h"
 #include "muse_apps_ui_priv.h"
 #include "muse_link.h"
+#if CONFIG_MUSE_MUSIC
+#include "muse_music.h"
+#endif
 #include "muse_type.h"
 #if CONFIG_MUSE_CHARM_UI
 #include "muse_charm_ui.h"
@@ -3094,6 +3097,7 @@ int32_t gadget_ui_image_set(wasm_exec_env_t env, int32_t obj, const void *data, 
 typedef struct {
     int32_t handle;
     uint32_t session;
+    bool cover;    /* the music player's, not a file */
     bool gadget;   /* path is the gadget's own file's name, not the VM's */
     char path[192];
 } load_t;
@@ -3109,6 +3113,17 @@ static void *loader(void *arg)
     image_t *img = NULL;
     int32_t result = GADGET_ERR_FAILED;
     bool read = false;
+#if CONFIG_MUSE_MUSIC
+    if (job->cover) {
+        img = image_new(MUSE_MUSIC_COVER_PX, MUSE_MUSIC_COVER_PX, false);
+        int side = img ? muse_music_cover((uint16_t *)img->dsc.data) : 0;
+        if (side) {
+            img->dsc.header.w = img->dsc.header.h = side;
+            img->dsc.header.stride = side * 2;
+            result = 0;
+        }
+    } else
+#endif
     if (job->gadget) {   /* the gadget's own file: from flash, offline too */
         int32_t e = muse_apps_store_file_load(job->path, MAX_IMAGE_FILE, &file, &len);
         read = e == 0;
@@ -3127,13 +3142,13 @@ static void *loader(void *arg)
         if (result) {
             ESP_LOGW(TAG, "%s: not a PNG or JPEG this gadget can show (%d)", job->path, (int)result);
         }
-    } else {
+    } else if (!job->cover) {
         ESP_LOGW(TAG, "%s: %s", job->path, err);
     }
     muse_app_view_lock();
     if (s_session == job->session) {
         slot_t *s = find(job->handle);
-        if (img && s && s->type == GADGET_W_IMAGE && image_attach(s, img) == 0) {
+        if (img && !result && s && s->type == GADGET_W_IMAGE && image_attach(s, img) == 0) {
             img = NULL;
             result = 0;
         } else if (!result) {
@@ -3160,7 +3175,10 @@ int32_t gadget_ui_image_load(wasm_exec_env_t env, int32_t obj, const char *path)
         return GADGET_ERR_NO_MEMORY;
     }
     job->gadget = path && path[0] == '/';
-    int32_t err = job->gadget ? muse_apps_gadget_path(path, job->path, sizeof(job->path))
+#if CONFIG_MUSE_MUSIC
+    job->cover = path && !strcmp(path, "/music/cover") && muse_apps_device_allowed("music");
+#endif
+    int32_t err = job->cover ? 0 : job->gadget ? muse_apps_gadget_path(path, job->path, sizeof(job->path))
                               : muse_apps_vm_path(path, job->path, sizeof(job->path));
     if (!err && !job->gadget && muse_link_state() != MUSE_LINK_ONLINE) {
         err = GADGET_ERR_OFFLINE;
