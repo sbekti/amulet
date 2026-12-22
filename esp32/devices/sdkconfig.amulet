@@ -85,6 +85,9 @@ CONFIG_BT_NIMBLE_MAX_CCCDS=40
 # A silent radio alone is not a crash. Keep the crash-loop guard and SAFE mode.
 CONFIG_MUSE_BOOTGUARD_BLE_REACHABLE=n
 
+# Apps get FONT_48 from the charm's own font, with only the characters the API promises: 88 KB less.
+CONFIG_LV_FONT_MONTSERRAT_48=n
+
 # Music: MP3s from the microSD card, with file names in UTF-8. SDIO cards need 4 KB more code, for
 # nothing here.
 CONFIG_MUSE_MUSIC=y

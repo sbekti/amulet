@@ -642,6 +642,7 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_simulator.py
     foreach(harness time_apps music_app)
         add_executable(amulet_${harness} tests/${harness}_harness.c ${charm_fonts}
             "${MUSE_COMPONENT_DIR}/fonts/charm/muse_font_charm_digit_480.c"
+            "${MUSE_COMPONENT_DIR}/fonts/charm/muse_font_charm_number_480.c"
             "${MUSE_COMPONENT_DIR}/fonts/charm/muse_font_charm_face_time_480.c"
             "${MUSE_COMPONENT_DIR}/fonts/charm/muse_font_charm_face_date_480.c"
             "${MUSE_COMPONENT_DIR}/../muse_apps/muse_apps_text.c"

@@ -273,6 +273,10 @@ void muse_apps_ui_pixels_give(uint32_t n)
     }
 }
 
+#if CONFIG_MUSE_CHARM_UI
+LV_FONT_DECLARE(muse_font_charm_number_480)
+#endif
+
 const lv_font_t *muse_apps_ui_font(int32_t id)
 {
     switch (id) {
@@ -287,7 +291,9 @@ const lv_font_t *muse_apps_ui_font(int32_t id)
 #if LV_FONT_MONTSERRAT_28
     case GADGET_FONT_28: return &lv_font_montserrat_28;
 #endif
-#if LV_FONT_MONTSERRAT_48
+#if CONFIG_MUSE_CHARM_UI
+    case GADGET_FONT_48: return &muse_font_charm_number_480;
+#elif LV_FONT_MONTSERRAT_48
     case GADGET_FONT_48: return &lv_font_montserrat_48;
 #endif
     case GADGET_FONT_DISPLAY:
