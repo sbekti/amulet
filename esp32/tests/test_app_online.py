@@ -9,6 +9,7 @@ import tempfile
 import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # its helpers, also when run from esp32/ as tests.<module>
 from host_cjson import cjson_dir, require_cjson  # noqa: E402
+from host_sanitizers import sanitizer_flags  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 APPS = ROOT / "components/muse_apps"
@@ -27,7 +28,7 @@ class AppOnlineTest(unittest.TestCase):
                         ROOT / "components/capabilities_registry/include"]
             build = subprocess.run(
                 [*cc, "-std=c11", "-D_DEFAULT_SOURCE", "-DCONFIG_MUSE_APPS_ONLINE=1", "-Wall", "-Wextra", "-Werror",
-                 "-fsanitize=address,undefined", *(f"-I{path}" for path in includes),
+                 *sanitizer_flags(), *(f"-I{path}" for path in includes),
                  ROOT / "tests/app_online_harness.c", APPS / "muse_apps_online.c", APPS / "muse_apps_catalog.c",
                  APPS / "muse_apps_icons.c", cjson / "cJSON.c", "-lm", "-o", binary],
                 capture_output=True, text=True)

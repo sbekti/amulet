@@ -140,7 +140,7 @@ static bool resume_reset(void)
 void charm_boot(void)
 {
     while (nvs_flash_init() != ESP_OK || !resume_reset()) {
-        ESP_LOGE("charm", "Storage or reset incomplete. Keeping apps and radios off.");
+        ESP_LOGE("link.charm", "Storage or reset incomplete. Keeping apps and radios off.");
         vTaskDelay(pdMS_TO_TICKS(3000));
     }
     esp_app_desc_t desc;

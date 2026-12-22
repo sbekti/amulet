@@ -1,6 +1,7 @@
 /* Pomodoro, Timer and Stopwatch (apps/) on charm_app_sim.h. "flow" works each one with a finger, closing and opening it as
  * the charm does: every opening is a process of its own, so an app starts from nothing but what it saved and the time
  * the charm kept. Any other scene draws one screen for tools/amulet/test_ui.py. */
+#undef NDEBUG
 #include <sys/mman.h>
 #include <sys/wait.h>
 #include <unistd.h>

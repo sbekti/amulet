@@ -1,6 +1,7 @@
 /* The Music app (apps/music/music.c) on this LVGL, worked by a finger (charm_app_sim.h). The music device is a stand-in.
  * "flow" walks through the app and what each tap asks for; any other scene draws one screen to a PPM and answers >ui? on
  * stdin (tools/amulet/test_ui.py). */
+#undef NDEBUG
 #include "charm_app_sim.h"
 
 void on_start(void);

@@ -809,7 +809,8 @@ class TreeCopy(unittest.TestCase):
             for rel in ("main/app.c", "components/muse/muse_ui.c", "build-muse-x/app.bin", "managed_components/c/x",
                         "dependencies.lock", "components/muse/avatar/muse_pixel.c",
                         "components/muse/avatar/muse_pixel.c.prev", "tmp/x", ".cache/clangd/x", "gifs/idle.gif",
-                        "../protocols/mgcommands.h", "../xplat/mg_rng/src/s.c", "../xplat/tinyh264/src/h.c",
+                        "../apps/timer/timer.c", "../protocols/mgcommands.h", "../xplat/mg_rng/src/s.c",
+                        "../xplat/tinyh264/src/h.c",
                         "../xplat/tests/build/h.o", "../protocols/__pycache__/x.pyc", "../linux/src/x.py"):
                 Path(src, rel).parent.mkdir(parents=True, exist_ok=True)
                 Path(src, rel).write_text(rel)
@@ -819,7 +820,8 @@ class TreeCopy(unittest.TestCase):
             out = Path(tmp, "copy")
             self.assertEqual(dest, str(out / "esp32"))
             got = sorted(p.relative_to(out).as_posix() for p in out.rglob("*") if p.is_file())
-            self.assertEqual(got, ["esp32/components/muse/muse_ui.c", "esp32/main/app.c", "protocols/mgcommands.h",
+            self.assertEqual(got, ["apps/timer/timer.c", "esp32/components/muse/muse_ui.c", "esp32/main/app.c",
+                                   "protocols/mgcommands.h",
                                    "xplat/mg_rng/src/s.c", "xplat/tinyh264/src/h.c"])
 
     def test_a_tree_without_the_sdk_beside_it_stops_before_copying(self):
