@@ -46,10 +46,19 @@ static void paint(const char *title, const char *detail, const char *const items
     board->display_unlock();
 }
 
+/* Every screen here waits on this, and none turns the panel off: 2 minutes without a press power the charm off. */
 static unsigned buttons(void)
 {
+    static int64_t active_us;
     vTaskDelay(pdMS_TO_TICKS(10));
-    return board->poll_buttons();
+    unsigned edges = board->poll_buttons();
+    int64_t now = esp_timer_get_time();
+    if (edges) active_us = now;
+    if (now - active_us >= 2 * 60 * 1000000LL) {
+        active_us = now;   /* tries again later if it can't */
+        board->power_off();
+    }
+    return edges;
 }
 
 static int menu(const char *title, const char *detail, const char *const items[], int count)

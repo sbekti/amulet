@@ -14,7 +14,7 @@ static jmp_buf restart;
 static const unsigned *events;
 static size_t remaining;
 static int64_t ms, key_down_ms;
-static int held_reads, previous, prefs, erase;
+static int held_reads, previous, prefs, erase, off;
 static const esp_app_desc_t app = {.version = "1.0.0"};
 const esp_app_desc_t *esp_app_get_description(void) { return &app; }
 void charm_status(charm_status_t *out) { *out = (charm_status_t){.previous = "0.9.0"}; }
@@ -45,7 +45,7 @@ static unsigned poll_buttons(void) {
 static int init(void) { return ESP_OK; }
 static bool display_start(void *arg) { return !arg; }
 static void set_brightness(int level) { assert(level > 0); }
-static int power_off(void) { abort(); }
+static int power_off(void) { off++; longjmp(restart, 1); }
 static const struct {
     bool (*safe_key)(void);
     unsigned (*poll_buttons)(void);
@@ -95,6 +95,11 @@ int main(void) {
     assert(prefs == 1);
     RUN(FACTORY, ENTER);
     assert(!erase);
+    // Off 2 minutes after the last press, never sooner: run() checks every poll was used.
+    static const unsigned idle[1 + 12000] = {DOWN};
+    assert(!off);
+    run(idle, sizeof(idle) / sizeof(*idle));
+    assert(off == 1);
 #if !CONFIG_MUSE_BENCH_IMAGE
     RUN(FACTORY, DOWN, MUSE_BTN_TALK_RELEASE);
     RUN(FACTORY, DOWN, ENTER);

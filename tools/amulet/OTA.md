@@ -82,7 +82,7 @@ On a compatible dual-slot charm with rollback enabled, `amulet flash` writes the
 
 **Previous Version** is available only when the other slot matches the image recorded during an OTA switch and passes verification. USB installation skips that recording step. Switching versions keeps current user data, so keep data formats backward compatible.
 
-To enter recovery, hold the right button while powering on, then release it. Left moves up, middle selects and right moves down. USB Recovery needs a computer. If the app cannot reach recovery, use the board's ROM download strap.
+To enter recovery, hold the right button while powering on, then release it. Left moves up, middle selects and right moves down. The charm powers off after 2 minutes without a press. USB Recovery needs a computer. If the app cannot reach recovery, use the board's ROM download strap.
 
 ### Check recovery without changing firmware
 
