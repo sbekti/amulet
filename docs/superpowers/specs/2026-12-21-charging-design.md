@@ -31,7 +31,8 @@ settings on other boards. Background timers have their own design.
 - Charge current (REG 62) is 25 mA steps to 200 mA, then 100 mA steps to 1000 mA. It is a linear charger: at 900 mA
   from 5 V into a 3.7 V cell, about 1.2 W becomes heat.
 - Its registers survive an ESP32 restart and a soft power-off. The datasheet resets REG 61 to 64's values on the chip's
-  own power-on reset, which needs both battery and USB gone. This must be confirmed on the board.
+  own power-on reset, which needs both battery and USB gone. Checked on a charm without a battery: 100 mA was 200 mA
+  again after USB was unplugged for 35 s.
 
 ## Approaches
 
