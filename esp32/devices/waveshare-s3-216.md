@@ -118,6 +118,10 @@ icon under BOOT.
 - Settings > Date & Time: Automatic keeps the clock right from NTP, the phone or both (Sync From); off, the date and
   time are set by hand. The clock chip gives the time at a power-on, before Wi-Fi or a phone. A time zone chosen there
   follows daylight saving; the phone's, if Automatic, is only known while the Muse app has connected since the start.
+- Settings > Battery > Charging sets the most the battery charges at. The charger starts at 200 mA, and goes back to it
+  after losing both USB and battery, or when a battery is fitted or removed on USB. Choose no more than the battery's
+  capacity (1C). Use a 3.7 V cell that charges to 4.2 V and has a protection circuit. Check the plug's polarity with a
+  meter first: the schematic shows no reverse protection, and pin 1 of J1 is positive.
 - The TF card is not integrated. The IMU serves Lift to Wake and Flip to Mute (Face-Down Quiet on other boards)
   (`CONFIG_MUSE_MOTION_GESTURES`) and Settings > Display > Rotation > Auto (`CONFIG_MUSE_AUTO_ROTATE`).
 - Touch is single-point only (LVGL gesture recognition is off).
@@ -146,6 +150,9 @@ icon under BOOT.
   command `0x51`; sleep is plain `SLPIN`/`SLPOUT` (`0x10`/`0x11`), because the
   driver's own sleep enters deep standby and its wake pulses the reset line,
   and panel (GPIO39) and touch (GPIO40) resets are separate lines here.
+- The AXP2101's charge current (REG 62) is set only through `muse_pmu.c` and kept only in the charger. Its stop current
+  (REG 63) at 25 mA marks a charger already set up. The TS thermistor (RP4) is on the board, so the charger doesn't
+  sense the battery's own temperature.
 - Internal RAM is the tightest resource: free internal memory dipped to about
   6 KB while Wi-Fi joined after boot and settles at 14–35 KB with the tunnel
   up. Measure before adding anything that allocates internally (a second TLS

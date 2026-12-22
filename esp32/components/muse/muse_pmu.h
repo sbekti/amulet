@@ -58,6 +58,15 @@ unsigned muse_pmu_poll_key(void);
 
 esp_err_t muse_pmu_read_power(muse_power_t *out);
 
+/* Takes over the charger, after muse_pmu_init(): safe defaults for any battery the board may have (200 mA) if the
+ * AXP2101 has reset since, and again whenever muse_pmu_read_power() sees a battery fitted or removed. A chosen current
+ * lives only in the charger, which forgets it once it has neither USB nor a battery, so it never outlives the battery
+ * it was chosen for. Boards that don't call this keep the AXP2101's own settings. */
+esp_err_t muse_pmu_charger_init(void);
+/* The most the battery charges at, mA: 25-200 in steps of 25, then hundreds up to 1000. The reading is 0 without a PMU. */
+esp_err_t muse_pmu_set_charge_ma(int ma);
+int muse_pmu_charge_ma(void);
+
 /* Charge dark: attaches the PMU on bus if muse_pmu_init() hasn't (it
  * then reuses it), logs what turned the board on and off the first time, and
  * reads USB, the battery and whether USB or the PWR key turned it on. For a

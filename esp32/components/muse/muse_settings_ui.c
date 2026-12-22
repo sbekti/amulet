@@ -385,6 +385,12 @@ static int s_rot_pending;
 static lv_obj_t *s_batt_status, *s_batt_level, *s_batt_drain, *s_batt_full, *s_batt_off, *s_batt_slept, *s_batt_wakes,
     *s_batt_busy, *s_batt_awake;
 static int64_t s_batt_shown_us;
+#if CONFIG_MUSE_CHARM_UI
+/* Its Charging page, where the board has the choice (muse_board_t.set_charge_ma). */
+static const int CHARGE_MA[] = { 100, 200, 300, 400 };
+#define CHARGE_COUNT (int)(sizeof(CHARGE_MA) / sizeof(CHARGE_MA[0]))
+static lv_obj_t *s_charging, *s_charge_value, *s_charge_checks[CHARGE_COUNT];
+#endif
 
 /* Text entry page. */
 static lv_obj_t *s_text_title, *s_text_ta;
@@ -1290,6 +1296,7 @@ static lv_obj_t **const s_pages[] = { &s_wifi, &s_muse, &s_ble, &s_sound, &s_sle
                                  &s_facep, &s_proxy, &s_add, &s_saved_page, &s_network, &s_advanced,
 #if CONFIG_MUSE_CHARM_UI
                                  &s_date_time, &s_sync_from, &s_zones, &s_region, &s_picker, &s_system, &s_micp, &s_activity,
+                                 &s_charging,
 #if CONFIG_MUSE_CHARM_OTA
                                  &s_update, &s_reset,
 #if CONFIG_MUSE_CHARM_TAILNET
@@ -4188,6 +4195,37 @@ static void build_usage(lv_obj_t *tile)
 
 static const page_t USAGE = { &s_usage, build_usage, &BATTERY };
 
+#if CONFIG_MUSE_CHARM_UI
+static void tick_charging(void)
+{
+    int ma = muse_board->charge_ma();
+    for (int i = 0; i < CHARGE_COUNT; i++) {
+        set_check(s_charge_checks[i], CHARGE_MA[i] == ma);
+    }
+}
+
+static void on_charge_choice(lv_event_t *e)
+{
+    muse_board->set_charge_ma((int)(intptr_t)lv_event_get_user_data(e));
+    tick_charging();
+}
+
+static void build_charging(lv_obj_t *tile)
+{
+    lv_obj_t *list;
+    s_charging = page(tile, "Charging", true, &list);
+    section(list, "Maximum Current");
+    for (int i = 0; i < CHARGE_COUNT; i++) {
+        char text[8];
+        snprintf(text, sizeof(text), "%d mA", CHARGE_MA[i]);
+        choice_row(list, text, &s_charge_checks[i], on_charge_choice, (void *)(intptr_t)CHARGE_MA[i]);
+    }
+    note(list, "Choose no more than your battery's capacity: up to 400 mA for 400 mAh.");
+}
+
+static const page_t CHARGING = { &s_charging, build_charging, &BATTERY };
+#endif
+
 static void build_battery_page(lv_obj_t *tile)
 {
     lv_obj_t *list;
@@ -4195,6 +4233,12 @@ static void build_battery_page(lv_obj_t *tile)
     s_batt_shown_us = 0;
     s_batt_status = note(list, "");
     s_batt_level = info_row(list, "Battery");
+#if CONFIG_MUSE_CHARM_UI
+    s_charge_value = NULL;
+    if (muse_board->set_charge_ma) {
+        row(list, NULL, "Charging", &s_charge_value, on_nav, (void *)&CHARGING);
+    }
+#endif
     row(list, NULL, "Usage Details", NULL, on_nav, (void *)&USAGE);
 }
 
@@ -4243,6 +4287,11 @@ static void tick_battery(void)
     }
     set_text(s_batt_level, buf);
     lv_obj_set_flag(row_card(s_batt_level), LV_OBJ_FLAG_HIDDEN, p.battery_pct < 0);
+#if CONFIG_MUSE_CHARM_UI
+    if (s_current == s_battery && s_charge_value) {
+        set_val(s_charge_value, "Up to %d mA", muse_board->charge_ma());
+    }
+#endif
     if (s_current != s_usage) return;
 
     int used = b.pct_start - b.pct_now, rate10, full_h;
@@ -6023,6 +6072,10 @@ void muse_settings_ui_tick(bool visible)
     } else if (s_current == s_activity) {
         tick_activity();
 #endif
+#if CONFIG_MUSE_CHARM_UI
+    } else if (s_current == s_charging) {
+        tick_charging();
+#endif
     } else if (s_current == s_talk) {
         tick_talk();
     } else if (s_current == s_aboutp) {
@@ -6276,6 +6329,7 @@ const char *muse_settings_ui_page_name(void)
         { s_facep, "homescreen" }, { s_proxy, "proxy" },
 #if CONFIG_MUSE_CHARM_UI
         { s_date_time, "datetime" }, { s_sync_from, "syncfrom" }, { s_zones, "timezone" }, { s_region, "cities" }, { s_picker, "picker" }, { s_system, "system" }, { s_micp, "microphone" }, { s_activity, "activity" },
+        { s_charging, "charging" },
 #if CONFIG_MUSE_CHARM_OTA
         { s_update, "update" }, { s_reset, "reset" },
 #endif

@@ -269,6 +269,9 @@ typedef struct {
     esp_err_t (*motion_read)(muse_motion_sample_t *out);
 #endif
     esp_err_t (*read_power)(muse_power_t *out);
+    /* The most the battery charges at, mA, where its owner chooses it (Settings > Battery > Charging). NULL: fixed. */
+    esp_err_t (*set_charge_ma)(int ma);
+    int (*charge_ma)(void);
     /* A clock chip that runs on while the board is off, in Unix seconds. clock_read fails when its time can't be
      * trusted. From any task. NULL: none. */
     esp_err_t (*clock_read)(int64_t *utc);

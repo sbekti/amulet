@@ -16,6 +16,7 @@ SCENES = {
     "download": "Downloading 42%", "verify": "Verifying update...", "current": "Up to date",
     "failed": "Try Again", "activity": "31%", "activity-more": "Pomodoro, 108 KB",
     "activity-start": "CPU 1",
+    "battery": "Up to 200 mA", "charging": "Maximum Current",
 }
 APPS_SCENES = {
     "apps": "App Store", "store": "Update available", "store-offline": "Wi-Fi Settings",

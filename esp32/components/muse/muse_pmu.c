@@ -44,6 +44,9 @@ static const char *TAG = "muse_pmu";
 #define REG_DCDC_ONOFF 0x80     /* bits[4:0] = DCDC5..1 */
 #define REG_LDO_ONOFF0 0x90     /* ALDO1-4, BLDO1-2, CPUSLDO, DLDO1 from bit0 */
 #define REG_LDO_ONOFF1 0x91     /* bit0 = DLDO2 */
+#define REG_IPRECHG 0x61        /* bits[3:0]: pre-charge current, 25 mA a step */
+#define REG_ICC 0x62            /* bits[4:0]: charge current, 25 mA a step to 200 mA (8), then 100 mA a step */
+#define REG_ITERM 0x63          /* bits[3:0]: the current charging stops at, 25 mA a step (reset: 125 mA) */
 #define REG_BAT_DETECT 0x68     /* bit0 = battery detection: REG_STATUS1 bit3 */
 #define REG_BAT_PERCENT 0xA4
 
@@ -67,7 +70,12 @@ static const char *TAG = "muse_pmu";
 #define CFG_PWRON_16S (1u << 2)
 #define CFG_COMMANDS 0x03u
 
+#define PRECHARGE_50MA 2
+#define ITERM_25MA 1
+#define CHARGE_DEFAULT_MA 200   /* 0.5C for 400 mAh, the smallest battery planned for */
+
 static i2c_master_dev_handle_t s_dev;
+static int s_had_battery = -1;   /* the last reading's; -1 while the charger isn't ours (muse_pmu_charger_init) */
 static bool s_16s_cleared;   /* REG10[2] was on, and the hold in progress cleared it */
 
 static esp_err_t rd(uint8_t reg, uint8_t *val)
@@ -248,6 +256,40 @@ unsigned muse_pmu_poll_key(void)
     return ev;
 }
 
+int muse_pmu_charge_ma(void)
+{
+    uint8_t v;
+    if (!s_dev || rd(REG_ICC, &v) != ESP_OK) {
+        return 0;
+    }
+    int step = v & 0x1F;
+    return step <= 8 ? step * 25 : (step - 6) * 100;
+}
+
+esp_err_t muse_pmu_set_charge_ma(int ma)
+{
+    return s_dev ? wr(REG_ICC, ma <= 200 ? ma / 25 : ma / 100 + 6) : ESP_ERR_INVALID_STATE;
+}
+
+esp_err_t muse_pmu_charger_init(void)
+{
+    uint8_t status, term;
+    ESP_RETURN_ON_FALSE(s_dev, ESP_ERR_INVALID_STATE, TAG, "no PMU");
+    ESP_RETURN_ON_ERROR(rd(REG_STATUS1, &status), TAG, "status1");
+    ESP_RETURN_ON_ERROR(rd(REG_ITERM, &term), TAG, "read charger");
+    /* The stop current, written last, marks a charger already set up. */
+    bool reset = (term & 0x0F) != ITERM_25MA;
+    if (reset) {
+        ESP_LOGI(TAG, "charger was reset: %d mA, stop %d mA", muse_pmu_charge_ma(), (term & 0x0F) * 25);
+        ESP_RETURN_ON_ERROR(wr(REG_IPRECHG, PRECHARGE_50MA), TAG, "pre-charge");
+        ESP_RETURN_ON_ERROR(muse_pmu_set_charge_ma(CHARGE_DEFAULT_MA), TAG, "charge current");
+        ESP_RETURN_ON_ERROR(wr(REG_ITERM, (term & 0xF0) | ITERM_25MA), TAG, "stop current");
+    }
+    s_had_battery = (status >> 3) & 1;
+    ESP_LOGI(TAG, "charger: up to %d mA", muse_pmu_charge_ma());
+    return ESP_OK;
+}
+
 esp_err_t muse_pmu_read_power(muse_power_t *out)
 {
     uint8_t s1, s2, pct, hi, lo;
@@ -257,6 +299,10 @@ esp_err_t muse_pmu_read_power(muse_power_t *out)
     ESP_RETURN_ON_ERROR(rd(REG_STATUS1, &s1), TAG, "status1");
     ESP_RETURN_ON_ERROR(rd(REG_STATUS2, &s2), TAG, "status2");
     bool battery = s1 & (1u << 3);
+    if (s_had_battery >= 0 && battery != s_had_battery && muse_pmu_set_charge_ma(CHARGE_DEFAULT_MA) == ESP_OK) {
+        ESP_LOGI(TAG, "battery %s: charging at up to %d mA", battery ? "fitted" : "removed", CHARGE_DEFAULT_MA);
+        s_had_battery = battery;
+    }
     out->usb = s1 & (1u << 5);
     out->charging = battery && ((s2 >> 5) & 0x3) == 0x1;
     /* The charger's own charge-done state (datasheet 6.13.2.2, REG01

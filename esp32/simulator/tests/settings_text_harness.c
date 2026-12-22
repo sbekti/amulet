@@ -115,9 +115,10 @@ bool muse_link_sdk_token_changed(void) { return false; }
 muse_link_state_t muse_link_state(void) { return MUSE_LINK_UNPAIRED; }
 const char *muse_link_state_name(muse_link_state_t state) { (void)state; return "Unpaired"; }
 size_t muse_settings_device_token_len(void) { return 0; }
+static muse_power_t power_now = {.battery_pct=-1};
 muse_power_t muse_state_power(void) {
     if (crowded_bar) return (muse_power_t){.battery_pct=100, .charging=true};
-    return (muse_power_t){.battery_pct=-1};
+    return power_now;
 }
 void muse_battery_read(muse_battery_t *out) { *out = (muse_battery_t){0}; }
 bool muse_battery_drain(const muse_battery_t *b, int *rate, int *hours) { (void)b; (void)rate; (void)hours; return false; }

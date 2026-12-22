@@ -27,6 +27,10 @@
 #define COMMON_CFG 0x10
 #define PWROFF_EN 0x22
 #define IRQ_LEVEL 0x27
+#define STATUS1 0x00
+#define IPRECHG 0x61
+#define ICC 0x62
+#define ITERM 0x63
 
 struct fake_i2c_bus { int unused; };
 struct fake_i2c_dev { uint16_t addr; };
@@ -201,6 +205,72 @@ static void no_pmu(void)
     assert(s_reads == 0 && total_writes() == 0);
 }
 
+/* The AXP2101 as its own power-on reset leaves it, a battery fitted. */
+static void reset_charger(void)
+{
+    s_regs[STATUS1] = 0x28;   /* USB, battery */
+    s_regs[IPRECHG] = 0x05;
+    s_regs[ICC] = 0x09;       /* 300 mA */
+    s_regs[ITERM] = 0x15;     /* termination on, 125 mA */
+}
+
+/* A reset charger gets the safe defaults; a current chosen after that lasts across ESP32 restarts. */
+static void charger_keeps_a_choice_until_it_resets(void)
+{
+    static const struct { int ma; uint8_t code; } STEPS[] = { { 100, 4 }, { 200, 8 }, { 300, 9 }, { 400, 10 }, { 1000, 16 } };
+    assert(muse_pmu_charger_init() == ESP_ERR_INVALID_STATE && muse_pmu_charge_ma() == 0);
+    assert(muse_pmu_set_charge_ma(200) == ESP_ERR_INVALID_STATE && total_writes() == 0);
+    assert(muse_pmu_init(&s_bus, true) == ESP_OK);
+    reset_charger();
+    assert(muse_pmu_charger_init() == ESP_OK);
+    assert(s_regs[IPRECHG] == 2 && s_regs[ICC] == 8 && s_regs[ITERM] == 0x11);
+    for (size_t i = 0; i < sizeof(STEPS) / sizeof(STEPS[0]); i++) {
+        assert(muse_pmu_set_charge_ma(STEPS[i].ma) == ESP_OK);
+        assert(s_regs[ICC] == STEPS[i].code && muse_pmu_charge_ma() == STEPS[i].ma);
+    }
+    memset(s_writes, 0, sizeof(s_writes));
+    assert(muse_pmu_charger_init() == ESP_OK && total_writes() == 0 && muse_pmu_charge_ma() == 1000);
+    reset_charger();
+    assert(muse_pmu_charger_init() == ESP_OK && muse_pmu_charge_ma() == 200);
+}
+
+/* A default that couldn't be written is tried again at the next start: the marker goes in last. */
+static void charger_defaults_are_retried(void)
+{
+    static const int REGS[] = { IPRECHG, ICC, ITERM };
+    assert(muse_pmu_init(&s_bus, true) == ESP_OK);
+    for (size_t i = 0; i < 3; i++) {
+        reset_charger();
+        s_fail_write = REGS[i];
+        assert(muse_pmu_charger_init() == ESP_ERR_TIMEOUT && s_regs[ITERM] == 0x15);
+        s_fail_write = -1;
+        assert(muse_pmu_charger_init() == ESP_OK && s_regs[ICC] == 8 && s_regs[ITERM] == 0x11);
+    }
+}
+
+/* Another battery fitted on USB, which keeps the charger's registers, starts at the safe current too. */
+static void battery_swap_on_usb_restores_the_default(void)
+{
+    muse_power_t p;
+    assert(muse_pmu_init(&s_bus, true) == ESP_OK);
+    reset_charger();
+    s_regs[ICC] = 10;
+    assert(muse_pmu_read_power(&p) == ESP_OK && s_regs[ICC] == 10);   /* a board that leaves the charger alone */
+    s_regs[STATUS1] = 0x20;
+    assert(muse_pmu_read_power(&p) == ESP_OK && s_regs[ICC] == 10);
+    reset_charger();
+    assert(muse_pmu_charger_init() == ESP_OK && muse_pmu_set_charge_ma(400) == ESP_OK);
+    assert(muse_pmu_read_power(&p) == ESP_OK && muse_pmu_charge_ma() == 400);
+    s_regs[STATUS1] = 0x20;   /* taken out; the first write is lost */
+    s_fail_write = ICC;
+    assert(muse_pmu_read_power(&p) == ESP_OK && muse_pmu_charge_ma() == 400);
+    s_fail_write = -1;
+    assert(muse_pmu_read_power(&p) == ESP_OK && muse_pmu_charge_ma() == 200);
+    assert(muse_pmu_set_charge_ma(400) == ESP_OK);
+    s_regs[STATUS1] = 0x28;   /* another one in */
+    assert(muse_pmu_read_power(&p) == ESP_OK && muse_pmu_charge_ma() == 200);
+}
+
 int main(int argc, char **argv)
 {
     assert(argc == 2);
@@ -211,6 +281,9 @@ int main(int argc, char **argv)
     case 3: no_pmu(); break;
     case 4: sixteen_second_shutdown_follows_the_hold(); break;
     case 5: sixteen_second_errors(); break;
+    case 6: charger_keeps_a_choice_until_it_resets(); break;
+    case 7: charger_defaults_are_retried(); break;
+    case 8: battery_swap_on_usb_restores_the_default(); break;
     default: return 2;
     }
     return 0;

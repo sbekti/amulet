@@ -99,6 +99,7 @@ static esp_err_t init(void)
     (void)muse_pmu_poll_key();
 #if CONFIG_MUSE_CHARM_UI
     ESP_RETURN_ON_ERROR(muse_pmu_charm_power_key(), TAG, "power key");
+    (void)muse_pmu_charger_init();   /* logs if it can't: the AXP2101's own 300 mA stays */
 #else
     /* PWR talks: the 10 s hold-off back on, whatever a reset in a held talk
      * left (a 16 s shutdown cleared then stays off, the datasheet default). */
@@ -510,6 +511,8 @@ static muse_board_t s_board = {
     .corner_px = 70,  /* visible AMOLED radius on the 480 px panel */
 #if CONFIG_MUSE_CHARM_UI
     .power_button = "PWR",
+    .set_charge_ma = muse_pmu_set_charge_ma,
+    .charge_ma = muse_pmu_charge_ma,
 #endif
     .talk_button = "key", .aux_button = "boot",
     .talk_hint = TALK_HINT,
