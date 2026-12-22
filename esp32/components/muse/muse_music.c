@@ -23,7 +23,8 @@
 
 static const char *TAG = "muse_music";
 
-#define SONGS_MAX 100           /* with their list on screen, under an app's 256 objects */
+#define ENTRIES_MAX 100         /* of a folder: with their list on screen, under an app's 256 objects */
+#define PATH_BYTES 256          /* of a folder: several levels of long names */
 #define RING 8192               /* samples waiting to play: 170 ms at 48 kHz, for a card's slow moments */
 #define FRAME_ROOM 2304         /* the most samples one MP3 frame gives: 576 at 8 kHz, at four times the rate */
 #define FRAME_BYTES 2308        /* the largest MP3 frame and the next one's header, which minimp3 looks for */
@@ -51,8 +52,12 @@ typedef struct {
     size_t in_at, in_len, junk;
     int16_t pcm[MINIMP3_MAX_SAMPLES_PER_FRAME];
     int last;                   /* sample decoded */
-    uint8_t order[SONGS_MAX];   /* by name: each song's place among the card's MP3s */
+    char folder[PATH_BYTES];    /* the song's, from the main one ("") */
+    uint8_t order[ENTRIES_MAX]; /* its songs by name: each one's place among its entries */
+    char shown[PATH_BYTES];     /* the folder the app looks at */
+    uint8_t listed[ENTRIES_MAX];/* its folders by name, then its songs */
     /* Under s_lock from here. */
+    int folders, songs;         /* in `listed` */
     int hz;                     /* the ring's; 0 before the first sound */
     int16_t ring[RING];
     size_t ring_at, ring_len;
@@ -73,8 +78,12 @@ static struct {
     atomic_bool playing;        /* read without the lock too */
     bool ended;                 /* the song is all in the ring */
     bool start;                 /* `song` was just chosen */
-    int songs;                  /* on the card, or NO_CARD */
-    int song;                   /* from 1; 0 for none */
+    int songs;                  /* in the shown folder, or NO_CARD */
+    int song;                   /* from 1, in its own folder; 0 for none */
+    int playable;               /* that folder's songs */
+    bool here;                  /* that folder is the shown one */
+    bool take;                  /* it becomes the shown one, for `song` */
+    int change;                 /* the folder to show: 1 above, then those in it; 0 for no change */
     float progress;             /* % of the song's time */
     float length;               /* its seconds; 0 before its first sound */
     float seek;                 /* where to go in it, or negative */
@@ -86,8 +95,6 @@ static void unlock(void) { xSemaphoreGive(s_lock); }
 static const capability_t s_device;
 
 static void changed(void) { capabilities_registry_event(&s_device, 0); }
-
-static int playable(void) { return s.songs < SONGS_MAX ? s.songs : SONGS_MAX; }
 
 /* ---- The card ---- */
 
@@ -148,24 +155,51 @@ static void unmount(player_t *p)
 
 /* ---- The songs ---- */
 
-/* A file's name as the screen's fonts have it, without ".mp3". */
-static void title_of(const char *name, char *out, size_t cap)
+static bool is_folder(const FILINFO *f) { return f->fattrib & AM_DIR; }
+
+/* An entry's name as the screen's fonts have it, a song's without ".mp3". */
+static void title_of(const FILINFO *f, char *out, size_t cap)
 {
-    snprintf(out, cap, "%.*s", (int)strlen(name) - 4, name);
+    snprintf(out, cap, "%.*s", (int)strlen(f->fname) - (is_folder(f) ? 0 : 4), f->fname);
     muse_text_to_ascii(out, cap);
 }
 
-/* The next MP3 in the folder, into p->info. False at the end, or if the card can't be read. */
-static bool next_song(player_t *p)
+/* The next folder or MP3 in the open one, into p->info. False at the end, or if the card can't be read. */
+static bool next_entry(player_t *p)
 {
     while (f_readdir(&p->dir, &p->info) == FR_OK && p->info.fname[0]) {
         size_t n = strlen(p->info.fname);
-        if (!(p->info.fattrib & (AM_DIR | AM_HID | AM_SYS)) && p->info.fname[0] != '.' && n > 4 &&
-            !strcasecmp(p->info.fname + n - 4, ".mp3")) {
+        if (!(p->info.fattrib & (AM_HID | AM_SYS)) && p->info.fname[0] != '.' &&
+            (is_folder(&p->info) || (n > 4 && !strcasecmp(p->info.fname + n - 4, ".mp3")))) {
             return true;
         }
     }
     return false;
+}
+
+/* The entry at a place in a folder, into p->info. */
+static bool find_entry(player_t *p, const char *folder, int place)
+{
+    if (f_opendir(&p->dir, folder) != FR_OK) return false;
+    bool found = true;
+    for (int i = 0; found && i <= place; i++) {
+        found = next_entry(p);
+    }
+    f_closedir(&p->dir);
+    return found;
+}
+
+/* The folder the app looks at becomes one of those in it, from 1, or the one above. A path too long stays. */
+static void change_folder(player_t *p, int folder)
+{
+    char *slash = strrchr(p->shown, '/');
+    if (!folder) {
+        *(slash ? slash : p->shown) = 0;
+    } else if (find_entry(p, p->shown, p->listed[folder - 1]) &&
+               strlen(p->shown) + 1 + strlen(p->info.fname) < sizeof(p->shown)) {
+        if (*p->shown) strlcat(p->shown, "/", sizeof(p->shown));
+        strlcat(p->shown, p->info.fname, sizeof(p->shown));
+    }
 }
 
 static int by_name(const void *a, const void *b)
@@ -173,31 +207,41 @@ static int by_name(const void *a, const void *b)
     return strcasecmp(*(char *const *)a + 1, *(char *const *)b + 1);
 }
 
-/* Counts the songs, then puts the first SONGS_MAX in order: their places for playing, their names for the app. */
-static int read_songs(player_t *p)
+/* Puts the shown folder's first ENTRIES_MAX folders and songs in order: their places for opening them, their names for
+ * the app. Returns how many songs there are in all. */
+static int read_folder(player_t *p)
 {
-    int count = 0, n = 0;
-    size_t bytes = 0, len = 0;
-    if (f_opendir(&p->dir, "") != FR_OK) return NO_CARD;
-    while (next_song(p)) {
-        if (count++ < SONGS_MAX) bytes += strlen(p->info.fname) + 2;
+    enum { FOLDER = '0', SONG = '1' };   /* folders sort first */
+    int count = 0, songs = 0, n = 0, folders = 0;
+    size_t bytes = sizeof(p->title) + 16, len = 0;
+    if (f_opendir(&p->dir, p->shown) != FR_OK) return NO_CARD;
+    while (next_entry(p)) {
+        songs += !is_folder(&p->info);
+        if (count++ < ENTRIES_MAX) bytes += strlen(p->info.fname) + 3;
     }
-    char **sorted = heap_caps_malloc(SONGS_MAX * sizeof(*sorted) + bytes, PSRAM);
-    char *names = heap_caps_malloc(bytes + 1, PSRAM);
+    char **sorted = heap_caps_malloc(ENTRIES_MAX * sizeof(*sorted) + bytes, PSRAM);
+    char *names = heap_caps_malloc(bytes, PSRAM);
     if (sorted && names) {
-        char *at = (char *)(sorted + SONGS_MAX);
+        char *at = (char *)(sorted + ENTRIES_MAX);
         f_rewinddir(&p->dir);
-        while (n < count && n < SONGS_MAX && next_song(p)) {
+        while (n < count && n < ENTRIES_MAX && next_entry(p)) {
             sorted[n] = at;
-            *at++ = (char)n++;   /* its place, then its name */
-            title_of(p->info.fname, at, strlen(p->info.fname) - 3);
+            *at++ = (char)n++;   /* its place, its kind, then its name */
+            *at++ = is_folder(&p->info) ? FOLDER : SONG;
+            title_of(&p->info, at, strlen(p->info.fname) + 1);
             at += strlen(at) + 1;
         }
         qsort(sorted, n, sizeof(*sorted), by_name);
+        const char *slash = strrchr(p->shown, '/');
+        strlcpy(names, slash ? slash + 1 : p->shown, sizeof(p->title));
+        muse_text_to_ascii(names, sizeof(p->title));
+        len = strlen(names);
+        len += (size_t)snprintf(names + len, bytes - len, "\n%d\n", count);
         for (int i = 0; i < n; i++) {
-            p->order[i] = (uint8_t)sorted[i][0];
-            len += strlcpy(names + len, sorted[i] + 1, bytes + 1 - len);
-            names[len++] = '\n';
+            bool folder = sorted[i][1] == FOLDER;
+            folders += folder;
+            p->listed[i] = (uint8_t)sorted[i][0];
+            len += (size_t)snprintf(names + len, bytes - len, "%s%s\n", sorted[i] + 2, folder ? "/" : "");
         }
     }
     heap_caps_free(sorted);
@@ -206,8 +250,10 @@ static int read_songs(player_t *p)
     heap_caps_free(p->names);
     p->names = names;
     p->names_len = len;
+    p->folders = folders;
+    p->songs = n - folders;
     unlock();
-    return n ? count : 0;
+    return songs;
 }
 
 /* Where the sound starts: after an ID3v2 tag, which can hold a large picture. */
@@ -247,19 +293,16 @@ static void read_length(player_t *p)
 
 static bool open_song(player_t *p, int song)
 {
+    char path[PATH_BYTES + sizeof(p->info.fname)];
     f_close(&p->file);
-    if (f_opendir(&p->dir, "") != FR_OK) return false;
-    bool found = true;
-    for (int i = 0; found && i <= p->order[song - 1]; i++) {
-        found = next_song(p);
-    }
-    f_closedir(&p->dir);
-    if (!found || f_open(&p->file, p->info.fname, FA_READ) != FR_OK) return false;
+    if (!find_entry(p, p->folder, p->order[song - 1])) return false;
+    snprintf(path, sizeof(path), "%s/%s", p->folder, p->info.fname);
+    if (f_open(&p->file, path, FA_READ) != FR_OK) return false;
     p->start = tag_bytes(&p->file);
     read_length(p);
     lock();
     s.length = 0;
-    title_of(p->info.fname, p->title, sizeof(p->title));
+    title_of(&p->info, p->title, sizeof(p->title));
     unlock();
     return true;
 }
@@ -346,8 +389,14 @@ static bool play(player_t *p)
             unlock();
             return true;
         }
-        bool scan = s.scan, over = s.playing && s.ended && !p->ring_len, stop = over && s.song >= playable();
-        s.scan = false;
+        if (s.take) {
+            strlcpy(p->folder, p->shown, sizeof(p->folder));
+            memcpy(p->order, p->listed + p->folders, (size_t)p->songs);
+        }
+        bool scan = s.scan, over = s.playing && s.ended && !p->ring_len, stop = over && s.song >= s.playable;
+        int change = s.change;
+        s.scan = s.take = false;
+        s.change = 0;
         if (over) {   /* the next song, or a stop after the last */
             s.ended = opened = false;
             s.progress = 0;
@@ -367,17 +416,20 @@ static bool play(player_t *p)
         int song = s.song;
         unlock();
 
-        if (scan) {
-            int songs = read_songs(p);
+        if (scan || change) {
+            if (change) change_folder(p, change - 1);
+            else if (song) strlcpy(p->shown, p->folder, sizeof(p->shown));
+            int songs = read_folder(p);
             lock();
             s.songs = songs;
+            s.here = s.song && !strcmp(p->shown, p->folder);
             s.ready = true;
             unlock();
             if (songs == NO_CARD) return false;
         }
-        if (scan || start || stop) changed();
-        if (stop) continue;   /* perhaps the app has closed: nothing is left to do */
         if (start) opened = open_song(p, song);
+        if (scan || change || start || stop) changed();
+        if (stop) continue;   /* perhaps the app has closed: nothing is left to do */
         if (seek >= 0 && opened) opened = seek_song(p, seek);
         if (!playing || ended || !room) {
             ulTaskNotifyTake(pdTRUE, playing ? pdMS_TO_TICKS(20) : portMAX_DELAY);
@@ -404,7 +456,8 @@ static void music_task(void *arg)
         bool mounted = p && mount(p), done = mounted && play(p);
         lock();
         s_player = NULL;
-        s.song = 0;
+        s.song = s.change = 0;
+        s.here = s.take = false;
         s.progress = 0;
         if (!done) {
             s.songs = NO_CARD;
@@ -467,19 +520,33 @@ int muse_music_read(int16_t *pcm, size_t frames)
     return hz;
 }
 
-char *muse_music_names(size_t *len)
+/* A folder's lines but its name, its count and its folders: what an app from before folders takes. */
+static size_t only_songs(char *text, size_t len)
+{
+    size_t kept = 0;
+    int line = 0;
+    for (char *at = text, *end; at < text + len; at = end, line++) {
+        end = (char *)memchr(at, '\n', (size_t)(text + len - at)) + 1;
+        if (line < 2 || end[-2] == '/') continue;
+        memmove(text + kept, at, (size_t)(end - at));
+        kept += (size_t)(end - at);
+    }
+    return kept;
+}
+
+char *muse_music_text(const char *what, size_t *len)
 {
     lock();
-    char *copy = NULL;
-    if (s_player && s_player->names_len && (copy = heap_caps_malloc(s_player->names_len, PSRAM))) {
-        *len = s_player->names_len;
-        memcpy(copy, s_player->names, *len);
-    }
+    const char *from = !s_player ? NULL : !strcmp(what, "/song") ? s_player->title : s_player->names;
+    size_t n = !from ? 0 : from == s_player->title ? strlen(from) : s_player->names_len;
+    char *copy = n ? heap_caps_malloc(n, PSRAM) : NULL;
+    if (copy) memcpy(copy, from, n);
     unlock();
+    *len = copy && !*what ? only_songs(copy, n) : copy ? n : 0;
     return copy;
 }
 
-enum { PLAY, PAUSE, SEEK, VOLUME };
+enum { PLAY, PAUSE, SEEK, VOLUME, OPEN, SKIP };
 
 static int device_read(const capability_t *dev, float *values)
 {
@@ -487,11 +554,12 @@ static int device_read(const capability_t *dev, float *values)
     bool ready = s.ready;
     values[0] = s.playing;
     values[1] = (float)s.song;
-    values[2] = (float)s.songs;
+    values[2] = (float)(s.song && s.songs != NO_CARD ? s.playable : s.songs);
     values[3] = s.progress;
     values[4] = s.length;
+    values[5] = s.here ? (float)s.song : 0;
     unlock();
-    return ready ? 5 : -1;
+    return ready ? 6 : -1;
 }
 
 static int device_start(const capability_t *dev, int rate)
@@ -515,6 +583,16 @@ static void device_stop(const capability_t *dev)
     unlock();
 }
 
+static void choose(int song)
+{
+    s.song = song;
+    s.start = true;
+    s.seek = -1;
+    s.progress = s.length = 0;
+    s.ended = false;
+    s_player->ring_len = 0;
+}
+
 static int device_call(const capability_t *dev, int action, const float *params, int n, const char *text)
 {
     float value = n > 0 ? params[0] : 0;
@@ -524,16 +602,19 @@ static int device_call(const capability_t *dev, int action, const float *params,
     }
     lock();
     bool ok = s_player && s.ready;
-    if (action == PLAY && (ok = ok && value >= 1 && value <= playable())) {
-        if ((int)value != s.song) {
-            s.song = (int)value;
-            s.start = true;
-            s.seek = -1;
-            s.progress = s.length = 0;
-            s.ended = false;
-            s_player->ring_len = 0;
+    if (action == PLAY && (ok = ok && value >= 1 && value <= s_player->songs)) {
+        if (!s.here || (int)value != s.song) {
+            choose((int)value);
+            s.take = s.here = true;
+            s.playable = s_player->songs;
         }
         s.playing = true;
+    } else if (action == SKIP && (ok = ok && s.song && s.song + value >= 1 && s.song + value <= s.playable)) {
+        if ((int)value) choose(s.song + (int)value);
+        s.playing = true;
+    } else if (action == OPEN && (ok = ok && value >= 0 && value <= s_player->folders)) {
+        s.change = (int)value + 1;
+        s.ready = false;
     } else if (action == SEEK && (ok = ok && s.song && value >= 0 && value <= 100)) {
         s.seek = s.progress = value;
         s.ended = false;
@@ -549,21 +630,27 @@ static int device_call(const capability_t *dev, int action, const float *params,
 
 static const capability_field_t FIELDS[] = {
     { "playing", "", 0, 1 },
-    { "song", "", 0, SONGS_MAX },   /* 0: none chosen */
-    { "songs", "", 0, 0 },          /* on the card; -1 without one */
+    { "song", "", 0, ENTRIES_MAX }, /* its place in its folder; 0: none chosen */
+    { "songs", "", 0, 0 },          /* in its folder, or the shown one while none is; -1 without a card */
     { "progress", "%", 0, 100 },
     { "length", "s", 0, 0 },        /* 0 before the song's first sound */
+    { "here", "", 0, ENTRIES_MAX }, /* `song`, while its folder is the shown one */
 };
+static const capability_field_t FOLDER = { "folder", "", 0, ENTRIES_MAX }, SONGS_ON = { "songs", "", -1, 1 };
 static const capability_action_t ACTIONS[] = {
-    [PLAY] = { "play", "Plays a song from its start, or goes on with it if it is the paused one.", &FIELDS[1], 1, false },
+    [PLAY] = { "play", "Plays a song of the shown folder from its start, or goes on with it if it is the paused one.", &FIELDS[1], 1, false },
     [PAUSE] = { "pause", "Pauses the song.", NULL, 0, false },
     [SEEK] = { "seek", "Goes to a place in the song.", &FIELDS[3], 1, false },
     [VOLUME] = { "volume", "Shows the gadget's volume control.", NULL, 0, false },
+    [OPEN] = { "open", "Shows one of the shown folder's folders, or the one above (0). The song goes on.", &FOLDER, 1, false },
+    [SKIP] = { "skip", "Plays the next (1) or the previous (-1) song of the song's folder, or goes on with it (0).", &SONGS_ON, 1, false },
 };
 static const char *const EVENTS[] = { "changed" };
 static const capability_t s_device = {
     .name = "music",
-    .desc = "Plays MP3s from the microSD card. file_read(\"/music\") gives the songs' names in order, one per line.",
+    .desc = "Plays MP3s from the microSD card, a folder at a time. file_read(\"/music/folder\") gives the shown folder's name "
+            "(empty for the main one), how many entries it has, then its folders, each with a / at its end, and its songs, "
+            "one per line. file_read(\"/music/song\") gives the song's name.",
     .fields = FIELDS,
     .n_fields = sizeof(FIELDS) / sizeof(FIELDS[0]),
     .actions = ACTIONS,

@@ -38,9 +38,9 @@ TIME_SCENES = {
     "stopwatch-laps": "Reset", "stopwatch-hours": "Reset",
 }
 MUSIC_SCENES = {
-    "music": "Cafe del Mar", "music-current": "\ue037", "music-many": "First 100 songs", "music-reading": "Reading your card...",
+    "music": "Cafe del Mar", "music-current": "\ue037", "music-many": "First 100 of 130", "music-reading": "Reading your card...",
     "music-no-card": "Try Again", "music-empty": "Try Again", "music-player": "1 of 6", "music-paused": "\ue037",
-    "music-long": "3 of 6",
+    "music-long": "3 of 6", "music-folders": "02 - Middle", "music-elsewhere": "Second Album",
 }
 SCENES |= APPS_SCENES | TIME_SCENES | MUSIC_SCENES
 

@@ -1,25 +1,32 @@
 /* Songs on the microSD card. The gadget plays them (its "music" device), so they go on when this app closes. */
 #include "../../esp32/components/muse_apps/sdk/charm.h"
 
-GADGET_MANIFEST("{\"api\":\"1.7\",\"name\":\"music\",\"title\":\"Music\",\"icon\":\"music\",\"color\":\"pink\","
+GADGET_MANIFEST("{\"api\":\"1.9\",\"name\":\"music\",\"title\":\"Music\",\"icon\":\"music\",\"color\":\"pink\","
                 "\"description\":\"Play MP3s from your microSD card.\",\"requires\":[\"music\"]}");
 
 /* The music device's readings and actions, in the order it describes them. */
-enum { PLAYING, SONG, SONGS, PROGRESS, LENGTH, READINGS };
-enum { PLAY, PAUSE, SEEK, SHOW_VOLUME };
+enum { PLAYING, SONG, SONGS, PROGRESS, LENGTH, HERE, READINGS };
+enum { PLAY, PAUSE, SEEK, SHOW_VOLUME, OPEN, SKIP };
 enum { MESSAGE, LIST, PLAYER };
-enum { MAX_SONGS = 100, NAMES = 32768, STEPS = 1000, TICK = 1, TWICE_MS = 400 };
+enum { FOLDER = 1, NAME = 2 };   /* what to read */
+enum { MAX_ROWS = 100, MAX_OBJECTS = 240, NAMES = 32768, STEPS = 1000, TICK = 1, TWICE_MS = 400 };
 
 static int32_t music;
 static gadget_reading_t now;
-static int ready, reading_names, screen, seeking, asleep;
+static int screen, seeking, asleep;
+static int wanted, reading, read_op;
+
+/* The shown folder: its folders, then its songs. */
 static char names[NAMES + 1];   /* fits the 64 KB an app's memory takes anyway */
-static const char *titles[MAX_SONGS];
-static int count;
+static const char *folder;      /* empty for the main one, NULL before it's read */
+static const char *titles[MAX_ROWS];
+static int count, folders, entries;   /* `entries` counts those the rows have no room for too */
+static char left[96];           /* the folder just left for the one above */
+static char song_name[96];
 
 static charm_row_style_t row_style;
 static int list, marked, mark;
-static charm_action_t rows[MAX_SONGS];
+static charm_action_t rows[MAX_ROWS], current;
 static int title, place, bar;
 static struct time_label {
     int label, shown;
@@ -33,11 +40,16 @@ static void command_to(int action, float where) { dev_call(music, action, &where
 
 static char *digits(char *out, int n)
 {
-    if (n >= 100) *out++ = (char)('0' + n / 100 % 10);
-    if (n >= 10) *out++ = (char)('0' + n / 10 % 10);
+    if (n >= 10) out = digits(out, n / 10);
     *out++ = (char)('0' + n % 10);
     *out = 0;
     return out;
+}
+
+static int same(const char *a, const char *b)
+{
+    while (*a && *a == *b) a++, b++;
+    return *a == *b;
 }
 
 static int text(int font, int y, int color)
@@ -95,7 +107,7 @@ static void show_elapsed(float percent)
 
 static void mark_song(void)
 {
-    int song = value(SONG);
+    int song = value(HERE) ? folders + value(HERE) : 0;
     if (song == marked) return;
     if (marked) {
         ui_set(rows[marked - 1].button, P_BG_COLOR, MUSE_CHARM_SURFACE);
@@ -116,23 +128,23 @@ static void update(void)
         mark_song();
     } else if (screen == PLAYER) {
         static int shown, shown_playing;
-        int song = value(SONG);
+        int song = value(SONG), songs = value(SONGS);
         if (!title) {
             title = text(FONT_BODY, -88, MUSE_CHARM_ON_SURFACE);
             ui_set(title, P_LONG_MODE, LONG_SCROLL_CIRCULAR);
+            ui_set_text(title, P_TEXT, song_name);
             shown = 0;
             shown_playing = -1;
         }
-        if (song != shown && song >= 1 && song <= count) {
+        if (song * MAX_ROWS + songs != shown) {
             char at[16];
             char *p = digits(at, song);
             *p++ = ' ', *p++ = 'o', *p++ = 'f', *p++ = ' ';
-            digits(p, count);
-            ui_set_text(title, P_TEXT, titles[song - 1]);
+            digits(p, songs);
             ui_set_text(place, P_TEXT, at);
             enable(previous, song > 1);
-            enable(next, song < count);
-            shown = song;
+            enable(next, song < songs);
+            shown = song * MAX_ROWS + songs;
         }
         if (value(PLAYING) != shown_playing) {
             shown_playing = value(PLAYING);
@@ -153,6 +165,7 @@ static void clear(int next_screen)
     ui_clean(UI_ROOT);
     screen = next_screen;
     title = marked = seeking = 0;
+    current.button = 0;
 }
 
 static void show_message(const char *message, int can_retry)
@@ -166,28 +179,51 @@ static void show_message(const char *message, int can_retry)
     ui_set_text(retry.label, P_TEXT, "Try Again");
 }
 
+static void note(const char *text)
+{
+    int l = ui_create(W_LABEL, list);
+    ui_set(l, P_TEXT_FONT, FONT_BODY);
+    ui_set(l, P_TEXT_COLOR, MUSE_CHARM_ON_SURFACE_VARIANT);
+    ui_set(l, P_TEXT_LETTER_SPACE, 1);
+    ui_set(l, P_PAD_BOTTOM, charm_px(8));
+    ui_set_text(l, P_TEXT, text);
+}
+
 static void show_list(void)
 {
     clear(LIST);
-    list = charm_list("Music");
-    if (value(SONGS) > count) {
-        int note = ui_create(W_LABEL, list);
-        ui_set(note, P_TEXT_FONT, FONT_BODY);
-        ui_set(note, P_TEXT_COLOR, MUSE_CHARM_ON_SURFACE_VARIANT);
-        ui_set(note, P_TEXT_LETTER_SPACE, 1);
-        ui_set(note, P_PAD_BOTTOM, charm_px(8));
-        ui_set_text(note, P_TEXT, "First 100 songs");
+    list = charm_list(*folder ? folder : "Music");
+    ui_set(list, P_PAD_ROW, 0);
+    if (value(SONG) && !value(HERE)) {   /* the way back to a song of another folder */
+        current = charm_row(list, row_style, song_name);
+        ui_set(current.button, P_BG_COLOR, MUSE_CHARM_PRIMARY_CONTAINER);
+        charm_row_icon(current, CHARM_ICON_PLAY);
     }
-    for (int i = 0; i < count; i++) rows[i] = charm_row(list, row_style, titles[i]);
+    if (entries > count) {
+        char text[32] = "First ", *p = digits(text + 6, count);
+        *p++ = ' ', *p++ = 'o', *p++ = 'f', *p++ = ' ';
+        digits(p, entries);
+        note(text);
+    }
+    if (!count) note("No songs here");
+    int from = 0;
+    for (int i = 0; i < count; i++) {
+        rows[i] = charm_row(list, row_style, titles[i]);
+        if (i >= folders) continue;
+        charm_row_icon(rows[i], CHARM_ICON_FOLDER);
+        if (same(titles[i], left)) from = i + 1;
+    }
+    left[0] = 0;
     mark = ui_create(W_LABEL, list);
     ui_set(mark, P_TEXT_FONT, FONT_ICON);
     ui_set(mark, P_TEXT_COLOR, MUSE_CHARM_PRIMARY);
     ui_set(mark, P_HIDDEN, 1);
     ui_set_text(mark, P_TEXT, CHARM_ICON_PLAY);
     update();
-    if (marked) {   /* in view, and the one after it */
-        ui_scroll_to_view(rows[marked < count ? marked : marked - 1].button, 0);
-        ui_scroll_to_view(rows[marked - 1].button, 0);
+    if (marked) from = marked;
+    if (from) {   /* in view, and the one after it */
+        ui_scroll_to_view(rows[from < count ? from : from - 1].button, 0);
+        ui_scroll_to_view(rows[from - 1].button, 0);
     }
 }
 
@@ -209,41 +245,84 @@ static void show_player(void)
 
 static void open_card(void)
 {
-    ready = 0;
+    folder = 0;
+    wanted = FOLDER | NAME;
     show_message("Reading your card...", 0);
     dev_open(music, 0);
+}
+
+/* The rows on screen aren't the shown folder's yet. */
+static int changing(void) { return wanted & FOLDER || (read_op && reading == FOLDER); }
+
+/* One at a time. */
+static void read_wanted(void)
+{
+    if (read_op || !wanted) return;
+    reading = wanted & FOLDER ? FOLDER : NAME;
+    wanted &= ~reading;
+    read_op = reading == FOLDER ? file_read("/music/folder", 0, names, NAMES)
+                                : file_read("/music/song", 0, song_name, sizeof song_name - 1);
+    if (read_op < 0) read_op = 0;
 }
 
 /* The device changed, or time passed. */
 static void refresh(void)
 {
     if (dev_read(music, &now, sizeof now) < READINGS) return;   /* still reading the card */
-    if (value(SONGS) > 0) {
-        if (ready) update();
-        else if (!reading_names) reading_names = file_read("/music", 0, names, NAMES);
-        return;
-    }
-    if (ready != 2) {
-        ready = 2;   /* no songs: until Try Again */
-        show_message(value(SONGS) ? "Your charm can't read a card. Insert a microSD card formatted as FAT32."
-                                  : "There are no songs yet. Add MP3 files to the card's main folder.", 1);
+    if (value(SONGS) >= 0) {
+        read_wanted();
+        if (folder && !changing()) update();
+    } else if (screen != MESSAGE || wanted) {   /* until Try Again */
+        wanted = 0;
+        folder = 0;
+        show_message("Your charm can't read a card. Insert a microSD card formatted as FAT32.", 1);
     }
 }
 
-static void split_names(int bytes)
+/* Cuts the next line off *at. */
+static char *line(char **at)
 {
-    reading_names = count = 0;
+    char *start = *at, *end = start;
+    while (*end && *end != '\n') end++;
+    *at = *end ? end + 1 : end;
+    *end = 0;
+    return start;
+}
+
+static void folder_read(int bytes)
+{
     if (bytes <= 0) return;
+    int first = !folder;
+    char *at = names;
     names[bytes] = 0;
-    for (char *p = names, *line = p; *p && count < MAX_SONGS; p++) {
-        if (*p != '\n') continue;
-        *p = 0;
-        titles[count++] = line;
-        line = p + 1;
+    folder = line(&at);
+    entries = count = folders = 0;
+    for (char *n = line(&at); *n; n++) entries = entries * 10 + *n - '0';
+    for (int objects = 0; *at && count < MAX_ROWS && objects < MAX_OBJECTS; count++) {
+        char *end, *name = line(&at);
+        for (end = name; *end; end++) {}
+        titles[count] = name;
+        objects += 2;
+        if (end == name || end[-1] != '/') continue;
+        end[-1] = 0;
+        folders++;
+        objects++;   /* its icon */
     }
-    ready = 1;
-    if (value(SONG)) show_player();
-    else show_list();
+    if (!entries && !*folder) {
+        folder = 0;
+        show_message("There are no songs yet. Add MP3 files or folders to the card.", 1);
+    } else if (first && value(SONG)) {
+        show_player();
+    } else {
+        show_list();
+    }
+}
+
+static void name_read(int bytes)
+{
+    song_name[bytes > 0 ? bytes : 0] = 0;
+    if (title) ui_set_text(title, P_TEXT, song_name);
+    if (current.button) ui_set_text(current.label, P_TEXT, song_name);
 }
 
 /* ---- What the person does ---- */
@@ -251,7 +330,7 @@ static void split_names(int bytes)
 static void play_or_pause(void)
 {
     if (value(PLAYING)) command(PAUSE);
-    else if (value(SONG)) command_to(PLAY, now.v[SONG]);
+    else if (value(SONG)) command_to(SKIP, 0);
 }
 
 /* The right button: at once, and a second press soon after is the next song instead. */
@@ -259,19 +338,34 @@ static void right_button(void)
 {
     static uint32_t pressed;
     uint32_t at = sys_millis();
-    if (at - pressed < TWICE_MS && value(SONG) && value(SONG) < count) {
+    if (at - pressed < TWICE_MS && value(SONG) && value(SONG) < value(SONGS)) {
         pressed = 0;
-        command_to(PLAY, now.v[SONG] + 1);
+        command_to(SKIP, 1);
         return;
     }
     pressed = at;
     play_or_pause();
 }
 
+static void open_folder(int number)
+{
+    wanted |= FOLDER;
+    command_to(OPEN, (float)number);
+}
+
 static void back(void)
 {
-    if (screen == PLAYER) show_list();
-    else sys_exit();
+    if (screen == PLAYER) {
+        show_list();
+    } else if (screen == LIST && *folder) {
+        if (changing()) return;
+        int i = 0;
+        for (; folder[i] && i < (int)sizeof left - 1; i++) left[i] = folder[i];
+        left[i] = 0;
+        open_folder(0);
+    } else {
+        sys_exit();
+    }
 }
 
 static void tapped(int button)
@@ -280,16 +374,25 @@ static void tapped(int button)
         dev_close(music);
         open_card();
     } else if (screen == LIST) {
-        int song = 0;
-        while (song < count && rows[song].button != button) song++;
-        if (song == count) return;
-        if (song + 1 != value(SONG)) command_to(PLAY, (float)(song + 1));
+        int row = 0;
+        while (row < count && rows[row].button != button) row++;
+        if (changing()) return;
+        if (row < folders) {
+            open_folder(row + 1);
+            return;
+        }
+        int song = row - folders + 1;
+        if (row == count && button != current.button) return;
+        if (row < count && song != value(HERE)) {
+            song_name[0] = 0;
+            command_to(PLAY, (float)song);
+        }
         dev_read(music, &now, sizeof now);
         show_player();
     } else {
         if (button == play.button) play_or_pause();
-        else if (button == previous.button) command_to(PLAY, now.v[SONG] - 1);
-        else if (button == next.button) command_to(PLAY, now.v[SONG] + 1);
+        else if (button == previous.button) command_to(SKIP, -1);
+        else if (button == next.button) command_to(SKIP, 1);
         else if (button == volume.button) command(SHOW_VOLUME);
     }
 }
@@ -297,7 +400,7 @@ static void tapped(int button)
 GADGET_EXPORT(on_start) void on_start(void)
 {
     ui_set(UI_ROOT, P_BG_COLOR, MUSE_CHARM_BACKGROUND);
-    row_style = charm_row_style();
+    row_style = charm_compact_row_style();
     music = dev_find("music");
     open_card();
     sys_timer(TICK, 500, 1);   /* twice a second: no second is skipped */
@@ -309,13 +412,17 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
     if (up == BUTTON_SECONDARY) {
         back();
     } else if (up == BUTTON_PRIMARY) {
-        if (ready == 1) right_button();
+        if (folder) right_button();
     } else if (type == EV_DEV_EVENT) {
+        wanted |= NAME;
         refresh();
     } else if (type == EV_TIMER) {
         if (screen == PLAYER && value(PLAYING) && !asleep) refresh();
-    } else if (type == EV_DONE && a == reading_names) {
-        split_names(b);
+    } else if (type == EV_DONE && a == read_op) {
+        read_op = 0;
+        if (reading == FOLDER) folder_read(b);
+        else name_read(b);
+        read_wanted();
     } else if (type == EV_SCREEN) {
         asleep = !a;
         if (!asleep) refresh();

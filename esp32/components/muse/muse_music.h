@@ -1,4 +1,4 @@
-/* Plays the MP3s in the microSD card's main folder (docs/superpowers/specs/2026-12-21-music-design.md).
+/* Plays the MP3s on the microSD card, a folder at a time (docs/superpowers/specs/2026-12-21-music-design.md).
  * Apps control it through the "music" device; the voice task plays its sound while Muse is idle. */
 #pragma once
 
@@ -25,9 +25,9 @@ bool muse_music_song(char *title, size_t cap);
  * Never blocks on the card. */
 int muse_music_read(int16_t *pcm, size_t frames);
 
-/* The songs' names in order, one per line without ".mp3", in heap_caps memory the caller frees. NULL before the card
- * is read, and without songs. */
-char *muse_music_names(size_t *len);
+/* What the device's description says a file_read of "/music" and `what` gives ("/folder", "/song"), in heap_caps memory
+ * the caller frees; NULL before there is any. "": the shown folder's songs alone, for apps from before folders. */
+char *muse_music_text(const char *what, size_t *len);
 #else
 static inline bool muse_music_playing(void) { return false; }
 static inline bool muse_music_song(char *title, size_t cap) { (void)title; (void)cap; return false; }

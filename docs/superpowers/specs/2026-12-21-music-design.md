@@ -24,19 +24,22 @@ The App Store publishes the app as it does any folder in `apps/`.
 ## Screens
 
 ```
-   1. Songs                 2. Player
+   1. Folder                2. Player
 
-      Music                Song Title →
- ( Another Song    )         3 of 24
- ( ▶ Song Title    )     ━━━━━━●─────────
- ( Third Song      )     1:18        3:45
- ( Fourth Song     )     ( ⏮ )  ( ⏸ )  ( ⏭ )
+      Albums               Song Title →
+ ( ▶ Song Title    )         3 of 24
+ ( 📁 First Album  )     ━━━━━━●─────────
+ ( 📁 Second Album )     1:18        3:45
+ ( Loose Song      )     ( ⏮ )  ( ⏸ )  ( ⏭ )
                                ( 🔊 )
 ```
 
-- **Songs** is a scrolling list of full-width buttons under a header. The current song has the charm's "on" colour and a
+- **Folder** is a scrolling list under the folder's name: its folders by name, each with a folder icon, then its songs. It opens on the card's
+  main folder. Rows are 44 dp high and touchable over 48 dp, so four are in view. The current song has the charm's "on" colour and a
   play icon. Names take up to two lines, since many files are named "Artist - Title". Tapping a song plays it and opens
   the player. Tapping the current song only opens the player.
+  While a song of another folder plays, it is the first row, so the player is always one tap away. File names are shown, not
+  tags: they keep an album in order, and reading tags would open every file.
 - **Player** never scrolls and shows every control at once. Play/Pause is 72 dp, the other buttons 48 dp. Long titles
   scroll sideways. KEY3 also plays and pauses.
 - **Seek bar:** Material 3's slider, with a gap around its handle. Drag it, or tap anywhere on it, and the song jumps on
@@ -46,8 +49,9 @@ The App Store publishes the app as it does any folder in `apps/`.
 - **Volume** opens the charm's own volume card, the one Speaker opens on Home. It closes 3 s after the last touch.
 - **Home** shows the playing song in the pill a running timer uses, and a tap there opens Music. A long name scrolls while
   Home is in view. Beside a timer there is only room for the note icon. The pill goes when the music pauses or stops.
-- **Moving around:** Music opens on the player if a song is playing or paused, otherwise on Songs. Swipe right goes from
-  Player to Songs, then to Apps. The list opens at the current song.
+- **Moving around:** Music opens on the player if a song is playing or paused, otherwise on Songs. Swipe right, or
+  the left button, goes from Player to the folder, then up a folder at a time, then to Apps. The list opens at the current song, or
+  at the folder just left.
 
 | Wear OS guidance | Here |
 |---|---|
@@ -55,7 +59,7 @@ The App Store publishes the app as it does any folder in `apps/`.
 | [Play/Pause 72 dp on screens over 225 dp; footer targets at least 48 dp](https://developer.android.com/design/ui/wear/guides/m2-5/surfaces/media-apps) | The charm counts as 240 dp, so 72 and 48 |
 | [A volume button opens a volume screen; long titles scroll](https://developer.android.com/design/ui/wear/guides/m2-5/surfaces/media-apps) | The charm's volume card; titles scroll |
 | [Progress frames the play button](https://developer.android.com/design/ui/gallery/media/jetcaster) | A straight bar instead, because a ring around a button is hard to drag accurately |
-| [Few levels of navigation](https://developer.android.com/design/ui/wear/guides/patterns/media) | Songs, Player |
+| [Few levels of navigation](https://developer.android.com/design/ui/wear/guides/patterns/media) | As many as the card has folders, as MP3 players had. The path takes 255 bytes |
 | Wear Compose skill: header plus full-width buttons for lists; fixed layout for media controls; theme colours and text sizes | Same, through `charm.h` and `charm_colors.h` |
 
 Google's readable text doesn't cover exact button positions, how to mark the current song, swipe order, or empty and error
@@ -65,23 +69,25 @@ screens. Those follow the charm's own screens.
 |---|---|---|
 | Reading the card | Reading your card... | none |
 | No card, or unreadable | Your charm can't read a card. Insert a microSD card formatted as FAT32. | Try Again |
-| No songs | There are no songs yet. Add MP3 files to the card's main folder. | Try Again |
+| An empty card | There are no songs yet. Add MP3 files or folders to the card. | Try Again |
+| An empty folder | No songs here | none |
 | Card removed while playing | As for no card | Try Again |
 | A song is damaged, or isn't an MP3 | It is skipped after 128 KB without sound | none |
-| Over 100 songs | "First 100 songs" under the header | none |
+| Over 100 folders and songs in a folder | "First 100 of 130" under the header | none |
 
-**Behaviour:** songs follow on by themselves and stop after the last one. Previous and Next are disabled at the ends. Music
+**Behaviour:** songs follow on by themselves and stop after the last one of their folder. Browsing never stops a song. Previous and Next are disabled at the ends. Music
 pauses while Muse listens, speaks or is in a call, and while a timer rings, then continues. Tap Sound is silent over music. Speaker off and Flip to Mute silence it, as they do
 other sounds.
 
-**Left out:** folders, tags, artwork, shuffle, repeat, other formats, a dim always-on player, resuming after a
+**Left out:** tags, artwork, shuffle, repeat, other formats, a dim always-on player, resuming after a
 restart, and formatting cards.
 
 ## Design
 
 **Player: new `esp32/components/muse/muse_music.c` and `.h`**, behind `CONFIG_MUSE_MUSIC` (this board only, off by default)
 
-- Lists up to 100 `*.mp3` files in the main folder, sorted by name, skipping names that start with `.`.
+- Lists up to 100 folders and `*.mp3` files of one folder, sorted by name, skipping hidden ones and names that start with `.`. The folder
+  that plays and the one shown are kept apart, each as a path and one byte an entry.
 - One task reads the file, decodes it with the existing `minimp3`, mixes to mono and fills a small ring buffer.
   Songs at 32, 44.1 and 48 kHz play as they are. Lower rates are raised two or four times by interpolation, because the
   microphone codec, on the same bus, has no clock settings for them. The next song starts once the last one has played.
@@ -105,9 +111,11 @@ restart, and formatting cards.
 **Link to the app: the existing device interface, so the app API doesn't change**
 
 - A `music` device, registered in `board_capabilities.c` beside `speaker`. Readings: `playing`, `song`, `songs`,
-  `progress` and `length`. Actions: `play` (a song number), `pause`, `seek`, `volume`. Event: `changed`.
-- Devices return only numbers, so `file_read("/music")` returns the names, one per line. That is a few lines in
-  `muse_apps_files.c`, allowed only for apps that name the `music` device.
+  `progress`, `length` and `here` (the song's number in the shown folder). Actions: `play` (a song of the shown folder), `pause`, `seek`,
+  `volume`, `open` (a folder, or the one above) and `skip` (within the song's folder). Event: `changed`.
+- Devices return only numbers, so `file_read("/music/folder")` returns the shown folder and `file_read("/music/song")` the song's name. That is a few lines in
+  `muse_apps_files.c`, allowed only for apps that name the `music` device. `file_read("/music")` still gives an app from before folders the
+  main folder's songs. The app needs API 1.9, so the App Store offers it only to firmware with folders.
 
 **App: new `apps/music/music.c`**
 

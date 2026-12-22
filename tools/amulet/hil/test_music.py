@@ -1,7 +1,16 @@
 import pytest
 
 from charm import until
-from fixtures import PAUSE, PLAY, VOLUME
+from fixtures import FOLDER, PAUSE, PLAY, VOLUME
+
+
+def rows(board):
+    """The list's folders and songs in view, top first. A folder's icon is beside its name."""
+    items = sorted((i for i in board.query() if i["role"] == "button" and i["text"]), key=lambda i: i["y"])
+    icons = [i["y"] + i["h"] // 2 for i in items if i["text"] == FOLDER]
+    names = [i for i in items if len(i["text"]) > 1]
+    is_folder = [any(abs(i["y"] + i["h"] // 2 - y) < 24 for y in icons) for i in names]
+    return ([i["text"] for i, f in zip(names, is_folder) if f], [i["text"] for i, f in zip(names, is_folder) if not f])
 
 
 def test_music_goes_on_at_home(board):
@@ -14,8 +23,13 @@ def test_music_goes_on_at_home(board):
         board.swipe("back")
         pytest.skip("no card with songs")
     board.ui(text="Music").wait()   # the list: nothing plays yet
-    song = next(item for item in board.query() if item["role"] == "button" and item["text"])
-    board.ui(text=song["text"]).tap()
+    for _ in range(4):   # into the first folder until there are songs
+        folders, songs = rows(board)
+        if songs or not folders:
+            break
+        board.ui(text=folders[0]).tap()
+        until(lambda: rows(board) != (folders, songs), 5, "the folder")
+    board.ui(text=songs[0]).tap()
     board.ui(text=PAUSE).wait()
     board.ui(text=VOLUME).tap()
     board.ui(name="home.volume").wait()

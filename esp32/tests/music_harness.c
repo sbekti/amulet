@@ -162,19 +162,19 @@ bool muse_ui_ringing(void) { return s_ringing; }
 
 /* ---- The app and the voice task ---- */
 
-typedef struct { float playing, song, songs, progress, length; } reading_t;
+typedef struct { float playing, song, songs, progress, length, here; } reading_t;
 #define now() now_at(__LINE__)
 static reading_t now_at(int line)
 {
     float v[CAPABILITY_FIELDS];
-    for (int tries = 0; s_dev->read(s_dev, v) != 5; tries++) {
+    for (int tries = 0; s_dev->read(s_dev, v) != 6; tries++) {
         if (tries == 5000) {
             fprintf(stderr, "line %d: no reading\n", line);
             exit(1);
         }
         usleep(1000);
     }
-    return (reading_t){ v[0], v[1], v[2], v[3], v[4] };
+    return (reading_t){ v[0], v[1], v[2], v[3], v[4], v[5] };
 }
 static int call(int action, float value) { return s_dev->call(s_dev, action, &value, 1, ""); }
 static void open_app(void) { CHECK(s_dev->start(s_dev, 0) == 0); }
@@ -228,17 +228,19 @@ static size_t whole_song(int song)
 }
 static bool near(double a, double b, double by) { return fabs(a - b) <= by; }
 
-static void check_names(const char *want)
+#define check_text(what, want) check_text_at(__LINE__, what, want)
+static void check_text_at(int line, const char *what, const char *want)
 {
     size_t len = 0;
     now();
-    char *names = muse_music_names(&len);
-    if (!names || len != strlen(want) || memcmp(names, want, len)) {
-        fprintf(stderr, "names: %.*s", (int)len, names ? names : "");
-        CHECK(!"the names in order");
+    char *text = muse_music_text(what, &len);
+    if (len != strlen(want) || (len && memcmp(text, want, len))) {
+        fprintf(stderr, "line %d: \"%s\" is %.*s", line, what, (int)len, text ? text : "");
+        exit(1);
     }
-    heap_caps_free(names);
+    heap_caps_free(text);
 }
+#define check_names(want) check_text("", want)
 
 /* How many samples the file plays, and their rate, decoded straight through. */
 static double decoded_length(const uint8_t *mp3, size_t len)
@@ -291,6 +293,100 @@ static void test_rates(void)
     free(p);
 }
 
+/* A folder with a very long name: four fit in a path, a fifth doesn't. */
+static void add_deep(char *path, size_t cap)
+{
+    *path = 0;
+    for (int i = 0; i < 5; i++) {
+        size_t len = strlen(path);
+        snprintf(path + len, cap - len, "%s%d%059d", len ? "/" : "", i, 0);
+        CHECK(f_mkdir(path) == FR_OK);
+    }
+}
+
+static void test_folders(const uint8_t *mp3, size_t len, double length)
+{
+    char deep[400];
+    write_card(true);
+    CHECK(f_mkdir("Zebra") == FR_OK && f_mkdir("Albums") == FR_OK && f_mkdir("Albums/Caf\xc3\xa9") == FR_OK &&
+          f_mkdir("Albums/Empty") == FR_OK && f_mkdir(".hidden") == FR_OK);
+    add("a song.mp3", NULL, 0, mp3, len);
+    add("Albums/Caf\xc3\xa9/02 Two.mp3", NULL, 0, mp3, len);
+    add("Albums/Caf\xc3\xa9/01 One.mp3", NULL, 0, mp3, len);
+    add("Albums/Caf\xc3\xa9/cover.jpg", mp3, 100, "", 0);
+    add_deep(deep, sizeof(deep));
+    card_written();
+    open_app();
+    check_text("/folder", "\n4\n000000000000000000000000000000000000000000000000000000000000/\nAlbums/\nZebra/\na song\n");
+    check_names("a song\n");   /* what the app from before folders shows, and plays by number */
+    CHECK(call(OPEN, 4) < 0 && call(OPEN, -1) < 0 && call(SKIP, 0) < 0 && call(SKIP, 1) < 0);
+
+    /* Down two levels, a song there, and back up while it plays: it goes on, to the end of its own folder. */
+    CHECK(call(OPEN, 2) == 0);
+    check_text("/folder", "Albums\n2\nCafe/\nEmpty/\n");
+    CHECK(now().songs == 0 && call(PLAY, 1) < 0);
+    CHECK(call(OPEN, 2) == 0);
+    check_text("/folder", "Empty\n0\n");
+    CHECK(call(OPEN, 0) == 0);
+    now();
+    CHECK(call(OPEN, 1) == 0);
+    check_text("/folder", "Cafe\n2\n01 One\n02 Two\n");
+    s_heard_n = 0;
+    CHECK(call(PLAY, 1) == 0 && now().here == 1);
+    listen(MUSE_AUDIO_RATE / 2, 1);
+    check_text("/song", "01 One");
+    CHECK(call(OPEN, 0) == 0);
+    listen(MUSE_AUDIO_RATE / 2, 0);
+    CHECK(now().playing && now().song == 1 && now().songs == 2 && now().here == 0);
+    CHECK(call(OPEN, 0) == 0);
+    check_text("/folder", "\n4\n000000000000000000000000000000000000000000000000000000000000/\nAlbums/\nZebra/\na song\n");
+    CHECK(call(SKIP, -1) < 0);
+    listen(SIZE_MAX / 4, 0);
+    CHECK(near((double)s_heard_n, 2 * length, 6 * MUSE_AUDIO_CHUNK));
+    CHECK(!now().playing && now().song == 2 && !now().here && call(SKIP, 1) < 0);
+
+    /* The same number in another folder is another song. */
+    CHECK(call(SKIP, -1) == 0);
+    listen(MUSE_AUDIO_RATE / 2, 1);
+    check_text("/song", "01 One");
+    CHECK(call(PLAY, 1) == 0 && now().here == 1);
+    listen(MUSE_AUDIO_RATE / 2, 0);
+    check_text("/song", "a song");
+    CHECK(now().songs == 1);
+
+    /* Opened again: at the song's folder while there is one, else at the main one. */
+    CHECK(call(OPEN, 2) == 0 && now().songs == 1 && call(OPEN, 1) == 0 && now().here == 0 && call(PLAY, 2) == 0);
+    listen(MUSE_AUDIO_RATE / 2, 0);
+    CHECK(call(OPEN, 0) == 0);
+    now();
+    close_app();
+    listen(MUSE_AUDIO_RATE / 2, 0);
+    open_app();
+    check_text("/folder", "Cafe\n2\n01 One\n02 Two\n");
+    CHECK(now().here == 2 && call(PAUSE, 0) == 0);
+    close_app();
+    wait_gone();
+    open_app();
+    CHECK(now().song == 0 && now().songs == 1);
+
+    /* As deep as a path goes, and up again. */
+    CHECK(call(OPEN, 1) == 0);
+    for (int i = 1; i < 6; i++) {
+        now();
+        CHECK(i > 4 || call(OPEN, 1) == 0);
+    }
+    lock();
+    CHECK(strlen(s_player->shown) == 4 * 60 + 3);
+    unlock();
+    for (int i = 0; i < 6; i++) {
+        now();
+        CHECK(call(OPEN, 0) == 0);
+    }
+    check_text("/folder", "\n4\n000000000000000000000000000000000000000000000000000000000000/\nAlbums/\nZebra/\na song\n");
+    close_app();
+    wait_gone();
+}
+
 int main(int argc, char **argv)
 {
     CHECK(argc == 2);
@@ -336,6 +432,7 @@ int main(int argc, char **argv)
     open_app();
     CHECK(now().songs == 4);
     check_names("Apple\nbanana\nCafe del Mar, a rather long name\ndamaged\n");
+    check_text("/folder", "\n5\nfolder.mp3/\nApple\nbanana\nCafe del Mar, a rather long name\ndamaged\n");
     CHECK(call(PLAY, 0) < 0 && call(PLAY, 5) < 0 && call(SEEK, 50) < 0);
     CHECK(s_dev->call(s_dev, VOLUME, NULL, 0, NULL) == 0 && s_volume_shown == 1);
 
@@ -407,7 +504,7 @@ int main(int argc, char **argv)
     close_app();
     listen(MUSE_AUDIO_RATE / 2, 0);
     size_t unused;
-    CHECK(!muse_music_names(&unused));
+    CHECK(!muse_music_text("", &unused));
     CHECK(muse_music_song(title, sizeof(title)) && !strcmp(title, "Apple"));
     open_app();   /* back while it plays */
     CHECK(now().playing && now().song == 1 && now().songs == 4);
@@ -466,7 +563,7 @@ int main(int argc, char **argv)
     open_app();
     CHECK(now().songs == 130 && call(PLAY, 101) < 0);
     size_t names_len;
-    char *names = muse_music_names(&names_len);
+    char *names = muse_music_text("", &names_len);
     CHECK(names && names_len == 400 && !memcmp(names + 396, "099\n", 4));
     heap_caps_free(names);
     CHECK(near((double)whole_song(100), length, 2 * MUSE_AUDIO_CHUNK));
@@ -499,10 +596,12 @@ int main(int argc, char **argv)
     close_app();
     wait_gone();
 
+    test_folders(mp3, len, length);
+
     write_card(true);
     card_written();
     open_app();
-    CHECK(now().songs == 0 && !muse_music_names(&names_len));
+    CHECK(now().songs == 0 && !muse_music_text("/song", &names_len));
     close_app();
     wait_gone();
     free(before);

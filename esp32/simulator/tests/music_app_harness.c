@@ -10,12 +10,17 @@ void on_event(int32_t type, int32_t a, int32_t b);
 /* ---- The music device ---- */
 
 typedef struct { int32_t t_ms, count; float v[8]; } reading_t;
-enum { PLAYING, SONG, SONGS, PROGRESS, LENGTH };
-static float s_music[5] = { [LENGTH] = 225 };
+enum { PLAYING, SONG, SONGS, PROGRESS, LENGTH, HERE };
+static float s_music[6] = { [LENGTH] = 225 };
 static bool s_ready, s_open;
 static char s_names[8192];
+static int s_songs;        /* in the shown folder */
+static const char *s_in;   /* that folder */
+static char s_song[96];    /* the one that plays */
+static const char *s_song_in;
 static char s_asked[64];   /* the last action */
 static void *s_read_into;
+static const char *s_read;
 
 static void changed(void) { if (s_open) muse_apps_post(GADGET_EV_DEV_EVENT, 1, 0); }
 
@@ -26,24 +31,65 @@ int32_t dev_read(int32_t dev, void *out, int32_t size)
 {
     assert(dev == 1 && size >= (int32_t)sizeof(reading_t));
     if (!s_ready) return GADGET_ERR_NOT_FOUND;
-    reading_t r = { .count = 5 };
+    reading_t r = { .count = 6 };
     memcpy(r.v, s_music, sizeof(s_music));
     memcpy(out, &r, sizeof(r));
-    return 5;
+    return 6;
 }
+/* The shown folder. */
+static void show(const char *in, const char *lines, int songs)
+{
+    snprintf(s_names, sizeof(s_names), "%s\n%s", in, lines);
+    s_in = in;
+    s_songs = songs;
+    bool here = s_music[SONG] && !strcmp(in, s_song_in);
+    if (!s_music[SONG]) s_music[SONGS] = (float)songs;
+    s_music[HERE] = here ? s_music[SONG] : 0;
+}
+#define MAIN_LINES "8\nAlbums/\nRecordings/\nAnother Song\nCafe del Mar\n" \
+                   "A Song With a Very Long Title That Goes On (Live in Concert)\nMorning Light\nNight Drive\nRiver\n"
+static void open_folder(int folder)
+{
+    if (!strcmp(s_in, "Second Album")) show("Albums", "2\nFirst Album, a Long Name for a Folder/\nSecond Album/\n", 0);
+    else if (!folder) show("", MAIN_LINES, 6);
+    else if (!strcmp(s_in, "Albums")) show("Second Album", "3\n01 - Opening\n02 - Middle\n03 - Finale\n", 3);
+    else if (folder == 1) show("Albums", "2\nFirst Album, a Long Name for a Folder/\nSecond Album/\n", 0);
+    else show("Recordings", "0\n", 0);
+}
+/* The song'th song's line in the folder that plays, which is the shown one here. */
+static void name_song(int song)
+{
+    const char *at = s_names;
+    for (int skip = s_songs - song + 1, i = (int)strlen(s_names) - 1; i > 0; i--) {
+        if (s_names[i - 1] == '\n' && !--skip) { at = s_names + i; break; }
+    }
+    snprintf(s_song, sizeof(s_song), "%.*s", (int)strcspn(at, "\n"), at);
+}
+
 int32_t dev_call(int32_t dev, int32_t action, const void *params, int32_t len, const char *text)
 {
-    static const char *const NAMES[] = { "play", "pause", "seek", "volume" };
+    static const char *const NAMES[] = { "play", "pause", "seek", "volume", "open", "skip" };
     float value = 0;
-    assert(dev == 1 && action >= 0 && action < 4 && !*text);
+    assert(dev == 1 && action >= 0 && action < 6 && !*text);
     assert(len == (action == 1 || action == 3 ? 0 : (int32_t)sizeof(value)));   /* as the firmware checks it */
     if (len) memcpy(&value, params, sizeof(value));
     snprintf(s_asked, sizeof(s_asked), "%s %.0f", NAMES[action], value);
     if (action == 0) {
-        assert(value >= 1 && value <= s_music[SONGS]);
-        if (value != s_music[SONG]) s_music[PROGRESS] = 0;
+        assert(value >= 1 && value <= s_songs);
+        if (value != s_music[HERE]) s_music[PROGRESS] = 0;
         s_music[PLAYING] = 1;
-        s_music[SONG] = value;
+        s_music[SONG] = s_music[HERE] = value;
+        s_music[SONGS] = (float)s_songs;
+        s_song_in = s_in;
+        name_song((int)value);
+    }
+    if (action == 4) open_folder((int)value);
+    if (action == 5) {
+        assert(s_music[SONG] && s_music[SONG] + value >= 1 && s_music[SONG] + value <= s_music[SONGS]);
+        s_music[PLAYING] = 1;
+        s_music[SONG] += value;
+        if (s_music[HERE]) s_music[HERE] = s_music[SONG], name_song((int)s_music[SONG]);
+        else if (value) snprintf(s_song, sizeof(s_song), "Skipped %+.0f", value);
     }
     if (action == 1) s_music[PLAYING] = 0;
     if (action == 2) s_music[PROGRESS] = value;
@@ -52,9 +98,12 @@ int32_t dev_call(int32_t dev, int32_t action, const void *params, int32_t len, c
 }
 int32_t file_read(const char *path, int32_t offset, void *buf, int32_t size)
 {
-    assert(!strcmp(path, "/music") && !offset && size >= (int32_t)strlen(s_names) && !s_read_into);
+    bool song = !strcmp(path, "/music/song");
+    assert((song || !strcmp(path, "/music/folder")) && !offset && !s_read_into);
+    s_read = song ? s_song : s_names;
+    assert(size >= (int32_t)strlen(s_read));
     s_read_into = buf;
-    muse_apps_post(GADGET_EV_DONE, 7, (int)strlen(s_names));
+    muse_apps_post(GADGET_EV_DONE, 7, (int)strlen(s_read));
     return 7;
 }
 /* ---- Working it ---- */
@@ -63,7 +112,7 @@ static void app_passes(int ms) { (void)ms; }
 static void app_event(int type, int a, int b)
 {
     if (type == GADGET_EV_DONE) {
-        memcpy(s_read_into, s_names, strlen(s_names));
+        memcpy(s_read_into, s_read, strlen(s_read));
         s_read_into = NULL;
     }
     on_event(type, a, b);
@@ -97,21 +146,23 @@ enum { SEEK_Y = 166, SEEK_X0 = 60, SEEK_X1 = 420 };
 static void card(int songs)
 {
     s_music[SONGS] = (float)songs;
-    s_music[SONG] = s_music[PLAYING] = s_music[PROGRESS] = 0;
+    s_music[SONG] = s_music[HERE] = s_music[PLAYING] = s_music[PROGRESS] = 0;
+    s_song[0] = 0;
     s_ready = true;
     changed();
     run(600);
 }
 static void some_songs(void)
 {
-    strcpy(s_names, "Another Song\nCafe del Mar\nA Song With a Very Long Title That Goes On (Live in Concert)\n"
-                    "Morning Light\nNight Drive\nRiver\n");
+    show("", MAIN_LINES, 6);
     card(6);
 }
 static void many_songs(void)
 {
-    char *p = s_names;
+    static char lines[8000] = "130\n";
+    char *p = lines + 4;
     for (int i = 0; i < 100; i++) p += sprintf(p, "Track %03d with a rather long file name\n", i + 1);
+    show("", lines, 100);
     card(130);
 }
 
@@ -124,8 +175,9 @@ static void flow(void)
     tap("Try Again");
     see("Reading your card...");
     assert(s_open);
+    show("", "0\n", 0);
     card(0);
-    see("There are no songs yet. Add MP3 files to the card's main folder.");
+    see("There are no songs yet. Add MP3 files or folders to the card.");
     s_ready = false;
     tap("Try Again");
     some_songs();
@@ -141,28 +193,30 @@ static void flow(void)
     see(ICON_PAUSE);
     tap(ICON_PREVIOUS);   /* disabled on the first */
     asked("");
+    see("Another Song");
     tap(ICON_NEXT);
-    asked("play 2");
+    asked("skip 1");
     see("2 of 6");
+    see("Cafe del Mar");
     tap(ICON_PREVIOUS);
-    asked("play 1");
+    asked("skip -1");
     tap(ICON_PAUSE);
     asked("pause 0");
     tap(ICON_PLAY);
-    asked("play 1");
+    asked("skip 0");
     key(GADGET_BUTTON_PRIMARY);
     asked("pause 0");
     run(400);
     key(GADGET_BUTTON_PRIMARY);
-    asked("play 1");
+    asked("skip 0");
     run(400);
     key(GADGET_BUTTON_PRIMARY);
     asked("pause 0");
     key(GADGET_BUTTON_PRIMARY);   /* twice: the next song */
-    asked("play 2");
+    asked("skip 1");
     run(400);
     tap(ICON_PREVIOUS);
-    asked("play 1");
+    asked("skip -1");
 
     /* A tap and a drag on the bar, the drag not taken for the swipe back; also at its lower edge. */
     press((SEEK_X0 + SEEK_X1) / 2, SEEK_Y, (SEEK_X0 + SEEK_X1) / 2, SEEK_Y);
@@ -193,12 +247,13 @@ static void flow(void)
     tap(ICON_VOLUME);
     asked("volume 0");
     swipe_back();
-    see("Music");
+    see("Albums");
     see(ICON_PLAY);
     tap("Another Song");   /* the current one: only its player */
     asked("");
     see("1 of 6");
-    s_music[SONG] = 6;   /* the songs went on */
+    s_music[SONG] = s_music[HERE] = 6;   /* the songs went on */
+    strcpy(s_song, "River");
     changed();
     run(100);
     see("River");
@@ -214,6 +269,7 @@ static void flow(void)
 
     /* The icon stays with its text as a drag along the row scrolls the list, also beside a name that doesn't fit. */
     press(240, 120, 240, 420);
+    press(240, 300, 240, 200);
     tap("A Song With a Very Long Title That Go...");
     asked("play 3");
     swipe_back();
@@ -228,16 +284,66 @@ static void flow(void)
     s_down = false;
     run(600);
 
+    /* Folders: down two, back up beside where it was, and a song that goes on from another folder. */
+    for (int i = 0; i < 3; i++) press(240, 120, 240, 420);
+    tap("Albums");
+    asked("open 1");
+    see("Albums");
+    see("A Song With a Very Long Titl...");   /* what plays, from here too */
+    tap("Second Album");
+    asked("open 2");
+    see("Second Album");
+    tap("02 - Middle");
+    asked("play 2");
+    see("2 of 3");
+    see("02 - Middle");
+    swipe_back();
+    asked("");
+    key(GADGET_BUTTON_SECONDARY);   /* the left button, one level up */
+    asked("open 0");
+    see("Albums");
+    see("02 - Middle");
+    tap(ICON_PLAY);
+    asked("");
+    see("2 of 3");
+    tap(ICON_NEXT);
+    asked("skip 1");
+    see("Skipped +1");
+    see("3 of 3");
+    swipe_back();
+    swipe_back();
+    asked("open 0");
+    see("Music");
+    see("Skipped +1");
+    tap("Recordings");
+    asked("open 2");
+    see("No songs here");
+    swipe_back();
+    asked("open 0");
+    assert(!s_exited);
+
     card(-1);   /* pulled out */
     see("Try Again");
     s_ready = false;
     tap("Try Again");
     many_songs();
-    see("First 100 songs");
+    see("First 100 of 130");
+    strcpy(s_names, "\n1234\nA Song\n");
+    s_songs = 1;
+    card(-1);
+    s_ready = false;
+    tap("Try Again");
+    card(1);
+    see("First 1 of 1234");
+    card(-1);
+    s_ready = false;
+    tap("Try Again");
+    many_songs();
     for (int i = 0; i < 60; i++) press(240, 440, 240, 60);
     tap("Track 100 with a rather long file n...");
     asked("play 100");
     see("100 of 100");
+    see("Track 100 with a rather long file name");
     for (int i = 0; i < 20; i++) {
         swipe_back();
         tap("Track 100 with a rather long fil...");   /* less room beside its icon */
@@ -252,10 +358,17 @@ static void scene(const char *name)
 {
     if (!strcmp(name, "music-reading")) return;
     if (!strcmp(name, "music-no-card")) { card(-1); return; }
-    if (!strcmp(name, "music-empty")) { card(0); return; }
+    if (!strcmp(name, "music-empty")) { show("", "0\n", 0); card(0); return; }
     if (!strcmp(name, "music-many")) { many_songs(); return; }
     some_songs();
     if (!strcmp(name, "music")) return;
+    if (!strcmp(name, "music-folders") || !strcmp(name, "music-elsewhere")) {
+        if (name[6] == 'e') tap("Another Song"), swipe_back();
+        tap("Albums");
+        if (name[6] == 'f') tap("Second Album");
+        return;
+    }
+    if (!strcmp(name, "music-long")) press(240, 300, 240, 200);
     tap(!strcmp(name, "music-long") ? "A Song With a Very Long Title That Go..." : "Another Song");
     s_music[PROGRESS] = 35;
     if (!strcmp(name, "music-paused")) tap(ICON_PAUSE);

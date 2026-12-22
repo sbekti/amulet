@@ -48,6 +48,7 @@ static inline charm_action_t charm_action(int x, int y, int width, int primary)
 #define CHARM_ICON_CHECK "\xEE\x97\x8A"
 #define CHARM_ICON_CLOSE "\xEE\x97\x8D"
 #define CHARM_ICON_VOLUME "\xEE\x81\x90"
+#define CHARM_ICON_FOLDER "\xEE\x8B\x87"
 
 /* Wear's round icon button: 48 dp, or 60 for the one main action. Set its icon as its label's text. */
 static inline charm_action_t charm_icon_action(int x, int y, int size, int primary)
@@ -223,18 +224,21 @@ static inline int charm_list(const char *title)
     ui_set(header, P_TEXT_FONT, FONT_BODY);
     ui_set(header, P_TEXT_LETTER_SPACE, 1);
     ui_set(header, P_PAD_BOTTOM, charm_px(12));
+    ui_set(header, P_MAX_WIDTH, charm_px(180));
+    ui_set(header, P_MAX_HEIGHT, ui_text_height(FONT_BODY, charm_px(180), "A") + charm_px(12));
+    ui_set(header, P_LONG_MODE, LONG_DOTS);
     ui_set_text(header, P_TEXT, title);
     return list;
 }
 
 typedef struct {
-    int button, pressed, label;
+    int button, pressed, label, height;
 } charm_row_style_t;
 
 /* The rows' look, shared: a hundred rows stay small. */
 static inline charm_row_style_t charm_row_style(void)
 {
-    charm_row_style_t s = {ui_style_create(), ui_style_create(), ui_style_create()};
+    charm_row_style_t s = {ui_style_create(), ui_style_create(), ui_style_create(), charm_px(52)};
     ui_style_set(s.button, P_RADIUS, charm_px(26));
     ui_style_set(s.button, P_BG_COLOR, MUSE_CHARM_SURFACE);
     ui_style_set(s.button, P_PAD_ALL, 0);
@@ -242,6 +246,16 @@ static inline charm_row_style_t charm_row_style(void)
     ui_style_set(s.label, P_TEXT_FONT, FONT_BODY);
     ui_style_set(s.label, P_TEXT_COLOR, MUSE_CHARM_ON_SURFACE);
     ui_style_set(s.label, P_TEXT_LETTER_SPACE, 1);
+    return s;
+}
+
+/* Lower rows, for long lists: 44 dp to see and 48 to touch, the gap between them too. Their list's P_PAD_ROW is 0. */
+static inline charm_row_style_t charm_compact_row_style(void)
+{
+    charm_row_style_t s = charm_row_style();
+    s.height = charm_px(48);
+    ui_style_set(s.button, P_BORDER_WIDTH, charm_px(2));
+    ui_style_set(s.button, P_BORDER_COLOR, MUSE_CHARM_BACKGROUND);
     return s;
 }
 
@@ -257,7 +271,7 @@ static inline charm_action_t charm_row(int list, charm_row_style_t style, const 
 {
     charm_action_t row = {ui_create(W_BUTTON, list), 0};
     ui_set(row.button, P_WIDTH, charm_px(180));
-    ui_set(row.button, P_HEIGHT, charm_px(52));
+    ui_set(row.button, P_HEIGHT, style.height);
     ui_set(row.button, P_SCROLLABLE, 0);
     ui_set(row.button, P_EVENT_BUBBLE, 1);
     ui_style_add(row.button, style.button, PART_MAIN);
@@ -269,6 +283,18 @@ static inline charm_action_t charm_row(int list, charm_row_style_t style, const 
     charm_row_indent(row, 14);
     ui_set_text(row.label, P_TEXT, text);
     return row;
+}
+
+/* An icon at a row's start, and its text after it. */
+static inline int charm_row_icon(charm_action_t row, const char *glyph)
+{
+    int icon = ui_create(W_LABEL, row.button);
+    ui_set(icon, P_TEXT_FONT, FONT_ICON);
+    ui_set(icon, P_TEXT_COLOR, MUSE_CHARM_PRIMARY);
+    ui_align(icon, ALIGN_LEFT_MID, charm_px(14), 0);
+    ui_set_text(icon, P_TEXT, glyph);
+    charm_row_indent(row, 44);
+    return icon;
 }
 
 /* Material 3's slider, thin: a bar to drag from 0 to max, with a gap around its handle. */

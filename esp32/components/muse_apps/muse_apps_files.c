@@ -345,13 +345,13 @@ int32_t gadget_file_read(wasm_exec_env_t env, const char *path, int32_t offset, 
         return GADGET_ERR_ARG;
     }
 #if CONFIG_MUSE_MUSIC
-    /* The music device's songs: devices can only give numbers. */
-    if (path && !strcmp(path, "/music") && offset == 0 && muse_apps_device_allowed("music")) {
+    /* The music device's names: devices can only give numbers. */
+    if (path && !strncmp(path, "/music", 6) && offset == 0 && muse_apps_device_allowed("music")) {
         int32_t op = muse_apps_op_begin(env, buf, buf_size);
         if (op >= 0) {
             size_t len = 0;
-            char *names = muse_music_names(&len);
-            muse_apps_op_finish(op, (int32_t)(len < buf_size ? len : buf_size), names, len);
+            char *text = muse_music_text(path + 6, &len);
+            muse_apps_op_finish(op, (int32_t)(len < buf_size ? len : buf_size), text, len);
         }
         return op;
     }
