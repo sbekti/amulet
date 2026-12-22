@@ -1,6 +1,7 @@
 #include "muse_music.h"
 
 #include <stdatomic.h>
+#include <stdio.h>
 #include <string.h>
 #include <strings.h>
 
@@ -53,6 +54,7 @@ typedef struct {
     size_t ring_at, ring_len;
     char *names;
     size_t names_len;
+    char title[96];             /* the song's in `file` */
 } player_t;
 
 static StaticSemaphore_t s_lock_memory;
@@ -141,6 +143,13 @@ static void unmount(player_t *p)
 
 /* ---- The songs ---- */
 
+/* A file's name as the screen's fonts have it, without ".mp3". */
+static void title_of(const char *name, char *out, size_t cap)
+{
+    snprintf(out, cap, "%.*s", (int)strlen(name) - 4, name);
+    muse_text_to_ascii(out, cap);
+}
+
 /* The next MP3 in the folder, into p->info. False at the end, or if the card can't be read. */
 static bool next_song(player_t *p)
 {
@@ -174,12 +183,9 @@ static int read_songs(player_t *p)
         char *at = (char *)(sorted + SONGS_MAX);
         f_rewinddir(&p->dir);
         while (n < count && n < SONGS_MAX && next_song(p)) {
-            size_t chars = strlen(p->info.fname) - 4;
             sorted[n] = at;
             *at++ = (char)n++;   /* its place, then its name */
-            memcpy(at, p->info.fname, chars);
-            at[chars] = '\0';
-            muse_text_to_ascii(at, chars + 1);   /* what the screen's fonts have */
+            title_of(p->info.fname, at, strlen(p->info.fname) - 3);
             at += strlen(at) + 1;
         }
         qsort(sorted, n, sizeof(*sorted), by_name);
@@ -220,6 +226,9 @@ static bool open_song(player_t *p, int song)
     f_closedir(&p->dir);
     if (!found || f_open(&p->file, p->info.fname, FA_READ) != FR_OK) return false;
     p->start = tag_bytes(&p->file);
+    lock();
+    title_of(p->info.fname, p->title, sizeof(p->title));
+    unlock();
     return true;
 }
 
@@ -381,6 +390,16 @@ static void music_task(void *arg)
 /* ---- For the voice task and the app ---- */
 
 bool muse_music_playing(void) { return s.playing; }
+
+bool muse_music_song(char *title, size_t cap)
+{
+    if (!s.playing) return false;
+    lock();
+    bool playing = s_player && s.playing;
+    if (playing) strlcpy(title, s_player->title, cap);
+    unlock();
+    return playing;
+}
 
 int muse_music_read(int16_t *pcm, size_t frames)
 {

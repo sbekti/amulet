@@ -1,6 +1,7 @@
 /* Deterministic device services for the 480 px Settings layout tests. */
 #include "muse_home.h"
 #include "muse_keep.h"
+#include "muse_music.h"
 #include "muse_quick_ui.h"
 #include "muse_ui_query.h"
 
@@ -104,8 +105,10 @@ static const char *opened = "";
 bool muse_app_view_home(const char *app) { opened = app ? app : ""; return went_to_apps = true; }
 static muse_keep_t kept = {.app="pomodoro", .name="Pomodoro", .text="Focus done", .kind=MUSE_KEEP_COUNTDOWN};
 static int kept_ms = 753001;
-bool muse_keep_first(muse_keep_t *out) { *out = kept; return true; }
+bool muse_keep_first(muse_keep_t *out) { *out = kept; return kept.kind != MUSE_KEEP_NONE; }
 int32_t muse_keep_ms(const muse_keep_t *k) { (void)k; return kept_ms; }
+static const char *song;
+bool muse_music_song(char *title, size_t cap) { if (song) snprintf(title, cap, "%s", song); return song; }
 bool muse_clock_local(struct tm *out) { *out = (struct tm){.tm_hour=9,.tm_min=41}; return true; }
 bool muse_clock_24h(void) { return true; }
 bool muse_clock_automatic(void) { return true; }
@@ -225,6 +228,9 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
     } else if (!strncmp(scenario, "home-", 5)) {
         if (!strcmp(scenario, "home-stopwatch")) { kept.kind = MUSE_KEEP_STOPWATCH; kept_ms = 3723999; }
         else if (!strcmp(scenario, "home-over")) kept_ms = 0;
+        else if (!strcmp(scenario, "home-music")) { kept.kind = MUSE_KEEP_NONE; song = "Morning Light"; }
+        else if (!strcmp(scenario, "home-music-long")) { kept.kind = MUSE_KEEP_NONE; song = "A Song With a Very Long Title"; }
+        else if (!strcmp(scenario, "home-music-timer")) song = "Morning Light";
         else assert(!strcmp(scenario, "home-countdown"));
         muse_home_geom_t g;
         muse_home_geom(480, 480, false, 0, &g);
@@ -281,7 +287,7 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
     }
     if (!strcmp(scenario, "home-countdown")) {
         lv_obj_t *root = lv_obj_get_child(lv_screen_active(), -2);   /* under the hold region */
-        lv_obj_t *button = lv_obj_get_child(root, -1);
+        lv_obj_t *button = lv_obj_get_child(lv_obj_get_child(root, -1), 0);
         lv_obj_send_event(button, LV_EVENT_SHORT_CLICKED, NULL);
         assert(!strcmp(opened, "pomodoro") && !lv_obj_has_flag(button, LV_OBJ_FLAG_HIDDEN));
         muse_home_set_locked(true);

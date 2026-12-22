@@ -22,10 +22,9 @@ def test_music_goes_on_at_home(board):
     board.ui(name="home.volume").wait_gone()   # by itself
     board.swipe("home")
     until(lambda: board.ask(">page?", r"@page (\S+)").group(1) == "face", 5, "the face")
-    board.swipe("up")
-    board.ui(text="Music").scroll_into_view().tap()
-    board.ui(text=PAUSE).wait()   # still playing
+    board.ui(name="home.music").tap()   # still playing
     board.ui(text=PAUSE).tap()
     board.ui(text=PLAY).wait()
     board.swipe("home")
     until(lambda: board.ask(">page?", r"@page (\S+)").group(1) == "face", 5, "the face")
+    board.ui(name="home.music").wait_gone()

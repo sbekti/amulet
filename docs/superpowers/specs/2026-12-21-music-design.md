@@ -41,6 +41,8 @@ The App Store publishes the app as it does any folder in `apps/`.
 - **Seek bar:** Material 3's slider, with a gap around its handle. Drag it, or tap anywhere on it, and the song jumps on
   letting go. Its touch area is taller than the bar looks, and a drag along it never counts as the swipe back.
 - **Volume** opens the charm's own volume card, the one Speaker opens on Home. It closes 3 s after the last touch.
+- **Home** shows the playing song in the pill a running timer uses, and a tap there opens Music. A long name scrolls while
+  Home is in view. Beside a timer there is only room for the note icon. The pill goes when the music pauses or stops.
 - **Moving around:** Music opens on the player if a song is playing or paused, otherwise on Songs. Swipe right goes from
   Player to Songs, then to Apps. The list opens at the current song.
 
@@ -70,7 +72,7 @@ pauses while Muse listens, speaks or is in a call, and while a timer rings, then
 other sounds.
 
 **Left out:** folders, tags, artwork, elapsed and total time, shuffle, repeat, other formats, a dim always-on player, resuming after a
-restart, and formatting cards. There is also no music icon on Home: to pause, open Apps, then Music.
+restart, and formatting cards.
 
 ## Design
 
@@ -106,8 +108,8 @@ restart, and formatting cards. There is also no music icon on Home: to pause, op
 **App: new `apps/music/music.c`**
 
 - The manifest requires `music` and has the `description` the App Store needs.
-- `sdk/charm.h` gains a list, its rows, a seek bar and icon names, for any later app to reuse.
-- `muse_font_charm_icons_480.c` gains one icon, `skip_previous`.
+- `sdk/charm.h` gains a list, its rows (a button with its text, like the charm's own, and room for an icon), a seek bar and icon names, for any later app to reuse.
+- `muse_font_charm_icons_480.c` gains two icons, `skip_previous` and `music_note`.
 
 **Settings: `sdkconfig.amulet`** turns on `CONFIG_MUSE_MUSIC`, UTF-8 file names, and turns off ESP-IDF's SDIO support. Accented letters show as
 plain ones, as elsewhere on the charm. Scripts its font lacks show as boxes.
@@ -131,7 +133,7 @@ plain ones, as elsewhere on the charm. Scripts its font lacks show as boxes.
 |---|---:|---|
 | Internal RAM while the card is in use | about 2 KB | One 512-byte transfer at a time, stack in PSRAM, bus released afterwards |
 | Song names | about 3 KB | Held only while Music is open |
-| The open app | about 100 to 130 KB | One screen exists at a time. Each song is one widget with shared styles, not a button plus a label. Pomodoro peaks at 108 KB, mostly fixed cost |
+| The open app | about 100 to 130 KB | One screen exists at a time. Each song is a button and a label with shared styles. Pomodoro peaks at 108 KB, mostly fixed cost |
 
 **Code.** Code also takes PSRAM on this charm, in 64 KB pages, so the card is read with ESP-IDF's SPI driver and FatFs
 directly. Its SDMMC driver and file layer would add about 27 KB, and SDIO support 4 KB.

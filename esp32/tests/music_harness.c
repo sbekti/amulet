@@ -329,7 +329,8 @@ int main(int argc, char **argv)
     /* No card, then one put in and the device opened again. */
     open_app();
     CHECK(now().songs == NO_CARD && now().song == 0);
-    CHECK(call(PLAY, 1) < 0 && !muse_music_playing());
+    char title[96];
+    CHECK(call(PLAY, 1) < 0 && !muse_music_playing() && !muse_music_song(title, sizeof(title)));
     close_app();
     s_inserted = true;
     open_app();
@@ -405,6 +406,7 @@ int main(int argc, char **argv)
     listen(MUSE_AUDIO_RATE / 2, 0);
     size_t unused;
     CHECK(!muse_music_names(&unused));
+    CHECK(muse_music_song(title, sizeof(title)) && !strcmp(title, "Apple"));
     open_app();   /* back while it plays */
     CHECK(now().playing && now().song == 1 && now().songs == 4);
     check_names("Apple\nbanana\nCafe del Mar, a rather long name\ndamaged\n");

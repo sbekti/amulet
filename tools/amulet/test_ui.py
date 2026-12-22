@@ -21,6 +21,7 @@ SCENES = {
     "battery-saver": "Battery Saver", "alert": "Turn Off Saver", "plugged": "42", "plugged-full": "Fully charged", "quick": "Quick Settings", "quick-usb": "Quick Settings",
     "charging": "Maximum Current",
     "home-countdown": "12:34", "home-stopwatch": "1:02:03", "home-over": "Focus done",
+    "home-music": "Morning Light", "home-music-long": "A Song With a Very Long Title", "home-music-timer": "12:34",
 }
 APPS_SCENES = {
     "apps": "App Store", "store": "Update available", "store-offline": "Wi-Fi Settings",

@@ -18,7 +18,8 @@ static const char *titles[MAX_SONGS];
 static int count;
 
 static charm_row_style_t row_style;
-static int list, rows[MAX_SONGS], marked, mark;
+static int list, marked, mark;
+static charm_action_t rows[MAX_SONGS];
 static int title, place, bar;
 static charm_action_t retry, previous, play, next, volume;
 
@@ -66,16 +67,16 @@ static void mark_song(void)
     int song = value(SONG);
     if (song == marked) return;
     if (marked) {
-        ui_set(rows[marked - 1], P_BG_COLOR, MUSE_CHARM_SURFACE);
-        charm_row_indent(rows[marked - 1], titles[marked - 1], 14);
+        ui_set(rows[marked - 1].button, P_BG_COLOR, MUSE_CHARM_SURFACE);
+        charm_row_indent(rows[marked - 1], 14);
     }
     marked = song >= 1 && song <= count ? song : 0;
     ui_set(mark, P_HIDDEN, !marked);
     if (!marked) return;
-    ui_set(rows[marked - 1], P_BG_COLOR, MUSE_CHARM_PRIMARY_CONTAINER);
-    charm_row_indent(rows[marked - 1], titles[marked - 1], 40);
-    ui_set_parent(mark, rows[marked - 1]);
-    ui_align(mark, ALIGN_LEFT_MID, charm_px(-30), 0);
+    ui_set(rows[marked - 1].button, P_BG_COLOR, MUSE_CHARM_PRIMARY_CONTAINER);
+    charm_row_indent(rows[marked - 1], 44);
+    ui_set_parent(mark, rows[marked - 1].button);
+    ui_align(mark, ALIGN_LEFT_MID, charm_px(14), 0);
 }
 
 static void update(void)
@@ -134,6 +135,7 @@ static void show_list(void)
         int note = ui_create(W_LABEL, list);
         ui_set(note, P_TEXT_FONT, FONT_BODY);
         ui_set(note, P_TEXT_COLOR, MUSE_CHARM_ON_SURFACE_VARIANT);
+        ui_set(note, P_TEXT_LETTER_SPACE, 1);
         ui_set(note, P_PAD_BOTTOM, charm_px(8));
         ui_set_text(note, P_TEXT, "First 100 songs");
     }
@@ -145,8 +147,8 @@ static void show_list(void)
     ui_set_text(mark, P_TEXT, CHARM_ICON_PLAY);
     update();
     if (marked) {   /* in view, and the one after it */
-        ui_scroll_to_view(rows[marked < count ? marked : marked - 1], 0);
-        ui_scroll_to_view(rows[marked - 1], 0);
+        ui_scroll_to_view(rows[marked < count ? marked : marked - 1].button, 0);
+        ui_scroll_to_view(rows[marked - 1].button, 0);
     }
 }
 
@@ -224,7 +226,7 @@ static void tapped(int button)
         open_card();
     } else if (screen == LIST) {
         int song = 0;
-        while (song < count && rows[song] != button) song++;
+        while (song < count && rows[song].button != button) song++;
         if (song == count) return;
         if (song + 1 != value(SONG)) command_to(PLAY, (float)(song + 1));
         dev_read(music, &now, sizeof now);

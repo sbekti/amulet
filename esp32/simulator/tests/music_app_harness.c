@@ -76,6 +76,15 @@ static void asked(const char *what)
     }
     s_asked[0] = '\0';
 }
+static lv_obj_t *label_of(lv_obj_t *in, const char *text)
+{
+    if (lv_obj_check_type(in, &lv_label_class) && !strcmp(lv_label_get_text(in), text)) return in;
+    for (uint32_t i = 0; i < lv_obj_get_child_count(in); i++) {
+        lv_obj_t *o = label_of(lv_obj_get_child(in, i), text);
+        if (o) return o;
+    }
+    return NULL;
+}
 static void swipe_back(void) { press(120, 440, 360, 440); }
 #define ICON_PLAY "\xEE\x80\xB7"
 #define ICON_PAUSE "\xEE\x80\xB4"
@@ -181,6 +190,22 @@ static void flow(void)
     see("Morning Light");
     see("Night Drive");
 
+    /* The icon stays with its text as a drag along the row scrolls the list, also beside a name that doesn't fit. */
+    press(240, 120, 240, 420);
+    tap("A Song With a Very Long Title That Go...");
+    asked("play 3");
+    swipe_back();
+    lv_obj_t *icon = label_of(s_root, ICON_PLAY), *row = lv_obj_get_parent(icon);
+    int top = row->coords.y1;
+    int in_row_x = icon->coords.x1 - row->coords.x1, in_row_y = icon->coords.y1 - top;
+    s_finger = (lv_point_t){ 380, row->coords.y1 + 50 };
+    s_down = true;
+    for (int i = 0; i < 12; i++, s_finger.y -= 5) run(20);
+    assert(row->coords.y1 < top);
+    assert(icon->coords.x1 - row->coords.x1 == in_row_x && icon->coords.y1 - row->coords.y1 == in_row_y);
+    s_down = false;
+    run(600);
+
     card(-1);   /* pulled out */
     see("Try Again");
     s_ready = false;
@@ -188,15 +213,15 @@ static void flow(void)
     many_songs();
     see("First 100 songs");
     for (int i = 0; i < 60; i++) press(240, 440, 240, 60);
-    tap("Track 100 with a rather long file name");
+    tap("Track 100 with a rather long file n...");
     asked("play 100");
     see("100 of 100");
     for (int i = 0; i < 20; i++) {
         swipe_back();
-        tap("Track 100 with a rather lon...");   /* less room beside its icon */
+        tap("Track 100 with a rather long fil...");   /* less room beside its icon */
     }
     key(GADGET_BUTTON_SECONDARY);
-    see("Track 100 with a rather lon...");
+    see("Track 100 with a rather long fil...");
     swipe_back();
     assert(s_exited);
 }
@@ -209,7 +234,7 @@ static void scene(const char *name)
     if (!strcmp(name, "music-many")) { many_songs(); return; }
     some_songs();
     if (!strcmp(name, "music")) return;
-    tap(!strcmp(name, "music-long") ? "A Song With a Very Long Title That G..." : "Another Song");
+    tap(!strcmp(name, "music-long") ? "A Song With a Very Long Title That Go..." : "Another Song");
     s_music[PROGRESS] = 35;
     if (!strcmp(name, "music-paused")) tap(ICON_PAUSE);
     if (!strcmp(name, "music-current")) swipe_back();

@@ -78,7 +78,7 @@ Lines starting with `>` are commands (`esp32/components/muse/muse_input.c`); a s
 
 Names identify icon-only controls: `quick.wifi`, `quick.bluetooth`, `quick.speaker`, `quick.brightness`,
 `quick.sleep`, `quick.lock`, `quick.saver`, `quick.settings`, `quick.power` (Quick Settings), `home.volume` (the volume card),
-`home.call` (Call; End Call during a call) and `home.timer` (an app's time, under Muse).
+`home.call` (Call; End Call during a call), `home.timer` (an app's time, under Muse) and `home.music` (the song that plays).
 Give a new icon-only control a name with `lv_obj_set_name_static()`.
 
 ## Driving the UI and writing tests

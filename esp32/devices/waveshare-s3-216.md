@@ -115,7 +115,8 @@ icon under BOOT.
   In Pomodoro only completed focus periods count toward the long break, and each phase waits to be started.
 - **Music** (`CONFIG_MUSE_MUSIC`, `apps/music/music.c`): plays the MP3s in a FAT32 card's main folder in mono, on
   other screens and with the screen off too, whenever Muse is idle. The firmware's player (`muse_music.c`) is the apps
-  API's `music` device, and the app is its screens. The card is only read. The player takes about 53 KB of PSRAM, and
+  API's `music` device, and the app is its screens. Home shows the playing song, and a tap there
+  opens Music. The card is only read. The player takes about 53 KB of PSRAM, and
   only while the app is open or a song plays.
 - Replies from Muse are text and show as captions; there is no spoken output
   yet (see `../README.md`, "Replies from Muse are text").

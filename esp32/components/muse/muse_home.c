@@ -74,6 +74,7 @@
 #include "muse_app_view.h"
 #include "muse_charm_ui.h"
 #include "muse_keep.h"
+#include "muse_music.h"
 #include "muse_status_bar.h"
 #endif
 
@@ -116,6 +117,7 @@ static bool s_idle;             /* the burn-in guard's idle look (muse_home_set_
 static lv_obj_t *s_lock;        /* the lock glyph in the page dots' place */
 #if CONFIG_MUSE_CHARM_UI
 static lv_obj_t *s_keep;        /* an app's time (muse_keep.h) */
+static lv_obj_t *s_music;       /* the song that plays, beside it */
 #endif
 
 static struct {
@@ -998,6 +1000,12 @@ static void on_keep(lv_event_t *e)
         muse_app_view_home(k.app);
     }
 }
+
+static void on_music(lv_event_t *e)
+{
+    (void)e;
+    muse_app_view_home("music");
+}
 #endif
 
 void muse_home_build(lv_obj_t *face, const muse_home_geom_t *g)
@@ -1166,11 +1174,24 @@ void muse_home_build(lv_obj_t *face, const muse_home_geom_t *g)
     lv_obj_align(s_lock, LV_ALIGN_CENTER, 0, (int)lround(g->dot_cy - box / 2.0 + g->dot_d / 2.0 - s_h / 2.0));
     lv_obj_add_flag(s_lock, LV_OBJ_FLAG_HIDDEN);
 #if CONFIG_MUSE_CHARM_UI
-    s_keep = muse_charm_compact_button(s_root, MUSE_CHARM_ICON_TIMER, "");
+    lv_obj_t *running = lv_obj_create(s_root);   /* what goes on in apps, side by side */
+    lv_obj_remove_style_all(running);
+    lv_obj_set_size(running, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_set_style_pad_column(running, muse_charm_px(4), 0);
+    lv_obj_set_flex_flow(running, LV_FLEX_FLOW_ROW);
+    lv_obj_remove_flag(running, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(running, LV_OBJ_FLAG_OVERFLOW_VISIBLE);   /* its buttons take taps from around them */
+    lv_obj_align(running, LV_ALIGN_BOTTOM_MID, 0, -muse_charm_px(6));
+    s_keep = muse_charm_compact_button(running, MUSE_CHARM_ICON_TIMER, "");
     lv_obj_add_flag(s_keep, LV_OBJ_FLAG_HIDDEN);
     lv_obj_add_event_cb(s_keep, on_keep, LV_EVENT_SHORT_CLICKED, NULL);
+    s_music = muse_charm_compact_button(running, MUSE_CHARM_ICON_MUSIC, "");
+    lv_obj_add_flag(s_music, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_set_style_max_width(lv_obj_get_child(s_music, -1), muse_charm_px(120), 0);
+    lv_obj_add_event_cb(s_music, on_music, LV_EVENT_SHORT_CLICKED, NULL);
 #if LV_USE_OBJ_NAME
     lv_obj_set_name_static(s_keep, "home.timer");
+    lv_obj_set_name_static(s_music, "home.music");
 #endif
 #endif
     bench_build(g, (int)lround(g->dot_cy + g->dot_d / 2.0 - box));
@@ -1384,6 +1405,29 @@ static void show_keep(void)
     }
     set_label(lv_obj_get_child(s_keep, -1), text);
 }
+
+/* After show_keep(): beside an app's time there's room for its icon only. */
+static void show_music(bool on_show)
+{
+    char title[96];
+    bool show = !s_locked && !s_idle && muse_music_song(title, sizeof(title));
+    lv_obj_set_flag(s_music, LV_OBJ_FLAG_HIDDEN, !show);
+    if (!show) {
+        return;
+    }
+    lv_obj_t *label = lv_obj_get_child(s_music, -1);
+    set_label(label, title);
+    bool icon_only = !lv_obj_has_flag(s_keep, LV_OBJ_FLAG_HIDDEN);
+    if (icon_only != lv_obj_has_flag(label, LV_OBJ_FLAG_HIDDEN)) {
+        lv_obj_set_flag(label, LV_OBJ_FLAG_HIDDEN, icon_only);
+        lv_obj_set_style_pad_hor(s_music, muse_charm_px(icon_only ? (MUSE_CHARM_COMPACT_H - MUSE_CHARM_ICON) / 2 : 12), 0);
+    }
+    /* A long name scrolls, but not under an app or Settings, where it would still be drawn. */
+    lv_label_long_mode_t mode = on_show ? LV_LABEL_LONG_MODE_SCROLL_CIRCULAR : LV_LABEL_LONG_MODE_CLIP;
+    if (lv_label_get_long_mode(label) != mode) {
+        lv_label_set_long_mode(label, mode);
+    }
+}
 #endif
 
 void muse_home_tick(const muse_home_state_t *st)
@@ -1493,6 +1537,7 @@ void muse_home_tick(const muse_home_state_t *st)
 
 #if CONFIG_MUSE_CHARM_UI
     show_keep();
+    show_music(st->on_show);
 #endif
 
     if (s_spk) {

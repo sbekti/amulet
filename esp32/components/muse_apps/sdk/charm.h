@@ -199,8 +199,7 @@ static inline int charm_button_up(int type, int a, int b)
     return up;
 }
 
-/* Wear's list under its title: a scrolling column of full-width rows, each one label with the look of a button.
- * One widget a row and shared styles: a hundred rows stay small. */
+/* Wear's list under its title: a scrolling column of full-width rows. */
 static inline int charm_list(const char *title)
 {
     int list = ui_create(W_OBJ, UI_ROOT);
@@ -210,7 +209,7 @@ static inline int charm_list(const char *title)
     ui_set(list, P_BG_OPA, 0);
     ui_set(list, P_RADIUS, 0);
     ui_set(list, P_PAD_ALL, 0);
-    ui_set(list, P_PAD_TOP, charm_px(28));
+    ui_set(list, P_PAD_TOP, charm_px(29));
     ui_set(list, P_PAD_BOTTOM, charm_px(60));
     ui_set(list, P_PAD_ROW, charm_px(4));
     ui_set(list, P_LAYOUT, LAYOUT_FLEX);
@@ -222,62 +221,54 @@ static inline int charm_list(const char *title)
     ui_on(list, UI_CLICKED);   /* its rows' taps, by the row's handle */
     int header = ui_create(W_LABEL, list);
     ui_set(header, P_TEXT_FONT, FONT_BODY);
-    ui_set(header, P_PAD_BOTTOM, charm_px(8));
+    ui_set(header, P_TEXT_LETTER_SPACE, 1);
+    ui_set(header, P_PAD_BOTTOM, charm_px(12));
     ui_set_text(header, P_TEXT, title);
     return list;
 }
 
 typedef struct {
-    int row, two_lines, pressed;
+    int button, pressed, label;
 } charm_row_style_t;
 
-/* Above and below a row's text: one or two lines of it, centred. */
-static inline int charm_row_pad(const char *text, int left)
-{
-    int width = charm_px(180 - 14 - left);
-    int height = ui_text_height(FONT_BODY, width, text), most = ui_text_height(FONT_BODY, width, "A\nA");
-    return (charm_px(52) - (height < most ? height : most)) / 2;
-}
-
+/* The rows' look, shared: a hundred rows stay small. */
 static inline charm_row_style_t charm_row_style(void)
 {
     charm_row_style_t s = {ui_style_create(), ui_style_create(), ui_style_create()};
-    ui_style_set(s.row, P_RADIUS, charm_px(26));
-    ui_style_set(s.row, P_BG_COLOR, MUSE_CHARM_SURFACE);
-    ui_style_set(s.row, P_BG_OPA, 255);
-    ui_style_set(s.row, P_TEXT_COLOR, MUSE_CHARM_ON_SURFACE);
-    ui_style_set(s.row, P_TEXT_FONT, FONT_BODY);
-    ui_style_set(s.row, P_PAD_LEFT, charm_px(14));
-    ui_style_set(s.row, P_PAD_RIGHT, charm_px(14));
-    ui_style_set(s.row, P_PAD_TOP, charm_row_pad("A", 14));
-    ui_style_set(s.row, P_PAD_BOTTOM, charm_row_pad("A", 14));
-    ui_style_set(s.two_lines, P_PAD_TOP, charm_row_pad("A\nA", 14));
-    ui_style_set(s.two_lines, P_PAD_BOTTOM, charm_row_pad("A\nA", 14));
+    ui_style_set(s.button, P_RADIUS, charm_px(26));
+    ui_style_set(s.button, P_BG_COLOR, MUSE_CHARM_SURFACE);
+    ui_style_set(s.button, P_PAD_ALL, 0);
     ui_style_set(s.pressed, P_BG_COLOR, MUSE_CHARM_SURFACE_HIGH);
+    ui_style_set(s.label, P_TEXT_FONT, FONT_BODY);
+    ui_style_set(s.label, P_TEXT_COLOR, MUSE_CHARM_ON_SURFACE);
+    ui_style_set(s.label, P_TEXT_LETTER_SPACE, 1);
     return s;
 }
 
-static inline int charm_row(int list, charm_row_style_t style, const char *text)
+/* Puts a row's text `left` dp in: 14, or 44 after an icon at 14. */
+static inline void charm_row_indent(charm_action_t row, int left)
 {
-    int row = ui_create(W_LABEL, list);
-    ui_set(row, P_WIDTH, charm_px(180));
-    ui_set(row, P_HEIGHT, charm_px(52));
-    ui_style_add(row, style.row, PART_MAIN);
-    if (charm_row_pad(text, 14) < charm_row_pad("A", 14)) ui_style_add(row, style.two_lines, PART_MAIN);
-    ui_style_add(row, style.pressed, STATE_PRESSED);
-    ui_set(row, P_LONG_MODE, LONG_DOTS);
-    ui_set(row, P_CLICKABLE, 1);
-    ui_set(row, P_EVENT_BUBBLE, 1);
-    ui_set_text(row, P_TEXT, text);
-    return row;
+    ui_set(row.label, P_WIDTH, charm_px(180 - 14 - left));
+    ui_align(row.label, ALIGN_LEFT_MID, charm_px(left), 0);
 }
 
-/* Moves a row's text to `left` (14 at first), for an icon before it. */
-static inline void charm_row_indent(int row, const char *text, int left)
+/* Wear's button with its text in up to two lines. */
+static inline charm_action_t charm_row(int list, charm_row_style_t style, const char *text)
 {
-    ui_set(row, P_PAD_LEFT, charm_px(left));
-    ui_set(row, P_PAD_TOP, charm_row_pad(text, left));
-    ui_set(row, P_PAD_BOTTOM, charm_row_pad(text, left));
+    charm_action_t row = {ui_create(W_BUTTON, list), 0};
+    ui_set(row.button, P_WIDTH, charm_px(180));
+    ui_set(row.button, P_HEIGHT, charm_px(52));
+    ui_set(row.button, P_SCROLLABLE, 0);
+    ui_set(row.button, P_EVENT_BUBBLE, 1);
+    ui_style_add(row.button, style.button, PART_MAIN);
+    ui_style_add(row.button, style.pressed, STATE_PRESSED);
+    row.label = ui_create(W_LABEL, row.button);
+    ui_style_add(row.label, style.label, PART_MAIN);
+    ui_set(row.label, P_MAX_HEIGHT, ui_text_height(FONT_BODY, charm_px(180), "A\nA"));
+    ui_set(row.label, P_LONG_MODE, LONG_DOTS);
+    charm_row_indent(row, 14);
+    ui_set_text(row.label, P_TEXT, text);
+    return row;
 }
 
 /* Material 3's slider, thin: a bar to drag from 0 to max, with a gap around its handle. */
