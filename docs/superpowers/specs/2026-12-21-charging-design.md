@@ -3,7 +3,7 @@
 Settings > Battery on the Waveshare ESP32-S3-Touch-AMOLED-2.16 charm gains a charging current, a charging status,
 Battery Protection and Battery Saver. The firmware has never configured the charger: it runs at the AXP2101's power-on
 default, which the [datasheet](https://whycan.com/files/members/7106/AXP2101_Datasheet_V1.4.pdf) gives as 300 mA,
-stopping at 125 mA.
+stopping at 125 mA. The first charm tested read 200 mA and 125 mA.
 
 ## Goals
 
