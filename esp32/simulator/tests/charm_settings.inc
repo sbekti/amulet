@@ -127,7 +127,11 @@ void muse_clock_set_sync_from(muse_clock_sync_t from) { (void)from; abort(); }
 static muse_tailnet_status_t tailnet = { .status = "Off" };
 void muse_tailnet_status(muse_tailnet_status_t *out) { *out = tailnet; }
 void muse_tailnet_enable(bool enabled) { tailnet.enabled = enabled; }
-void muse_tailnet_login_url(char url[256]) { strcpy(url, "https://example.com/simulator"); }
+void muse_tailnet_login_url(char url[256])
+{
+    if (tailnet.needs_login) snprintf(url, 256, "https://example.com/simulator/%u", tailnet.login_generation);
+    else url[0] = 0;
+}
 void muse_tailnet_forget(void) { tailnet = (muse_tailnet_status_t){ .status = "Off" }; }
 #endif
 
@@ -298,6 +302,17 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
         }
     }
 #if CONFIG_MUSE_CHARM_TAILNET
+    if (!strcmp(scenario, "login")) {
+        tailnet.needs_login = false;
+        tailnet.status = "Waiting for Wi-Fi";
+        tick_tailnet();
+        assert(!lv_obj_is_visible(s_login_code) && muse_settings_private_screen());
+        tailnet.login_generation++;
+        tailnet.needs_login = true;
+        tick_tailnet();
+        assert(lv_obj_is_visible(s_login_code) && muse_settings_private_screen());
+        assert(!strcmp(lv_label_get_text(s_login_note), "Scan with your phone"));
+    }
     if (!strcmp(scenario, "tailnet")) {
         assert(!tailnet.enabled);
         lv_obj_add_state(s_tailnet_switch, LV_STATE_CHECKED);
