@@ -1,0 +1,64 @@
+# Activity Monitor: design
+
+A screen on the Waveshare ESP32-S3-Touch-AMOLED-2.16 charm that shows how busy the processor is and how much memory is
+left. Until now that needed a computer and `amulet mem`.
+
+## Goals
+
+- Show CPU, RAM and PSRAM at a glance, with details below.
+- Look and behave like the charm's other screens.
+- Cost almost nothing while closed. Flash and RAM are reserved for Tailscale.
+
+## Non-goals
+
+Background apps, stopping apps, CPU per task, graphs, storage, and battery details, which are in Settings > Battery.
+
+The charm runs one app at a time, so a list of running apps would always be empty here. The screen names the last app
+used instead, with the most memory it took.
+
+## Approaches
+
+| Approach | Trade-off |
+|---|---|
+| **A page in the firmware, opened from the Apps menu (chosen)** | Reuses the Settings pages' list, rows, swipes, refresh and idle close. Takes a little firmware on every charm. |
+| An installable WebAssembly app | No page code in the firmware, but it needs a new device to read from, and counts its own memory in the readings. |
+| Its own screen beside the launcher | Repeats navigation, refresh and idle close. |
+
+[Tactility](https://github.com/TactilityProject/Tactility), an ESP32 OS, shows "free of total" for internal and external
+memory. [macOS Activity Monitor](https://support.apple.com/guide/activity-monitor/view-information-about-processes-actmntr1001/mac)
+shows CPU and memory for each process.
+
+## Screen
+
+**Activity** in the Apps menu, after the installed apps, opens it. The full name doesn't fit beside that menu's icon.
+
+Three meters, each a name, a value and Software Update's progress bar, then rows as in About.
+
+| Item | Shows |
+|---|---|
+| CPU | Share of both cores' time spent busy since the last refresh; "-" until there are two readings |
+| RAM, PSRAM | The bar is the share in use. The text is what's free |
+| CPU Cores | The first core's share, then the second's |
+| Lowest Free RAM | The least free since restart |
+| Largest Free Block | The largest single piece of RAM that could be allocated |
+| Last App | Its name and peak memory, or "None since restart" |
+| Uptime | Time since restart |
+
+- It refreshes every 2 seconds, and only while it shows.
+- A nearly full RAM bar is normal on this charm, so it has no warning colour.
+- Swipe back returns to the Apps menu. The 30 s idle close works as in Settings.
+
+## Readings
+
+- **CPU:** ESP-IDF holds a power lock, `rtos0` or `rtos1`, while a core isn't idle, and `CONFIG_PM_PROFILING` counts how
+  long. Release builds already have it for Settings > Battery, whose reader and buffers this uses. FreeRTOS run-time
+  statistics would add to every task's control block and to every task switch.
+- **Memory:** the heaps' free, total and lowest-free counters. The largest free block needs a walk through the heap with
+  its lock held, so it's read for internal RAM only, never for PSRAM.
+- **Last app:** the app runtime hands its title and peak to the app view when an app stops.
+
+## Limits
+
+In all four profiles, release and bench, each with and without Tailscale: at most 3 KB of code, 1.5 KB of constants,
+64 B of static internal RAM and 512 B of static PSRAM. The signed image and the PSRAM pages reserved for code don't grow.
+No new task, timer, library or build option.
