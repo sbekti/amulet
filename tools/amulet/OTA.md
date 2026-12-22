@@ -18,6 +18,13 @@ Bluetooth and the charm's Software Update remain independent.
 Check the running image and both slots before `amulet protect off`. An ordinary update
 overwrites the inactive slot. Keep the lock set while the fallback is inactive.
 
+## Amulet 1.2.0
+
+This release joins WPA2- and WPA3-Enterprise networks that use PEAP-MSCHAPv2, a username and password. The charm shows
+the server's certificate fingerprint, and sends the password only after you choose Trust. Pairing, settings, saved
+networks and installed apps stay. Older versions can't join a saved enterprise network, so keep another one saved
+before going back to them.
+
 ## Amulet 1.1.0
 
 This release adds the App Store, Music, timers that go on after their app closes, and the battery's charging settings with
