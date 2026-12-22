@@ -18,6 +18,12 @@ Bluetooth and the charm's Software Update remain independent.
 Check the running image and both slots before `amulet protect off`. An ordinary update
 overwrites the inactive slot. Keep the lock set while the fallback is inactive.
 
+## Amulet 1.1.0
+
+This release adds the App Store, Music, timers that go on after their app closes, and the battery's charging settings with
+Battery Saver. Music plays MP3s from a FAT32 microSD card of up to 32 GB. Pairing, settings and installed apps stay.
+Timer, Stopwatch, Music and the current Pomodoro need this version. Public builds have no Tailscale and no bench console.
+
 ## Amulet 1.0.0
 
 This release adds signed Wi-Fi updates and button-operated recovery for the Waveshare S3 AMOLED 2.16.
