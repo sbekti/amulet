@@ -31,6 +31,26 @@ def run_fixture(offset=0, current=2000):
 
 
 class PowerTest(unittest.TestCase):
+    @patch.object(power, "control")
+    def test_board_preflight_only_reads_the_charm(self, control):
+        status = dict(version="test", sha="abc", usb=False, battery_pct=50, battery_mv=3700,
+                      asleep=True, trial=False)
+        for changes, measurement, ready in (
+            ({}, {"ready": True, "valid": False}, True),
+            ({}, {"ready": False, "valid": True}, False),
+            ({}, {"valid": True}, False),
+            ({"usb": True, "battery_pct": -1}, {"ready": True}, False),
+            ({"asleep": False}, {"ready": True}, False),
+            ({"trial": True}, {"ready": True}, False),
+        ):
+            with self.subTest(changes=changes, measurement=measurement), patch.object(
+                power, "query", side_effect=[status | changes, measurement]
+            ) as query:
+                result = power.check_board()
+                self.assertIs(result["board_ready"], ready)
+                self.assertEqual([c.args[0] for c in query.call_args_list], [">bench?", ">measure?"])
+        control.assert_not_called()
+
     def test_arm_once_and_read_after_reconnect(self):
         expected = run_fixture()
         replies = [dict(usb=False, battery_pct=45, trial=False, asleep=True, sha="abc"),

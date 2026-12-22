@@ -208,10 +208,11 @@ static void measure(void)
 static void result(void)
 {
     muse_battery_counters_t a = s_run.start, b = s_run.end;
-    muse_bench_printf("@measure {\"id\":\"%s\",\"profile\":\"%s\",\"valid\":%s,\"armed_us\":%lld,"
+    muse_bench_printf("@measure {\"id\":\"%s\",\"profile\":\"%s\",\"valid\":%s,\"ready\":%s,\"armed_us\":%lld,"
                       "\"start_us\":%lld,\"end_us\":%lld,\"wifi_start_us\":%lld,\"wifi_end_us\":%lld,"
                       "\"off_us\":%lld,\"rest_us\":%lld,\"slept_us\":%lld,\"sleeps\":%lu}\n",
-                      s_run.id, profiles[s_run.profile], s_run.valid ? "true" : "false", s_run.armed_us,
+                      s_run.id, profiles[s_run.profile], s_run.valid ? "true" : "false",
+                      idle_on_battery() ? "true" : "false", s_run.armed_us,
                       a.at_us, b.at_us, s_run.wifi_start_us, s_run.wifi_end_us, b.off_us - a.off_us,
                       b.rest_us - a.rest_us, b.slept_us - a.slept_us, (unsigned long)(b.sleeps - a.sleeps));
 }

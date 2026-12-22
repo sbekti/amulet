@@ -77,12 +77,39 @@ def collect(run):
     return run
 
 
+def blockers(status):
+    reasons = []
+    if status["usb"]:
+        reasons.append("USB power detected")
+    if not 0 <= status["battery_pct"] <= 100:
+        reasons.append("Battery reading unavailable")
+    if status["trial"]:
+        reasons.append("Firmware trial unconfirmed")
+    if not status["asleep"]:
+        reasons.append("Screen awake")
+    return reasons
+
+
+def check_board():
+    status = query(">bench?", "bench")
+    measurement = query(">measure?", "measure")
+    reasons = blockers(status)
+    if "ready" not in measurement:
+        reasons.append("Firmware cannot confirm idle and Tailscale state. Check them on the charm.")
+    elif not reasons and measurement["ready"] is not True:
+        reasons.append("Wait for idle with Tailscale off and the charm unlocked")
+    return dict(version=status["version"], sha=status["sha"], usb=status["usb"],
+                battery_pct=status["battery_pct"], battery_mv=status["battery_mv"],
+                asleep=status["asleep"], board_ready=not reasons, blockers=reasons)
+
+
 def measure(args):
     before = control(args)
     check_owner(before)
     status = query(">bench?", "bench")
-    if status["usb"] or status["battery_pct"] < 0 or status["trial"] or not status["asleep"]:
-        raise ValueError("Wait for confirmed firmware, a valid battery reading, no USB and an asleep screen")
+    reasons = blockers(status)
+    if reasons:
+        raise ValueError(", ".join(reasons))
     identity = secrets.token_hex(8)
     label = f"amulet-{args.profile}-{identity}"
     print(f"Arming {label}. Leave the charm untouched.", file=sys.stderr, flush=True)
@@ -134,13 +161,16 @@ def compare(a, b, c):
 def main():
     parser = argparse.ArgumentParser(prog="amulet power", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("check", help="read charm readiness without contacting the PPK2")
     run = sub.add_parser("run")
     run.add_argument("profile", choices=PROFILES)
     run.add_argument("--control-dir", required=True, help="absolute path on the bench host")
     run.add_argument("--seconds", type=int, default=60)
     sub.add_parser("compare").add_argument("files", nargs=3, type=Path, metavar="JSON")
     args = parser.parse_args(sys.argv[3:])
-    if args.command == "compare":
+    if args.command == "check":
+        result = check_board()
+    elif args.command == "compare":
         result = compare(*(json.loads(path.read_text()) for path in args.files))
     else:
         args.host, args.repo = sys.argv[1:3]
@@ -148,6 +178,8 @@ def main():
             parser.error("Use 10..3600 seconds and an absolute control directory")
         result = measure(args)
     print(json.dumps(result, indent=2, allow_nan=False))
+    if args.command == "check" and not result["board_ready"]:
+        sys.exit(1)
 
 
 if __name__ == "__main__":

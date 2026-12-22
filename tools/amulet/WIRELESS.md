@@ -82,6 +82,19 @@ with `amulet ota --release` to return to a release after revoking the pairing.
 
 ## Timed battery measurements
 
+Use `amulet power check` to read the charm over the paired bridge. It never contacts the PPK2
+or arms a measurement. Exit 0 means the board reports it can accept a run now. Exit 1 lists
+blockers, including USB power, an unavailable gauge or older firmware without a readiness flag.
+The last run's `valid` flag describes only that run. The board rechecks conditions at arm time.
+This check cannot verify wiring or supply state.
+
+For battery work use a reachable LAN address with Tailscale off. Allow TCP 4556 from the
+paired computer. Use a DHCP reservation if possible. A change of network or DHCP address
+can require `amulet disconnect` followed by `amulet connect NEW_HOST`. Verify the link with
+`amulet --wifi doctor`. During normal battery idle the charm can disconnect Wi-Fi after
+two minutes in low power. Wake it with the physical button to restore the link. A sleeping
+radio cannot receive a remote wake. Timed runs request a 90-second reconnect window.
+
 Before starting the owner, use `amulet setup` to sync the bench tools. Follow the Amulet battery-header
 procedure above and verify READY. Keep the owner terminal open. The measurement client sends only status
 and timed begin requests to that owner over SSH. It cannot enable or cut power. Use the absolute control

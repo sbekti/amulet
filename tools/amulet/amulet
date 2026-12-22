@@ -32,7 +32,7 @@
 #   amulet --wifi doctor               check the paired bridge and running firmware without USB
 #   amulet tailnet [IP]                check Tailscale peer visibility and path
 #   amulet --wifi console|log|tap|press|key|shot|hil|ota ...   use the wireless bench
-#   amulet power run|compare ...      guarded battery-only measurements
+#   amulet power check|run|compare ...  board readiness and guarded battery-only measurements
 #
 # The container runs as you (user amulet), with the repository at its own path and
 # HOME in ~/.cache/amulet/home (ccache, component cache).
