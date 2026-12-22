@@ -22,7 +22,8 @@ def test_music_goes_on_at_home(board):
         board.swipe("back")
         board.swipe("back")
         pytest.skip("no card with songs")
-    board.ui(text="Music").wait()   # the list: nothing plays yet
+    if board.ui(text=VOLUME).exists():   # the last song's player
+        board.swipe("back")
     for _ in range(4):   # into the first folder until there are songs
         folders, songs = rows(board)
         if songs or not folders:
@@ -30,6 +31,9 @@ def test_music_goes_on_at_home(board):
         board.ui(text=folders[0]).tap()
         until(lambda: rows(board) != (folders, songs), 5, "the folder")
     board.ui(text=songs[0]).tap()
+    board.ui(text=VOLUME).wait()
+    if board.ui(text=PLAY).exists():   # that last song
+        board.ui(text=PLAY).tap()
     board.ui(text=PAUSE).wait()
     board.ui(text=VOLUME).tap()
     board.ui(name="home.volume").wait()

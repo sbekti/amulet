@@ -11,6 +11,7 @@
 #include "driver/spi_master.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
+#include "esp_random.h"
 #include "ff.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/idf_additions.h"
@@ -21,6 +22,7 @@
 #include "muse_music_tag.h"
 #include "muse_text.h"
 #include "muse_ui.h"
+#include "nvs.h"
 #include "sdmmc_cmd.h"
 
 static const char *TAG = "muse_music";
@@ -37,6 +39,7 @@ static const char *TAG = "muse_music";
 
 enum { SD_CMD = 1, SD_CLK = 2, SD_D0 = 3, SD_CS = 41 };
 enum { NO_CARD = -1 };
+enum { REPEAT_OFF, REPEAT_FOLDER, REPEAT_SONG };
 
 typedef struct {
     sdmmc_card_t card;
@@ -56,7 +59,9 @@ typedef struct {
     int16_t pcm[MINIMP3_MAX_SAMPLES_PER_FRAME];
     int last;                   /* sample decoded */
     char folder[PATH_BYTES];    /* the song's, from the main one ("") */
-    uint8_t order[ENTRIES_MAX]; /* its songs by name: each one's place among its entries */
+    uint8_t sorted[ENTRIES_MAX];/* its songs by name: each one's place among its entries */
+    uint8_t order[ENTRIES_MAX]; /* as they play */
+    int silent;                 /* songs in a row that gave no sound */
     char shown[PATH_BYTES];     /* the folder the app looks at */
     uint8_t listed[ENTRIES_MAX];/* its folders by name, then its songs */
     /* Under s_lock from here. */
@@ -84,13 +89,16 @@ static struct {
     bool ended;                 /* the song is all in the ring */
     bool start;                 /* `song` was just chosen */
     int songs;                  /* in the shown folder, or NO_CARD */
-    int song;                   /* from 1, in its own folder; 0 for none */
+    int song;                   /* from 1, as its folder plays; 0 for none */
     int playable;               /* that folder's songs */
     bool here;                  /* that folder is the shown one */
-    bool take;                  /* it becomes the shown one, for `song` */
+    bool shuffle;
+    int repeat;
+    bool save;                  /* the person may be done: keep the place */
     int change;                 /* the folder to show: 1 above, then those in it; 0 for no change */
     float progress;             /* % of the song's time */
     float length;               /* its seconds; 0 before its first sound */
+    float known_length;         /* what `length` is once a kept song opens */
     float seek;                 /* where to go in it, or negative */
 } s;
 
@@ -263,6 +271,34 @@ static int read_folder(player_t *p)
 
 static uint32_t big_endian(const uint8_t *b) { return (uint32_t)b[0] << 24 | b[1] << 16 | b[2] << 8 | b[3]; }
 
+/* Puts the song's folder in the order it plays: by name, or shuffled with that song first. `listed`: the song becomes this
+ * one of the shown folder; 0: it stays. Under s_lock. */
+static void arrange(player_t *p, int listed)
+{
+    uint8_t now = listed ? p->listed[p->folders + listed - 1] : p->order[s.song - 1];
+    int at = 0;
+    if (listed) {
+        strlcpy(p->folder, p->shown, sizeof(p->folder));
+        memcpy(p->sorted, p->listed + p->folders, (size_t)p->songs);
+        s.playable = p->songs;
+        s.here = true;
+    }
+    memcpy(p->order, p->sorted, (size_t)s.playable);
+    while (p->order[at] != now) at++;
+    if (s.shuffle) {
+        p->order[at] = p->order[0];
+        p->order[0] = now;
+        at = 0;
+        for (int i = s.playable - 1; i > 1; i--) {
+            int k = 1 + (int)(esp_random() % (uint32_t)i);
+            uint8_t moved = p->order[i];
+            p->order[i] = p->order[k];
+            p->order[k] = moved;
+        }
+    }
+    s.song = at + 1;
+}
+
 /* The first frame of a file whose bitrate varies holds no sound but a "Xing" header, "Info" if it doesn't vary: flags,
  * then the frames, the bytes and the places the flags name. It follows side information of 9, 17 or 32 bytes. */
 static void read_length(player_t *p)
@@ -286,22 +322,30 @@ static void read_length(player_t *p)
     }
 }
 
-static bool open_song(player_t *p, int song)
+static bool open_song(player_t *p)
 {
     muse_music_tag_t tag;
     char path[sizeof(p->path)];
     f_close(&p->file);
-    if (!find_entry(p, p->folder, p->order[song - 1])) return false;
-    snprintf(path, sizeof(path), "%s/%s", p->folder, p->info.fname);
+    lock();
+    int place = p->order[s.song - 1];
+    strlcpy(path, p->folder, sizeof(path));
+    unlock();
+    if (!find_entry(p, path, place)) return false;
+    size_t len = strlen(path);
+    snprintf(path + len, sizeof(path) - len, "/%s", p->info.fname);
     if (f_open(&p->file, path, FA_READ) != FR_OK) return false;
     muse_music_tag(&p->file, &tag);
     if (!tag.title[0]) title_of(&p->info, tag.title, sizeof(tag.title));
     p->start = tag.sound;
     read_length(p);
     lock();
-    s.length = 0;
-    p->tag = tag;
-    strlcpy(p->path, path, sizeof(p->path));
+    if (!s.start) {   /* the person hasn't chosen another meanwhile */
+        s.length = s.known_length;
+        s.known_length = 0;
+        p->tag = tag;
+        strlcpy(p->path, path, sizeof(p->path));
+    }
     unlock();
     return true;
 }
@@ -366,6 +410,7 @@ static decoded_t decode(player_t *p)
         float bytes = f_size(&p->file) - p->start;
         float length = p->frames ? (float)p->frames * samples / info.hz : bytes / (info.bitrate_kbps * 125);
         lock();
+        p->silent = 0;
         if (!s.start && s.seek < 0) {
             if (!s.length) s.length = length;
             float progress = p->from + p->seconds * 100 / s.length;
@@ -378,6 +423,93 @@ static decoded_t decode(player_t *p)
 
 /* ---- The task ---- */
 
+/* A song has ended, or gave no sound: another one, or false. Under s_lock. */
+static bool go_on(player_t *p)
+{
+    bool last = s.song >= s.playable;
+    int patience = s.repeat == REPEAT_SONG ? 1 : s.playable;   /* no sound at all: no end otherwise */
+    if ((last && s.repeat == REPEAT_OFF) || ++p->silent > patience) return false;
+    if (s.repeat != REPEAT_SONG) s.song = last ? 1 : s.song + 1;
+    return true;
+}
+
+/* ---- The place kept in flash ---- */
+
+#define NVS_NS "muse_music"
+#define NVS_PLACE "place"
+
+typedef struct {
+    float progress, length;
+    uint8_t shuffle, repeat;
+    char path[sizeof(s_player->path)];   /* stored up to its end */
+} place_t;
+
+static void save_place(player_t *p)
+{
+    place_t *place = heap_caps_calloc(2, sizeof(*place), PSRAM), *kept = place + 1;
+    size_t n = sizeof(*kept);
+    nvs_handle_t h;
+    if (!place) return;
+    lock();
+    *place = (place_t){ .progress = s.progress, .length = s.length, .shuffle = s.shuffle, .repeat = (uint8_t)s.repeat };
+    strlcpy(place->path, p->path, sizeof(place->path));
+    unlock();
+    size_t size = offsetof(place_t, path) + strlen(place->path) + 1;
+    if (*place->path && nvs_open(NVS_NS, NVS_READWRITE, &h) == ESP_OK) {   /* without a song the last one stays */
+        if (nvs_get_blob(h, NVS_PLACE, kept, &n) != ESP_OK || n != size || memcmp(kept, place, size)) {
+            nvs_set_blob(h, NVS_PLACE, place, size);
+            nvs_commit(h);
+        }
+        nvs_close(h);
+    }
+    heap_caps_free(place);
+}
+
+/* Shows the kept song's folder with that song paused where it was, or without one the main folder. As read_folder(). */
+static int open_kept(player_t *p)
+{
+    place_t *kept = heap_caps_calloc(1, sizeof(*kept), PSRAM);
+    size_t n = kept ? sizeof(*kept) - 1 : 0;   /* always with an end */
+    int songs = NO_CARD, number = 0;
+    nvs_handle_t h;
+    if (kept && nvs_open(NVS_NS, NVS_READONLY, &h) == ESP_OK) {
+        if (nvs_get_blob(h, NVS_PLACE, kept, &n) != ESP_OK) *kept->path = 0;
+        nvs_close(h);
+    }
+    char *name = kept ? strrchr(kept->path, '/') : NULL;
+    if (name) {
+        *name++ = 0;
+        strlcpy(p->shown, kept->path, sizeof(p->shown));
+        songs = read_folder(p);
+        int place = 0;
+        if (songs != NO_CARD && f_opendir(&p->dir, p->shown) == FR_OK) {
+            while (next_entry(p) && strcmp(p->info.fname, name)) place++;
+            f_closedir(&p->dir);
+            for (int i = 0; i < p->songs; i++) {
+                if (p->listed[p->folders + i] == place) number = i + 1;
+            }
+        }
+    }
+    if (!number) {
+        *p->shown = 0;
+        songs = read_folder(p);
+    }
+    lock();
+    if (kept) {
+        s.shuffle = kept->shuffle;
+        s.repeat = kept->repeat;
+    }
+    if (number) {
+        arrange(p, number);
+        s.start = true;
+        s.seek = s.progress = kept->progress;
+        s.length = s.known_length = kept->length;
+    }
+    unlock();
+    heap_caps_free(kept);
+    return songs;
+}
+
 /* Plays until the app is closed and nothing plays (true), or the card can't be read. */
 static bool play(player_t *p)
 {
@@ -388,46 +520,46 @@ static bool play(player_t *p)
             unlock();
             return true;
         }
-        if (s.take) {
-            strlcpy(p->folder, p->shown, sizeof(p->folder));
-            memcpy(p->order, p->listed + p->folders, (size_t)p->songs);
-        }
-        bool scan = s.scan, over = s.playing && s.ended && !p->ring_len, stop = over && s.song >= s.playable;
-        int change = s.change;
-        s.scan = s.take = false;
+        bool scan = s.scan, over = s.playing && s.ended && !p->ring_len, stop = over && !go_on(p);
+        int change = s.change, song = s.song;
+        s.scan = false;
         s.change = 0;
-        if (over) {   /* the next song, or a stop after the last */
+        if (over) {
             s.ended = opened = false;
             s.progress = 0;
             if (stop) s.playing = false;
-            else s.song++;
         }
         if (!s.open) {
             heap_caps_free(p->names);
             p->names = NULL;
             p->names_len = 0;
         }
-        bool playing = s.playing, ended = s.ended, start = s.start || (playing && !ended && !opened);
-        float seek = s.seek >= 0 ? s.seek : start ? 0 : -1;
-        if (start || opened) s.seek = -1;
-        s.start = false;
-        bool room = p->ring_len + FRAME_ROOM <= RING;
-        int song = s.song;
-        unlock();
-
         if (scan || change) {
+            unlock();
             if (change) change_folder(p, change - 1);
             else if (song) strlcpy(p->shown, p->folder, sizeof(p->shown));
-            int songs = read_folder(p);
+            int songs = song || change ? read_folder(p) : open_kept(p);
             lock();
             s.songs = songs;
             s.here = s.song && !strcmp(p->shown, p->folder);
             s.ready = true;
             unlock();
+            changed();
             if (songs == NO_CARD) return false;
+            continue;
         }
-        if (start) opened = open_song(p, song);
-        if (scan || change || start || stop) changed();
+        bool playing = s.playing, ended = s.ended, start = s.start || (playing && !ended && !opened);
+        float seek = s.seek >= 0 ? s.seek : start ? 0 : -1;
+        if (start || opened) s.seek = -1;
+        if (s.start) p->silent = 0;
+        bool save = s.save;
+        s.start = s.save = false;
+        bool room = p->ring_len + FRAME_ROOM <= RING;
+        unlock();
+
+        if (start) opened = open_song(p);
+        if (save) save_place(p);
+        if (start || stop) changed();
         if (stop) continue;   /* perhaps the app has closed: nothing is left to do */
         if (seek >= 0 && opened) opened = seek_song(p, seek);
         if (!playing || ended || !room) {
@@ -453,10 +585,11 @@ static void music_task(void *arg)
         s_player = p;
         unlock();
         bool mounted = p && mount(p), done = mounted && play(p);
+        if (done) save_place(p);
         lock();
         s_player = NULL;
         s.song = s.change = 0;
-        s.start = s.here = s.take = false;
+        s.start = s.here = s.save = false;
         s.progress = 0;
         if (!done) {
             s.songs = NO_CARD;
@@ -593,7 +726,16 @@ int muse_music_cover(uint16_t *px)
     return size;
 }
 
-enum { PLAY, PAUSE, SEEK, VOLUME, OPEN, SKIP };
+enum { PLAY, PAUSE, SEEK, VOLUME, OPEN, SKIP, SHUFFLE, REPEAT };
+
+/* The song's number in the shown folder's list, or 0. Under s_lock. */
+static int here(void)
+{
+    int i = 0;
+    if (!s.here) return 0;
+    while (i < s_player->songs && s_player->listed[s_player->folders + i] != s_player->order[s.song - 1]) i++;
+    return i < s_player->songs ? i + 1 : 0;
+}
 
 static int device_read(const capability_t *dev, float *values)
 {
@@ -604,9 +746,11 @@ static int device_read(const capability_t *dev, float *values)
     values[2] = (float)(s.song && s.songs != NO_CARD ? s.playable : s.songs);
     values[3] = s.progress;
     values[4] = s.length;
-    values[5] = s.here ? (float)s.song : 0;
+    values[5] = (float)here();
+    values[6] = s.shuffle;
+    values[7] = (float)s.repeat;
     unlock();
-    return ready ? 6 : -1;
+    return ready ? 8 : -1;
 }
 
 static int device_start(const capability_t *dev, int rate)
@@ -626,16 +770,17 @@ static void device_stop(const capability_t *dev)
 {
     lock();
     s.open = s.scan = false;
+    s.save = true;
     if (s_task) xTaskNotifyGive(s_task);
     unlock();
 }
 
-static void choose(int song)
+/* s.song was just chosen. */
+static void start_song(void)
 {
-    s.song = song;
     s.start = true;
     s.seek = -1;
-    s.progress = s.length = 0;
+    s.progress = s.length = s.known_length = 0;
     s.ended = false;
     s_player->ring_len = 0;
     s_player->path[0] = 0;
@@ -651,15 +796,25 @@ static int device_call(const capability_t *dev, int action, const float *params,
     lock();
     bool ok = s_player && s.ready;
     if (action == PLAY && (ok = ok && value >= 1 && value <= s_player->songs)) {
-        if (!s.here || (int)value != s.song) {
-            choose((int)value);
-            s.take = s.here = true;
-            s.playable = s_player->songs;
+        if ((int)value != here()) {
+            arrange(s_player, (int)value);
+            start_song();
         }
         s.playing = true;
-    } else if (action == SKIP && (ok = ok && s.song && s.song + value >= 1 && s.song + value <= s.playable)) {
-        if ((int)value) choose(s.song + (int)value);
-        s.playing = true;
+    } else if (action == SKIP) {
+        int song = s.song + (int)value;
+        if (s.repeat == REPEAT_FOLDER) song = song < 1 ? s.playable : song > s.playable ? 1 : song;
+        ok = ok && s.song && song >= 1 && song <= s.playable;
+        if (ok && (int)value) {
+            s.song = song;
+            start_song();
+        }
+        s.playing |= ok;
+    } else if (action == SHUFFLE && ok) {
+        s.shuffle = value > 0;
+        if (s.song) arrange(s_player, 0);
+    } else if (action == REPEAT) {
+        s.repeat = (int)value;
     } else if (action == OPEN && (ok = ok && value >= 0 && value <= s_player->folders)) {
         s.change = (int)value + 1;
         s.ready = false;
@@ -669,6 +824,7 @@ static int device_call(const capability_t *dev, int action, const float *params,
         s_player->ring_len = 0;
     } else if (action == PAUSE) {
         s.playing = false;
+        s.save = true;
     }
     if (ok) xTaskNotifyGive(s_task);
     unlock();
@@ -678,11 +834,13 @@ static int device_call(const capability_t *dev, int action, const float *params,
 
 static const capability_field_t FIELDS[] = {
     { "playing", "", 0, 1 },
-    { "song", "", 0, ENTRIES_MAX }, /* its place in its folder; 0: none chosen */
+    { "song", "", 0, ENTRIES_MAX }, /* its place in its folder, as that plays; 0: none chosen */
     { "songs", "", 0, 0 },          /* in its folder, or the shown one while none is; -1 without a card */
     { "progress", "%", 0, 100 },
     { "length", "s", 0, 0 },        /* 0 before the song's first sound */
-    { "here", "", 0, ENTRIES_MAX }, /* `song`, while its folder is the shown one */
+    { "here", "", 0, ENTRIES_MAX }, /* the song's number in the shown folder; 0: it isn't there */
+    { "shuffle", "", 0, 1 },
+    { "repeat", "", 0, 2 },         /* 1: the folder, 2: the song */
 };
 static const capability_field_t FOLDER = { "folder", "", 0, ENTRIES_MAX }, SONGS_ON = { "songs", "", -1, 1 };
 static const capability_action_t ACTIONS[] = {
@@ -692,6 +850,8 @@ static const capability_action_t ACTIONS[] = {
     [VOLUME] = { "volume", "Shows the gadget's volume control.", NULL, 0, false },
     [OPEN] = { "open", "Shows one of the shown folder's folders, or the one above (0). The song goes on.", &FOLDER, 1, false },
     [SKIP] = { "skip", "Plays the next (1) or the previous (-1) song of the song's folder, or goes on with it (0).", &SONGS_ON, 1, false },
+    [SHUFFLE] = { "shuffle", "Mixes the song's folder, or puts it back in order. The song goes on.", &FIELDS[6], 1, false },
+    [REPEAT] = { "repeat", "Repeats nothing (0), the folder (1) or the song (2).", &FIELDS[7], 1, false },
 };
 static const char *const EVENTS[] = { "changed" };
 static const capability_t s_device = {

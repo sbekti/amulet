@@ -10,8 +10,8 @@ void on_event(int32_t type, int32_t a, int32_t b);
 /* ---- The music device ---- */
 
 typedef struct { int32_t t_ms, count; float v[8]; } reading_t;
-enum { PLAYING, SONG, SONGS, PROGRESS, LENGTH, HERE };
-static float s_music[6] = { [LENGTH] = 225 };
+enum { PLAYING, SONG, SONGS, PROGRESS, LENGTH, HERE, SHUFFLED, REPEATED };
+static float s_music[8] = { [LENGTH] = 225 };
 static bool s_ready, s_open;
 static char s_names[8192];
 static int s_songs;        /* in the shown folder */
@@ -32,10 +32,10 @@ int32_t dev_read(int32_t dev, void *out, int32_t size)
 {
     assert(dev == 1 && size >= (int32_t)sizeof(reading_t));
     if (!s_ready) return GADGET_ERR_NOT_FOUND;
-    reading_t r = { .count = 6 };
+    reading_t r = { .count = 8 };
     memcpy(r.v, s_music, sizeof(s_music));
     memcpy(out, &r, sizeof(r));
-    return 6;
+    return 8;
 }
 /* The shown folder. */
 static void show(const char *in, const char *lines, int songs)
@@ -69,9 +69,9 @@ static void name_song(int song)
 
 int32_t dev_call(int32_t dev, int32_t action, const void *params, int32_t len, const char *text)
 {
-    static const char *const NAMES[] = { "play", "pause", "seek", "volume", "open", "skip" };
+    static const char *const NAMES[] = { "play", "pause", "seek", "volume", "open", "skip", "shuffle", "repeat" };
     float value = 0;
-    assert(dev == 1 && action >= 0 && action < 6 && !*text);
+    assert(dev == 1 && action >= 0 && action < 8 && !*text);
     assert(len == (action == 1 || action == 3 ? 0 : (int32_t)sizeof(value)));   /* as the firmware checks it */
     if (len) memcpy(&value, params, sizeof(value));
     snprintf(s_asked, sizeof(s_asked), "%s %.0f", NAMES[action], value);
@@ -86,14 +86,17 @@ int32_t dev_call(int32_t dev, int32_t action, const void *params, int32_t len, c
     }
     if (action == 4) open_folder((int)value);
     if (action == 5) {
-        assert(s_music[SONG] && s_music[SONG] + value >= 1 && s_music[SONG] + value <= s_music[SONGS]);
         s_music[PLAYING] = 1;
         s_music[SONG] += value;
+        if (s_music[REPEATED] == 1) s_music[SONG] = s_music[SONG] < 1 ? s_music[SONGS] : s_music[SONG] > s_music[SONGS] ? 1 : s_music[SONG];
+        assert(s_music[SONG] >= 1 && s_music[SONG] <= s_music[SONGS]);
         if (s_music[HERE]) s_music[HERE] = s_music[SONG], name_song((int)s_music[SONG]);
         else if (value) snprintf(s_song, sizeof(s_song), "Skipped %+.0f", value);
     }
     if (action == 1) s_music[PLAYING] = 0;
     if (action == 2) s_music[PROGRESS] = value;
+    if (action == 6) s_music[SHUFFLED] = value, s_music[SONG] = value ? 1 : s_music[HERE];
+    if (action == 7) s_music[REPEATED] = value;
     if (action != 3) changed();
     return 0;
 }
@@ -107,9 +110,11 @@ static void art(int x, int y, int *r, int *g, int *b)
     if (y > 150 + (x * 7 % 90) / 6) *r = 40, *g = 30 + y / 8, *b = 90;
     if (s_cover == WHITE) *r = *g = *b = 255;
 }
+static int s_covers;
 int32_t ui_image_load(int32_t obj, const char *path)
 {
     assert(!strcmp(path, "/music/cover"));
+    s_covers++;
     if (s_cover) {
         static const uint8_t PATTERN[4][4] = { { 0, 8, 2, 10 }, { 12, 4, 14, 6 }, { 3, 11, 1, 9 }, { 15, 7, 13, 5 } };
         image_t *img = image_new(240, 240, false);
@@ -171,6 +176,8 @@ static void swipe_back(void) { press(120, 440, 360, 440); }
 #define ICON_NEXT "\xEE\x81\x84"
 #define ICON_PREVIOUS "\xEE\x81\x85"
 #define ICON_VOLUME "\xEE\x81\x90"
+#define ICON_SHUFFLE "\xEE\x81\x83"
+#define ICON_REPEAT "\xEE\x81\x80"
 enum { SEEK_Y = 166, SEEK_X0 = 60, SEEK_X1 = 420 };
 
 static void card(int songs)
@@ -286,6 +293,35 @@ static void flow(void)
     tap(ICON_PREVIOUS);
     asked("skip -1");
     see("1 of 6");
+
+    tap(ICON_REPEAT);
+    asked("repeat 1");
+    tap(ICON_PREVIOUS);   /* around */
+    asked("skip -1");
+    see("6 of 6");
+    tap(ICON_NEXT);
+    asked("skip 1");
+    see("1 of 6");
+    tap(ICON_REPEAT);
+    asked("repeat 2");
+    tap(ICON_PREVIOUS);
+    asked("");
+    tap(ICON_REPEAT);
+    asked("repeat 0");
+    tap(ICON_NEXT);
+    asked("skip 1");
+    see("2 of 6");
+    int covers = s_covers;
+    tap(ICON_SHUFFLE);
+    asked("shuffle 1");
+    see("1 of 6");
+    see("Cafe del Mar");
+    tap(ICON_SHUFFLE);
+    asked("shuffle 0");
+    see("2 of 6");
+    assert(s_covers == covers);   /* the same song */
+    tap(ICON_PREVIOUS);
+    asked("skip -1");
 
     tap(ICON_VOLUME);
     asked("volume 0");
@@ -405,6 +441,7 @@ static void scene(const char *name)
     if (!strcmp(name, "music-many")) { many_songs(); return; }
     some_songs();
     if (!strcmp(name, "music")) return;
+    if (!strcmp(name, "music-shuffled")) s_music[SHUFFLED] = 1, s_music[REPEATED] = 2;
     if (!strcmp(name, "music-cover") || !strcmp(name, "music-cover-white")) {
         s_cover = name[11] ? WHITE : SUNSET;
         s_artist = "The Example Orchestra and Friends";

@@ -163,6 +163,35 @@ uint32_t ulTaskNotifyTake(int clear, TickType_t wait)
     return 0;
 }
 
+uint32_t esp_random(void) { return (uint32_t)random(); }
+
+/* The one value kept in flash. */
+static char s_kept[1024];
+static size_t s_kept_n;
+static atomic_int s_writes;
+esp_err_t nvs_open(const char *name, int mode, nvs_handle_t *h)
+{
+    CHECK(!strcmp(name, "muse_music"));
+    *h = 1;
+    return mode == NVS_READWRITE || s_kept_n ? ESP_OK : ESP_FAIL;
+}
+esp_err_t nvs_get_blob(nvs_handle_t h, const char *key, void *out, size_t *n)
+{
+    CHECK(h == 1 && !strcmp(key, "place"));
+    if (!s_kept_n || s_kept_n > *n) return ESP_FAIL;
+    memcpy(out, s_kept, *n = s_kept_n);
+    return ESP_OK;
+}
+esp_err_t nvs_set_blob(nvs_handle_t h, const char *key, const void *in, size_t n)
+{
+    CHECK(h == 1 && !strcmp(key, "place") && n <= sizeof(s_kept));
+    memcpy(s_kept, in, s_kept_n = n);
+    s_writes++;
+    return ESP_OK;
+}
+esp_err_t nvs_commit(nvs_handle_t h) { return ESP_OK; }
+void nvs_close(nvs_handle_t h) {}
+
 static const capability_t *s_dev;
 bool capabilities_registry_register(const capability_t *dev) { s_dev = dev; return true; }
 void capabilities_registry_event(const capability_t *dev, int event) { CHECK(dev == s_dev && !event); s_events++; }
@@ -173,19 +202,19 @@ bool muse_ui_ringing(void) { return s_ringing; }
 
 /* ---- The app and the voice task ---- */
 
-typedef struct { float playing, song, songs, progress, length, here; } reading_t;
+typedef struct { float playing, song, songs, progress, length, here, shuffle, repeat; } reading_t;
 #define now() now_at(__LINE__)
 static reading_t now_at(int line)
 {
     float v[CAPABILITY_FIELDS];
-    for (int tries = 0; s_dev->read(s_dev, v) != 6; tries++) {
+    for (int tries = 0; s_dev->read(s_dev, v) != 8; tries++) {
         if (tries == 5000) {
             fprintf(stderr, "line %d: no reading\n", line);
             exit(1);
         }
         usleep(1000);
     }
-    return (reading_t){ v[0], v[1], v[2], v[3], v[4], v[5] };
+    return (reading_t){ v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7] };
 }
 static int call(int action, float value) { return s_dev->call(s_dev, action, &value, 1, ""); }
 static void open_app(void) { CHECK(s_dev->start(s_dev, 0) == 0); }
@@ -505,6 +534,7 @@ static void test_tags(const uint8_t *mp3, size_t len, const char *folder)
     /* Songs change and the app closes while a cover is read: it gives up, and nothing is left. */
     for (int i = 0; i < 40; i++) {
         pthread_t reader;
+        s_kept_n = 0;
         open_app();
         now();
         CHECK(call(OPEN, 1) == 0);
@@ -519,6 +549,143 @@ static void test_tags(const uint8_t *mp3, size_t len, const char *folder)
         pthread_join(reader, NULL);
         wait_gone();
     }
+}
+
+/* ---- Shuffle, repeat and resume ---- */
+
+/* The titles of the songs from the one that plays on, each cut short, until the music stops or `most` have begun. */
+static int play_through(char heard[][8], int most)
+{
+    int n = 0;
+    while (muse_music_playing() && n < most) {
+        char title[96];
+        int song = (int)now().song;
+        listen(MUSE_AUDIO_CHUNK, song);
+        CHECK(muse_music_song(title, sizeof(title)));
+        snprintf(heard[n++], 8, "%.7s", title);
+        CHECK(call(SEEK, 100) == 0);
+        for (int tries = 0; muse_music_playing() && now().progress > 50; tries++) {
+            int16_t rest[MUSE_AUDIO_CHUNK];
+            CHECK(tries < 5000);
+            muse_music_read(rest, MUSE_AUDIO_CHUNK);
+            usleep(500);
+        }
+    }
+    return n;
+}
+
+static void restart(void)   /* the charm, with the app closed */
+{
+    close_app();
+    if (muse_music_playing()) CHECK(call(PAUSE, 0) == 0);
+    wait_gone();
+}
+
+static void test_order(const uint8_t *mp3, size_t len, double length)
+{
+    enum { SONGS = 8 };
+    char heard[3 * SONGS][8], title[96];
+    static uint8_t junk[1000];
+    write_card(true);
+    CHECK(f_mkdir("a") == FR_OK && f_mkdir("quiet") == FR_OK);
+    add("0.mp3", mp3, len, "", 0);
+    for (int i = 1; i <= SONGS; i++) {
+        char name[] = "a/0.mp3";
+        name[2] += i;
+        add(name, mp3, len, "", 0);
+    }
+    add("quiet/1.mp3", junk, sizeof(junk), "", 0);
+    add("quiet/2.mp3", junk, sizeof(junk), "", 0);
+    card_written();
+    s_kept_n = 0;
+
+    /* Shuffled: the song goes on, and each of the others follows once. In order again: it goes on from there. */
+    open_app();
+    now();
+    CHECK(call(OPEN, 1) == 0 && now().songs == SONGS && call(PLAY, 3) == 0);
+    listen(4 * MUSE_AUDIO_CHUNK, 0);
+    float before = now().progress;
+    CHECK(call(SHUFFLE, 1) == 0 && now().shuffle && now().song == 1 && now().here == 3 && now().progress >= before);
+    bool mixed = false;
+    unsigned seen = 0;
+    CHECK(play_through(heard, 3 * SONGS) == SONGS && !strcmp(heard[0], "3") && now().song == SONGS);
+    for (int i = 0; i < SONGS; i++) {
+        seen |= 1u << (heard[i][0] - '0');
+        mixed |= i && heard[i][0] < heard[i - 1][0] && heard[i][0] != '1';
+    }
+    CHECK(seen == 0x1fe && mixed);
+    CHECK(call(PLAY, 5) == 0 && now().song == 1 && now().here == 5);
+    CHECK(call(SHUFFLE, 0) == 0 && now().song == 5 && now().here == 5);
+    CHECK(play_through(heard, 3 * SONGS) == 4 && !strcmp(heard[1], "6") && !strcmp(heard[3], "8"));
+
+    /* The folder repeats, by itself and with the buttons. */
+    CHECK(call(PLAY, 7) == 0 && call(SKIP, 1) == 0 && call(SKIP, 1) < 0);
+    CHECK(call(REPEAT, REPEAT_FOLDER) == 0 && now().repeat == REPEAT_FOLDER);
+    CHECK(play_through(heard, 3) == 3 && !strcmp(heard[0], "8") && !strcmp(heard[1], "1") && !strcmp(heard[2], "2"));
+    CHECK(call(PLAY, 1) == 0 && call(SKIP, -1) == 0 && now().song == SONGS && call(SKIP, 1) == 0 && now().song == 1);
+
+    /* The song repeats, whole, until the person goes on. */
+    CHECK(call(REPEAT, REPEAT_SONG) == 0);
+    s_heard_n = 0;
+    CHECK(call(PLAY, 2) == 0);
+    listen((size_t)(2.5 * length), 0);
+    CHECK(now().song == 2 && now().progress > 30 && now().progress < 70 && call(SKIP, 1) == 0 && now().song == 3);
+
+    /* Nothing that plays: both end by themselves. */
+    CHECK(call(OPEN, 0) == 0);
+    now();
+    CHECK(call(OPEN, 2) == 0 && now().songs == SONGS && now().here == 0 && call(PLAY, 1) == 0);
+    listen(SIZE_MAX / 4, 0);
+    CHECK(!muse_music_playing() && now().song == 1 && call(REPEAT, REPEAT_FOLDER) == 0 && call(PLAY, 2) == 0);
+    listen(SIZE_MAX / 4, 0);
+    CHECK(!muse_music_playing());
+
+    /* A restart: the same song, paused where it was, with its folder, time, order and repeat. */
+    CHECK(call(OPEN, 0) == 0);
+    now();
+    CHECK(call(OPEN, 1) == 0);
+    now();
+    CHECK(call(PLAY, 6) == 0 && call(SHUFFLE, 1) == 0 && call(SEEK, 40) == 0);
+    listen(4 * MUSE_AUDIO_CHUNK, 0);
+    CHECK(call(PAUSE, 0) == 0);
+    reading_t was = now();
+    restart();
+    int writes = s_writes;
+    s.shuffle = false;
+    s.repeat = REPEAT_OFF;
+    open_app();
+    reading_t is = now();
+    CHECK(!is.playing && is.song == 1 && is.here == 6 && is.songs == SONGS && is.shuffle && is.repeat == REPEAT_FOLDER);
+    CHECK(near(is.progress, was.progress, 1) && near(is.length, was.length, 0.01) && is.length > 0);
+    check_text("/song", "6\n\n");
+    restart();
+    CHECK(s_writes == writes);   /* nothing changed */
+    open_app();
+    s_heard_n = 0;
+    CHECK(now().song == 1 && call(REPEAT, REPEAT_OFF) == 0 && call(SKIP, 0) == 0);
+    listen(MUSE_AUDIO_CHUNK, 0);
+    CHECK(muse_music_song(title, sizeof(title)) && !strcmp(title, "6") && near(now().progress, was.progress, 25));
+    int playing_writes = s_writes;
+    listen((size_t)length, 0);
+    CHECK(s_writes == playing_writes);   /* none while it plays */
+
+    /* Left at once after a choice, or never opened: the last place stays. */
+    restart();
+    size_t kept = s_kept_n;
+    open_app();
+    close_app();
+    wait_gone();
+    CHECK(s_kept_n == kept);
+
+    /* Another card: its main folder. */
+    write_card(true);
+    add("z.mp3", mp3, len, "", 0);
+    card_written();
+    open_app();
+    CHECK(now().song == 0 && now().songs == 1);
+    check_text("/folder", "\n1\nz\n");
+    restart();
+    CHECK(s_kept_n == kept);
 }
 
 /* A folder with a very long name: four fit in a path, a fifth doesn't. */
@@ -582,7 +749,7 @@ static void test_folders(const uint8_t *mp3, size_t len, double length)
     check_text("/song", "a song\n\n");
     CHECK(now().songs == 1);
 
-    /* Opened again: at the song's folder while there is one, else at the main one. */
+    /* Opened again: at the song's folder, also once everything had closed. */
     CHECK(call(OPEN, 2) == 0 && now().songs == 1 && call(OPEN, 1) == 0 && now().here == 0 && call(PLAY, 2) == 0);
     listen(MUSE_AUDIO_RATE / 2, 0);
     CHECK(call(OPEN, 0) == 0);
@@ -595,7 +762,9 @@ static void test_folders(const uint8_t *mp3, size_t len, double length)
     close_app();
     wait_gone();
     open_app();
-    CHECK(now().song == 0 && now().songs == 1);
+    CHECK(!now().playing && now().here == 2 && call(OPEN, 0) == 0 && now().here == 0);
+    CHECK(call(OPEN, 0) == 0);
+    now();
 
     /* As deep as a path goes, and up again. */
     CHECK(call(OPEN, 1) == 0);
@@ -752,6 +921,7 @@ int main(int argc, char **argv)
 
     /* The card pulled out mid-song, with the app open and closed. */
     for (int closed = 0; closed < 2; closed++) {
+        s_kept_n = 0;
         open_app();
         CHECK(now().songs == 4 && now().song == 0);
         CHECK(call(PLAY, 1) == 0);
@@ -826,6 +996,7 @@ int main(int argc, char **argv)
 
     test_folders(mp3, len, length);
     test_tags(mp3, len, argv[2]);
+    test_order(mp3, len, length);
 
     write_card(true);
     card_written();

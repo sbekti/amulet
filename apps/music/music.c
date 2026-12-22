@@ -5,8 +5,9 @@ GADGET_MANIFEST("{\"api\":\"1.9\",\"name\":\"music\",\"title\":\"Music\",\"icon\
                 "\"description\":\"Play MP3s from your microSD card.\",\"requires\":[\"music\"]}");
 
 /* The music device's readings and actions, in the order it describes them. */
-enum { PLAYING, SONG, SONGS, PROGRESS, LENGTH, HERE, READINGS };
-enum { PLAY, PAUSE, SEEK, SHOW_VOLUME, OPEN, SKIP };
+enum { PLAYING, SONG, SONGS, PROGRESS, LENGTH, HERE, SHUFFLED, REPEATED, READINGS };
+enum { PLAY, PAUSE, SEEK, SHOW_VOLUME, OPEN, SKIP, SHUFFLE, REPEAT };
+enum { REPEAT_OFF, REPEAT_FOLDER, REPEAT_SONG };
 enum { MESSAGE, LIST, PLAYER };
 enum { FOLDER = 1, NAME = 2 };   /* what to read */
 enum { MAX_ROWS = 100, MAX_OBJECTS = 240, NAMES = 32768, STEPS = 1000, TICK = 1, TWICE_MS = 400 };
@@ -33,7 +34,8 @@ static charm_seek_t seek;
 static struct time_label {
     int label, shown;
 } elapsed, total;
-static charm_action_t retry, previous, play, next, volume;
+static charm_action_t retry, previous, play, next, shuffle, volume, repeat;
+static int one;   /* in the repeat icon */
 
 static int value(int reading) { return (int)now.v[reading]; }
 
@@ -148,20 +150,27 @@ static void update(void)
     if (screen == LIST) {
         mark_song();
     } else if (screen == PLAYER) {
-        static int shown, shown_playing;
-        int number = value(SONG), songs = value(SONGS);
+        static int shown, shown_playing, shown_shuffled, shown_repeated;
+        int number = value(SONG), songs = value(SONGS), shuffled = value(SHUFFLED), repeated = value(REPEATED);
         if (!title) {
             title = text(FONT_BODY, -88, MUSE_CHARM_ON_SURFACE);
             ui_set(title, P_LONG_MODE, LONG_SCROLL_CIRCULAR);
             shown = 0;
-            shown_playing = -1;
+            shown_playing = shown_shuffled = shown_repeated = -1;
         }
-        if (number != shown) {
+        if (number != shown || shuffled != shown_shuffled || repeated != shown_repeated) {
+            int around = repeated == REPEAT_FOLDER;
             show_song();
-            enable(previous, number > 1);
-            enable(next, number < songs);
-            ui_image_load(cover, "/music/cover");   /* the one before's stays until then */
+            enable(previous, number > 1 || around);
+            enable(next, number < songs || around);
+            charm_toggle(shuffle, shuffled);
+            charm_toggle(repeat, repeated);
+            ui_set(one, P_HIDDEN, repeated != REPEAT_SONG);
+            /* Shuffling only moves the song. The cover before stays until the new one is read. */
+            if (number != shown && (!shown || shuffled == shown_shuffled)) ui_image_load(cover, "/music/cover");
             shown = number;
+            shown_shuffled = shuffled;
+            shown_repeated = repeated;
         }
         if (value(PLAYING) != shown_playing) {
             shown_playing = value(PLAYING);
@@ -244,6 +253,18 @@ static void show_list(void)
     }
 }
 
+/* A part of the "1" that makes the repeat icon Material's repeat_one, in 480ths of the screen. The font has no room for both. */
+static int stroke(int parent, int x, int y, int width, int height)
+{
+    int o = ui_create(W_OBJ, parent);
+    ui_set(o, P_WIDTH, charm_px(width) / 2);
+    ui_set(o, P_HEIGHT, charm_px(height) / 2);
+    ui_set(o, P_BG_COLOR, MUSE_CHARM_PRIMARY);
+    ui_set(o, P_CLICKABLE, 0);
+    ui_align(o, ALIGN_CENTER, charm_px(x) / 2, charm_px(y) / 2);
+    return o;
+}
+
 static void show_player(void)
 {
     clear(PLAYER);
@@ -262,7 +283,13 @@ static void show_player(void)
     previous = icon(CHARM_ICON_PREVIOUS, -68, 18, 48, 0);
     play = icon(CHARM_ICON_PLAY, 0, 18, 72, 1);
     next = icon(CHARM_ICON_SKIP, 68, 18, 48, 0);
+    shuffle = icon(CHARM_ICON_SHUFFLE, -68, 86, 48, 0);
     volume = icon(CHARM_ICON_VOLUME, 0, 86, 48, 0);
+    repeat = icon(CHARM_ICON_REPEAT, 68, 86, 48, 0);
+    one = stroke(repeat.button, -1, 0, 6, 12);
+    ui_set(one, P_BG_OPA, 0);
+    stroke(one, 2, 0, 3, 12);
+    stroke(one, -1, -3, 3, 2);
     update();
 }
 
@@ -366,7 +393,7 @@ static void right_button(void)
 {
     static uint32_t pressed;
     uint32_t at = sys_millis();
-    if (at - pressed < TWICE_MS && value(SONG) && value(SONG) < value(SONGS)) {
+    if (at - pressed < TWICE_MS && value(SONG) && (value(SONG) < value(SONGS) || value(REPEATED) == REPEAT_FOLDER)) {
         pressed = 0;
         command_to(SKIP, 1);
         return;
@@ -423,6 +450,8 @@ static void tapped(int button)
         else if (button == previous.button) command_to(SKIP, -1);
         else if (button == next.button) command_to(SKIP, 1);
         else if (button == volume.button) command(SHOW_VOLUME);
+        else if (button == shuffle.button) command_to(SHUFFLE, (float)!value(SHUFFLED));
+        else if (button == repeat.button) command_to(REPEAT, (float)((value(REPEATED) + 1) % 3));
     }
 }
 

@@ -31,7 +31,7 @@ The App Store publishes the app as it does any folder in `apps/`.
  ( 📁 First Album  )     ━━━━━━●─────────
  ( 📁 Second Album )     1:18        3:45
  ( Loose Song      )     ( ⏮ )  ( ⏸ )  ( ⏭ )
-                               ( 🔊 )
+                         ( 🔀 )  ( 🔊 )  ( 🔁 )
 ```
 
 - **Folder** is a scrolling list under the folder's name: its folders by name, each with a folder icon, then its songs. It opens on the card's
@@ -52,15 +52,21 @@ The App Store publishes the app as it does any folder in `apps/`.
   The time played is under its left end and the song's length under its right, as in Media3 and most players. During a
   drag the left one shows where the finger is.
 - **Volume** opens the charm's own volume card, the one Speaker opens on Home. It closes 3 s after the last touch.
+- **Shuffle** plays the song's folder in a new order with that song first, so each of the others follows once. Off puts the folder back in
+  order, from that song on.
+- **Repeat** goes from off to the folder to the song (a "1" in the icon). With the folder, Previous and Next go around its ends. Both buttons
+  have a circle while they're on.
+- **Resume:** Music opens on the last song, paused where it was, with its shuffle and repeat, also after a restart. If the card no longer
+  has it, Music opens on the main folder.
 - **Home** shows the playing song in the pill a running timer uses, and a tap there opens Music. A long name scrolls while
   Home is in view. Beside a timer there is only room for the note icon. The pill goes when the music pauses or stops.
-- **Moving around:** Music opens on the player if a song is playing or paused, otherwise on Songs. Swipe right, or
+- **Moving around:** Music opens on the player if there is a song, otherwise on the main folder. Swipe right, or
   the left button, goes from Player to the folder, then up a folder at a time, then to Apps. The list opens at the current song, or
   at the folder just left.
 
 | Wear OS guidance | Here |
 |---|---|
-| [Up to five player buttons](https://developer.android.com/design/ui/wear/guides/patterns/media), in a [header, middle and footer](https://developer.android.com/design/ui/wear/guides/m2-5/surfaces/media-apps) | Four: Previous, Play/Pause, Next, Volume |
+| [Up to five player buttons](https://developer.android.com/design/ui/wear/guides/patterns/media), in a [header, middle and footer](https://developer.android.com/design/ui/wear/guides/m2-5/surfaces/media-apps) | Six: Previous, Play/Pause, Next, and a footer of three, the most it takes on screens over 225 dp: Shuffle, Volume, Repeat |
 | [Play/Pause 72 dp on screens over 225 dp; footer targets at least 48 dp](https://developer.android.com/design/ui/wear/guides/m2-5/surfaces/media-apps) | The charm counts as 240 dp, so 72 and 48 |
 | [A volume button opens a volume screen; long titles scroll](https://developer.android.com/design/ui/wear/guides/m2-5/surfaces/media-apps) | The charm's volume card; titles scroll |
 | [Progress frames the play button](https://developer.android.com/design/ui/gallery/media/jetcaster) | A straight bar instead, because a ring around a button is hard to drag accurately |
@@ -81,12 +87,11 @@ screens. Those follow the charm's own screens.
 | A song is damaged, or isn't an MP3 | It is skipped after 128 KB without sound | none |
 | Over 100 folders and songs in a folder | "First 100 of 130" under the header | none |
 
-**Behaviour:** songs follow on by themselves and stop after the last one of their folder. Browsing never stops a song. Previous and Next are disabled at the ends. Music
+**Behaviour:** songs follow on by themselves and stop after the last one of their folder, unless it repeats. A folder or song without any sound isn't repeated. Browsing never stops a song. Previous and Next are disabled at the ends. Music
 pauses while Muse listens, speaks or is in a call, and while a timer rings, then continues. Tap Sound is silent over music. Speaker off and Flip to Mute silence it, as they do
 other sounds.
 
-**Left out:** shuffle, repeat, other formats, a dim always-on player, resuming after a
-restart, and formatting cards.
+**Left out:** other formats, a dim always-on player, and formatting cards.
 
 ## Design
 
@@ -107,6 +112,10 @@ restart, and formatting cards.
   the whole picture is ever in memory. Blocks are averaged into a 240 px square, darkened, and dithered, because RGB565 has few dark levels.
   It runs on the thread that loads images for apps, below the player's priority, with the card under FatFs's own lock. It gives up as soon as
   the song changes or the player closes.
+- **Order:** the folder's songs are kept by name and as they play, one byte each. A shuffled folder that repeats keeps its order.
+- **The last song** is one NVS value (`muse_music`, up to about 0.5 KB): its path, place, length, shuffle and repeat. It is written only on a
+  pause, on leaving Music and when playing ends, and only if it changed, to spare the flash. The length is there because a paused song isn't
+  decoded. A factory reset erases it with everything else of the owner.
 - The disk registered with FatFs is read-only, so the firmware has no way to write to or format a card.
 
 **Speaker: a few lines in `muse_voice.c`, and the rate in `muse_audio.c`**
@@ -122,8 +131,8 @@ restart, and formatting cards.
 **Link to the app: the existing device interface, so the app API doesn't change**
 
 - A `music` device, registered in `board_capabilities.c` beside `speaker`. Readings: `playing`, `song`, `songs`,
-  `progress`, `length` and `here` (the song's number in the shown folder). Actions: `play` (a song of the shown folder), `pause`, `seek`,
-  `volume`, `open` (a folder, or the one above) and `skip` (within the song's folder). Event: `changed`.
+  `progress`, `length`, `here` (the song's number in the shown folder), `shuffle` and `repeat`. Actions: `play` (a song of the shown folder), `pause`, `seek`,
+  `volume`, `open` (a folder, or the one above) `skip` (within the song's folder), `shuffle` and `repeat`. Event: `changed`.
 - Devices return only numbers, so `file_read("/music/folder")` returns the shown folder and `file_read("/music/song")` the song's title and artist.
   `ui_image_load(image, "/music/cover")` shows its cover. That is a few lines in
   `muse_apps_files.c` and `muse_apps_ui.c`, allowed only for apps that name the `music` device. `file_read("/music")` still gives an app from before folders the
@@ -132,8 +141,8 @@ restart, and formatting cards.
 **App: new `apps/music/music.c`**
 
 - The manifest requires `music` and has the `description` the App Store needs.
-- `sdk/charm.h` gains a list, its rows (a button with its text, like the charm's own, and room for an icon), a seek bar and icon names, for any later app to reuse.
-- `muse_font_charm_icons_480.c` gains two icons, `skip_previous` and `music_note`.
+- `sdk/charm.h` gains a list, its rows (a button with its text, like the charm's own, and room for an icon), a seek bar, a toggle and icon names, for any later app to reuse.
+- `muse_font_charm_icons_480.c` gains `skip_previous`, `music_note`, `folder`, `shuffle` and `repeat`.
 
 **Settings: `sdkconfig.amulet`** turns on `CONFIG_MUSE_MUSIC`, UTF-8 file names, and turns off ESP-IDF's SDIO support. Accented letters show as
 plain ones, as elsewhere on the charm. Scripts its font lacks show as boxes.
@@ -150,7 +159,7 @@ plain ones, as elsewhere on the charm. Scripts its font lacks show as boxes.
 | One decoded frame | 4.6 KB | Mixed straight into the ring, with no second buffer |
 | File being read | 4 KB | Just over two of the largest frames |
 | Card and file system | about 2 KB | 512-byte sectors, one open file |
-| Song order | 0.1 KB | One byte a song. Names are read from the card again when needed |
+| Song order | 0.3 KB | One byte a song, three times. Names are read from the card again when needed |
 | **Total** | **about 53 KB** | One block for all the buffers, so nothing fragments |
 
 | Other memory | Size | How it's kept small |
@@ -193,7 +202,7 @@ none could open, though the largest here peaks at 115 KB. Now an app needs 512 K
 
 ## Verification
 
-- **Host test**, `esp32/tests/test_music.py`: listing, sorting, hidden files and the 100-song limit; decoding the existing
+- **Host test**, `esp32/tests/test_music.py`: listing, sorting, hidden files and the 100-song limit; shuffle, repeat and resume; decoding the existing
   `test_reply.mp3` to the right length; every MP3 rate; seeking to the start, middle and end; skipping artwork; a damaged file and a read error.
 - **Existing tests** for the files touched: voice notes, app files and app devices.
 - **On the charm**, new `tools/amulet/hil/test_music.py`: play, go Home, confirm it still plays, reopen on the player,

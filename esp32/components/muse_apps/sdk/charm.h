@@ -49,6 +49,8 @@ static inline charm_action_t charm_action(int x, int y, int width, int primary)
 #define CHARM_ICON_CLOSE "\xEE\x97\x8D"
 #define CHARM_ICON_VOLUME "\xEE\x81\x90"
 #define CHARM_ICON_FOLDER "\xEE\x8B\x87"
+#define CHARM_ICON_SHUFFLE "\xEE\x81\x83"
+#define CHARM_ICON_REPEAT "\xEE\x81\x80"
 
 /* Wear's round icon button: 48 dp, or 60 for the one main action. Set its icon as its label's text. */
 static inline charm_action_t charm_icon_action(int x, int y, int size, int primary)
@@ -58,6 +60,14 @@ static inline charm_action_t charm_icon_action(int x, int y, int size, int prima
     ui_set(a.button, P_RADIUS, RADIUS_CIRCLE);
     ui_set(a.label, P_TEXT_FONT, FONT_ICON);
     return a;
+}
+
+/* An icon that's on or off (Wear's IconToggleButton): only its circle comes and goes. */
+static inline void charm_toggle(charm_action_t a, int on)
+{
+    ui_set(a.button, P_BG_OPA, on ? 255 : 0);
+    ui_set(a.button, P_BG_COLOR, MUSE_CHARM_PRIMARY_CONTAINER);
+    ui_set(a.label, P_TEXT_COLOR, on ? MUSE_CHARM_PRIMARY : MUSE_CHARM_ON_SURFACE_VARIANT);
 }
 
 static inline int charm_progress(int y, int width)
