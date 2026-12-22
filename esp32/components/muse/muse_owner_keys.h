@@ -30,6 +30,7 @@
 #define MUSE_SETTINGS_KEY_VM "vm"
 #define MUSE_SETTINGS_KEY_TOKEN "token"
 #define MUSE_SETTINGS_KEY_DEVELOPER "developer"
+#define MUSE_SETTINGS_KEY_TAILNET "tailnet"
 #define MUSE_SETTINGS_KEY_WAKEWORD "ww_on"
 #define MUSE_SETTINGS_KEY_PHOTO_NOTES "photo_notes"
 #define MUSE_SETTINGS_KEY_PASSCODE "passcode"

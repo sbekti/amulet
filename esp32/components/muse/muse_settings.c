@@ -34,9 +34,6 @@
 #include "muse_server_hosts.h"
 #if CONFIG_MUSE_CHARM_OTA
 #include "muse_charm_update.h"
-#if CONFIG_MUSE_CHARM_TAILNET
-#include "muse_tailnet.h"
-#endif
 #include "muse_wireless.h"
 static char s_server[CHARM_SERVER_CAP];
 static bool s_custom;
@@ -991,9 +988,6 @@ void muse_settings_forget_owner(void)
         });
     }
     s.developer = false;
-#if CONFIG_MUSE_CHARM_TAILNET
-    muse_tailnet_forget();
-#endif
 #if CONFIG_MUSE_CHARM_WIRELESS_BENCH
     muse_wireless_forget();
 #endif

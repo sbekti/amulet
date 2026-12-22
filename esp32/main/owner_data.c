@@ -32,6 +32,9 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "muse_owner_keys.h"
+#if CONFIG_MUSE_CHARM_TAILNET
+#include "muse_tailnet.h"
+#endif
 #include "muse_restart.h"
 #include "nvs.h"
 #if CONFIG_MUSE_WASM_APPS
@@ -244,6 +247,7 @@ static bool swept(const char *ns, const char *key, int phase, bool forget_wifi)
             {MUSE_SETTINGS_NS, MUSE_SETTINGS_KEY_SSID}, {MUSE_SETTINGS_NS, MUSE_SETTINGS_KEY_PASS},
             {MUSE_SETTINGS_NS, MUSE_SETTINGS_KEY_HOST}, {MUSE_SETTINGS_NS, MUSE_SETTINGS_KEY_VM},
             {MUSE_SETTINGS_NS, MUSE_SETTINGS_KEY_TOKEN}, {MUSE_SETTINGS_NS, "level_xy"},
+            {MUSE_SETTINGS_NS, MUSE_SETTINGS_KEY_TAILNET},  /* connectivity, including a pending sign-out */
         };
         return !strcmp(ns, MUSE_CLOCK_NS) || (!strcmp(ns, MUSE_SETTINGS_NS) && !listed(keep, COUNT(keep), ns, key));
     }
@@ -368,7 +372,8 @@ bool owner_data_charm_reset(bool factory)
     if (!factory) return sweep(PREFS, false);
     if (!sweep(FACTORY, true)) return false;
     /* Also discard obsolete copies that predate purge-on-erase. */
-    const char *names[] = {MUSE_LINK_NS, MUSE_SETTINGS_NS, "nvs.net80211", "nimble_bond", "mg", "mg_face"};
+    const char *names[] = {MUSE_LINK_NS, MUSE_SETTINGS_NS, "nvs.net80211", "nimble_bond", "mg", "mg_face",
+                           "microlink", "ml_config", "ml_peers"};
     for (size_t i = 0; i < COUNT(names); i++) {
         nvs_handle_t h;
         esp_err_t err = nvs_open(names[i], NVS_READWRITE, &h);
@@ -502,6 +507,10 @@ static bool mark_raw(bool *any, bool *full)
 
 static bool forget(const char *why, bool forget_wifi, bool owned)
 {
+#if CONFIG_MUSE_CHARM_TAILNET
+    /* The peer cache can write back until the last network task has stopped. */
+    if (!muse_tailnet_quiesce()) return false;
+#endif
     atomic_store(&s_swept_for_answer, false);   /* this owner change sweeps for itself */
     if (owned) atomic_store(&s_forgot, true);
     if (owned && forget_wifi) atomic_store(&s_forgot_wifi, true);
@@ -643,7 +652,11 @@ bool owner_data_forget(const char *why, bool forget_wifi)
 
 bool owner_data_forget_unowned(const char *why)
 {
-    return forget(why, false, false);
+    bool ok = forget(why, false, false);
+#if CONFIG_MUSE_CHARM_TAILNET
+    if (ok) muse_tailnet_resume_off();   /* first setup can complete without a restart */
+#endif
+    return ok;
 }
 
 bool owner_data_restart_owed(void)

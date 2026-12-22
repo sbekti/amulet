@@ -1156,7 +1156,11 @@ static void charm_resets(void) {
     put_str("muse", "pass", "wifi");
     put_str("homehub", "sdk_token", "credential");
     put_str("nimble_bond", "phone", "bond");
+    put_u8("muse", "tailnet", 2);
+    put_str("microlink", "node", "identity");
+    put_str("ml_peers", "peer", "cache");
     assert(owner_data_charm_reset(false));
+    assert(find("muse", "tailnet") && find("microlink", "node") && find("ml_peers", "peer"));
     assert(!find("muse", "bright") && !find("muse", "developer") && !find("muse", "ota_server"));
     assert(find("muse", "passcode") && find("muse", "pass") && find("homehub", "sdk_token"));
     assert(find("nimble_bond", "phone") && kept("apps") && kept("files") && kept("mg_queue"));

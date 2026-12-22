@@ -70,6 +70,9 @@
 #include "muse_ble.h"
 #include "muse_board.h"
 #include "muse_input.h"
+#if CONFIG_MUSE_CHARM_TAILNET
+#include "muse_tailnet.h"
+#endif
 #if CONFIG_MUSE_CHARM_WIRELESS_BENCH
 #include "muse_wireless.h"
 #endif
@@ -908,6 +911,9 @@ static void boot_task(void *arg) {
 #endif
 #if CONFIG_MUSE_CHARM_WIRELESS_BENCH
     muse_wireless_init();   // after audio has allocated its DMA buffers
+#endif
+#if CONFIG_MUSE_CHARM_TAILNET
+    muse_tailnet_init();
 #endif
     xEventGroupSetBits(s_ready, BIT_MUSE);
     stack_monitor_record(NULL);

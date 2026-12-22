@@ -5615,6 +5615,19 @@ static void toggle_tailnet(lv_event_t *e)
     muse_tailnet_enable(lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED));
 }
 
+static unsigned s_login_generation;
+
+static void refresh_login(const muse_tailnet_status_t *state)
+{
+    s_login_generation = state->login_generation;
+    char url[256];
+    muse_tailnet_login_url(url);
+    bool valid = url[0] && lv_qrcode_update(s_login_code, url, strlen(url)) == LV_RESULT_OK;
+    explicit_bzero(url, sizeof(url));
+    lv_obj_set_hidden(s_login_code, !valid);
+    set_text(s_login_note, valid ? "Scan with your phone" : "Go back and try again.");
+}
+
 static void build_login(lv_obj_t *tile)
 {
     lv_obj_t *list;
@@ -5623,13 +5636,9 @@ static void build_login(lv_obj_t *tile)
     s_login_code = lv_qrcode_create(list);
     lv_qrcode_set_size(s_login_code, muse_charm_px(120));
     lv_qrcode_set_quiet_zone(s_login_code, true);
-    char url[256];
-    muse_tailnet_login_url(url);
-    if (!url[0] || lv_qrcode_update(s_login_code, url, strlen(url)) != LV_RESULT_OK) {
-        lv_obj_add_flag(s_login_code, LV_OBJ_FLAG_HIDDEN);
-        set_text(s_login_note, "Go back and try again.");
-    }
-    explicit_bzero(url, sizeof(url));
+    muse_tailnet_status_t state;
+    muse_tailnet_status(&state);
+    refresh_login(&state);
 }
 
 static void build_tailnet(lv_obj_t *tile);
@@ -5650,6 +5659,8 @@ static void tick_tailnet(void)
         if (!state.needs_login || !state.enabled) {
             lv_obj_add_flag(s_login_code, LV_OBJ_FLAG_HIDDEN);
             set_text(s_login_note, state.status);
+        } else if (state.login_generation != s_login_generation) {
+            refresh_login(&state);
         }
         return;
     }
