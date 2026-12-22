@@ -37,6 +37,29 @@ bool muse_battery_cpu_us(int64_t *at_us, int64_t busy_us[2])
     return true;
 }
 const char *muse_app_view_last(size_t *peak) { *peak = 84 * 1024; return started ? "Pomodoro" : NULL; }
+void muse_app_view_storage(size_t *used, size_t *total)
+{
+    *used = started ? 340 * 1024 : 0;
+    *total = started ? 2048 * 1024 : 0;
+}
+static int sensors;   /* installed: one while the page is open */
+esp_err_t temperature_sensor_install(const temperature_sensor_config_t *config, temperature_sensor_handle_t *sensor)
+{
+    (void)config;
+    if (!started) return ESP_FAIL;
+    assert(!sensors++);
+    *sensor = (temperature_sensor_handle_t)&sensors;
+    return ESP_OK;
+}
+esp_err_t temperature_sensor_enable(temperature_sensor_handle_t sensor) { (void)sensor; return ESP_OK; }
+esp_err_t temperature_sensor_get_celsius(temperature_sensor_handle_t sensor, float *celsius)
+{
+    assert(sensor && sensors);
+    *celsius = 48.4f;
+    return ESP_OK;
+}
+esp_err_t temperature_sensor_disable(temperature_sensor_handle_t sensor) { (void)sensor; return ESP_OK; }
+esp_err_t temperature_sensor_uninstall(temperature_sensor_handle_t sensor) { (void)sensor; sensors--; return ESP_OK; }
 static bool went_to_apps;
 bool muse_app_view_home(void) { return went_to_apps = true; }
 bool muse_clock_local(struct tm *out) { *out = (struct tm){.tm_hour=9,.tm_min=41}; return true; }
@@ -103,7 +126,7 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
             muse_settings_ui_tick(true);
         }
         if (!strcmp(scenario, "activity-more"))
-            lv_obj_scroll_to_view_recursive(lv_obj_get_parent(s_act.uptime), LV_ANIM_OFF);
+            lv_obj_scroll_to_view_recursive(lv_obj_get_parent(s_act.app), LV_ANIM_OFF);
     }
     else if (!strcmp(scenario, "reset")) {
         open_page(&RESET_OPTIONS);
@@ -140,13 +163,16 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
     }
 #endif
     screenshot(path);
-    if (!strcmp(scenario, "activity-start")) {
+    if (!strcmp(scenario, "activity")) {
+        assert(sensors == 1);
         go_back();
         assert(went_to_apps);
         assert(s_current == s_activity);   /* until the Apps menu covers it */
         muse_settings_ui_go_home();
-        assert(!s_activity);
+        assert(!s_activity && !sensors);
         open_page(&ACTIVITY);
+        s_act.shown_us = 0;
+        muse_settings_ui_tick(true);
     }
 #if CONFIG_MUSE_CHARM_TAILNET
     if (!strcmp(scenario, "tailnet")) {

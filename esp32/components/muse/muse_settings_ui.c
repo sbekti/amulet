@@ -81,6 +81,9 @@
 #include "esp_attr.h"
 #include "muse_app_view.h"
 #endif
+#if CONFIG_MUSE_APPS_NAV
+#include "driver/temperature_sensor.h"
+#endif
 #if CONFIG_MUSE_VIDEO
 #include "muse_video.h"
 #endif
@@ -1311,6 +1314,10 @@ static lv_obj_t *mic_page(void)
     return CHARM_OR(s_micp, s_sound);
 }
 
+#if CONFIG_MUSE_APPS_NAV
+static void activity_closed(void);
+#endif
+
 static void drop(lv_obj_t *p)
 {
 #if CONFIG_MUSE_MOTION_GESTURES && CONFIG_MUSE_BOARD_WAVESHARE_S3_216 && CONFIG_MUSE_CHARM_UI
@@ -1318,6 +1325,9 @@ static void drop(lv_obj_t *p)
         lv_timer_delete(s_level_timer);
         s_level_timer = NULL;
     }
+#endif
+#if CONFIG_MUSE_APPS_NAV
+    if (p == s_activity) activity_closed();
 #endif
     if (p == s_proxy) network_proxy_wipe(&s_proxy_edit, sizeof(s_proxy_edit));
     if (p == s_sleep) {
@@ -3988,8 +3998,9 @@ static lv_obj_t *progress_bar(lv_obj_t *list)
 #define ACTIVITY_REFRESH_US 2000000
 
 static EXT_RAM_BSS_ATTR struct {
-    lv_obj_t *cpu[2], *cpu_bar[2], *ram, *ram_bar, *psram, *psram_bar;
-    lv_obj_t *lowest, *largest, *app, *uptime;
+    lv_obj_t *cpu[2], *cpu_bar[2], *ram, *ram_bar, *psram, *psram_bar, *storage, *storage_bar;
+    lv_obj_t *temp, *wifi, *app, *uptime, *lowest, *largest;
+    temperature_sensor_handle_t sensor;   /* on while the page is open; NULL if it couldn't start */
     int64_t shown_us, cpu_at_us, busy_us[2];
 } s_act;
 
@@ -4017,11 +4028,30 @@ static void build_activity(lv_obj_t *tile)
     s_act.cpu[1] = meter(list, "CPU 2", &s_act.cpu_bar[1]);
     s_act.ram = meter(list, "RAM", &s_act.ram_bar);
     s_act.psram = meter(list, "PSRAM", &s_act.psram_bar);
-    s_act.lowest = info_row(list, "Lowest Free RAM");
-    s_act.largest = info_row(list, "Largest Free Block");
+    s_act.storage = meter(list, "Storage", &s_act.storage_bar);
+    s_act.temp = info_row(list, "Temperature");
+    s_act.wifi = info_row(list, "Wi-Fi");
     s_act.app = info_row(list, "Last App");
     s_act.uptime = info_row(list, "Uptime");
+    s_act.lowest = info_row(list, "Lowest Free RAM");
+    s_act.largest = info_row(list, "Largest Free Block");
     s_act.shown_us = s_act.cpu_at_us = 0;
+    const temperature_sensor_config_t range = TEMPERATURE_SENSOR_CONFIG_DEFAULT(20, 100);
+    if (temperature_sensor_install(&range, &s_act.sensor) != ESP_OK) {
+        s_act.sensor = NULL;
+    } else if (temperature_sensor_enable(s_act.sensor) != ESP_OK) {
+        temperature_sensor_uninstall(s_act.sensor);
+        s_act.sensor = NULL;
+    }
+}
+
+static void activity_closed(void)
+{
+    if (s_act.sensor) {
+        temperature_sensor_disable(s_act.sensor);
+        temperature_sensor_uninstall(s_act.sensor);
+        s_act.sensor = NULL;
+    }
 }
 
 static void show_cpu(void)
@@ -4042,10 +4072,9 @@ static void show_cpu(void)
     memcpy(s_act.busy_us, busy_us, sizeof(busy_us));
 }
 
-/* A heap: how much of it is used, in text and as the bar. */
-static void show_heap(lv_obj_t *value, lv_obj_t *bar, uint32_t caps)
+/* How much of total is used, in text and as the bar. */
+static void show_used(lv_obj_t *value, lv_obj_t *bar, size_t used, size_t total)
 {
-    size_t total = heap_caps_get_total_size(caps), used = total - heap_caps_get_free_size(caps);
     char text[32];
     if (total < 1024 * 1024) {
         snprintf(text, sizeof(text), "%u / %u KB", (unsigned)(used / 1024), (unsigned)(total / 1024));
@@ -4055,6 +4084,35 @@ static void show_heap(lv_obj_t *value, lv_obj_t *bar, uint32_t caps)
     }
     set_text(value, text);
     lv_bar_set_value(bar, (int)(used / (total / 100)), LV_ANIM_ON);
+}
+
+static void show_heap(lv_obj_t *value, lv_obj_t *bar, uint32_t caps)
+{
+    size_t total = heap_caps_get_total_size(caps);
+    show_used(value, bar, total - heap_caps_get_free_size(caps), total);
+}
+
+/* The chip's own, some degrees above the room's. */
+static void show_temperature(void)
+{
+    float c;
+    char text[24] = "-";
+    if (s_act.sensor && temperature_sensor_get_celsius(s_act.sensor, &c) == ESP_OK) {
+        snprintf(text, sizeof(text), "%s, %d°C", c < 65 ? "Normal" : c < 80 ? "Warm" : "Hot", (int)(c + 0.5f));
+    }
+    set_text(s_act.temp, text);
+}
+
+static void show_wifi(void)
+{
+    static const char *const SIGNAL[] = { "Weak", "Fair", "Good" };
+    muse_wifi_status_t w;
+    muse_wifi_status(&w);
+    char text[24];
+    if (w.state == MUSE_WIFI_CONNECTED) {
+        snprintf(text, sizeof(text), "%s, %d dBm", SIGNAL[muse_charm_wifi_level(w.rssi) - 1], w.rssi);
+    }
+    set_text(s_act.wifi, w.state == MUSE_WIFI_CONNECTED ? text : w.state == MUSE_WIFI_OFF ? "Off" : "Not connected");
 }
 
 static void tick_activity(void)
@@ -4068,6 +4126,13 @@ static void tick_activity(void)
     show_cpu();
     show_heap(s_act.ram, s_act.ram_bar, MALLOC_CAP_INTERNAL);
     show_heap(s_act.psram, s_act.psram_bar, MALLOC_CAP_SPIRAM);
+    size_t used, total;
+    muse_app_view_storage(&used, &total);
+    if (total) {
+        show_used(s_act.storage, s_act.storage_bar, used, total);
+    }
+    show_temperature();
+    show_wifi();
     snprintf(text, sizeof(text), "%u KB since restart",
              (unsigned)(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL) / 1024));
     set_text(s_act.lowest, text);

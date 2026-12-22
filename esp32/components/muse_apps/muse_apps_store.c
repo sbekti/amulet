@@ -50,6 +50,7 @@
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "mbedtls/md.h"
+#include "muse_app_view.h"
 #include "muse_apps_flash.h"
 #include "nvs.h"
 #include "muse_apps_priv.h"
@@ -116,6 +117,9 @@ static void publish(void) {
     s_list_n = muse_apps_catalog_count();
     for (int i = 0; i < s_list_n; i++) s_list[i] = *muse_apps_catalog_get(i);
     xSemaphoreGive(s_lock);
+    // Measured here because the file system can be busy for long: a screen shows this copy.
+    size_t total = 0, used = 0;
+    if (s_persistent && esp_littlefs_info(LABEL, &total, &used) == ESP_OK) muse_app_view_set_storage(used, total);
 }
 
 int muse_apps_store_list(muse_apps_entry_t *out, int max) {

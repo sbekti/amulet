@@ -24,7 +24,7 @@ Leave the charm untouched during the run.
 | `display` | Let the screen dim and sleep. Wake it with a button at the original brightness. |
 | `rotation` | Turn sideways, lay the charm flat, then lock orientation and turn again. The bench supplies sensor readings. |
 | `pomodoro` | Open the installed, paused Pomodoro, cancel a reset and keep the remaining time. |
-| `activity` | Open Activity from Apps, see how busy the charm is, then go back to Apps. |
+| `activity` | Open Activity from Apps, see how busy each core is, then go back to Apps. |
 | `passcode` | Sleep, unlock and check the delay after repeated wrong codes. Requires a charm without a passcode. Only the temporary code is cleared. |
 | `board` | Restart once and reconnect with the same firmware, network and preferences. |
 

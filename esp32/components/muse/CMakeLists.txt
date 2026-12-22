@@ -422,7 +422,7 @@ set(muse_priv_requires
     bt esp-tls mbedtls esp_app_format esp_http_client network_proxy
     noise_core noise_device_key_auth minimp3 muse_vstream tinyh264 libvpx_vp8 muse_mirror muse_gadget_ble capabilities_registry
     esp_lcd esp_adc esp_driver_i2s esp_driver_ledc esp_driver_spi esp_driver_uart esp_wifi
-    esp_driver_pcnt efuse bootloader_support app_update esp_partition esp_mm
+    esp_driver_pcnt esp_driver_tsens efuse bootloader_support app_update esp_partition esp_mm
     # The Sticky's microSD (CONFIG_MUSE_STICKY_SD). Requirements are resolved
     # before Kconfig values exist, so these can't depend on it; only the code does.
     fatfs esp_driver_sdspi sdmmc)

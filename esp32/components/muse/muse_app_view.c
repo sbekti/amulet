@@ -432,6 +432,20 @@ const char *muse_app_view_last(size_t *peak)
     return s_last_title[0] ? s_last_title : NULL;
 }
 
+static atomic_size_t s_storage_used, s_storage_total;
+
+void muse_app_view_set_storage(size_t used, size_t total)
+{
+    atomic_store(&s_storage_used, used);
+    atomic_store(&s_storage_total, total);
+}
+
+void muse_app_view_storage(size_t *used, size_t *total)
+{
+    *used = atomic_load(&s_storage_used);
+    *total = atomic_load(&s_storage_total);
+}
+
 static void (*_Atomic s_home)(void);
 
 void muse_app_view_set_home(void (*open)(void))

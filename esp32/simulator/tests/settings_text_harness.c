@@ -98,7 +98,7 @@ int muse_settings_volume(void) { return volume_setting; }
 bool muse_settings_wifi_on(void) { return false; }
 void muse_wifi_status(muse_wifi_status_t *out) {
 #if CONFIG_MUSE_CHARM_UI
-    *out = (muse_wifi_status_t){.state=MUSE_WIFI_CONNECTED};
+    *out = (muse_wifi_status_t){.state=MUSE_WIFI_CONNECTED, .rssi=-46};
 #else
     *out = (muse_wifi_status_t){.state=MUSE_WIFI_OFF};
 #endif

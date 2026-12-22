@@ -94,6 +94,9 @@ bool muse_app_view_keep_awake(void);
  * without LVGL's lock. The title is NULL until one has; read it with the lock held. */
 void muse_app_view_set_last(const char *title, size_t peak);
 const char *muse_app_view_last(size_t *peak);
+/* The apps' flash, for it too, whenever an app is installed or removed. Both 0 until known. Any task. */
+void muse_app_view_set_storage(size_t used, size_t total);
+void muse_app_view_storage(size_t *used, size_t *total);
 
 /* While on, the talk key records for Muse rather than going to the app. */
 void muse_app_view_talk_to_muse(bool on);

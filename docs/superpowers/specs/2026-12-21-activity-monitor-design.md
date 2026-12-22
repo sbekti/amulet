@@ -5,13 +5,13 @@ left. Until now that needed a computer and `amulet mem`.
 
 ## Goals
 
-- Show CPU, RAM and PSRAM at a glance, with details below.
+- Show CPU, memory and storage at a glance on one screen, with details below.
 - Look and behave like the charm's other screens.
 - Cost almost nothing while closed. Flash and RAM are reserved for Tailscale.
 
 ## Non-goals
 
-Background apps, stopping apps, CPU per task, graphs, storage, and battery details, which are in Settings > Battery.
+Background apps, stopping apps, CPU per task, graphs, and battery details, which are in Settings > Battery.
 
 The charm runs one app at a time, so a list of running apps would always be empty here. The screen names the last app
 used instead, with the most memory it took.
@@ -32,16 +32,19 @@ shows CPU and memory for each process.
 
 **Activity** in the Apps menu, after the installed apps, opens it. The full name doesn't fit beside that menu's icon.
 
-Four meters, each a name, a value and Software Update's progress bar, then rows as in About.
+Five meters, each a name, a value and Software Update's progress bar, then rows as in About.
 
 | Item | Shows |
 |---|---|
 | CPU 1, CPU 2 | Share of each core's time spent busy since the last refresh; "-" until there are two readings |
 | RAM, PSRAM | Used and total, such as "236 / 297 KB". The bar fills as memory is used |
-| Lowest Free RAM | The least free since restart |
-| Largest Free Block | The largest single piece of RAM that could be allocated |
+| Storage | The apps' flash, used and total |
+| Temperature | The chip's: Normal, Warm from 65°C or Hot from 80°C, then the number |
+| Wi-Fi | Good, Fair or Weak, as the status bar's three bars, then the signal in dBm; or Off, or Not connected |
 | Last App | Its name and peak memory, or "None since restart" |
 | Uptime | Time since restart |
+| Lowest Free RAM | The least free since restart |
+| Largest Free Block | The largest single piece of RAM that could be allocated |
 
 - It refreshes every 2 seconds, and only while it shows.
 - The totals are what the firmware can allocate, so they are less than the chip's 512 KB and 8 MB.
@@ -55,6 +58,10 @@ Four meters, each a name, a value and Software Update's progress bar, then rows 
   statistics would add to every task's control block and to every task switch.
 - **Memory:** the heaps' free, total and lowest-free counters. The largest free block needs a walk through the heap with
   its lock held, so it's read for internal RAM only, never for PSRAM.
+- **Storage:** the task that installs and removes apps measures it after each change. Measuring walks the file system and
+  waits for an install to finish, so the screen never does it.
+- **Temperature:** ESP-IDF's sensor driver, on only while the page is open. The thresholds are this design's own: the chip
+  runs warmer than the room, and the words only say whether that's unusual.
 - **Last app:** the app runtime hands its title and peak to the app view when an app stops.
 
 ## Limits
