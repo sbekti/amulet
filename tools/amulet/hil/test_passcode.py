@@ -16,6 +16,8 @@ FREE_TRIES = 5        # MUSE_PASS_FREE_TRIES: wrong codes in a row before the fi
 WRONG_DOTS_S = 0.6    # T_DOTS_MS: the keypad takes no keys while a wrong code's red dots show
 SLEEP_MARGIN_S = 15
 
+pytestmark = pytest.mark.usb   # a lock ends the Wi-Fi session, and with it the way to clear the code
+
 
 def pass_state(board) -> str:
     return board.ask(">pass", r"@pass (.+?)\r?\n").group(1)

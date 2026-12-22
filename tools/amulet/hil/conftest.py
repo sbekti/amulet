@@ -71,7 +71,7 @@ def pytest_collection_modifyitems(config, items):
     if config.getoption("port") == "bench://wifi":
         for item in items:
             if item.get_closest_marker("usb"):
-                item.add_marker(pytest.mark.skip(reason="reads the boot, which only USB carries"))
+                item.add_marker(pytest.mark.skip(reason="needs the USB cable"))
 
 
 @pytest.fixture

@@ -314,7 +314,7 @@ static void update(const char *line)
 
 /* What erases the charm, changes its accounts or networks, or cuts it off. */
 static const char *const cable_only[] = {
-    ">setup.", ">wifi.", ">wifi_proxy", ">hatch.", ">sdk", ">pair.", ">ble.forget", ">safe", ">power.off", ">power.reset",
+    ">setup.", ">wifi.", ">wifi_proxy", ">hatch.", ">sdk", ">pair.", ">ble.forget", ">safe", ">power.off",
 };
 
 /* The log kept in memory, from before the computer connected. */

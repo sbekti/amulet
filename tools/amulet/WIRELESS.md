@@ -70,10 +70,11 @@ Logs may drop under load.
 
 These need the cable:
 
-- Resets and accounts: `setup.`, `wifi.`, `hatch.`, `sdk_token`, `pair.`, `ble.forget`, `safe`, `power.off` and
-  `power.reset` (`cable_only` in [`charm_wireless.c`](../../esp32/main/charm_wireless.c)).
+- Resets and accounts: `setup.`, `wifi.`, `hatch.`, `sdk_token`, `pair.`, `ble.forget`, `safe` and
+  `power.off` (`cable_only` in [`charm_wireless.c`](../../esp32/main/charm_wireless.c)).
 - `amulet flash`, `amulet backup` and a charm that can't start or join Wi-Fi.
-- The log of a boot while it happens, and the device tests marked `usb`, which read it.
+- The log of a boot while it happens, and a charm with its passcode locked. The device tests marked `usb` need one or
+  the other.
 
 `amulet devices` prints JSON with the running image, trial and battery state, available internal RAM
 and PSRAM, minimum free debug task stack (bytes), and dropped or truncated output count since boot.
