@@ -1,0 +1,394 @@
+/* Pomodoro, Timer and Stopwatch (apps/) on charm_app_sim.h. "flow" works each one with a finger, closing and opening it as
+ * the charm does: every opening is a process of its own, so an app starts from nothing but what it saved and the time
+ * the charm kept. Any other scene draws one screen for tools/amulet/test_ui.py. */
+#include <sys/mman.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+#include "charm_app_sim.h"
+
+#define APP(name) \
+    void name##_start(void); \
+    void name##_event(int32_t type, int32_t a, int32_t b);
+APP(pomodoro) APP(timer) APP(stopwatch)
+void timer_stop(int32_t reason);
+void stopwatch_stop(int32_t reason);
+void stopwatch_frame(int32_t now);
+
+typedef struct {
+    const char *name;
+    void (*start)(void);
+    void (*event)(int32_t, int32_t, int32_t);
+    void (*stop)(int32_t);
+    void (*frame)(int32_t);
+} app_t;
+static const app_t POMODORO = { "pomodoro", pomodoro_start, pomodoro_event, NULL, NULL };
+static const app_t TIMER = { "timer", timer_start, timer_event, timer_stop, NULL };
+static const app_t STOPWATCH = { "stopwatch", stopwatch_start, stopwatch_event, stopwatch_stop, stopwatch_frame };
+static const app_t *s_app;
+
+/* What outlives an app: the charm's clock, its kept time and its flash. */
+static struct {
+    uint32_t now;
+    int kind, notes;
+    int64_t at;
+    char text[32], state[256];
+    int size, saves;
+} *s_charm;
+static bool s_ambient, s_awake;
+static int s_fps;
+static void *s_load_into;
+
+int32_t sys_keep(int32_t kind, int32_t ms, const char *text)
+{
+    assert(kind >= GADGET_KEEP_NONE && kind <= GADGET_KEEP_STOPWATCH && ms >= 0 && strlen(text) < sizeof(s_charm->text));
+    s_charm->kind = kind;
+    s_charm->at = kind == GADGET_KEEP_COUNTDOWN ? (int64_t)s_now + ms : (int64_t)s_now - ms;
+    strcpy(s_charm->text, text);
+    return 0;
+}
+int32_t sys_kept(void)
+{
+    if (s_charm->kind == GADGET_KEEP_NONE) return GADGET_ERR_NOT_FOUND;
+    int64_t ms = s_charm->kind == GADGET_KEEP_COUNTDOWN ? s_charm->at - s_now : s_now - s_charm->at;
+    return ms < 0 ? 0 : (int32_t)ms;
+}
+int32_t state_local_save(const void *data, int32_t size)
+{
+    assert(size > 0 && size <= 256);
+    memcpy(s_charm->state, data, (size_t)size);
+    s_charm->size = size;
+    s_charm->saves++;
+    return 8;
+}
+int32_t state_local_load(void *buf, int32_t size)
+{
+    int n = s_charm->size < size ? s_charm->size : size;
+    s_load_into = buf;
+    muse_apps_post(GADGET_EV_DONE, 7, s_charm->size ? n : GADGET_ERR_NOT_FOUND);
+    return 7;
+}
+void sys_ambient(int32_t on) { s_ambient = on; }
+void sys_keep_awake(int32_t on) { s_awake = on; }
+int32_t sys_frame_rate(int32_t fps) { s_fps = fps; return 0; }
+void sys_log(const char *text) { (void)text; }
+int32_t dev_find(const char *name) { assert(!strcmp(name, "speaker")); return 1; }
+int32_t dev_action(int32_t dev, const char *name) { assert(dev == 1 && !strcmp(name, "tone")); return 0; }
+int32_t dev_call(int32_t dev, int32_t action, const void *params, int32_t len, const char *text)
+{
+    assert(dev == 1 && !action && params && len == 3 * sizeof(float) && !*text);
+    s_charm->notes++;
+    return 0;
+}
+
+static void app_event(int type, int a, int b)
+{
+    if (type == GADGET_EV_DONE && b > 0) memcpy(s_load_into, s_charm->state, (size_t)b);
+    s_app->event(type, a, b);
+}
+static void app_passes(int ms)
+{
+    static int since;
+    since += ms;
+    if (s_fps && since >= 1000 / s_fps) {
+        since = 0;
+        s_app->frame((int32_t)s_now);
+    }
+}
+
+static void app_open(const app_t *app)
+{
+    s_app = app;
+    s_now = s_charm->now;
+    view_open();
+    app->start();
+    run(300);
+}
+
+/* Opens app, lets steps work it, closes it; then the charm goes on without it for a while. */
+static void visit(const app_t *app, void (*steps)(void), int then_s)
+{
+    pid_t child = fork();
+    assert(child >= 0);
+    if (!child) {
+        app_open(app);
+        steps();
+        if (app->stop) app->stop(GADGET_STOP_USER);
+        s_charm->now = s_now;
+        view_close();
+        exit(0);
+    }
+    int status;
+    assert(waitpid(child, &status, 0) == child);
+    if (status) {
+        fprintf(stderr, "%s failed\n", app->name);
+        exit(1);
+    }
+    s_charm->now += (uint32_t)then_s * 1000;
+}
+
+static void charm_new(void) { memset(s_charm, 0, sizeof(*s_charm)); }
+static void swipe_back(void) { press(120, 440, 360, 440); }
+static void screen(int state) { muse_apps_post(GADGET_EV_SCREEN, state, 0); run(100); }
+
+#define PLAY "\xEE\x80\xB7"
+#define PAUSE "\xEE\x80\xB4"
+#define SKIP "\xEE\x81\x84"
+#define RESET "\xEF\x81\x93"
+#define CHECK "\xEE\x97\x8A"
+#define CLOSE "\xEE\x97\x8D"
+
+/* The time, give or take what the taps before it took. */
+static void about(int minutes, int seconds)
+{
+    char text[24];
+    for (int s = minutes * 60 + seconds - 3; s <= minutes * 60 + seconds + 3; s++) {
+        snprintf(text, sizeof(text), "%02d:%02d", s / 60, s % 60);
+        if (shows(text)) return;
+    }
+    see("a time close to it");
+}
+
+/* ---- Pomodoro ---- */
+
+static void pomodoro_first(void)
+{
+    see("Focus");
+    see("25:00");
+    tap(PLAY);
+    see(PAUSE);
+    assert(s_ambient && s_charm->kind == GADGET_KEEP_COUNTDOWN && !strcmp(s_charm->text, "Focus done"));
+}
+static void pomodoro_running(void)
+{
+    see(PAUSE);
+    about(14, 59);
+    assert(s_ambient);
+    tap(PAUSE);
+    see(PLAY);
+    assert(!s_ambient && s_charm->kind == GADGET_KEEP_NONE && s_charm->saves == 1);
+}
+static void pomodoro_paused(void)
+{
+    see(PLAY);
+    about(14, 58);
+    tap(PLAY);
+}
+static void pomodoro_over(void)
+{
+    see("Short Break");   /* waits to be started, and stays quiet: the charm has said it */
+    see("05:00");
+    see(PLAY);
+    assert(!s_charm->notes && s_charm->kind == GADGET_KEEP_NONE);
+    key(GADGET_BUTTON_PRIMARY);
+    see(PAUSE);
+    assert(!strcmp(s_charm->text, "Break done"));
+    run(5 * 60 * 1000 + 300);
+    see("Focus");
+    assert(s_charm->notes == 4 && s_charm->kind == GADGET_KEEP_NONE);   /* open, it says so itself */
+    run(61000);
+    assert(s_charm->notes == 8);
+    tap(SKIP);
+    see("Go to Break?");
+    tap(CHECK);
+    see("Short Break");
+    tap(RESET);
+    see("Reset Timer?");
+    swipe_back();
+    see("Short Break");
+    assert(!s_exited);
+    swipe_back();
+    assert(s_exited);
+}
+
+/* ---- Timer ---- */
+
+static void timer_first(void)
+{
+    see("Timer");
+    tap("Custom");
+    see("min");
+    swipe_back();
+    assert(!s_exited);
+    tap("3 min");
+    see("Timer");
+    see(PAUSE);
+    assert(s_charm->kind == GADGET_KEEP_COUNTDOWN && !strcmp(s_charm->text, "Time's up"));
+    run(1000);
+    tap(PAUSE);
+    see("Paused");
+    assert(s_charm->kind == GADGET_KEEP_NONE && !s_ambient);
+    run(60000);
+    about(2, 58);
+}
+static void timer_paused(void)
+{
+    see("Paused");
+    about(2, 58);
+    key(GADGET_BUTTON_PRIMARY);
+    see("Timer");
+    screen(2);
+    see("min");
+    assert(!shows(PAUSE) && !shows("Timer"));
+    screen(1);
+    see(PAUSE);
+}
+static void timer_running(void)
+{
+    see(PAUSE);
+    about(1, 56);
+    run(2 * 60 * 1000);
+    see("Time's up");
+    see("03:00");
+    assert(s_awake && s_charm->notes >= 3 && s_charm->notes <= 6 && s_charm->kind == GADGET_KEEP_NONE);
+    run(60000);
+    assert(!s_awake && s_charm->notes == 24);
+    tap(RESET);   /* again */
+    see(PAUSE);
+    assert(s_charm->kind == GADGET_KEEP_COUNTDOWN);
+    run(3 * 60 * 1000 + 300);
+    int notes = s_charm->notes;
+    tap(CHECK);
+    see("5 min");
+    run(10000);
+    assert(!s_awake && s_charm->notes <= notes + 3);
+    tap("1 min");
+}
+static void timer_over(void)
+{
+    see("Time's up");
+    see("01:00");
+    run(5000);
+    assert(!s_awake && s_charm->kind == GADGET_KEEP_NONE);
+    tap(CHECK);
+    see("10 min");
+    tap("10 min");
+    tap(CLOSE);
+    see("10 min");
+    assert(s_charm->kind == GADGET_KEEP_NONE);
+    tap("Custom");
+    tap(CHECK);   /* the wheels start at the last one */
+    about(9, 59);
+    tap(CLOSE);
+    tap("Custom");
+    press(364, 260, 364, 180);   /* seconds on */
+    press(240, 180, 240, 260);   /* minutes back */
+    tap(CHECK);
+    see(PAUSE);
+    int s = sys_kept() / 1000;
+    assert(s / 60 < 10 && s / 60 >= 5 && s % 60 > 0);
+}
+static void timer_unused(void)
+{
+    int saves = s_charm->saves;
+    see("Timer");
+    swipe_back();
+    assert(s_exited && s_charm->saves == saves);
+}
+
+/* ---- Stopwatch ---- */
+
+static void stopwatch_first(void)
+{
+    see("00:00");
+    see(".00");
+    tap("Reset");   /* nothing to reset */
+    tap("Start");
+    see("Stop");
+    assert(s_fps && s_ambient && s_charm->kind == GADGET_KEEP_STOPWATCH);
+    run(9000);
+    tap("Lap");
+    run(5000);
+    tap("Lap");
+}
+static void stopwatch_running(void)
+{
+    see("Stop");
+    about(1, 15);
+    screen(2);
+    see("min");
+    assert(!s_fps && !shows("Stop"));
+    run(60000);
+    see("02");
+    screen(1);
+    see("Lap");
+    tap("Stop");
+    assert(!s_fps && !s_ambient && s_charm->kind == GADGET_KEEP_NONE);
+}
+static void stopwatch_stopped(void)
+{
+    see("Start");
+    about(2, 16);
+    for (int i = 0; i < 70; i++) {
+        key(GADGET_BUTTON_PRIMARY);
+        tap("Lap");
+        key(GADGET_BUTTON_PRIMARY);
+    }
+    tap("Reset");
+    see("00:00");
+    swipe_back();
+    assert(s_exited);
+}
+
+static void flow(void)
+{
+    visit(&POMODORO, pomodoro_first, 600 - 1);
+    visit(&POMODORO, pomodoro_running, 3600);
+    visit(&POMODORO, pomodoro_paused, 3600);
+    visit(&POMODORO, pomodoro_over, 0);
+    charm_new();
+    visit(&TIMER, timer_first, 3600);
+    visit(&TIMER, timer_paused, 60);
+    visit(&TIMER, timer_running, 3600);
+    visit(&TIMER, timer_over, 0);
+    charm_new();
+    visit(&TIMER, timer_unused, 0);
+    charm_new();
+    visit(&STOPWATCH, stopwatch_first, 60);
+    visit(&STOPWATCH, stopwatch_running, 3600);
+    visit(&STOPWATCH, stopwatch_stopped, 0);
+    printf("ok\n");
+}
+
+static void scene(const char *name)
+{
+    if (!strncmp(name, "pomodoro", 8)) {
+        app_open(&POMODORO);
+        tap(PLAY);
+        run(5 * 60 * 1000);
+        if (!strcmp(name, "pomodoro-dim")) screen(2);
+    } else if (!strncmp(name, "timer", 5)) {
+        app_open(&TIMER);
+        if (!strcmp(name, "timer")) return;
+        if (!strcmp(name, "timer-custom")) { tap("Custom"); return; }
+        tap("10 min");
+        run(!strcmp(name, "timer-over") ? 10 * 60 * 1000 : 3 * 60 * 1000);
+        if (!strcmp(name, "timer-paused")) tap(PAUSE);
+        if (!strcmp(name, "timer-dim")) screen(2);
+    } else {
+        app_open(&STOPWATCH);
+        if (!strcmp(name, "stopwatch")) return;
+        tap("Start");
+        for (int i = 0; i < 6; i++) {
+            run(7000 + i * 1230);
+            tap("Lap");
+        }
+        if (!strcmp(name, "stopwatch-hours")) run(3700 * 1000);
+        tap("Stop");
+    }
+}
+
+int main(int argc, char **argv)
+{
+    assert(argc == 2 || argc == 3);
+    s_charm = mmap(NULL, sizeof(*s_charm), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
+    assert(s_charm != MAP_FAILED);
+    if (!strcmp(argv[1], "flow")) {
+        flow();
+        return 0;
+    }
+    assert(argc == 3);
+    scene(argv[1]);
+    view_answer(argv[2]);
+    return 0;
+}

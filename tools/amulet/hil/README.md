@@ -23,7 +23,7 @@ Leave the charm untouched during the run.
 | `ota` | Find the installed version. If a previous version exists, open the switch prompt and cancel. Back should return to System in the list. |
 | `display` | Let the screen dim and sleep. Wake it with a button at the original brightness. |
 | `rotation` | Turn sideways, lay the charm flat, then lock orientation and turn again. The bench supplies sensor readings. |
-| `pomodoro` | Open the installed, paused Pomodoro, cancel a reset and keep the remaining time. |
+| `pomodoro` | Open the installed, paused Pomodoro, cancel a reset and keep the remaining time. Start it, leave, and come back to it from Home. Uses a few seconds of its time. |
 | `activity` | Open Activity from Apps, see how busy each core is, then go back to Apps. |
 | `store` | Open the App Store, read about Pomodoro and go back. Needs Wi-Fi, the internet and published apps. Installs nothing. |
 | `charging` | Choose another charging current, restart, and find it kept. Restores the original. |

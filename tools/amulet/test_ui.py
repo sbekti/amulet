@@ -1,4 +1,4 @@
-"""Compare deterministic Settings and App Store frames and query the labels that make each screen usable."""
+"""Compare deterministic Settings, App Store and app frames and query the labels that make each screen usable."""
 import argparse
 import re
 from pathlib import Path
@@ -20,6 +20,7 @@ SCENES = {
     "battery-full": "Fully charged", "battery-low": "18%  3.61 V",
     "battery-saver": "Battery Saver", "alert": "Turn Off Saver", "plugged": "42", "plugged-full": "Fully charged", "quick": "Quick Settings", "quick-usb": "Quick Settings",
     "charging": "Maximum Current",
+    "home-countdown": "12:34", "home-stopwatch": "1:02:03", "home-over": "Focus done",
 }
 APPS_SCENES = {
     "apps": "App Store", "store": "Update available", "store-offline": "Wi-Fi Settings",
@@ -27,7 +28,12 @@ APPS_SCENES = {
     "store-installing": "Installing...", "store-failed": "Try Again", "store-update": "Update",
     "store-long": "Install", "store-newer": "Update Charm", "store-remove": "Remove App?",
 }
-SCENES |= APPS_SCENES
+TIME_SCENES = {
+    "pomodoro": "Focus", "pomodoro-dim": "min", "timer": "Custom", "timer-custom": "sec", "timer-running": "Timer",
+    "timer-paused": "Paused", "timer-over": "Time's up", "timer-dim": "min", "stopwatch": "Start",
+    "stopwatch-laps": "Reset", "stopwatch-hours": "Reset",
+}
+SCENES |= APPS_SCENES | TIME_SCENES
 
 
 def check(scene, text, update):
@@ -36,6 +42,7 @@ def check(scene, text, update):
     with tempfile.TemporaryDirectory() as tmp:
         frame = Path(tmp) / "frame.ppm"
         command = ([BUILD / "amulet_apps", scene, frame] if scene in APPS_SCENES else
+                   [BUILD / "amulet_time_apps", scene, frame] if scene in TIME_SCENES else
                    [BUILD / "amulet_settings", "480", "480", "0", "2.16", scene, frame])
         with subprocess.Popen(command,
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as proc:

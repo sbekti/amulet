@@ -107,12 +107,12 @@ icon under BOOT.
   counts as off for the passcode lock.
 - **Speaker for apps** (`CONFIG_MUSE_APP_SPEAKER`): the apps API's `speaker` device; a tone plays
   as a soft mallet note when Muse is idle (`ERR_BUSY` otherwise), at the speaker's volume.
-- **Pomodoro** (`apps/pomodoro/pomodoro.c`): `tools/amulet/amulet app apps/pomodoro/pomodoro.c --install`.
-  Tap the main button or press and release KEY3 to start, pause or resume. Pause to
-  reveal Reset and Skip, then confirm or cancel. The dial shows time remaining. Swipe right
-  or press BOOT to go back.
-  Closing pauses the timer. Reopen to resume, even offline after a restart.
-  Only completed focus periods count toward the long break.
+- **Pomodoro**, **Timer** and **Stopwatch** (`apps/`), installed from the App Store or with
+  `tools/amulet/amulet app apps/timer/timer.c --install`. They need firmware with apps API 1.8.
+  Their time goes on after they close (`sys_keep`, `muse_keep.c`): Home shows it, a tap there opens the app, and the
+  charm wakes and rings when a countdown is over. Tap the main button or press and release KEY3 to start, pause or
+  resume. Swipe right or press BOOT to go back.
+  In Pomodoro only completed focus periods count toward the long break, and each phase waits to be started.
 - Replies from Muse are text and show as captions; there is no spoken output
   yet (see `../README.md`, "Replies from Muse are text").
 - Settings > Date & Time: Automatic keeps the clock right from NTP, the phone or both (Sync From); off, the date and
