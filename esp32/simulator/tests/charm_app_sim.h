@@ -73,10 +73,12 @@ int32_t muse_apps_store_file_load(const char *n, size_t max, uint8_t **out, size
 int32_t muse_apps_gadget_path(const char *p, char *n, size_t cap) { (void)p, (void)n, (void)cap; return GADGET_ERR_ARG; }
 void muse_apps_lvgl_release(lv_obj_t *root) { (void)root; }
 void muse_apps_lvgl_object_gone(int32_t handle) { (void)handle; }
+#ifndef CHARM_APP_CANVAS   /* an app that draws links muse_apps_canvas.c */
 int32_t muse_apps_canvas_size(lv_obj_t *o, void **e, bool w, int32_t px) { (void)o, (void)e, (void)w, (void)px; return -1; }
 int32_t muse_apps_canvas_resize(lv_obj_t *o, void **e, int32_t w, int32_t h) { (void)o, (void)e, (void)w, (void)h; return -1; }
 int32_t muse_apps_canvas_get_size(void *e, bool w) { (void)e, (void)w; return 0; }
 void muse_apps_canvas_free(void *e) { (void)e; }
+#endif
 esp_pthread_cfg_t esp_pthread_get_default_config(void) { return (esp_pthread_cfg_t){0}; }
 esp_err_t esp_pthread_get_cfg(esp_pthread_cfg_t *cfg) { (void)cfg; return ESP_FAIL; }
 esp_err_t esp_pthread_set_cfg(const esp_pthread_cfg_t *cfg) { (void)cfg; return ESP_OK; }
@@ -148,9 +150,9 @@ static void app_passes(int ms);
 static void on_gesture(lv_event_t *e)   /* as muse_app_view.c's */
 {
     (void)e;
-    lv_dir_t way = lv_indev_get_gesture_dir(lv_indev_active());
-    if (way == LV_DIR_RIGHT) muse_apps_post(GADGET_EV_GESTURE, GADGET_GESTURE_RIGHT, 0);
-    if (way == LV_DIR_LEFT) muse_apps_post(GADGET_EV_GESTURE, GADGET_GESTURE_LEFT, 0);
+    lv_dir_t dir = lv_indev_get_gesture_dir(lv_indev_active());
+    muse_apps_post(GADGET_EV_GESTURE, dir == LV_DIR_LEFT ? GADGET_GESTURE_LEFT : dir == LV_DIR_RIGHT ? GADGET_GESTURE_RIGHT :
+                                      dir == LV_DIR_TOP ? GADGET_GESTURE_UP : GADGET_GESTURE_DOWN, 0);
 }
 
 static void run(int ms)

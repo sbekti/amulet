@@ -44,7 +44,12 @@ MUSIC_SCENES = {
     "music-long": "3 of 6", "music-folders": "02 - Middle", "music-elsewhere": "Second Album",
     "music-shuffled": "Another Song", "music-cover": "Another Song", "music-bars": "The Example Orchestra", "music-cover-white": "Another Song",
 }
-SCENES |= APPS_SCENES | TIME_SCENES | MUSIC_SCENES
+CLAWDMETER_SCENES = {
+    "clawdmeter": "25%", "clawdmeter-codex": "Used up", "clawdmeter-new": "Not started yet",
+    "clawdmeter-week": "12%", "clawdmeter-old": "Updated 25 min ago", "clawdmeter-dim": "40%",
+    "clawdmeter-connect": "Enter Address", "clawdmeter-unreachable": "Try Again",
+}
+SCENES |= APPS_SCENES | TIME_SCENES | MUSIC_SCENES | CLAWDMETER_SCENES
 
 
 def check(scene, text, update):
@@ -55,6 +60,7 @@ def check(scene, text, update):
         command = ([BUILD / "amulet_apps", scene, frame] if scene in APPS_SCENES else
                    [BUILD / "amulet_time_apps", scene, frame] if scene in TIME_SCENES else
                    [BUILD / "amulet_music_app", scene, frame] if scene in MUSIC_SCENES else
+                   [BUILD / "amulet_clawdmeter_app", scene, frame] if scene in CLAWDMETER_SCENES else
                    [BUILD / "amulet_settings", "480", "480", "0", "2.16", scene, frame])
         with subprocess.Popen(command,
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as proc:

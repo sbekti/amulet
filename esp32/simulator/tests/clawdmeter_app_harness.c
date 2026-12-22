@@ -1,0 +1,253 @@
+/* Clawdmeter (apps/clawdmeter) on this LVGL, worked by a finger and the buttons (charm_app_sim.h). The computer's service
+ * is a stand-in. "flow" walks through the app; any other scene draws one screen for tools/amulet/test_ui.py. */
+#undef NDEBUG
+#define CHARM_APP_CANVAS
+#include "charm_app_sim.h"
+
+void on_start(void);
+void on_event(int32_t type, int32_t a, int32_t b);
+static void app_event(int type, int a, int b) { on_event(type, a, b); }
+static void app_passes(int ms) { (void)ms; }
+
+/* ---- The computer ---- */
+
+#define NOW 1797970387   /* 20:13:07 UTC */
+#define AGO(s) (NOW - (s))
+#define IN(s) (NOW + (s))
+#define HOUR 3600
+#define DAY (24 * HOUR)
+static int s_answer = GADGET_ERR_FAILED, s_asked;
+static char s_line[2][96];
+static void *s_into;
+static bool s_slow;
+
+static void claude(int state, int seen, int used, int reset, int week, int week_reset)
+{
+    snprintf(s_line[0], sizeof(s_line[0]), "%d %d 0 %d %d %d %d", state, seen, used, reset, week, week_reset);
+}
+static void codex(int state, int seen, int used, int reset, int week, int week_reset)
+{
+    snprintf(s_line[1], sizeof(s_line[1]), "%d %d 0 %d %d %d %d", state, seen, used, reset, week, week_reset);
+}
+static void healthy(void)
+{
+    s_answer = 0;
+    claude(0, AGO(60), 25, IN(45 * 60), 40, IN(5 * DAY + 14 * HOUR));
+    codex(0, AGO(60), 100, IN(2 * HOUR + 15 * 60), 63, IN(4 * DAY));
+}
+
+int32_t file_read(const char *path, int32_t offset, void *buf, int32_t size)
+{
+    assert(!strcmp(path, "/usage") && !offset && !s_into);
+    s_asked++;
+    int n = s_answer ? s_answer : snprintf(buf, (size_t)size, "1 %d -18000\n%s\n%s\n", NOW + (int)(s_now / 1000), s_line[0], s_line[1]);
+    if (s_slow) s_into = buf;
+    else muse_apps_post(GADGET_EV_DONE, 7, n);
+    return 7;
+}
+
+/* ---- The charm ---- */
+
+static bool s_usb = true, s_ambient;
+static int s_kept = -1, s_addresses;
+int32_t dev_find(const char *n) { assert(!strcmp(n, "usage") || !strcmp(n, "battery")); return *n == 'u' ? 1 : 2; }
+int32_t dev_read(int32_t dev, void *out, int32_t size)
+{
+    assert(dev == 2 && size >= 40);
+    ((float *)out)[2 + 3] = s_usb;
+    return 4;
+}
+int32_t dev_call(int32_t dev, int32_t action, const void *p, int32_t len, const char *text)
+{
+    assert(dev == 1 && !action && !p && !len && !*text);
+    s_addresses++;
+    return 0;
+}
+void sys_ambient(int32_t on) { s_ambient = on; }
+int32_t state_local_save(const void *data, int32_t size) { assert(size == 4); memcpy(&s_kept, data, 4); return 9; }
+int32_t state_local_load(void *buf, int32_t size)
+{
+    assert(size == 4);
+    if (s_kept >= 0) memcpy(buf, &s_kept, 4);
+    muse_apps_post(GADGET_EV_DONE, 8, s_kept >= 0 ? 4 : GADGET_ERR_NOT_FOUND);
+    return 8;
+}
+int32_t cv_fill(int32_t c, int32_t color) { return gadget_cv_fill(NULL, c, color); }
+int32_t cv_rect(int32_t c, int32_t x, int32_t y, int32_t w, int32_t h, int32_t r, int32_t color)
+{
+    int32_t e = gadget_cv_rect(NULL, c, x, y, w, h, r, color);
+    assert(!e);
+    return e;
+}
+void image_set_scale(int32_t obj, int32_t scale) { lv_image_set_scale(muse_apps_ui_obj(obj), (uint32_t)scale); }
+void image_set_antialias(int32_t obj, int32_t on) { lv_image_set_antialias(muse_apps_ui_obj(obj), on); }
+
+/* ---- Working it ---- */
+
+static void swipe_back(void) { press(120, 440, 360, 440); }
+static void screen(int state) { muse_apps_post(GADGET_EV_SCREEN, state, 0); run(100); }
+
+static void next_answer(void)
+{
+    for (int asked = s_asked; s_asked == asked; run(10)) {}
+    run(100);
+}
+
+static void flow(void)
+{
+    /* No address yet, and the keyboard it asks for. */
+    s_answer = GADGET_ERR_NOT_FOUND;
+    run(4000);
+    see("Connect your computer");
+    see("Run amulet usage install there, then enter its address.");
+    assert(!shows("Try Again"));
+    tap("Enter Address");
+    assert(s_addresses == 1);
+
+    /* An address nobody answers at. */
+    s_answer = GADGET_ERR_FAILED;
+    run(4000);
+    see("Can't reach your computer");
+    tap("Address");
+    assert(s_addresses == 2);
+    s_answer = GADGET_ERR_OFFLINE;
+    tap("Try Again");
+    see("No Wi-Fi");
+
+    /* The service has just started, then has the numbers. */
+    s_answer = 0;
+    claude(2, 0, -1, 0, -1, 0);
+    codex(2, 0, -1, 0, -1, 0);
+    run(3500);
+    see("Getting your limits...");
+    assert(!shows("Try Again") && !shows("Address"));
+    healthy();
+    run(3500);
+    see("25%");
+    see("Resets in 45m");
+    see("40%");
+    see("Resets in 5d 14h");
+    see("15:13");
+    see("Too fast");
+
+    /* The other account, each way there is. */
+    tap("Claude");
+    see("100%");
+    see("Used up");
+    see("Resets in 2h 15m");
+    see("Too fast");
+    assert(s_kept == 1);
+    key(GADGET_BUTTON_PRIMARY);
+    see("Claude");
+    press(240, 400, 240, 200);
+    see("Codex");
+    press(240, 200, 240, 400);
+    see("Claude");
+
+    /* It asks every 20 s, and counts down between the answers. */
+    int asked = s_asked;
+    run(60000);
+    assert(s_asked - asked == 3);
+    see("Resets in 44m");
+
+    /* One lost answer changes nothing. More turn the numbers gray, and they come back. */
+    s_answer = GADGET_ERR_FAILED;
+    next_answer();
+    assert(!shows("Can't reach your computer"));
+    next_answer();
+    see("Can't reach your computer");
+    see("25%");
+    assert(!shows("Try Again"));
+    healthy();
+    run(4000);
+    assert(!shows("Can't reach your computer"));
+
+    /* The service answers, but its numbers get old. */
+    claude(0, AGO(1600), 25, IN(45 * 60), 40, IN(5 * DAY));
+    run(20500);
+    see("Updated 28 min ago");
+
+    /* A service that starts again keeps the last numbers on the screen. */
+    claude(2, 0, -1, 0, -1, 0);
+    run(20500);
+    see("25%");
+
+    claude(1, NOW, -1, 0, -1, 0);
+    run(20500);
+    see("Signed out");
+    see("Sign in again on your computer.");
+    assert(!shows("Address"));
+
+    /* A weekly plan, a period that hasn't started, and one that ends while it shows. */
+    claude(0, NOW + 100, -1, 0, 12, IN(3 * DAY));
+    run(20500);
+    see("12%");
+    assert(!shows("5-hour"));
+    claude(0, NOW + 100, 0, 0, 12, IN(3 * DAY));
+    run(20500);
+    see("Not started yet");
+    claude(0, NOW + 200, 90, (int)(NOW + s_now / 1000 + 50), 12, IN(3 * DAY));
+    run(20500);
+    see("90%");
+    s_slow = true;
+    run(100000);
+    see("0%");
+    assert(!shows("90%"));
+    s_slow = false;
+    s_into = NULL;
+    muse_apps_post(GADGET_EV_DONE, 7, GADGET_ERR_FAILED);
+    healthy();
+    run(4000);
+
+    /* Dim on USB: only text, asked for less often. On battery the screen just goes dark. */
+    assert(s_ambient);
+    screen(2);
+    see("25%");
+    run(21000);
+    asked = s_asked;
+    run(120000);
+    assert(s_asked - asked == 2);
+    screen(1);
+    run(1000);
+    assert(s_asked - asked == 3);
+    s_usb = false;
+    run(1000);
+    assert(!s_ambient);
+
+    key(GADGET_BUTTON_SECONDARY);
+    assert(s_exited);
+    s_exited = false;
+    swipe_back();
+    assert(s_exited);
+}
+
+static void scene(const char *n)
+{
+    healthy();
+    if (!strcmp(n, "clawdmeter-codex")) s_kept = 1;
+    if (!strcmp(n, "clawdmeter-connect")) s_answer = GADGET_ERR_NOT_FOUND;
+    if (!strcmp(n, "clawdmeter-unreachable")) s_answer = GADGET_ERR_FAILED;
+    if (!strcmp(n, "clawdmeter-old")) claude(0, AGO(1500), 25, IN(45 * 60), 40, IN(5 * DAY + 14 * HOUR));
+    if (!strcmp(n, "clawdmeter-week")) claude(0, AGO(60), -1, 0, 12, IN(3 * DAY));
+    if (!strcmp(n, "clawdmeter-new")) claude(0, AGO(60), 0, 0, 40, IN(5 * DAY + 14 * HOUR));
+}
+
+int main(int argc, char **argv)
+{
+    assert(argc == 2 || argc == 3);
+    bool flows = !strcmp(argv[1], "flow");
+    if (!flows) scene(argv[1]);
+    view_open();
+    on_start();
+    run(1000);
+    if (!flows) {
+        assert(argc == 3);
+        if (!strcmp(argv[1], "clawdmeter-dim")) screen(2);
+        view_answer(argv[2]);
+        return 0;
+    }
+    flow();
+    view_close();
+    printf("ok\n");
+    return 0;
+}
