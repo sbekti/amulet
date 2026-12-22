@@ -20,6 +20,7 @@
 
 /* Sizes in dp (ButtonDefaults, FilledTonalButtonTokens). */
 #define MUSE_CHARM_BUTTON_H 52
+#define MUSE_CHARM_COMPACT_H 32
 #define MUSE_CHARM_ICON 24         /* a button's icon */
 #define MUSE_CHARM_ICON_LARGE 32   /* an app's */
 #define MUSE_CHARM_ICON_SPACING 6
@@ -160,6 +161,9 @@ lv_obj_t *muse_charm_subheader(lv_obj_t *list);
 lv_obj_t *muse_charm_button(lv_obj_t *list, int icon_dp);
 /* A button with one label, its last child: after icon, or centred when that's NULL. Both in color. */
 lv_obj_t *muse_charm_text_button(lv_obj_t *list, const char *icon, const char *text, uint32_t color);
+/* CompactButton: a pill as wide as its icon (or NULL) and label, its last child, 48 dp tall to a finger. At the bottom
+ * edge of parent, clear of the time. */
+lv_obj_t *muse_charm_compact_button(lv_obj_t *parent, const char *icon, const char *text);
 /* sw, an lv_switch at the end of button, as SwitchButton's: a tap anywhere on
  * the button turns it, and the button takes the on look while it's on. */
 void muse_charm_switch(lv_obj_t *button, lv_obj_t *sw);
@@ -184,10 +188,10 @@ void muse_charm_picker_activate(lv_obj_t *picker);
 /* A picker's confirm button (EdgeButton, small, as a pill: this glass has no round edge to follow). */
 lv_obj_t *muse_charm_confirm_button(lv_obj_t *parent);
 /* Wear's AlertDialog, over everything, the lock screen too: a title, what it means, a button that only closes it, and
- * under that another for action (NULL: none). A swipe right closes it as well. A new one takes the place of the last.
- * Say nothing private in one. LVGL task. */
-void muse_charm_alert(const char *title, const char *detail, const char *dismiss, const char *action,
-                      void (*on_action)(void));
+ * under that another for action (NULL: none). A swipe right closes it as dismiss does. A new one takes the place of the
+ * last. on_dismiss may be NULL. Say nothing private in one. LVGL task. */
+void muse_charm_alert(const char *title, const char *detail, const char *dismiss, void (*on_dismiss)(void),
+                      const char *action, void (*on_action)(void));
 void muse_charm_alert_close(void);
 /* The battery's level in a ring over a line of status, where an alert goes and closed as one is; a tap closes it too. */
 void muse_charm_charging(int pct, const char *status);

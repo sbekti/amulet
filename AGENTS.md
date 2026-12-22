@@ -77,8 +77,8 @@ Lines starting with `>` are commands (`esp32/components/muse/muse_input.c`); a s
 - The heartbeat `hb t=…` comes every 5 s (60 s while unpaired) with link state and memory.
 
 Names identify icon-only controls: `quick.wifi`, `quick.bluetooth`, `quick.speaker`, `quick.brightness`,
-`quick.sleep`, `quick.lock`, `quick.saver`, `quick.settings`, `quick.power` (Quick Settings), `home.volume` (the volume card)
-and `home.call` (Call; End Call during a call).
+`quick.sleep`, `quick.lock`, `quick.saver`, `quick.settings`, `quick.power` (Quick Settings), `home.volume` (the volume card),
+`home.call` (Call; End Call during a call) and `home.timer` (an app's time, under Muse).
 Give a new icon-only control a name with `lv_obj_set_name_static()`.
 
 ## Driving the UI and writing tests
@@ -129,4 +129,4 @@ Never run host tests during a firmware build: both rewrite `esp32/managed_compon
   `esp32/devices/waveshare-s3-216.md`.
 - Updates, recovery and releases: `tools/amulet/OTA.md`.
 - Design decisions: `docs/superpowers/specs/`.
-- Apps: `apps/` (Pomodoro, Clawdmeter); SDK in `esp32/components/muse_apps/sdk`.
+- Apps: `apps/` (Pomodoro, Timer, Stopwatch, Clawdmeter); SDK in `esp32/components/muse_apps/sdk`.

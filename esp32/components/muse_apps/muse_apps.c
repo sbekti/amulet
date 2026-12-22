@@ -45,6 +45,7 @@
 #include "muse_apps_priv.h"
 #include "muse_apps_wamr_mem.h"
 #include "muse_board.h"
+#include "muse_keep.h"
 #include "capabilities_registry.h"
 #include "muse_link.h"
 #include "muse_settings.h"
@@ -927,6 +928,9 @@ static void set_running_id(const char *id)
     taskENTER_CRITICAL(&s_running_mux);
     snprintf(s_running_id, sizeof(s_running_id), "%s", id);
     taskEXIT_CRITICAL(&s_running_mux);
+#if CONFIG_MUSE_CHARM_UI
+    muse_keep_on_screen(id);
+#endif
 }
 
 void muse_apps_running_id(char *out, size_t cap)
@@ -1900,9 +1904,13 @@ static void *app_task(void *arg)
 
 static bool post_req(const req_t *r);
 
-/* Apps in Settings (muse_settings_ui.c, through muse_app_view.h). */
-static void open_launcher(void)
+/* Apps in Settings, or one app from the face (through muse_app_view.h). */
+static void open_from_view(const char *app)
 {
+    if (app) {
+        muse_apps_store_open(&(muse_apps_origin_t){.from = MUSE_APPS_FROM_VIEW}, app);
+        return;
+    }
     req_t r = {.kind = REQ_LAUNCHER, .o = {.from = MUSE_APPS_FROM_LAUNCHER}};
     post_req(&r);
 }
@@ -1939,7 +1947,7 @@ void muse_apps_start(muse_apps_result_fn send_result)
     pthread_t t;
     if (pthread_create(&t, NULL, app_task, NULL) == 0) {
         pthread_detach(t);
-        muse_app_view_set_home(open_launcher);
+        muse_app_view_set_home(open_from_view);
     } else {
         ESP_LOGE(TAG, "couldn't start the app task");
         vQueueDeleteWithCaps(s_reqs);   /* nobody would answer: requests are refused instead */
@@ -2520,7 +2528,7 @@ bool muse_apps_console(const char *line)
         return true;
     }
     if (!strcmp(line, "app.launcher")) {   /* bench: as Apps in Settings */
-        open_launcher();
+        open_from_view(NULL);
         console_say("{\"ok\":true}");
         return true;
     }

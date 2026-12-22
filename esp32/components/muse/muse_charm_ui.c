@@ -506,31 +506,55 @@ static void on_button_layout(lv_event_t *e)
         content = column ? content + h : h > content ? h : content;
     }
     int need = content + lv_obj_get_style_pad_top(b, 0) + lv_obj_get_style_pad_bottom(b, 0);
-    int h = need > muse_charm_px(MUSE_CHARM_BUTTON_H) ? need : muse_charm_px(MUSE_CHARM_BUTTON_H);
+    int least = muse_charm_px((int)(intptr_t)lv_event_get_user_data(e));
+    int h = need > least ? need : least;
     if (lv_obj_get_height(b) != h) {
         lv_obj_set_height(b, h);
     }
 }
 
-lv_obj_t *muse_charm_button(lv_obj_t *list, int icon_dp)
+static lv_obj_t *button(lv_obj_t *parent, int height_dp)
 {
-    lv_obj_t *b = lv_obj_create(list);
+    lv_obj_t *b = lv_obj_create(parent);
     lv_obj_remove_style_all(b);
-    lv_obj_set_size(b, lv_pct(100), muse_charm_px(MUSE_CHARM_BUTTON_H));
-    lv_obj_add_event_cb(b, on_button_layout, LV_EVENT_LAYOUT_CHANGED, NULL);
+    lv_obj_set_size(b, lv_pct(100), muse_charm_px(height_dp));
+    lv_obj_add_event_cb(b, on_button_layout, LV_EVENT_LAYOUT_CHANGED, (void *)(intptr_t)height_dp);
     lv_obj_set_style_radius(b, muse_charm_px(26), 0);   /* CornerLarge: a pill at one line */
     lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(b, lv_color_hex(MUSE_CHARM_SURFACE), 0);
     lv_obj_set_style_bg_color(b, lv_color_hex(MUSE_CHARM_SURFACE_HIGH), LV_STATE_PRESSED);
     lv_obj_set_style_bg_color(b, lv_color_hex(MUSE_CHARM_PRIMARY_CONTAINER), LV_STATE_CHECKED);
     lv_obj_set_style_bg_color(b, lv_color_hex(DISABLED_CONTAINER), LV_STATE_DISABLED);
-    lv_obj_set_style_pad_left(b, muse_charm_px(icon_dp >= MUSE_CHARM_ICON_LARGE ? 12 : 14), 0);
-    lv_obj_set_style_pad_right(b, muse_charm_px(14), 0);
-    lv_obj_set_style_pad_ver(b, muse_charm_px(6), 0);
     lv_obj_set_style_pad_column(b, muse_charm_px(MUSE_CHARM_ICON_SPACING), 0);
     lv_obj_set_flex_flow(b, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(b, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_remove_flag(b, LV_OBJ_FLAG_SCROLLABLE);
+    return b;
+}
+
+lv_obj_t *muse_charm_button(lv_obj_t *list, int icon_dp)
+{
+    lv_obj_t *b = button(list, MUSE_CHARM_BUTTON_H);
+    lv_obj_set_style_pad_left(b, muse_charm_px(icon_dp >= MUSE_CHARM_ICON_LARGE ? 12 : 14), 0);
+    lv_obj_set_style_pad_right(b, muse_charm_px(14), 0);
+    lv_obj_set_style_pad_ver(b, muse_charm_px(6), 0);
+    return b;
+}
+
+lv_obj_t *muse_charm_compact_button(lv_obj_t *parent, const char *icon, const char *text)
+{
+    lv_obj_t *b = button(parent, MUSE_CHARM_COMPACT_H);
+    lv_obj_set_width(b, LV_SIZE_CONTENT);
+    lv_obj_set_style_pad_hor(b, muse_charm_px(12), 0);
+    lv_obj_set_ext_click_area(b, muse_charm_px((48 - MUSE_CHARM_COMPACT_H) / 2));
+    if (icon) {
+        muse_charm_icon(b, icon, MUSE_CHARM_ON_SURFACE);
+    }
+    lv_obj_t *l = lv_label_create(b);
+    muse_charm_text(l, MUSE_CHARM_LABEL);
+    lv_obj_set_style_text_color(l, lv_color_hex(MUSE_CHARM_ON_SURFACE), 0);
+    lv_label_set_text(l, text);
+    lv_obj_align(b, LV_ALIGN_BOTTOM_MID, 0, -muse_charm_px(6));
     return b;
 }
 
@@ -1021,6 +1045,7 @@ lv_obj_t *muse_charm_confirm_button(lv_obj_t *parent)
 /* ---- AlertDialog ---- */
 
 static lv_obj_t *s_alert;
+static void (*s_on_dismiss)(void);
 
 void muse_charm_alert_close(void)
 {
@@ -1045,6 +1070,9 @@ static void on_alert_gesture(lv_event_t *e)
     if (lv_indev_get_gesture_dir(lv_indev_active()) == LV_DIR_RIGHT) {
         lv_indev_wait_release(lv_indev_active());
         muse_charm_alert_close();
+        if (s_on_dismiss) {
+            s_on_dismiss();
+        }
     }
 }
 
@@ -1052,6 +1080,7 @@ static void on_alert_gesture(lv_event_t *e)
 static void alert_open(void)
 {
     muse_charm_alert_close();
+    s_on_dismiss = NULL;
     s_alert = lv_obj_create(lv_layer_top());
     lv_obj_remove_style_all(s_alert);
     lv_obj_set_size(s_alert, lv_pct(100), lv_pct(100));
@@ -1061,10 +1090,11 @@ static void alert_open(void)
     lv_obj_add_event_cb(s_alert, on_alert_gesture, LV_EVENT_GESTURE, NULL);
 }
 
-void muse_charm_alert(const char *title, const char *detail, const char *dismiss, const char *action,
-                      void (*on_action)(void))
+void muse_charm_alert(const char *title, const char *detail, const char *dismiss, void (*on_dismiss)(void),
+                      const char *action, void (*on_action)(void))
 {
     alert_open();
+    s_on_dismiss = on_dismiss;
     lv_obj_t *list = muse_charm_list(s_alert);
     lv_obj_set_style_pad_bottom(list, muse_charm_px(12), 0);   /* it fits its screen: nothing to scroll */
     lv_obj_t *header = muse_charm_header(list, title);
@@ -1078,7 +1108,7 @@ void muse_charm_alert(const char *title, const char *detail, const char *dismiss
 
     lv_obj_t *b = muse_charm_text_button(list, NULL, dismiss, MUSE_CHARM_ON_SURFACE);
     lv_obj_set_style_bg_color(b, lv_color_hex(MUSE_CHARM_PRIMARY_CONTAINER), 0);
-    lv_obj_add_event_cb(b, on_alert_button, LV_EVENT_CLICKED, NULL);
+    lv_obj_add_event_cb(b, on_alert_button, LV_EVENT_CLICKED, on_dismiss);
     if (action) {
         b = muse_charm_text_button(list, NULL, action, MUSE_CHARM_ON_SURFACE);
         lv_obj_add_event_cb(b, on_alert_button, LV_EVENT_CLICKED, on_action);

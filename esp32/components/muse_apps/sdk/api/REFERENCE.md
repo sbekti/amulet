@@ -1,4 +1,4 @@
-# Muse gadget apps API 1.7 (draft)
+# Muse gadget apps API 1.8 (draft)
 
 <!-- Generated from api.json by gen_api.py. Don't edit: change api.json. -->
 
@@ -190,6 +190,29 @@ void sys_ambient(int32_t on);
 
 While on is 1, the screen dims at its timeout instead of going dark, and EV_SCREEN brings 2: draw your dim look (mostly black, outlines, no seconds or animation, at most about 15 % of pixels lit, nothing private) and update it from a timer, about once a minute. 1 brings the normal look back. Turn it on only while the app has something worth watching (a timer running), off otherwise; off while dim lights the screen. Off when the app starts.
 - WAMR signature: `(i)`
+
+#### `sys_keep`
+
+```c
+int32_t sys_keep(int32_t kind, int32_t ms, const char *text);
+```
+
+Keeps this installed app's time going from now, in place of what it had, also after the app closes, while the screen is off and through a restart. The home screen shows it, and a tap there opens the app. When a countdown is over and the app isn't on the screen, the gadget wakes, chimes and shows text; on the screen, the app says so itself. Call it when the time starts, and with KEEP_NONE when it's paused, stopped or over. Save the rest with state_local_save. ERR_LIMIT: four other apps keep time already.
+
+- `ms`: Left, or so far.
+- `text`: What to say when a countdown is over, such as "Focus done": up to 31 bytes, nothing private.
+- Errors: `ERR_ARG`, `ERR_LIMIT`, `ERR_UNSUPPORTED`
+- WAMR signature: `(ii$)i`
+
+#### `sys_kept`
+
+```c
+int32_t sys_kept(void);
+```
+
+The time kept for this app: ask in on_start, to go on from there.
+- Returns: ms left (0 once it's over) or so far, or ERR_NOT_FOUND.
+- WAMR signature: `()i`
 
 #### `sys_exit`
 
@@ -1292,6 +1315,7 @@ A device with one of these names has exactly these fields, actions and events, s
 - **error**: `ERR_ARG`, `ERR_HANDLE`, `ERR_NO_MEMORY`, `ERR_LIMIT`, `ERR_BUSY`, `ERR_OFFLINE`, `ERR_DENIED`, `ERR_UNSUPPORTED`, `ERR_TOO_LARGE`, `ERR_NOT_FOUND`, `ERR_TIMEOUT`, `ERR_FAILED`. Why a call failed. Every one is negative.
 - **info**: `INFO_API_VERSION`, `INFO_SCREEN_WIDTH`, `INFO_SCREEN_HEIGHT`, `INFO_ROUND`, `INFO_SAFE_INSET`, `INFO_TOUCH`, `INFO_BUTTONS`, `INFO_KNOB`, `INFO_MEM_BUDGET`, `INFO_MEM_USED`, `INFO_CONNECTED`. What sys_info reports.
 - **stop**: `STOP_USER`, `STOP_REPLACED`, `STOP_CALL`, `STOP_VIDEO`, `STOP_EXIT`, `STOP_UPDATE`. Why an app is being closed (on_stop).
+- **keep**: `KEEP_NONE`, `KEEP_COUNTDOWN`, `KEEP_STOPWATCH`. What the gadget keeps for sys_keep.
 - **button**: `BUTTON_PRIMARY`, `BUTTON_SECONDARY`, `BUTTON_UP`, `BUTTON_DOWN`, `BUTTON_LEFT`, `BUTTON_RIGHT`, `BUTTON_ENTER`, `BUTTON_BACK`. Buttons, by role. Which exist depends on the board (INFO_BUTTONS). The power key always closes the app and is never reported. Holding BUTTON_PRIMARY (the talk button) for 2 s closes it too: device.guide names it as exit_hold; the app sees its BTN_DOWN and BTN_LONG, then on_stop, and never its BTN_UP. If the app gives the talk button back to Muse with muse_talk_key(1), that hold is reserved for talking instead; provide an on-screen Close control or use app.stop.
 - **button_action**: `BTN_DOWN`, `BTN_UP`, `BTN_LONG`. What a button did (EV_BUTTON's b).
 - **gesture**: `GESTURE_LEFT`, `GESTURE_RIGHT`, `GESTURE_UP`, `GESTURE_DOWN`. Swipe directions (EV_GESTURE).

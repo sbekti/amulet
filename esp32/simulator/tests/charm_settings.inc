@@ -1,4 +1,6 @@
 /* Deterministic device services for the 480 px Settings layout tests. */
+#include "muse_home.h"
+#include "muse_keep.h"
 #include "muse_quick_ui.h"
 #include "muse_ui_query.h"
 
@@ -78,8 +80,32 @@ esp_err_t temperature_sensor_get_celsius(temperature_sensor_handle_t sensor, flo
 }
 esp_err_t temperature_sensor_disable(temperature_sensor_handle_t sensor) { (void)sensor; return ESP_OK; }
 esp_err_t temperature_sensor_uninstall(temperature_sensor_handle_t sensor) { (void)sensor; sensors--; return ESP_OK; }
+/* The home screen: idle, and nobody touches Muse. */
+uint32_t muse_state_caption_writes(void) { return 0; }
+bool muse_state_caption(char *out, size_t n, uint32_t *version) { (void)out; (void)n; (void)version; return false; }
+void muse_state_caption_shown(void) {}
+muse_mode_t muse_state_mode(float *secs) { (void)secs; return MUSE_MODE_IDLE; }
+bool muse_link_token_stored(void) { return true; }
+void muse_state_make_happy(void) { abort(); }
+void muse_state_set_caption(const char *fmt, ...) { (void)fmt; abort(); }
+bool muse_touch_real(void) { abort(); }
+bool muse_ui_touch_swiped(void) { abort(); }
+void muse_input_note_touch_tap(void) { abort(); }
+void muse_input_press(muse_press_t src) { (void)src; abort(); }
+bool muse_input_talk_ok(bool real) { (void)real; abort(); }
+void muse_input_touch_talk(bool pressed) { (void)pressed; abort(); }
+#if CONFIG_MUSE_GADGET_BLE_LIVE_CALL
+bool muse_call_controls_at(int x, int y) { (void)x; (void)y; abort(); }
+void muse_call_end_touch(const char *why, int x, int y, uint32_t ms) { (void)why; (void)x; (void)y; (void)ms; abort(); }
+void muse_call_start_touch(const char *why, int x, int y, uint32_t ms) { (void)why; (void)x; (void)y; (void)ms; abort(); }
+#endif
 static bool went_to_apps;
-bool muse_app_view_home(void) { return went_to_apps = true; }
+static const char *opened = "";
+bool muse_app_view_home(const char *app) { opened = app ? app : ""; return went_to_apps = true; }
+static muse_keep_t kept = {.app="pomodoro", .name="Pomodoro", .text="Focus done", .kind=MUSE_KEEP_COUNTDOWN};
+static int kept_ms = 753001;
+bool muse_keep_first(muse_keep_t *out) { *out = kept; return true; }
+int32_t muse_keep_ms(const muse_keep_t *k) { (void)k; return kept_ms; }
 bool muse_clock_local(struct tm *out) { *out = (struct tm){.tm_hour=9,.tm_min=41}; return true; }
 bool muse_clock_24h(void) { return true; }
 bool muse_clock_automatic(void) { return true; }
@@ -172,8 +198,8 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
     } else if (!strcmp(scenario, "alert")) {
         power_now = (muse_power_t){.battery_pct=15, .battery_mv=3590};
         saver = true;
-        muse_charm_alert("Replaced", "By the one under it.", "OK", NULL, NULL);
-        muse_charm_alert("Battery Low", "15% left.\nBattery Saver is on.", "OK", "Turn Off Saver", saver_off);
+        muse_charm_alert("Replaced", "By the one under it.", "OK", NULL, NULL, NULL);
+        muse_charm_alert("Battery Low", "15% left.\nBattery Saver is on.", "OK", NULL, "Turn Off Saver", saver_off);
     } else if (!strcmp(scenario, "plugged")) {
         power_now = (muse_power_t){.battery_pct=42, .battery_mv=3780, .usb=true, .charging=true, .charge_hot=true};
         muse_charm_charging(42, muse_settings_ui_charge_status(&power_now));
@@ -192,6 +218,17 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
         assert(charge_ma == 100);
         lv_obj_send_event(lv_obj_get_child(lv_obj_get_child(s_charging, 0), 1), LV_EVENT_CLICKED, NULL);
         assert(protected && battery_protect);
+    } else if (!strncmp(scenario, "home-", 5)) {
+        if (!strcmp(scenario, "home-stopwatch")) { kept.kind = MUSE_KEEP_STOPWATCH; kept_ms = 3723999; }
+        else if (!strcmp(scenario, "home-over")) kept_ms = 0;
+        else assert(!strcmp(scenario, "home-countdown"));
+        muse_home_geom_t g;
+        muse_home_geom(480, 480, false, 0, &g);
+        sdk_token = "set";
+        lv_screen_load(lv_obj_create(NULL));
+        lv_obj_set_style_bg_color(lv_screen_active(), lv_color_black(), 0);
+        muse_home_build(lv_screen_active(), &g);
+        muse_home_tick(&(muse_home_state_t){.paired=true, .token=true, .talks=true, .on_show=true});
     } else if (!strcmp(scenario, "reset")) {
         open_page(&RESET_OPTIONS);
         confirm_preferences(NULL);
@@ -238,6 +275,17 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
         s_act.shown_us = 0;
         muse_settings_ui_tick(true);
     }
+    if (!strcmp(scenario, "home-countdown")) {
+        lv_obj_t *root = lv_obj_get_child(lv_screen_active(), -2);   /* under the hold region */
+        lv_obj_t *button = lv_obj_get_child(root, -1);
+        lv_obj_send_event(button, LV_EVENT_SHORT_CLICKED, NULL);
+        assert(!strcmp(opened, "pomodoro") && !lv_obj_has_flag(button, LV_OBJ_FLAG_HIDDEN));
+        muse_home_set_locked(true);
+        muse_home_tick(&(muse_home_state_t){.paired=true, .token=true, .on_show=true});
+        assert(lv_obj_has_flag(button, LV_OBJ_FLAG_HIDDEN));
+        muse_home_set_locked(false);
+        muse_home_tick(&(muse_home_state_t){.paired=true, .token=true, .on_show=true});
+    }
     if (!strcmp(scenario, "alert")) {
         /* The action runs and the alert goes; OK only closes it. */
         for (int i = 2; i >= 1; i--) {
@@ -246,7 +294,7 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
             lv_obj_send_event(lv_obj_get_child(list, i), LV_EVENT_CLICKED, NULL);
             lv_timer_handler();
             assert(!alert_shown() && saver == (i == 1));
-            muse_charm_alert("Battery Low", "15% left.\nBattery Saver is on.", "OK", "Turn Off Saver", saver_off);
+            muse_charm_alert("Battery Low", "15% left.\nBattery Saver is on.", "OK", NULL, "Turn Off Saver", saver_off);
         }
     }
 #if CONFIG_MUSE_CHARM_TAILNET

@@ -60,11 +60,12 @@ Two ending together: the newer alert replaces the older one, whose chip stays on
 | Call | Meaning |
 |---|---|
 | `sys_keep(kind, ms, text)` | Keep this app's time after it closes: `KEEP_COUNTDOWN` with the time left, `KEEP_STOPWATCH` with the time so far, or `KEEP_NONE` to stop. `text` is the alert's title, such as "Focus done". |
-| `sys_kept()` | The time left (0 or less once it is over) or the time so far, in ms. `ERR_NOT_FOUND` when nothing is kept. |
+| `sys_kept()` | The time left (0 once it is over) or the time so far, in ms. `ERR_NOT_FOUND` when nothing is kept. |
 
 - One kept time per installed app, four in all. A fifth gets `ERR_LIMIT`.
 - The app saves everything else itself with `state_local_save()`: paused time, laps, the phase.
-- Durations, not dates: setting the clock by hand doesn't change a running timer.
+- Durations, not dates: setting the clock by hand doesn't change a running timer. A restart after that does: the time is
+  picked up again from the clock.
 - Removing the app, or unpairing the charm, forgets its time.
 
 ## Firmware
@@ -74,7 +75,7 @@ Two ending together: the newer alert replaces the older one, whose chip stays on
 - **Restarts:** each start, pause or stop writes one small record to NVS with the UTC time. At boot it is read back once
   the clock is known. This is the only flash write, never one per second.
 - **`muse_ui.c`:** `alert_tick()` shows the alert and repeats the notes with `muse_voice_request_note()`.
-- **`muse_home.c`:** the chip.
+- **`muse_home.c`:** the chip, a new shared `muse_charm_compact_button()` that Muse's Options button also uses.
 - **`muse_apps_sys.c`:** the two calls. Opening from the chip or alert uses `muse_apps_store_open()`, as the launcher does.
 
 ## Apps
@@ -84,7 +85,8 @@ Two ending together: the newer alert replaces the older one, whose chip stays on
 - **Timer (new):** 1, 3, 5 and 10 minutes, or a custom time on wheels. Then a ring with the time left, Pause and Cancel. At
   the end, Repeat and Done.
 - **Stopwatch (new):** Start, Lap, Stop, Reset. The last laps scroll under the time.
-- Both new apps use `charm.h`, so they look like Pomodoro. They cost the firmware nothing.
+- All three share `charm.h`: the big time with its dim look, the ring, the chime, buttons and time text. The new apps cost
+  the firmware nothing.
 
 ## Conventions followed
 
@@ -120,7 +122,8 @@ Measured with all four profiles against `7c12f585`.
 ## Testing
 
 - **Host:** ends in order, replace and stop, limit, app removed, restart with and without a known clock, ended while off, the
-  clock set by hand. The apps on the existing app harness.
-- **Screens:** the alert, the chip in each state and every app screen, reviewed as reference pictures.
+  clock set by hand.
+- **Screens:** the chip in each state and every app screen, reviewed as reference pictures. `amulet_time_apps flow` works the
+  real apps with a finger, each opening starting from only what the app saved and the charm kept.
 - **On the charm, with the owner's approval:** close the app, sleep, ring, Open, Stop, restart in the middle, speaker off.
 - **With a battery:** ringing out of a nap.

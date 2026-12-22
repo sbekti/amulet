@@ -71,8 +71,10 @@
 #define COLOR_BATTERY_LOW 0xe53935
 #define COLOR_ACCENT 0xa77dff
 #if CONFIG_MUSE_CHARM_UI
-#include "muse_status_bar.h"
+#include "muse_app_view.h"
 #include "muse_charm_ui.h"
+#include "muse_keep.h"
+#include "muse_status_bar.h"
 #endif
 
 #define CALL_HOLD_MS 600        /* a long press starts (or ends) a Live call */
@@ -112,6 +114,9 @@ static bool s_talks;
 static bool s_locked;           /* the passcode's locked face */
 static bool s_idle;             /* the burn-in guard's idle look (muse_home_set_idle) */
 static lv_obj_t *s_lock;        /* the lock glyph in the page dots' place */
+#if CONFIG_MUSE_CHARM_UI
+static lv_obj_t *s_keep;        /* an app's time (muse_keep.h) */
+#endif
 
 static struct {
     bool down, talking, cancelled;
@@ -984,6 +989,17 @@ static int rim_clear_w(int w, int y1, int y2)
     return w > 0 ? w : 0;
 }
 
+#if CONFIG_MUSE_CHARM_UI
+static void on_keep(lv_event_t *e)
+{
+    (void)e;
+    muse_keep_t k;
+    if (muse_keep_first(&k)) {
+        muse_app_view_home(k.app);
+    }
+}
+#endif
+
 void muse_home_build(lv_obj_t *face, const muse_home_geom_t *g)
 {
     s_g = *g;
@@ -1149,6 +1165,14 @@ void muse_home_build(lv_obj_t *face, const muse_home_geom_t *g)
     s_lock = muse_icon_create(s_root, MUSE_ICON_LOCK, box, COLOR_DIM);
     lv_obj_align(s_lock, LV_ALIGN_CENTER, 0, (int)lround(g->dot_cy - box / 2.0 + g->dot_d / 2.0 - s_h / 2.0));
     lv_obj_add_flag(s_lock, LV_OBJ_FLAG_HIDDEN);
+#if CONFIG_MUSE_CHARM_UI
+    s_keep = muse_charm_compact_button(s_root, MUSE_CHARM_ICON_TIMER, "");
+    lv_obj_add_flag(s_keep, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_event_cb(s_keep, on_keep, LV_EVENT_SHORT_CLICKED, NULL);
+#if LV_USE_OBJ_NAME
+    lv_obj_set_name_static(s_keep, "home.timer");
+#endif
+#endif
     bench_build(g, (int)lround(g->dot_cy + g->dot_d / 2.0 - box));
 }
 
@@ -1339,6 +1363,29 @@ static const char *call_line(char *buf, size_t n)
 }
 #endif
 
+#if CONFIG_MUSE_CHARM_UI
+/* An app's time goes on under Muse, as Wear's ongoing activities do. The lock glyph has that place while locked. */
+static void show_keep(void)
+{
+    muse_keep_t k;
+    bool show = !s_locked && !s_idle && muse_keep_first(&k);
+    lv_obj_set_flag(s_keep, LV_OBJ_FLAG_HIDDEN, !show);
+    if (!show) {
+        return;
+    }
+    char text[sizeof(k.text)];
+    int ms = muse_keep_ms(&k);
+    if (k.kind == MUSE_KEEP_COUNTDOWN && !ms) {
+        strcpy(text, k.text);
+    } else {
+        int s = k.kind == MUSE_KEEP_COUNTDOWN ? (ms - 1) / 1000 + 1 : ms / 1000;   /* 0:00 only once it's over */
+        int n = s < 3600 ? 0 : snprintf(text, sizeof(text), "%d:", s / 3600);
+        snprintf(text + n, sizeof(text) - n, n ? "%02d:%02d" : "%d:%02d", s / 60 % 60, s % 60);
+    }
+    set_label(lv_obj_get_child(s_keep, -1), text);
+}
+#endif
+
 void muse_home_tick(const muse_home_state_t *st)
 {
     if (!s_root) {
@@ -1443,6 +1490,10 @@ void muse_home_tick(const muse_home_state_t *st)
     }
     set_label(s_name, name);
     set_label(s_state, st->token ? "" : no_sdk_token ? "SDK token needed" : "Open Muse app");   /* keyed on the stored token, not the clock */
+
+#if CONFIG_MUSE_CHARM_UI
+    show_keep();
+#endif
 
     if (s_spk) {
         static int shown = -1;

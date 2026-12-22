@@ -169,10 +169,12 @@ void muse_options_ui_start(int width, int height, bool round, const lv_font_t *f
     s_view = lv_malloc_zeroed(sizeof(*s_view));
     if (!s_view) return;
     s_font = font;
+#if CONFIG_MUSE_CHARM_UI
+    s_open = muse_charm_compact_button(lv_layer_top(), NULL, "Options");
+#else
     s_open = lv_button_create(lv_layer_top());
     lv_obj_set_size(s_open, LV_SIZE_CONTENT, 36);
     lv_obj_align(s_open, LV_ALIGN_TOP_MID, 0, height > 300 ? 54 : 22);
-    lv_obj_add_event_cb(s_open, open_options, LV_EVENT_CLICKED, NULL);
     lv_obj_set_style_bg_opa(s_open, LV_OPA_TRANSP, 0);
     lv_obj_set_style_shadow_width(s_open, 0, 0);
     lv_obj_set_style_border_width(s_open, 0, 0);
@@ -180,19 +182,9 @@ void muse_options_ui_start(int width, int height, bool round, const lv_font_t *f
      * and collapses the control to a small blank square on the device. */
     lv_obj_t *open_label = label(s_open, "Options");
     lv_obj_set_width(open_label, LV_SIZE_CONTENT);
-    lv_obj_add_flag(s_open, LV_OBJ_FLAG_HIDDEN);
-#if CONFIG_MUSE_CHARM_UI
-    /* Wear's compact button: a tonal pill, at the bottom edge rather than over the time. */
-    lv_obj_set_height(s_open, muse_charm_px(32));
-    lv_obj_align(s_open, LV_ALIGN_BOTTOM_MID, 0, -muse_charm_px(6));
-    lv_obj_set_style_pad_hor(s_open, muse_charm_px(12), 0);
-    lv_obj_set_style_radius(s_open, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_style_bg_opa(s_open, LV_OPA_COVER, 0);
-    lv_obj_set_style_bg_color(s_open, lv_color_hex(MUSE_CHARM_SURFACE), 0);
-    muse_charm_text(open_label, MUSE_CHARM_LABEL);
-    lv_obj_set_style_text_color(open_label, lv_color_hex(MUSE_CHARM_ON_SURFACE), 0);
-    lv_obj_center(open_label);
 #endif
+    lv_obj_add_event_cb(s_open, open_options, LV_EVENT_CLICKED, NULL);
+    lv_obj_add_flag(s_open, LV_OBJ_FLAG_HIDDEN);
 
     /* A separate top-layer object owns touches; its gestures never bubble to
      * the face's volume, avatar, microphone or tile handlers. Sleep is above it. */

@@ -1436,7 +1436,7 @@ static void go_back(void)
         show(s_network ? s_network : s_wifi);
 #if CONFIG_MUSE_APPS_NAV
     } else if (s_current == s_activity) {
-        if (!muse_app_view_home()) {   /* the Apps menu it opened from, which then drops this page */
+        if (!muse_app_view_home(NULL)) {   /* the Apps menu it opened from, which then drops this page */
             muse_ui_show_face();
         }
 #endif
@@ -5372,7 +5372,7 @@ static void on_call(lv_event_t *e)
 static void on_apps(lv_event_t *e)
 {
     (void)e;
-    muse_app_view_home();
+    muse_app_view_home(NULL);
 }
 
 static void on_apps_sw(lv_event_t *e)

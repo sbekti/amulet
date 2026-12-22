@@ -63,6 +63,7 @@
 #endif
 #include "muse_icons.h"
 #include "muse_input.h"
+#include "muse_keep.h"
 #include "muse_chat.h"
 #include "muse_console.h"
 #include "muse_wireless.h"
@@ -3248,7 +3249,7 @@ static void apps_swipe_sample(void)
     } else if (swipe == MUSE_NAV_OPEN && muse_settings_apps_on()) {
         drop_held_touch();
         ESP_LOGI(TAG, "touch: swipe up, the apps list");
-        muse_app_view_home();
+        muse_app_view_home(NULL);
     }
 }
 #endif
@@ -5281,6 +5282,39 @@ static void saver_off(void)
     muse_battery_set_saver(false);
 }
 
+/* An app's time is over (muse_keep.h): three notes every 4 s for half a minute, the screen on. */
+#define RING_MS 4000
+#define RINGS 8
+static EXT_RAM_BSS_ATTR char s_over_app[32];
+static int s_rings;   /* still to come */
+
+static void over_seen(void)
+{
+    s_rings = 0;
+    muse_keep_seen(s_over_app);
+}
+
+static void over_open(void)
+{
+    over_seen();
+    muse_app_view_home(s_over_app);
+}
+
+static void ring_tick(void)
+{
+    static uint32_t rang_at;
+    if (!s_rings || (s_rings < RINGS && lv_tick_elaps(rang_at) < RING_MS)) {
+        return;
+    }
+    s_rings--;
+    rang_at = lv_tick_get();
+    muse_state_poke();
+    static const int NOTES[] = { 1047, 784, 1047 };
+    for (size_t i = 0; i < sizeof(NOTES) / sizeof(NOTES[0]); i++) {
+        muse_voice_request_note(NOTES[i], i == 2 ? 600 : 160, 80);
+    }
+}
+
 /* An alert waits for a turn, a call, a card or the video view to end, and goes when one starts or the screen turns off.
  * The charging screen doesn't wait: later, it would be old news. */
 static void alert_tick(void)
@@ -5291,20 +5325,29 @@ static void alert_tick(void)
 #endif
     static uint32_t charging_at;   /* the charging screen's start; 0 when it isn't up */
     muse_power_t p = muse_state_power();
+    muse_keep_t over;
     if (!clear || (charging_at && lv_tick_elaps(charging_at) > CHARGING_MS)) {
         muse_charm_alert_close();
         atomic_store(&s_plugged_in, false);
         charging_at = 0;
+        s_rings = 0;
     } else if (atomic_exchange(&s_plugged_in, false) && p.usb && p.battery_pct >= 0) {
         /* The charger may take a moment to start. */
         bool started = p.charging || p.charge_done;
         muse_charm_charging(p.battery_pct, started ? muse_settings_ui_charge_status(&p) : "Plugged in");
         charging_at = lv_tick_get() | 1;
+        s_rings = 0;
     } else if (atomic_exchange(&s_low_battery, false)) {
         char text[48];
         snprintf(text, sizeof(text), "%d%% left.\nBattery Saver is on.", p.battery_pct);
-        muse_charm_alert("Battery Low", text, "OK", "Turn Off Saver", saver_off);
+        muse_charm_alert("Battery Low", text, "OK", NULL, "Turn Off Saver", saver_off);
+        s_rings = 0;
+    } else if (muse_keep_due(&over)) {
+        strlcpy(s_over_app, over.app, sizeof(s_over_app));
+        muse_charm_alert(over.text, over.name, "Stop", over_seen, muse_passcode_locked() ? NULL : "Open", over_open);
+        s_rings = RINGS;
     }
+    ring_tick();
 }
 #endif
 

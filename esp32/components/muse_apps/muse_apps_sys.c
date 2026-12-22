@@ -26,6 +26,7 @@
 #include "muse_app_view.h"
 #include "muse_apps_priv.h"
 #include "muse_board.h"
+#include "muse_keep.h"
 #include "muse_link.h"
 #include "muse_state.h"
 #include "muse_ui.h"
@@ -134,6 +135,32 @@ void gadget_sys_ambient(wasm_exec_env_t env, int32_t on)
     (void)env;
     muse_apps_ambient(on != 0);
 }
+
+#if CONFIG_MUSE_CHARM_UI   /* its home screen and alerts show it */
+int32_t gadget_sys_keep(wasm_exec_env_t env, int32_t kind, int32_t ms, const char *text)
+{
+    (void)env;
+    char id[MUSE_APPS_ID_MAX];
+    muse_apps_running_id(id, sizeof(id));
+    if (!id[0]) {
+        return GADGET_ERR_UNSUPPORTED;   /* not installed: nothing to open again */
+    }
+    if (kind < GADGET_KEEP_NONE || kind > GADGET_KEEP_STOPWATCH || ms < 0 ||
+        (kind != GADGET_KEEP_NONE && (!text || strlen(text) >= sizeof(((muse_keep_t *)0)->text)))) {
+        return GADGET_ERR_ARG;
+    }
+    return muse_keep_set(id, muse_apps_name(), (muse_keep_kind_t)kind, ms, text) ? 0 : GADGET_ERR_LIMIT;
+}
+
+int32_t gadget_sys_kept(wasm_exec_env_t env)
+{
+    (void)env;
+    char id[MUSE_APPS_ID_MAX];
+    muse_keep_t k;
+    muse_apps_running_id(id, sizeof(id));
+    return muse_keep_get(id, &k) ? muse_keep_ms(&k) : GADGET_ERR_NOT_FOUND;
+}
+#endif
 
 int32_t gadget_sys_brightness(wasm_exec_env_t env, int32_t percent)
 {

@@ -35,7 +35,7 @@ generated from it (`api/README.md` has the design):
 
 | Group | Calls |
 |---|---|
-| System | `sys_millis`, `sys_time`, `sys_log`, `sys_info` (screen, buttons, memory), timers, `sys_frame_rate`, `sys_keep_awake`, `sys_ambient`, `sys_exit` |
+| System | `sys_millis`, `sys_time`, `sys_log`, `sys_info` (screen, buttons, memory), timers, `sys_frame_rate`, `sys_keep_awake`, `sys_ambient`, `sys_keep`, `sys_kept`, `sys_exit` |
 | Screen | `ui_create` and the widgets (`W_LABEL`, `W_BUTTON`, `W_ARC`, `W_CHART`...), properties (`ui_set`, `ui_set_text`), `ui_on` for their events, layout, scrolling, images |
 | Styles and animation | `ui_style` for parts and states, shared styles, `ui_animate` |
 | Canvas | `cv_*`: shapes, lines, arcs and text drawn in a `W_CANVAS` |
@@ -82,6 +82,14 @@ turning `sys_ambient` off while dim lights the screen. These are the rules
 watches use: [Wear OS](https://developer.android.com/training/wearables/views/always-on),
 [Garmin](https://forums.garmin.com/developer/connect-iq/b/news-announcements/posts/changes-to-watch-face-low--and-high-power-modes).
 An app that only calls `sys_keep_awake` gets a dim clock over it at the timeout.
+
+### Time that goes on after the app closes
+
+An app stops when it closes. On gadgets built with `CONFIG_MUSE_CHARM_UI`, a timer or stopwatch hands its time to the
+gadget: `sys_keep(KEEP_COUNTDOWN, ms_left, "Focus done")` as it starts, `sys_keep(KEEP_NONE, 0, "")` when it's paused,
+stopped or over. The home screen shows the time, and a tap there opens the app. When a countdown is over, the gadget
+wakes, chimes and shows the text, unless the app is on the screen. In `on_start`, `sys_kept()` gives the time to go on
+from. Save everything else with `state_local_save`. Elsewhere both return `ERR_UNSUPPORTED`. `apps/pomodoro` uses them.
 
 ## The examples
 

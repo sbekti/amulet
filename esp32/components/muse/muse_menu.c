@@ -639,7 +639,7 @@ static void activate(int item, int direction)
             break;
         }
         muse_menu_close();
-        muse_app_view_home();
+        muse_app_view_home(NULL);
         return;
 #endif
     case ITEM_INFO:

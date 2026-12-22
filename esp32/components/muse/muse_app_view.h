@@ -117,10 +117,10 @@ typedef bool (*muse_app_view_nav_fn)(int button);
 void muse_app_view_set_nav(muse_app_view_nav_fn fn);
 
 /* What opens the apps' launcher when the user picks Apps in Settings (from
- * LVGL's task: copy and return), and Settings asking for it. False if nothing
- * is set. */
-void muse_app_view_set_home(void (*open)(void));
-bool muse_app_view_home(void);
+ * LVGL's task: copy and return), and Settings asking for it. With an app's id,
+ * that app instead. False if nothing is set. */
+void muse_app_view_set_home(void (*open)(const char *app));
+bool muse_app_view_home(const char *app);
 
 /* A call or the video view is starting: closes the app first. */
 void muse_app_view_preempt(int reason);

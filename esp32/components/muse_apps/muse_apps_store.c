@@ -51,6 +51,7 @@
 #include "freertos/task.h"
 #include "mbedtls/md.h"
 #include "muse_app_view.h"
+#include "muse_keep.h"
 #include "muse_apps_flash.h"
 #include "nvs.h"
 #include "muse_apps_online.h"
@@ -235,6 +236,9 @@ static bool forget_if_asked(void) {
     if (!atomic_exchange(&s_forget, false)) return false;
     muse_apps_stop_installed(NULL);
     bool apps_gone = muse_apps_catalog_wipe();
+#if CONFIG_MUSE_CHARM_UI
+    muse_keep_forget();
+#endif
     publish();
     atomic_store(&s_unwiped, true);
     if (!apps_gone || (s_files && !muse_apps_flash_wipe(FILES_ROOT)) || unmounted(LABEL, s_persistent) ||
@@ -343,6 +347,9 @@ static void remove_app(const st_req_t *r) {
         return;
     }
     publish();
+#if CONFIG_MUSE_CHARM_UI
+    muse_keep_set(r->id, "", MUSE_KEEP_NONE, 0, "");
+#endif
     cJSON *result = cJSON_CreateObject();
     cJSON_AddBoolToObject(result, "ok", true);
     cJSON_AddBoolToObject(cJSON_AddObjectToObject(result, "payload"), "removed", removed);

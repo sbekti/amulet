@@ -217,6 +217,8 @@ used it.
   lit at most, nothing private) and update it from a timer about once a
   minute; 1 brings the normal look back. Turning it off while dim lights the
   screen, so do that when the timer ends.
+- A timer or stopwatch goes on after its app closes with `sys_keep` as it
+  starts and `sys_kept` in `on_start`, where the gadget has them.
 - The app's memory goes when it stops. To keep something between runs, save
   it with `state_save` (in `on_stop` is fine: saves made there finish before
   the memory goes) and load it with `state_load` in `on_start`.
@@ -689,7 +691,7 @@ As C defines, for an app:
 <!-- BEGIN gadget.h -->
 ```c
 /*
- * gadget.h: the Muse gadget apps API, version 1.7 (draft).
+ * gadget.h: the Muse gadget apps API, version 1.8 (draft).
  *
  * Generated from components/muse_apps/sdk/api/api.json by components/muse_apps/sdk/api/gen_api.py. Don't edit it:
  * change api.json and run gen_api.py.
@@ -715,7 +717,7 @@ As C defines, for an app:
 #include <stdint.h>
 
 #define GADGET_API_MAJOR 1
-#define GADGET_API_MINOR 7
+#define GADGET_API_MINOR 8
 
 #ifdef __wasm__
 #define GADGET_IMPORT(name) __attribute__((import_module("gadget"), import_name(#name)))
@@ -824,6 +826,13 @@ As C defines, for an app:
 #define STOP_VIDEO 4  /* The video view opened. */
 #define STOP_EXIT 5  /* The app called sys_exit. */
 #define STOP_UPDATE 6  /* The gadget is restarting, for an update or a setting. */
+
+/*
+ * What the gadget keeps for sys_keep.
+ */
+#define KEEP_NONE 0  /* Nothing. */
+#define KEEP_COUNTDOWN 1  /* Time left. When it's over, the gadget says so. */
+#define KEEP_STOPWATCH 2  /* Time so far. */
 
 /*
  * Buttons, by role. Which exist depends on the board (INFO_BUTTONS). The power
@@ -1479,6 +1488,25 @@ GADGET_IMPORT(sys_keep_awake) void sys_keep_awake(int32_t on);
  * otherwise; off while dim lights the screen. Off when the app starts.
  */
 GADGET_IMPORT(sys_ambient) void sys_ambient(int32_t on);
+
+/*
+ * Keeps this installed app's time going from now, in place of what it had,
+ * also after the app closes, while the screen is off and through a restart.
+ * The home screen shows it, and a tap there opens the app. When a countdown is
+ * over and the app isn't on the screen, the gadget wakes, chimes and shows
+ * text; on the screen, the app says so itself. Call it when the time starts,
+ * and with KEEP_NONE when it's paused, stopped or over. Save the rest with
+ * state_local_save. ERR_LIMIT: four other apps keep time already. ms: Left, or
+ * so far. text: What to say when a countdown is over, such as "Focus done": up
+ * to 31 bytes, nothing private.
+ */
+GADGET_IMPORT(sys_keep) int32_t sys_keep(int32_t kind, int32_t ms, const char *text);
+
+/*
+ * The time kept for this app: ask in on_start, to go on from there. Returns ms
+ * left (0 once it's over) or so far, or ERR_NOT_FOUND.
+ */
+GADGET_IMPORT(sys_kept) int32_t sys_kept(void);
 
 /*
  * Ends the app once the current callback returns, after on_stop(STOP_EXIT).

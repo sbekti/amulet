@@ -110,7 +110,8 @@ void muse_chat_status(muse_chat_status_t *out) {
 }
 const char *muse_chat_state_name(muse_chat_state_t state) { (void)state; return "Offline"; }
 bool muse_link_vm_linked(void) { return false; }
-const char *muse_link_sdk_token(void) { return NULL; }
+static const char *sdk_token;
+const char *muse_link_sdk_token(void) { return sdk_token; }
 bool muse_link_sdk_token_changed(void) { return false; }
 muse_link_state_t muse_link_state(void) { return MUSE_LINK_UNPAIRED; }
 const char *muse_link_state_name(muse_link_state_t state) { (void)state; return "Unpaired"; }

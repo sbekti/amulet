@@ -37,6 +37,7 @@
 #include "muse_ble.h"
 #include "muse_chat.h"
 #include "muse_input.h"
+#include "muse_keep.h"
 #include "muse_passcode.h"
 #include "muse_clock.h"
 #include "muse_settings.h"
@@ -127,6 +128,9 @@ void muse_app_run(const muse_board_t *board)
     muse_boot_mark("board_ready");
     ESP_ERROR_CHECK(muse_settings_init());
     muse_clock_init();
+#if CONFIG_MUSE_CHARM_UI
+    muse_keep_start();
+#endif
     muse_passcode_init();   /* the passcode lock: on, it starts locked (a reboot locks) */
     muse_settings_set_listener(on_setting);
     muse_state_init();

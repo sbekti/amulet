@@ -2,7 +2,7 @@
   "schema": 1,
   "title": "Muse gadget apps API",
   "module": "gadget",
-  "version": [1, 7],
+  "version": [1, 8],
   "status": "draft",
   "lvgl": "9.6",
   "doc": "What a WebAssembly app on a Muse gadget can call, the events it gets and the constants it uses. The firmware embeds its machine-readable projection and serves it in parts with app.api; gen_api.py makes the C header apps include, the reference, and the firmware's import table from it.",
@@ -199,6 +199,16 @@
       ]
     },
     {
+      "name": "keep",
+      "prefix": "KEEP_",
+      "doc": "What the gadget keeps for sys_keep.",
+      "values": [
+        ["NONE", 0, "Nothing."],
+        ["COUNTDOWN", 1, "Time left. When it's over, the gadget says so."],
+        ["STOPWATCH", 2, "Time so far."]
+      ]
+    },
+    {
       "name": "button",
       "prefix": "BUTTON_",
       "doc": "Buttons, by role. Which exist depends on the board (INFO_BUTTONS). The power key always closes the app and is never reported. Holding BUTTON_PRIMARY (the talk button) for 2 s closes it too: device.guide names it as exit_hold; the app sees its BTN_DOWN and BTN_LONG, then on_stop, and never its BTN_UP. If the app gives the talk button back to Muse with muse_talk_key(1), that hold is reserved for talking instead; provide an on-screen Close control or use app.stop.",
@@ -388,6 +398,29 @@
       "args": [["on", "bool", ""]],
       "ret": null,
       "doc": "While on is 1, the screen dims at its timeout instead of going dark, and EV_SCREEN brings 2: draw your dim look (mostly black, outlines, no seconds or animation, at most about 15 % of pixels lit, nothing private) and update it from a timer, about once a minute. 1 brings the normal look back. Turn it on only while the app has something worth watching (a timer running), off otherwise; off while dim lights the screen. Off when the app starts."
+    },
+    {
+      "name": "sys_keep",
+      "group": "sys",
+      "args": [
+        ["kind", "keep", ""],
+        ["ms", "int", "Left, or so far."],
+        [
+          "text",
+          "str",
+          "What to say when a countdown is over, such as \"Focus done\": up to 31 bytes, nothing private."
+        ]
+      ],
+      "ret": ["result", ""],
+      "errors": ["ARG", "LIMIT", "UNSUPPORTED"],
+      "doc": "Keeps this installed app's time going from now, in place of what it had, also after the app closes, while the screen is off and through a restart. The home screen shows it, and a tap there opens the app. When a countdown is over and the app isn't on the screen, the gadget wakes, chimes and shows text; on the screen, the app says so itself. Call it when the time starts, and with KEEP_NONE when it's paused, stopped or over. Save the rest with state_local_save. ERR_LIMIT: four other apps keep time already."
+    },
+    {
+      "name": "sys_kept",
+      "group": "sys",
+      "args": [],
+      "ret": ["int", "ms left (0 once it's over) or so far, or ERR_NOT_FOUND."],
+      "doc": "The time kept for this app: ask in on_start, to go on from there."
     },
     {
       "name": "sys_exit",
