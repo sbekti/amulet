@@ -307,7 +307,7 @@ def hooks():
         return [{**({"matcher": matcher} if matcher else {}), "hooks": [{"type": "command", "command": command}]}]
     claude = {"Notification": run("claude", "permission_prompt|idle_prompt|elicitation_dialog"),
               "PreToolUse": run("claude", "AskUserQuestion")}
-    codex = {"PermissionRequest": run("codex"), "Stop": run("codex")}
+    codex = {"PermissionRequest": run("codex"), "PreToolUse": run("codex", "request_user_input"), "Stop": run("codex")}
     for file, found in (("~/.claude/settings.json", claude), ("~/.codex/hooks.json", codex)):
         print(f"{file}:\n{json.dumps({'hooks': found}, indent=2)}\n")
     print("Codex asks you to trust its hooks the next time it starts.")
