@@ -592,7 +592,8 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_simulator.py
     set(charm_fonts title label secondary body time subtitle picker icons icons_button icons_status)
     list(TRANSFORM charm_fonts PREPEND "${MUSE_COMPONENT_DIR}/fonts/charm/muse_font_charm_")
     list(TRANSFORM charm_fonts APPEND "_480.c")
-    add_executable(muse_charm_slide_test tests/charm_slide_harness.c ${charm_fonts})
+    add_executable(muse_charm_slide_test tests/charm_slide_harness.c ${charm_fonts}
+        "${MUSE_COMPONENT_DIR}/fonts/charm/muse_font_charm_face_time_480.c")
     target_include_directories(muse_charm_slide_test PRIVATE ${caption_includes})
     target_compile_definitions(muse_charm_slide_test PRIVATE CONFIG_MUSE_CHARM_UI=1)
     target_link_libraries(muse_charm_slide_test PRIVATE ${MUSE_SIM_LVGL_TARGET} ${MUSE_SIM_SDL_TARGET}
