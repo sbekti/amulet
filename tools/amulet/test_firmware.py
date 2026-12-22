@@ -27,9 +27,9 @@ class FirmwareTest(unittest.TestCase):
                 self.assertIn("preserve ota_1", result.stderr)
             self.assertIn("unlocked", subprocess.check_output([cli, "protect", "off"], text=True))
 
-    def test_tailnet_sizes_use_matching_unsigned_image_and_reserve_signature(self):
+    def test_sizes_use_the_matching_image_and_reserve_its_signature(self):
         with tempfile.TemporaryDirectory() as tmp, patch("firmware.ESP", Path(tmp)):
-            target = Path(tmp) / "build-amulet-bench-tailnet"
+            target = Path(tmp) / "build-amulet-bench"
             target.mkdir()
             elf = target / "muse-gadget.elf"
             elf.write_bytes(b"probe")
@@ -40,13 +40,13 @@ class FirmwareTest(unittest.TestCase):
                 f".{s} 16 0\n" for s in ("flash.text", "flash.rodata", "iram0.text", "iram0.vectors",
                                         "dram0.data", "dram0.bss", "ext_ram.bss"))
             with patch("firmware.subprocess.check_output", return_value=sections):
-                report = sizes("bench", tailnet=True)
+                report = sizes("bench")
             self.assertEqual(report["xip_reserved_bytes"], 131072)
-            self.assertEqual(report["projected_slot_free_bytes"], 4194304 - len(image) - 4096)
-            self.assertNotIn("signed_bytes", report)
+            self.assertEqual(report["signed_bytes"], len(image) + 4096)
+            self.assertEqual(report["slot_free_bytes"], 4194304 - len(image) - 4096)
             elf.write_bytes(b"new build")
             with self.assertRaises(SystemExit):
-                sizes("bench", tailnet=True)
+                sizes("bench")
 
     def test_tailnet_rejects_debug_logging_and_insecure_configuration(self):
         required = {"CONFIG_ML_CTRL_TLS=y", "CONFIG_ML_CTRL_TLS_VERIFY_CERT=y",

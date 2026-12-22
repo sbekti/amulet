@@ -24,10 +24,10 @@ Only the signed bench profile contains this service. A locked charm refuses debu
    If DHCP assigns the charm a different address, run `amulet disconnect` and then `amulet connect NEW_HOST`.
    The existing key still works. An idle, unreachable connection can take about two minutes to close.
 
-On experimental `--tailnet` builds, Tailscale starts off. Once enabled in Settings, it waits
-for a healthy boot and Wi-Fi before connecting. Switching it off retains the identity.
-Reset Preferences keeps network credentials and the switch. Sign out clears the local
-identity and peer cache. If sign-out fails, retry Sign out before reconnecting.
+Tailscale is in both profiles and starts off. Once turned on in Settings, it waits
+for a healthy boot and Wi-Fi before connecting. Turning it off keeps the charm signed in.
+Reset Preferences keeps network credentials and the switch. Sign Out erases the charm's
+identity and its list of devices. If it fails, tap Sign Out again before reconnecting.
 
 On a computer running Tailscale in userspace, use `amulet connect tailscale:100.x.y.z` with the
 IPv4 address shown in Settings → Tailscale. The same prefix works for `amulet pair`. This runs

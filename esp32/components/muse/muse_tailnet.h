@@ -9,7 +9,7 @@ typedef struct {
     uint32_t ip;
     bool needs_login;
     bool connecting;
-    bool problem;   /* stopped until the owner acts, signing in included */
+    const char *help;   /* stopped until the owner does this, signing in included; else NULL */
     unsigned login_generation;
 } muse_tailnet_status_t;
 

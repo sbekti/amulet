@@ -16,6 +16,8 @@ import urllib.request
 ROOT = Path(__file__).resolve().parents[2]
 ESP = ROOT / "esp32"
 ASSET = "amulet-s3-216.bin"
+SLOT, SIGNATURE = 4 * 1024**2, 4096
+ROOM = 512 * 1024   # left free in the slot, for the versions to come
 VERSION = r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
 
 
@@ -49,7 +51,7 @@ def check_tag(tag, expected, releases):
 
 
 def validate(image, expected):
-    check(len(image) <= 4 * 1024**2, "Image exceeds OTA slot")
+    check(len(image) <= SLOT, "Image exceeds OTA slot")
     check(len(image) >= 352 and image[0] == 0xe9 and image[12:14] == b"\x09\0", "Not an S3 app")
     check(image[48:80].split(b"\0")[0] == expected.encode(), "Unexpected embedded version")
     desc = image[288:352]
@@ -60,24 +62,21 @@ def validate(image, expected):
     check(not re.search(rb"mgst_[A-Za-z0-9_-]{43}", image), "Embedded SDK token")
 
 
-def sizes(profile, tailnet=False):
-    target = ESP / ("build-amulet-" + profile + ("-tailnet" if tailnet else ""))
+def sizes(profile):
+    target = ESP / ("build-amulet-" + profile)
     elf = target / "muse-gadget.elf"
-    image = (target / ("muse-gadget.bin" if tailnet else ASSET)).read_bytes()
+    image = (target / "muse-gadget.bin").read_bytes()
     check(image[176:208] == hashlib.sha256(elf.read_bytes()).digest(), "Image and ELF differ")
     sections = subprocess.check_output(["size", "-A", elf], text=True)
     sizes = {name: int(n) for name, n in re.findall(r"^(\.\S+)\s+(\d+)", sections, re.M)}
     # The S3 XIP linker reserves whole 64 KiB pages before external BSS.
     page = 64 * 1024
     mapped = (sizes[".ext_ram.dummy"] + page - 1) // page * page
-    report = dict(profile=profile, xip_reserved_bytes=mapped, sections_bytes={name: sizes[name] for name in (
-        ".flash.text", ".flash.rodata", ".iram0.text", ".iram0.vectors",
-        ".dram0.data", ".dram0.bss", ".ext_ram.bss")})
-    if tailnet:
-        report.update(tailnet=True, unsigned_bytes=len(image), projected_slot_free_bytes=0x3ff000 - len(image))
-    else:
-        report.update(signed_bytes=len(image), slot_free_bytes=4 * 1024**2 - len(image))
-    return report
+    signed = len(image) + SIGNATURE
+    return dict(profile=profile, signed_bytes=signed, slot_free_bytes=SLOT - signed, xip_reserved_bytes=mapped,
+                sections_bytes={name: sizes[name] for name in (
+                    ".flash.text", ".flash.rodata", ".iram0.text", ".iram0.vectors",
+                    ".dram0.data", ".dram0.bss", ".ext_ram.bss")})
 
 
 def microlink(target):
@@ -93,7 +92,7 @@ def microlink(target):
             with tarfile.open(archive) as tar:
                 tar.extractall(tmp, filter="data")
             (Path(tmp) / source.name).rename(source)
-    # Keep the verified source intact. Only the experimental component uses
+    # Keep the verified source intact. Only the patched copy uses
     # Amulet's reusable PSRAM task slots and application-wide cJSON hooks.
     patch = Path(__file__).with_name("microlink.patch").resolve()
     digest = hashlib.sha256(patch.read_bytes()).hexdigest()[:16]
@@ -123,18 +122,14 @@ def check_tailnet(flags):
           "Debug logging can expose the Tailscale sign-in URL")
 
 
-def build(profile, tailnet=False):
+def build(profile):
     bench = profile == "bench"
-    target = ESP / ("build-amulet-" + profile + ("-tailnet" if tailnet else ""))
+    target = ESP / ("build-amulet-" + profile)
     overlays = ["sdkconfig.defaults", "devices/sdkconfig.muse", "devices/sdkconfig.muse-waveshare-s3-216",
                 "devices/sdkconfig.muse-apps"]
     if bench:
         overlays.append("devices/sdkconfig.muse-bench")
-    overlays.extend(["devices/sdkconfig.amulet", "devices/sdkconfig.amulet-ota"])
-    extra = []
-    if tailnet:
-        overlays.append("devices/sdkconfig.amulet-tailnet")
-        extra.append(f"-DEXTRA_COMPONENT_DIRS={microlink(target)}")
+    overlays.extend(["devices/sdkconfig.amulet", "devices/sdkconfig.amulet-ota", "devices/sdkconfig.amulet-tailnet"])
     expected = version(profile)
     config = target / "sdkconfig"
     # A cached sdkconfig overrides every overlay, so regenerate it when an overlay or a Kconfig file changed; keeping
@@ -142,14 +137,13 @@ def build(profile, tailnet=False):
     inputs = [ESP / o for o in overlays] + [*ESP.glob("components/*/Kconfig*"), *ESP.glob("main/Kconfig*")]
     if config.exists() and any(p.stat().st_mtime > config.stat().st_mtime for p in inputs):
         config.unlink()
-    subprocess.run(["idf.py", "-B", target, *extra, "-DIDF_TARGET=esp32s3", f"-DSDKCONFIG={config}",
+    subprocess.run(["idf.py", "-B", target, f"-DEXTRA_COMPONENT_DIRS={microlink(target)}", "-DIDF_TARGET=esp32s3",
+                    f"-DSDKCONFIG={config}",
                     "-DSDKCONFIG_DEFAULTS=" + ";".join(overlays), f"-DPROJECT_VER={expected}", "build"],
                    cwd=ESP, check=True)
     flags = set(config.read_text().splitlines())
-    check(("CONFIG_MUSE_CHARM_TAILNET=y" in flags) == tailnet, "Unexpected Tailscale profile")
-    if tailnet:
-        check_tailnet(flags)
-    for name in ("MUSE_CHARM_OTA", "MBEDTLS_HAVE_TIME_DATE", "SECURE_SIGNED_ON_UPDATE_NO_SECURE_BOOT"):
+    check_tailnet(flags)
+    for name in ("MUSE_CHARM_OTA", "MUSE_CHARM_TAILNET", "MBEDTLS_HAVE_TIME_DATE", "SECURE_SIGNED_ON_UPDATE_NO_SECURE_BOOT"):
         check(f"CONFIG_{name}=y" in flags, f"Missing {name}")
     for name in ("MUSE_BENCH_IMAGE", "MUSE_GADGET_AUTOMATION", "MUSE_GADGET_TEST_BUILD", "MUSE_PAIR_CONFIRM_CONSOLE",
                  "MUSE_CHARM_WIRELESS_BENCH"):
@@ -158,8 +152,9 @@ def build(profile, tailnet=False):
           and "CONFIG_SECURE_BOOT_BUILD_SIGNED_BINARIES=y" not in flags, "Unsafe build profile")
     data = (target / "muse-gadget.bin").read_bytes()
     validate(data, expected)
-    check(len(data) <= 0x3ff000, "No room for signature")
-    print(f"Checked {profile} {expected}: {len(data)} bytes before signing")
+    free = SLOT - len(data) - SIGNATURE
+    check(free >= ROOM, f"Only {free} bytes of the app slot would stay free, under {ROOM}")
+    print(f"Checked {profile} {expected}: {len(data)} bytes before signing, {free} free")
 
 
 if __name__ == "__main__":
@@ -167,12 +162,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("profile", choices=("bench", "release", "check-tag"))
     parser.add_argument("--size", action="store_true")
-    parser.add_argument("--tailnet", action="store_true", help="isolated unsigned Tailscale experiment")
     args = parser.parse_args()
     profile = args.profile
     if args.size:
-        print(json.dumps(sizes(profile, args.tailnet)))
+        print(json.dumps(sizes(profile)))
     elif profile == "check-tag":
         check_tag(os.environ["GITHUB_REF_NAME"], version("release"), sys.stdin)
     else:
-        build(profile, args.tailnet)
+        build(profile)

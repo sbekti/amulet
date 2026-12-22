@@ -1280,7 +1280,7 @@ static lv_obj_t *s_home_date, *s_date_time, *s_sync_from, *s_zones, *s_region, *
 static lv_obj_t *s_update, *s_reset, *s_update_row, *s_reset_row;
 #if CONFIG_MUSE_CHARM_TAILNET
 static lv_obj_t *s_tailnet, *s_login, *s_home_tailnet, *s_tailnet_switch, *s_tailnet_status;
-static lv_obj_t *s_tailnet_ip, *s_tailnet_note, *s_sign_in, *s_login_code, *s_login_note;
+static lv_obj_t *s_tailnet_ip, *s_tailnet_note, *s_sign_in, *s_sign_out, *s_login_code, *s_login_note;
 #endif
 static lv_obj_t *s_check, *s_check_label, *s_install, *s_previous, *s_source;
 static lv_obj_t *s_update_note, *s_update_build, *s_progress;
@@ -5715,7 +5715,7 @@ static void refresh_login(const muse_tailnet_status_t *state)
 static void build_login(lv_obj_t *tile)
 {
     lv_obj_t *list;
-    s_login = page(tile, "Sign in", true, &list);
+    s_login = page(tile, "Sign In", true, &list);
     s_login_note = note(list, "Scan with your phone");
     s_login_code = lv_qrcode_create(list);
     lv_qrcode_set_size(s_login_code, muse_charm_px(120));
@@ -5750,7 +5750,8 @@ static void tick_tailnet(void)
     }
     lv_obj_set_state(s_tailnet_switch, LV_STATE_CHECKED, state.enabled);
     set_text(s_tailnet_status, state.status);
-    lv_obj_set_hidden(s_sign_in, !state.enabled || !state.needs_login);
+    lv_obj_set_hidden(s_sign_in, !state.needs_login);
+    lv_obj_set_hidden(s_sign_out, state.needs_login);
     lv_obj_set_hidden(lv_obj_get_parent(s_tailnet_ip), !state.ip || !state.enabled);
     if (state.ip && state.enabled) {
         char address[16];
@@ -5758,7 +5759,8 @@ static void tick_tailnet(void)
         snprintf(address, sizeof(address), "%u.%u.%u.%u", ip >> 24, ip >> 16 & 255, ip >> 8 & 255, ip & 255);
         set_text(s_tailnet_ip, address);
     }
-    set_text(s_tailnet_note, state.enabled ? "Pauses when Wi-Fi sleeps." : "Connect to your private network over Wi-Fi.");
+    set_text(s_tailnet_note, state.help ? state.help : state.enabled ? "Pauses when Wi-Fi sleeps." :
+             "Connect to your private network over Wi-Fi.");
 }
 
 static void sign_out(lv_event_t *e)
@@ -5771,7 +5773,7 @@ static void sign_out(lv_event_t *e)
 static void confirm_sign_out(lv_event_t *e)
 {
     (void)e;
-    confirm_action("Sign out?", "You will need to sign in again to reconnect.", "Sign out", sign_out);
+    confirm_action("Sign Out?", "You will need to sign in again to reconnect.", "Sign Out", sign_out);
 }
 
 static void build_tailnet(lv_obj_t *tile)
@@ -5780,10 +5782,10 @@ static void build_tailnet(lv_obj_t *tile)
     s_tailnet = page(tile, "Tailscale", true, &list);
     s_tailnet_switch = switch_row(list, "Use Tailscale", false, toggle_tailnet);
     s_tailnet_status = info_row(list, "Status");
-    s_sign_in = button(list, "Sign in", COLOR_ACCENT, sign_in, NULL);
-    s_tailnet_ip = info_row(list, "Tailscale IP");
     s_tailnet_note = note(list, "");
-    button(list, "Sign out", COLOR_DANGER, confirm_sign_out, NULL);
+    s_sign_in = button(list, "Sign In", COLOR_ACCENT, sign_in, NULL);
+    s_tailnet_ip = info_row(list, "Tailscale IP");
+    s_sign_out = button(list, "Sign Out", COLOR_DANGER, confirm_sign_out, NULL);
 }
 
 #endif

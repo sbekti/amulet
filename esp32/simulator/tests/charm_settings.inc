@@ -51,17 +51,16 @@ void muse_passcode_lock_now(void) { abort(); }
 bool muse_settings_battery_percent(void) { return battery_percent; }
 void muse_settings_set_battery_percent(bool on) { battery_percent = on; }
 bool muse_passcode_trusted(void) { return false; }
-#if !CONFIG_MUSE_CHARM_TAILNET
+static bool on_tailnet;   /* a Tailscale scene, whose mark is in the bar */
 lv_obj_t *real_status_bar_create(lv_obj_t *parent, int mid);
 lv_obj_t *muse_status_bar_create(lv_obj_t *parent, int mid)
 {
-    if (power_now.battery_pct >= 0) return real_status_bar_create(parent, mid);
+    if (power_now.battery_pct >= 0 || on_tailnet) return real_status_bar_create(parent, mid);
     lv_obj_t *bar = lv_obj_create(parent);
     lv_obj_set_hidden(bar, true);
     (void)mid;
     return bar;
 }
-#endif
 /* Activity Monitor: readings 2 s apart, and none for the CPU before the second. */
 bool muse_battery_cpu_us(int64_t *at_us, int64_t busy_us[2])
 {
@@ -141,7 +140,6 @@ void muse_clock_set_zone(int zone) { (void)zone; abort(); }
 void muse_clock_set_local(const struct tm *t) { (void)t; abort(); }
 void muse_clock_set_sync_from(muse_clock_sync_t from) { (void)from; abort(); }
 
-#if CONFIG_MUSE_CHARM_TAILNET
 static muse_tailnet_status_t tailnet = { .status = "Off" };
 void muse_tailnet_status(muse_tailnet_status_t *out) { *out = tailnet; }
 void muse_tailnet_enable(bool enabled) { tailnet.enabled = enabled; }
@@ -151,7 +149,6 @@ void muse_tailnet_login_url(char url[256])
     else url[0] = 0;
 }
 void muse_tailnet_forget(void) { tailnet = (muse_tailnet_status_t){ .status = "Off" }; }
-#endif
 
 static int charge_ma = 200;
 static int fake_charge_ma(void) { return charge_ma; }
@@ -173,28 +170,27 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
     lv_obj_delete(s_wifi);
     lv_obj_delete(s_home);
     s_wifi = s_home = s_current = NULL;
-#if CONFIG_MUSE_CHARM_TAILNET
-    crowded_bar = !strcmp(scenario, "crowded");
-    if (!strcmp(scenario, "connected") || crowded_bar)
+    crowded_bar = !strcmp(scenario, "tailnet-crowded");
+    on_tailnet = !strncmp(scenario, "tailnet", 7);
+    if (!strcmp(scenario, "tailnet-connected") || crowded_bar)
         tailnet = (muse_tailnet_status_t){ .enabled = true, .status = "Connected", .ip = 0x64401222 };
-    if (!strcmp(scenario, "login"))
-        tailnet = (muse_tailnet_status_t){ .enabled = true, .status = "Sign in required",
-                                          .needs_login = true, .problem = true };
-    if (!strcmp(scenario, "connecting"))
+    if (!strcmp(scenario, "tailnet-connecting"))
         tailnet = (muse_tailnet_status_t){ .enabled = true, .status = "Connecting", .connecting = true };
-    if (!strcmp(scenario, "approval"))
-        tailnet = (muse_tailnet_status_t){ .enabled = true, .status = "Check device approval", .problem = true };
-#endif
+    if (!strcmp(scenario, "tailnet-sign-in") || !strcmp(scenario, "tailnet-login"))
+        tailnet = (muse_tailnet_status_t){ .enabled = true, .status = "Not signed in", .needs_login = true,
+                                          .help = "Sign in with your phone." };
+    if (!strcmp(scenario, "tailnet-refused"))
+        tailnet = (muse_tailnet_status_t){ .enabled = true, .status = "Not approved",
+                                          .help = "Approve this device in Tailscale, or sign out and sign in again." };
+    if (!strcmp(scenario, "tailnet-failed"))
+        tailnet = (muse_tailnet_status_t){ .enabled = true, .status = "Couldn't connect",
+                                          .help = "Turn Tailscale off and on to try again." };
     muse_settings_ui_build(s_tile);
     if (!strcmp(scenario, "settings") || crowded_bar) muse_settings_ui_tick(true);
-#if CONFIG_MUSE_CHARM_TAILNET
-    else if (!strcmp(scenario, "tailnet") || !strcmp(scenario, "connected") || !strcmp(scenario, "connecting") ||
-             !strcmp(scenario, "approval")) open_page(&TAILNET);
-    else if (!strcmp(scenario, "login")) {
+    else if (on_tailnet) {
         open_page(&TAILNET);
-        sign_in(NULL);
+        if (!strcmp(scenario, "tailnet-login")) sign_in(NULL);
     }
-#endif
     else if (!strcmp(scenario, "wifi")) open_page(&ADD_NETWORK);
     else if (!strcmp(scenario, "wifi-trust")) {
         open_page(&ADD_NETWORK);
@@ -292,7 +288,6 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
         lv_timer_handler();
     }
     lv_refr_now(display);
-#if CONFIG_MUSE_CHARM_TAILNET
     if (crowded_bar) {
         lv_area_t clock, bar;
         lv_obj_get_coords(lv_obj_get_child(s_home, 1), &clock);
@@ -306,7 +301,6 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
         assert(lv_obj_is_visible(s_tailnet_ip) == (tailnet.ip != 0));
         if (tailnet.ip) assert(!strcmp(lv_label_get_text(s_tailnet_ip), "100.64.18.34"));
     }
-#endif
     screenshot(path);
     if (!strcmp(scenario, "activity")) {
         assert(sensors == 1);
@@ -341,8 +335,7 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
             muse_charm_alert("Battery Low", "15% left.\nBattery Saver is on.", "OK", NULL, "Turn Off Saver", saver_off);
         }
     }
-#if CONFIG_MUSE_CHARM_TAILNET
-    if (!strcmp(scenario, "login")) {
+    if (!strcmp(scenario, "tailnet-login")) {
         tailnet.needs_login = false;
         tailnet.status = "Waiting for Wi-Fi";
         tick_tailnet();
@@ -353,7 +346,7 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
         assert(lv_obj_is_visible(s_login_code) && muse_settings_private_screen());
         assert(!strcmp(lv_label_get_text(s_login_note), "Scan with your phone"));
     }
-    if (!strcmp(scenario, "connecting")) {   /* the logo and the gray dots take turns, then the logo stays */
+    if (!strcmp(scenario, "tailnet-connecting")) {   /* the logo and the gray dots take turns, then the logo stays */
         lv_obj_t *mark = lv_obj_get_child(lv_obj_get_child(s_tailnet, 2), 4);
         for (int second = 0; second < 6; second++) {
             bool gray = lv_obj_has_state(mark, LV_STATE_DISABLED);
@@ -372,7 +365,6 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
         lv_obj_send_event(s_tailnet_switch, LV_EVENT_VALUE_CHANGED, NULL);
         assert(!tailnet.enabled);
     }
-#endif
     char command[256];
     while (fgets(command, sizeof(command), stdin)) {
         command[strcspn(command, "\r\n")] = 0;

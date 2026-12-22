@@ -690,9 +690,15 @@ menu "Muse"
             SPIRAM_FETCH_INSTRUCTIONS as much PSRAM.
 
     config MUSE_CHARM_TAILNET
-        bool "Experimental Amulet Tailscale client"
+        bool "Tailscale in Settings"
         depends on MUSE_CHARM_OTA
         default n
+        help
+            Joins the owner's Tailscale network, once they turn it on in
+            Settings and sign in with their phone (main/charm_tailnet.c).
+            About 120 KB of flash and as much PSRAM, and 2.4 KB of internal
+            RAM while off. Needs the MicroLink component, which
+            tools/amulet/firmware.py fetches.
 
     config MUSE_CHARM_WIRELESS_BENCH
         bool "Amulet wireless debugging"

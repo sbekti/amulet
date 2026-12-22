@@ -20,6 +20,9 @@ SCENES = {
     "battery-full": "Fully charged", "battery-low": "18%  3.61 V",
     "battery-saver": "Battery Saver", "alert": "Turn Off Saver", "plugged": "42", "plugged-full": "Fully charged", "quick": "Quick Settings", "quick-usb": "Quick Settings",
     "charging": "Maximum Current",
+    "tailnet": "Off", "tailnet-connecting": "Connecting", "tailnet-connected": "100.64.18.34",
+    "tailnet-sign-in": "Sign In", "tailnet-refused": "Not approved", "tailnet-failed": "Couldn't connect",
+    "tailnet-crowded": "Tailscale",
     "home-countdown": "12:34", "home-stopwatch": "1:02:03", "home-over": "Focus done",
     "home-music": "Morning Light", "home-music-long": "A Song With a Very Long Title", "home-music-timer": "12:34",
 }

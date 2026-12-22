@@ -27,6 +27,7 @@ static atomic_bool s_save_failed;
 static pthread_mutex_t s_control = PTHREAD_MUTEX_INITIALIZER;
 static _Atomic(TaskHandle_t) s_worker;
 static char s_login[MICROLINK_AUTH_URL_MAX];
+static const char RETRY[] = "Turn Tailscale off and on to try again.";
 
 static bool save(enum mode mode)
 {
@@ -71,10 +72,13 @@ void muse_tailnet_status(muse_tailnet_status_t *out)
     *out = s_status;
     portEXIT_CRITICAL(&s_lock);
     out->enabled = s_mode == ON;
-    if (s_save_failed) out->status = "Couldn't save setting";
+    if (s_save_failed) {
+        out->status = "Couldn't save setting";
+        out->help = "Try the switch again.";
+    }
     if (!out->enabled) {
         out->ip = 0;
-        out->needs_login = out->connecting = out->problem = false;
+        out->needs_login = out->connecting = false;
     }
 }
 
@@ -114,20 +118,21 @@ static void worker(void *arg)
                     enum mode expected = ERASE;
                     atomic_compare_exchange_strong(&s_mode, &expected, OFF);
                 } else {
-                    status.status = "Sign-out failed";
+                    status.status = "Couldn't sign out";
+                    status.help = "Tap Sign Out to try again.";
                 }
             }
             if (on && failed && !client) {
-                status.status = "Connection failed";
-                status.problem = true;
+                status.status = "Couldn't connect";
+                status.help = RETRY;
             } else if (online && !muse_bootguard_is_healthy()) {
                 status.status = "Starting";
                 status.connecting = true;
             }
             if (!on) failed = false;
         } else if (failed) {
-            status.status = "Connection failed";
-            status.problem = true;
+            status.status = "Couldn't connect";
+            status.help = RETRY;
         } else if (!client) {
             const microlink_config_t config = {
                 .device_name = "amulet", .enable_derp = true, .enable_stun = true,
@@ -140,9 +145,9 @@ static void worker(void *arg)
             if (!client || microlink_start(client) != ESP_OK) {
                 failed = true;
                 stopping = client != NULL;
-                status.status = "Connection failed";
+                status.status = "Couldn't connect";
                 status.connecting = false;
-                status.problem = true;
+                status.help = RETRY;
             }
         } else {
             switch (microlink_get_state(client)) {
@@ -151,16 +156,22 @@ static void worker(void *arg)
                 status.status = status.ip ? "Connected" : "Connecting";
                 status.connecting = !status.ip;
                 break;
-            case ML_STATE_AUTH_FAILED: status.status = "Check device approval"; status.problem = true; break;
+            case ML_STATE_AUTH_FAILED:   /* waiting for approval, or removed or expired */
+                status.status = "Not approved";
+                status.help = "Approve this device in Tailscale, or sign out and sign in again.";
+                break;
             case ML_STATE_NEEDS_LOGIN:
-                status.status = "Sign in required";
-                status.problem = true;
+                status.status = "Not signed in";
+                status.help = "Sign in with your phone.";
                 status.needs_login = microlink_get_auth_url(client, url, sizeof(url)) == ESP_OK &&
                     !strncmp(url, "https://login.tailscale.com/", sizeof("https://login.tailscale.com/") - 1);
-                if (!status.needs_login) status.status = "Sign-in unavailable";
+                if (!status.needs_login) {
+                    status.status = "Can't sign in";
+                    status.help = RETRY;
+                }
                 break;
             case ML_STATE_RECONNECTING: status.status = "Reconnecting"; status.connecting = true; break;
-            case ML_STATE_ERROR: status.status = "Connection failed"; status.problem = true; break;
+            case ML_STATE_ERROR: status.status = "Couldn't connect"; status.help = RETRY; break;
             default: status.status = "Connecting"; status.connecting = true; break;
             }
         }
@@ -190,7 +201,7 @@ static void request(enum mode mode, bool restore)
     if (!s_worker) {
         TaskHandle_t task;
         if (muse_task_create(worker, "tailnet", 6144, NULL, 4, &task, tskNO_AFFINITY) != pdPASS) {
-            publish(&(muse_tailnet_status_t){ .status = "Low memory", .problem = true }, NULL);
+            publish(&(muse_tailnet_status_t){ .status = "Low memory", .help = "Restart the charm and try again." }, NULL);
             return;
         }
         s_worker = task;

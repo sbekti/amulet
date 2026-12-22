@@ -169,8 +169,8 @@ static void tick(lv_obj_t *bar)
     lv_obj_t *mark = lv_obj_get_child(bar, TAILNET);
     shown(mark, state.enabled);
     /* Connecting, the logo and the gray dots take turns, a tick each. */
-    bool logo = state.ip || state.problem || (state.connecting && lv_obj_has_state(mark, LV_STATE_DISABLED));
-    muse_charm_tailnet_icon_set(mark, logo, state.problem ? MUSE_CHARM_ERROR : MUSE_CHARM_ON_SURFACE);
+    bool logo = state.ip || state.help || (state.connecting && lv_obj_has_state(mark, LV_STATE_DISABLED));
+    muse_charm_tailnet_icon_set(mark, logo, state.help ? MUSE_CHARM_ERROR : MUSE_CHARM_ON_SURFACE);
 #endif
     tick_battery(bar);
 }

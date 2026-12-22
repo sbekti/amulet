@@ -62,9 +62,9 @@ static int advance(int ticks)
     switch (++step) {
     case 1: assert(!starts && ticks == portMAX_DELAY); wifi = true; muse_tailnet_wifi_changed(); break;
     case 2: assert(!starts && notifications == 2 && ticks == 1000 && status.connecting); healthy = true; break;
-    case 3: assert(starts == 1 && status.connecting && !status.problem); break;
+    case 3: assert(starts == 1 && status.connecting && !status.help); break;
     case 4:
-        assert(status.needs_login && status.problem && !status.connecting);
+        assert(status.needs_login && status.help && !status.connecting);
         generation = status.login_generation;
         login = "https://login.tailscale.com/a/replacement";
         break;
@@ -72,9 +72,9 @@ static int advance(int ticks)
         assert(status.needs_login && status.login_generation != generation);
         login = "https://login.tailscale.com.invalid/a/example";
         break;
-    case 6: assert(!status.needs_login && status.problem); state = ML_STATE_CONNECTED; break;
-    case 7: assert(status.ip == 42 && !status.connecting && !status.problem); wifi = false; break;
-    case 8: assert(!live && saved == ON && ticks == portMAX_DELAY && !status.connecting && !status.problem); wifi = true; muse_tailnet_wifi_changed(); break;
+    case 6: assert(!status.needs_login && status.help); state = ML_STATE_CONNECTED; break;
+    case 7: assert(status.ip == 42 && !status.connecting && !status.help); wifi = false; break;
+    case 8: assert(!live && saved == ON && ticks == portMAX_DELAY && !status.connecting && !status.help); wifi = true; muse_tailnet_wifi_changed(); break;
     case 9: assert(starts == 2); muse_tailnet_enable(false); break;
     case 10:
         assert(!live && !resets && saved == OFF && ticks == portMAX_DELAY);

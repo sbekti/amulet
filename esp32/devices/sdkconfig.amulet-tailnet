@@ -1,4 +1,5 @@
-# Experimental build only. Amulet owns Wi-Fi, OTA and recovery.
+# Tailscale, through MicroLink (tools/amulet/firmware.py fetches it). Off until turned on in Settings. Amulet owns Wi-Fi,
+# OTA and recovery.
 CONFIG_MUSE_CHARM_TAILNET=y
 CONFIG_LV_USE_QRCODE=y
 CONFIG_LWIP_SO_RCVBUF=y

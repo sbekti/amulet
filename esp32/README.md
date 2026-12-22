@@ -869,6 +869,8 @@ their upstream licenses:
   are Montserrat Regular and Noto Sans SC subsets, respectively. Both use
   the SIL Open Font License 1.1. See [Montserrat](licenses/montserrat-ofl.txt)
   and [Noto Sans SC](licenses/LICENSE-noto-sans-sc.txt).
+- MicroLink, the charm's Tailscale client, is fetched at build time by `tools/amulet/firmware.py`: MIT, with
+  BSD-3-Clause and MIT parts. See [its licenses](licenses/microlink.txt).
 
 ESP-IDF components fetched at build time (into `managed_components/`) are
 under their own licenses. For the opt-in wake word these are the ExecuTorch
