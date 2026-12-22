@@ -74,6 +74,8 @@ Lines starting with `>` are commands (`esp32/components/muse/muse_input.c`); a s
 - `>ui.tap=text=TEXT` or `>ui.tap=name=NAME`: a finger's tap on the first match.
 - `>ui.idle[=MS]`: answers `@ui.idle {"ms":N}` once no slide or scroll runs and nothing touches the screen, or
   `{"timeout":true,...}` with what kept it busy.
+- `>ui.hang`: stops the UI task for good. The watchdog restarts the charm after 15 s. Two crashes within 10 minutes
+  end in SAFE mode.
 - `>press=X,Y[,X2,Y2,MS]`: a raw touch, for gestures. Prefer the words above for anything on the screen.
 - `>tap=set.*`, `>tap=home.*`, `>tap=pass.N`, `>tap=pass.swipe.*`: the SDK's named controls.
 - `>key=aux`: the BOOT button (it only wakes a sleeping screen). `>key=talk` starts a voice turn.

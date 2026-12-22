@@ -2927,7 +2927,8 @@ its constants.
   "none" (a setup there is token-only). The task watchdog (15 s, a panic;
   on in every BLE gadget profile with the interrupt watchdog at 1.5 s, and
   also watching both idle tasks) watches the NimBLE host, the musegadgets worker, the
-  Muse input task and Muse's voice task (each mic read, speaker write and
+  Muse input task, LVGL's task (its frame tick; not while `muse_lvgl_hold()`
+  has it stopped, so a board stops LVGL only through that) and Muse's voice task (each mic read, speaker write and
   delay feeds it; its rest waits are 10 s slices; the input task logs
   `mg.voice: the voice task hasn't moved for 5 s ...` first, and `voice?`
   says where it is any time, with the voice task's, LVGL's, the worker's and

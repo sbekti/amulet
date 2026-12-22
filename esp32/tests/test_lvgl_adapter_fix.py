@@ -81,24 +81,32 @@ HOLD_STUBS = {
     "freertos/FreeRTOS.h": "#pragma once\n#define portMAX_DELAY 0xffffffffu\ntypedef int portMUX_TYPE;\n"
                            "#define portMUX_INITIALIZER_UNLOCKED 0\n#define portENTER_CRITICAL(m) ((void)(m))\n"
                            "#define portEXIT_CRITICAL(m) ((void)(m))\n",
+    "muse_wdt.h": "#pragma once\nextern int watched;\nenum { MUSE_WDT_MUSE_UI };\n"
+                  "static inline void muse_wdt_add(int u) { (void)u; watched = 1; }\n"
+                  "static inline void muse_wdt_remove(int u) { (void)u; watched = 0; }\n",
     "freertos/semphr.h": "#pragma once\ntypedef int *SemaphoreHandle_t;\ntypedef int StaticSemaphore_t;\nstatic int s_sem;\n"
                          "static inline SemaphoreHandle_t xSemaphoreCreateMutexStatic(StaticSemaphore_t *b) { (void)b; return &s_sem; }\n"
                          "static inline int xSemaphoreTake(SemaphoreHandle_t s, unsigned t) { (void)s; (void)t; return 1; }\n"
                          "static inline int xSemaphoreGive(SemaphoreHandle_t s) { (void)s; return 1; }\n",
 }
-ADAPTER_STUB = ("#pragma once\ntypedef int esp_err_t;\n#define ESP_OK 0\nextern int pauses, resumes, last_ms;\n"
-                "static inline esp_err_t esp_lv_adapter_pause(int ms) { pauses++; last_ms = ms; return ESP_OK; }\n"
+ADAPTER_STUB = ("#pragma once\ntypedef int esp_err_t;\n#define ESP_OK 0\nextern int pauses, resumes, last_ms, stuck;\n"
+                "static inline esp_err_t esp_lv_adapter_pause(int ms) { pauses++; last_ms = ms; return stuck; }\n"
                 "static inline esp_err_t esp_lv_adapter_resume(void) { resumes++; return ESP_OK; }\n")
 HOLD_MAIN = r"""
 #include <stdio.h>
 #include "muse_lvgl_hold.h"
-int pauses, resumes, last_ms;
+int pauses, resumes, last_ms, stuck, watched = 1;
 int main(void)
 {
     int held = muse_lvgl_hold(MUSE_LVGL_HOLD_VIDEO, true);
     int stopped = muse_lvgl_hold_stopped();
+    int paused_watched = watched;
     int still = muse_lvgl_hold(MUSE_LVGL_HOLD_VIDEO, false);
     printf("held %d stopped %d after %d pauses %d resumes %d ms %d\n", held, stopped, still, pauses, resumes, last_ms);
+    printf("watched paused %d running %d", paused_watched, watched);
+    stuck = 1;   /* LVGL never acknowledges: the watchdog still has it */
+    muse_lvgl_hold(MUSE_LVGL_HOLD_SCREEN, true);
+    printf(" stuck %d\n", watched);
     return 0;
 }
 """
@@ -129,7 +137,10 @@ class LvglHoldWithoutTheAdapter(unittest.TestCase):
 
     def test_with_the_adapter_unchanged(self) -> None:
         # a bounded pause (never the adapter's wait-forever -1), and the resume
-        self.assertRegex(self.run_hold(True), r"^held 1 stopped 1 after 0 pauses 1 resumes 1 ms [1-9][0-9]*$")
+        self.assertRegex(self.run_hold(True), r"^held 1 stopped 1 after 0 pauses 1 resumes 1 ms [1-9][0-9]*\n")
+
+    def test_the_watchdog_leaves_only_a_paused_ui(self) -> None:
+        self.assertIn("watched paused 0 running 1 stuck 1", self.run_hold(True))
 
 
 if __name__ == "__main__":

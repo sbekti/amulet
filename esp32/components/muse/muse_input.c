@@ -2310,7 +2310,14 @@ static void ui_idle(const char *ms)
     fflush(stdout);
 }
 
-/* ui?, ui.tap= and ui.idle share the one LVGL-task slot with tap=; a caller retries on @ui.busy. */
+/* ui.hang, on the LVGL task: a deadlocked UI, for the watchdog to restart (muse_wdt.h). */
+static void ui_hang(const char *arg)
+{
+    (void)arg;
+    vTaskSuspend(NULL);
+}
+
+/* ui?, ui.tap=, ui.idle and ui.hang share the one LVGL-task slot with tap=; a caller retries on @ui.busy. */
 static void ui_post(void (*fn)(const char *), const char *arg)
 {
     if (!muse_ui_run_in_lvgl(fn, arg)) {
@@ -2561,6 +2568,10 @@ static bool console_command(char *line, bool whole)
     }
     if (!strncmp(line, "ui.idle", 7)) {
         ui_post(ui_idle, line[7] == '=' ? line + 8 : "3000");
+        return true;
+    }
+    if (!strcmp(line, "ui.hang")) {
+        ui_post(ui_hang, "");
         return true;
     }
 #endif

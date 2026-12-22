@@ -19,6 +19,7 @@
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
+#include "muse_wdt.h"
 
 /*
  * esp_lvgl_adapter is pulled in only for the boards that run LVGL through it
@@ -92,7 +93,11 @@ bool muse_lvgl_hold(muse_lvgl_holder_t who, bool hold)
     s_holders = hold ? s_holders | (unsigned)who : s_holders & ~(unsigned)who;
     if (s_holders && !s_stopped) {
         s_stopped = pause_bounded();   /* also retries one given up earlier */
+        if (s_stopped) {
+            muse_wdt_remove(MUSE_WDT_MUSE_UI);
+        }
     } else if (!s_holders && s_stopped) {
+        muse_wdt_add(MUSE_WDT_MUSE_UI);
 #if MUSE_LVGL_ADAPTER
         esp_lv_adapter_resume();
 #endif

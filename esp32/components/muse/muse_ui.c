@@ -123,6 +123,7 @@ LV_FONT_DECLARE(muse_font_charm_face_date_480);
 #include "muse_wifi.h"
 #include "muse_voice.h"
 #include "muse_volume_swipe.h"
+#include "muse_wdt.h"
 #if CONFIG_MUSE_VIDEO
 #include "muse_video.h"
 #endif
@@ -5656,6 +5657,7 @@ static void mode_watch(lv_timer_t *timer)
 static void frame_tick(lv_timer_t *timer)
 {
     (void)timer;
+    muse_wdt_feed(MUSE_WDT_MUSE_UI);
 #if CONFIG_MUSE_PERF
     int64_t t0 = esp_timer_get_time();
     frame_tick_body();
@@ -5795,6 +5797,7 @@ esp_err_t muse_ui_start(void)
 #if CONFIG_MUSE_CHARM_OTA
     lv_display_add_event_cb(disp, charm_flushed, LV_EVENT_FLUSH_FINISH, NULL);
 #endif
+    muse_wdt_add(MUSE_WDT_MUSE_UI);
     s_ready = true;
     muse_board->display_unlock();
 
