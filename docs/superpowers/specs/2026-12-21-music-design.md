@@ -66,7 +66,7 @@ screens. Those follow the charm's own screens.
 | Over 100 songs | "First 100 songs" under the header | none |
 
 **Behaviour:** songs follow on by themselves and stop after the last one. Previous and Next are disabled at the ends. Music
-pauses while Muse listens, speaks or is in a call, then continues. Speaker off and Flip to Mute silence it, as they do
+pauses while Muse listens, speaks or is in a call, and while a timer rings, then continues. Tap Sound is silent over music. Speaker off and Flip to Mute silence it, as they do
 other sounds.
 
 **Left out:** folders, tags, artwork, elapsed and total time, shuffle, repeat, other formats, a dim always-on player, resuming after a
@@ -118,7 +118,7 @@ plain ones, as elsewhere on the charm. Scripts its font lacks show as boxes.
 
 | In PSRAM | Size | How it's kept small |
 |---|---:|---|
-| Task stack | about 19 KB | 16.3 KB is the decoder's own scratch. Trimmed to the measured peak plus 1.5 KB |
+| Task stack | 20 KB | 16.3 KB is the decoder's own scratch. The measured peak is 17.3 KB |
 | Decoder state | 6.7 KB | Fixed by `minimp3` |
 | Sound waiting to play | 16 KB | 170 ms at 48 kHz. Reduced if the card's measured delays allow |
 | One decoded frame | 4.6 KB | Mixed straight into the ring, with no second buffer |
@@ -129,7 +129,7 @@ plain ones, as elsewhere on the charm. Scripts its font lacks show as boxes.
 
 | Other memory | Size | How it's kept small |
 |---|---:|---|
-| Internal RAM while the card is in use | about 2 KB, to measure | One 512-byte transfer at a time, stack in PSRAM, bus released afterwards |
+| Internal RAM while the card is in use | about 2 KB | One 512-byte transfer at a time, stack in PSRAM, bus released afterwards |
 | Song names | about 3 KB | Held only while Music is open |
 | The open app | about 100 to 130 KB | One screen exists at a time. Each song is one widget with shared styles, not a button plus a label. Pomodoro peaks at 108 KB, mostly fixed cost |
 
@@ -140,18 +140,24 @@ Measured by building all four profiles before and after:
 
 | | Release | Bench | Release + Tailscale | Bench + Tailscale |
 |---|---:|---:|---:|---:|
-| Code | +24,908 B | +28,852 B | +25,028 B | +28,868 B |
-| Constants and an icon | +3,712 B | +9,088 B | +3,712 B | +9,104 B |
+| Code | +25,132 B | +29,616 B | +25,028 B | +29,336 B |
+| Constants and an icon | +3,760 B | +9,328 B | +3,696 B | +9,200 B |
 | Signed image, padded to 64 KB | +64 KB | +64 KB | +64 KB | 0 |
 | PSRAM reserved for code, in 64 KB pages | +64 KB | +64 KB | 0 | 0 |
-| Static internal RAM, code included | +176 B | +453 B | +176 B | +453 B |
-| Static PSRAM | 0 | 0 | 0 | 0 |
+
+Static internal RAM grows by about 0.2 KB (0.5 KB on the bench), static PSRAM not at all.
 
 Release builds leave out the card driver's own log messages, which were 9 KB. The player's log still says whether no card
 answered or it isn't FAT32.
 
-The app is an 8 KB file in the charm's app storage. Memory in use is estimated above from the sizes of the player's
-buffers, until it's measured on the charm.
+The app is an 8 KB file in the charm's app storage.
+
+On the charm, a song playing with the app closed takes 53 KB of PSRAM and about 2 KB of internal RAM, and the open app
+113 to 115 KB of PSRAM. The task's stack peaks at 17.3 KB of its 20 KB. Fifteen rounds of opening, playing, pausing and
+closing gave back everything.
+
+An app used to need 1 MB of free PSRAM beside the 1 MB kept for the rest of the charm. With Tailscale and a song that left
+none could open, though the largest here peaks at 115 KB. Now an app needs 512 KB beside the same reserve.
 
 **Left alone**, because each risks bugs for a small gain:
 

@@ -895,13 +895,13 @@ menu "Muse"
 
     config MUSE_MUSIC
         bool "Play MP3s from the microSD card"
-        depends on MUSE_VOICE_SESSION && MUSE_BOARD_WAVESHARE_S3_216
+        depends on MUSE_VOICE_SESSION && MUSE_CHARM_UI && MUSE_BOARD_WAVESHARE_S3_216
         default n
         select CAPABILITIES_REGISTRY
         help
             Registers the apps API's music device: plays the MP3s in a FAT32
             card's main folder whenever Muse is idle, also after the app that
-            started them has closed. The card is only read. Takes about 45 KB
+            started them has closed. The card is only read. Takes about 53 KB
             of PSRAM while a card is in use.
 
     config MUSE_REPLY_NOTIFY

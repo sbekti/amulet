@@ -7,9 +7,6 @@ from fixtures import PAUSE, PLAY, VOLUME
 def test_music_goes_on_at_home(board):
     """Needs Music installed, and a card with songs longer than a few seconds."""
     board.swipe("up")
-    if not board.ui(text="Music").exists():
-        board.swipe("back")
-        pytest.skip("Music isn't installed")
     board.ui(text="Music").scroll_into_view().tap()
     board.ui(text="Reading your card...").wait_gone()
     if board.ui(text="Try Again").exists():

@@ -18,7 +18,7 @@ void muse_music_init(void);
 /* A song plays: the speaker and its codec are needed, even with the screen asleep. Any task. */
 bool muse_music_playing(void);
 
-/* The voice task's next `frames` of mono sound, silence while a song loads, and their rate. 0: nothing to play now.
+/* The voice task's next `frames` of mono sound, silence while a song loads, and their rate. 0: nothing to play now, or an alert rings.
  * Never blocks on the card. */
 int muse_music_read(int16_t *pcm, size_t frames);
 

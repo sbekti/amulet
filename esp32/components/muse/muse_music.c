@@ -16,7 +16,6 @@
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "minimp3.h"
-#include "muse_audio.h"
 #include "muse_text.h"
 #include "muse_ui.h"
 #include "sdmmc_cmd.h"
@@ -385,7 +384,7 @@ bool muse_music_playing(void) { return s.playing; }
 
 int muse_music_read(int16_t *pcm, size_t frames)
 {
-    if (!s.playing) return 0;
+    if (!s.playing || muse_ui_ringing()) return 0;
     lock();
     player_t *p = s_player;
     int hz = p && s.playing ? p->hz : 0;

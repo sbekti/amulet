@@ -8,6 +8,7 @@
 #include <time.h>
 #include <unistd.h>
 
+#include "muse_audio.h"
 #include "muse_music.c"
 
 #define CHECK(x) do { if (!(x)) { fprintf(stderr, "line %d: %s\n", __LINE__, #x); exit(1); } } while (0)
@@ -156,6 +157,8 @@ bool capabilities_registry_register(const capability_t *dev) { s_dev = dev; retu
 void capabilities_registry_event(const capability_t *dev, int event) { CHECK(dev == s_dev && !event); s_events++; }
 static int s_volume_shown;
 void muse_ui_show_volume(void) { s_volume_shown++; }
+static atomic_bool s_ringing;
+bool muse_ui_ringing(void) { return s_ringing; }
 
 /* ---- The app and the voice task ---- */
 
@@ -376,6 +379,9 @@ int main(int argc, char **argv)
     CHECK(s_dev->call(s_dev, PAUSE, NULL, 0, NULL) == 0 && !muse_music_read(s_heard, MUSE_AUDIO_CHUNK) && !now().playing && now().song == 1);
     usleep(20000);
     CHECK(call(PLAY, 1) == 0);
+    s_ringing = true;   /* an alert is as a pause */
+    CHECK(muse_music_playing() && !muse_music_read(s_heard, MUSE_AUDIO_CHUNK));
+    s_ringing = false;
     listen(compared - s_heard_n, 1);
     CHECK(!memcmp(plain, s_heard, s_heard_n * 2));
     CHECK(call(PAUSE, 0) == 0 && call(SEEK, 0) == 0 && call(PLAY, 1) == 0);

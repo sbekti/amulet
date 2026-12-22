@@ -47,7 +47,6 @@ static inline charm_action_t charm_action(int x, int y, int width, int primary)
 #define CHARM_ICON_RESET "\xEF\x81\x93"
 #define CHARM_ICON_CHECK "\xEE\x97\x8A"
 #define CHARM_ICON_CLOSE "\xEE\x97\x8D"
-#define CHARM_ICON_REFRESH "\xEE\x97\x95"
 #define CHARM_ICON_VOLUME "\xEE\x81\x90"
 
 /* Wear's round icon button: 48 dp, or 60 for the one main action. Set its icon as its label's text. */

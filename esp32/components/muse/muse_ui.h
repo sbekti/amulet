@@ -67,6 +67,8 @@ bool muse_ui_volume_swiping(void);
 void muse_ui_show_volume_hint(int volume);
 /* An app's volume button: Speaker's volume card (muse_home.h), over the app. Any task. */
 void muse_ui_show_volume(void);
+/* The charm's alert that an app's time is over still rings. Any task. */
+bool muse_ui_ringing(void);
 
 #if CONFIG_MUSE_CHARM_UI && CONFIG_MUSE_BOARD_WAVESHARE_S3_216
 bool muse_ui_has_drawn(void);

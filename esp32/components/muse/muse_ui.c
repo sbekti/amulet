@@ -71,6 +71,7 @@
 #include "muse_link.h"
 #include "muse_mem.h"
 #include "muse_menu.h"
+#include "muse_music.h"
 #if CONFIG_MUSE_MIRROR
 #include "muse_mirror.h"
 #endif
@@ -3381,7 +3382,8 @@ static bool takes_taps(lv_obj_t *obj)
 /* Settings > Sound > Tap sound: the Pomodoro chime's top note, short and soft. */
 static void on_tap_sound(lv_event_t *e)
 {
-    if (muse_settings_tap_sound() && !muse_ui_touch_swiped() && takes_taps(lv_event_get_param(e))) {
+    /* Not over music: the speaker would leave its rate for half a second. */
+    if (muse_settings_tap_sound() && !muse_music_playing() && !muse_ui_touch_swiped() && takes_taps(lv_event_get_param(e))) {
         muse_voice_request_note(1047, 90, 45);
     }
 }
@@ -5295,7 +5297,12 @@ static void saver_off(void)
 #define RING_MS 4000
 #define RINGS 8
 static EXT_RAM_BSS_ATTR char s_over_app[32];
-static int s_rings;   /* still to come */
+static atomic_int s_rings;   /* still to come */
+
+bool muse_ui_ringing(void)
+{
+    return atomic_load(&s_rings) > 0;
+}
 
 static void over_seen(void)
 {
