@@ -1,0 +1,179 @@
+# Music: design
+
+An MP3 player on the Waveshare ESP32-S3-Touch-AMOLED-2.16 charm for songs on its microSD card.
+
+## Goals
+
+- Play MP3s from a FAT32 card, and keep playing on Home, in other screens and with the screen asleep.
+- Follow Wear OS's media screens, with the charm's own look and wording.
+- Use as little RAM as possible, and almost none while closed. Flash and RAM are reserved for Tailscale.
+
+## Approaches
+
+The charm stops an app when it is left, so a player that is only an app would go silent on Home. The firmware holds the part
+that reads the card and plays.
+
+| Approach | Trade-off |
+|---|---|
+| **Installable screens + small firmware player (chosen)** | The App Store installs, updates and removes the screens. Avoids `muse_settings_ui.c` and `muse_apps_launcher.c`. |
+| Everything in the firmware, like Activity | Also works, but edits about eight places in those two files, and every charm carries the screens. |
+| Everything in the app | Least firmware, but music stops when you leave, and apps can't read the card or play audio files. |
+
+The App Store publishes the app as it does any folder in `apps/`.
+
+## Screens
+
+```
+   1. Songs                 2. Player
+
+      Music                Song Title →
+ ( Another Song    )         3 of 24
+ ( ▶ Song Title    )     ━━━━━━●─────────
+ ( Third Song      )     ( ⏮ )  ( ⏸ )  ( ⏭ )
+ ( Fourth Song     )           ( 🔊 )
+```
+
+- **Songs** is a scrolling list of full-width buttons under a header. The current song has the charm's "on" colour and a
+  play icon. Names take up to two lines, since many files are named "Artist - Title". Tapping a song plays it and opens
+  the player. Tapping the current song only opens the player.
+- **Player** never scrolls and shows every control at once. Play/Pause is 72 dp, the other buttons 48 dp. Long titles
+  scroll sideways. KEY3 also plays and pauses.
+- **Seek bar:** Material 3's slider, with a gap around its handle. Drag it, or tap anywhere on it, and the song jumps on
+  letting go. Its touch area is taller than the bar looks, and a drag along it never counts as the swipe back.
+- **Volume** opens the charm's own volume card, the one Speaker opens on Home. It closes 3 s after the last touch.
+- **Moving around:** Music opens on the player if a song is playing or paused, otherwise on Songs. Swipe right goes from
+  Player to Songs, then to Apps. The list opens at the current song.
+
+| Wear OS guidance | Here |
+|---|---|
+| [Up to five player buttons](https://developer.android.com/design/ui/wear/guides/patterns/media), in a [header, middle and footer](https://developer.android.com/design/ui/wear/guides/m2-5/surfaces/media-apps) | Four: Previous, Play/Pause, Next, Volume |
+| [Play/Pause 72 dp on screens over 225 dp; footer targets at least 48 dp](https://developer.android.com/design/ui/wear/guides/m2-5/surfaces/media-apps) | The charm counts as 240 dp, so 72 and 48 |
+| [A volume button opens a volume screen; long titles scroll](https://developer.android.com/design/ui/wear/guides/m2-5/surfaces/media-apps) | The charm's volume card; titles scroll |
+| [Progress frames the play button](https://developer.android.com/design/ui/gallery/media/jetcaster) | A straight bar instead, because a ring around a button is hard to drag accurately |
+| [Few levels of navigation](https://developer.android.com/design/ui/wear/guides/patterns/media) | Songs, Player |
+| Wear Compose skill: header plus full-width buttons for lists; fixed layout for media controls; theme colours and text sizes | Same, through `charm.h` and `charm_colors.h` |
+
+Google's readable text doesn't cover exact button positions, how to mark the current song, swipe order, or empty and error
+screens. Those follow the charm's own screens.
+
+| Situation | Text | Button |
+|---|---|---|
+| Reading the card | Reading your card... | none |
+| No card, or unreadable | Your charm can't read a card. Insert a microSD card formatted as FAT32. | Try Again |
+| No songs | There are no songs yet. Add MP3 files to the card's main folder. | Try Again |
+| Card removed while playing | As for no card | Try Again |
+| A song is damaged, or isn't an MP3 | It is skipped after 128 KB without sound | none |
+| Over 100 songs | "First 100 songs" under the header | none |
+
+**Behaviour:** songs follow on by themselves and stop after the last one. Previous and Next are disabled at the ends. Music
+pauses while Muse listens, speaks or is in a call, then continues. Speaker off and Flip to Mute silence it, as they do
+other sounds.
+
+**Left out:** folders, tags, artwork, elapsed and total time, shuffle, repeat, other formats, a dim always-on player, resuming after a
+restart, and formatting cards. There is also no music icon on Home: to pause, open Apps, then Music.
+
+## Design
+
+**Player: new `esp32/components/muse/muse_music.c` and `.h`**, behind `CONFIG_MUSE_MUSIC` (this board only, off by default)
+
+- Lists up to 100 `*.mp3` files in the main folder, sorted by name, skipping names that start with `.`.
+- One task reads the file, decodes it with the existing `minimp3`, mixes to mono and fills a small ring buffer.
+  Songs at 32, 44.1 and 48 kHz play as they are. Lower rates are raised two or four times by interpolation, because the
+  microphone codec, on the same bus, has no clock settings for them. The next song starts once the last one has played.
+- **Seeking** moves to that share of the file and resets the decoder, which finds the next frame by itself. Progress is
+  the same share, so neither needs a scan of the song. Embedded artwork at the start is skipped, so 0% is where the music
+  starts. In variable-bitrate files the position is approximate, which is why no times are shown. A jump drops the sound still
+  waiting to play.
+- The disk registered with FatFs is read-only, so the firmware has no way to write to or format a card.
+
+**Speaker: a few lines in `muse_voice.c`, and the rate in `muse_audio.c`**
+
+- When `voice_task` is idle and music is waiting, it writes a piece of music instead of reading the microphone.
+- The speaker and microphones share one clock. `muse_audio_write_at()` reopens the codecs at the song's rate, and the
+  next microphone read or other sound reopens them at 16 kHz. That takes about 0.1 s, mostly the wait that keeps the amp
+  from popping.
+- Muse's turns, replies and calls already take over that task, so music pauses and resumes without new coordination.
+- Music counts as a reason not to rest, so it plays with the screen asleep on battery. It gives way to phone audio through
+  the existing `client_playing()`.
+
+**Link to the app: the existing device interface, so the app API doesn't change**
+
+- A `music` device, registered in `board_capabilities.c` beside `speaker`. Readings: `playing`, `song`, `songs` and
+  `progress`. Actions: `play` (a song number), `pause`, `seek`, `volume`. Event: `changed`.
+- Devices return only numbers, so `file_read("/music")` returns the names, one per line. That is a few lines in
+  `muse_apps_files.c`, allowed only for apps that name the `music` device.
+
+**App: new `apps/music/music.c`**
+
+- The manifest requires `music` and has the `description` the App Store needs.
+- `sdk/charm.h` gains a list, its rows, a seek bar and icon names, for any later app to reuse.
+- `muse_font_charm_icons_480.c` gains one icon, `skip_previous`.
+
+**Settings: `sdkconfig.amulet`** turns on `CONFIG_MUSE_MUSIC`, UTF-8 file names, and turns off ESP-IDF's SDIO support. Accented letters show as
+plain ones, as elsewhere on the charm. Scripts its font lacks show as boxes.
+
+## Memory
+
+**Nothing is held while Music is closed and silent**, apart from a few bytes of state. While playing:
+
+| In PSRAM | Size | How it's kept small |
+|---|---:|---|
+| Task stack | about 19 KB | 16.3 KB is the decoder's own scratch. Trimmed to the measured peak plus 1.5 KB |
+| Decoder state | 6.7 KB | Fixed by `minimp3` |
+| Sound waiting to play | 16 KB | 170 ms at 48 kHz. Reduced if the card's measured delays allow |
+| One decoded frame | 4.6 KB | Mixed straight into the ring, with no second buffer |
+| File being read | 4 KB | Just over two of the largest frames |
+| Card and file system | about 2 KB | 512-byte sectors, one open file |
+| Song order | 0.1 KB | One byte a song. Names are read from the card again when needed |
+| **Total** | **about 53 KB** | One block for all the buffers, so nothing fragments |
+
+| Other memory | Size | How it's kept small |
+|---|---:|---|
+| Internal RAM while the card is in use | about 2 KB, to measure | One 512-byte transfer at a time, stack in PSRAM, bus released afterwards |
+| Song names | about 3 KB | Held only while Music is open |
+| The open app | about 100 to 130 KB | One screen exists at a time. Each song is one widget with shared styles, not a button plus a label. Pomodoro peaks at 108 KB, mostly fixed cost |
+
+**Code.** Code also takes PSRAM on this charm, in 64 KB pages, so the card is read with ESP-IDF's SPI driver and FatFs
+directly. Its SDMMC driver and file layer would add about 27 KB, and SDIO support 4 KB.
+
+Measured by building all four profiles before and after:
+
+| | Release | Bench | Release + Tailscale | Bench + Tailscale |
+|---|---:|---:|---:|---:|
+| Code | +24,908 B | +28,852 B | +25,028 B | +28,868 B |
+| Constants and an icon | +3,712 B | +9,088 B | +3,712 B | +9,104 B |
+| Signed image, padded to 64 KB | +64 KB | +64 KB | +64 KB | 0 |
+| PSRAM reserved for code, in 64 KB pages | +64 KB | +64 KB | 0 | 0 |
+| Static internal RAM, code included | +176 B | +453 B | +176 B | +453 B |
+| Static PSRAM | 0 | 0 | 0 | 0 |
+
+Release builds leave out the card driver's own log messages, which were 9 KB. The player's log still says whether no card
+answered or it isn't FAT32.
+
+The app is an 8 KB file in the charm's app storage. Memory in use is estimated above from the sizes of the player's
+buffers, until it's measured on the charm.
+
+**Left alone**, because each risks bugs for a small gain:
+
+- Borrowing Muse's own decoder and buffers saves about 15 KB, but a late reply could corrupt the song or the reply.
+- Writing a FAT32 reader saves a few KB of code, but gives up a proven one.
+- Decoding on the voice task saves a stack, but a slow card could then stall Muse.
+
+## Verification
+
+- **Host test**, `esp32/tests/test_music.py`: listing, sorting, hidden files and the 100-song limit; decoding the existing
+  `test_reply.mp3` to the right length; every MP3 rate; seeking to the start, middle and end; skipping artwork; a damaged file and a read error.
+- **Existing tests** for the files touched: voice notes, app files and app devices.
+- **On the charm**, new `tools/amulet/hil/test_music.py`: play, go Home, confirm it still plays, reopen on the player,
+  seek, pause. It skips when there's no card.
+- **Memory:** the task's lowest free stack, the card's longest delay, and free PSRAM and internal RAM before, during and after
+  20 rounds of opening, playing and closing. Repeated rounds write nothing to flash.
+- **By hand:** 30 minutes of playback without gaps while Wi-Fi is busy; talk to Muse mid-song; screen asleep; Speaker off;
+  a Pomodoro chime during a song; pull the card mid-song, then Try Again; scroll 100 songs smoothly; memory returns to its
+  starting level after closing.
+
+## Limits
+
+- The sound is mono: the charm has one speaker.
+- The speaker holds 11 ms of audio at 44.1 kHz, so a slow moment in the voice task can be heard as a gap.
+- Pressing to talk during a song starts the microphone about 0.1 s later than usual, and without the usual pre-roll.
