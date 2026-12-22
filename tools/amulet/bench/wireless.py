@@ -8,6 +8,7 @@ import ipaddress
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import socket
 import ssl
@@ -108,7 +109,7 @@ async def maintain(host, key):
             sys.exit(f"Authentication failed: {error}")
         except OSError:
             pass  # Sleeping or between networks. Never replay client commands.
-        await asyncio.sleep(3)
+        await asyncio.sleep(max(3, bridge.reconnect_at - asyncio.get_running_loop().time()))
 
 
 class Bridge:
@@ -116,6 +117,7 @@ class Bridge:
         self.key = key
         self.pairing = pairing
         self.connected = False
+        self.reconnect_at = 0
 
     async def charm(self, reader, board, greeted=False):
         if self.connected:
@@ -123,13 +125,22 @@ class Bridge:
             return
         self.connected = True
         clients = set()
+        ack = None
+        duration = 0
+        pending = b""
 
         async def console(incoming, client):
+            nonlocal ack, duration, pending
             clients.add(client)
             try:
                 while line := await incoming.readline():
                     if not line.endswith(b"\n") or len(line) > 256:
                         break
+                    if arm := re.fullmatch(rb">measure=([0-9a-f]{16}),[a-z-]+,([0-9]{1,4})\n", line):
+                        duration = int(arm[2])
+                        ack = b"@armed " + json.dumps(dict(id=arm[1].decode(), seconds=duration),
+                                                     separators=(",", ":")).encode() + b"\n"
+                        pending = b""
                     board.write(line)
                     await board.drain()
             except (OSError, ValueError):
@@ -155,6 +166,13 @@ class Bridge:
             async with await asyncio.start_unix_server(console, WIRELESS_SOCKET, limit=256) as local:
                 try:
                     while data := await reader.read(16384):
+                        # An accepted arm closes TLS. Even failed TCP retries wake a sleeping station.
+                        if ack:
+                            if ack in pending + data:
+                                self.reconnect_at = asyncio.get_running_loop().time() + duration + 20
+                                ack = None
+                            else:
+                                pending = (pending + data)[-len(ack):]
                         for client in clients:
                             if client.transport.get_write_buffer_size() > 1024 * 1024:
                                 client.close()

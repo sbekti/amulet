@@ -44,8 +44,8 @@ class WirelessTest(unittest.IsolatedAsyncioTestCase):
         self.target = self.keyfile.with_suffix(".host")
         self.enterContext(patch.multiple(wireless, KEY=self.keyfile, TARGET=self.target, WIRELESS_SOCKET=self.path))
         self.key = os.urandom(16)
-        bridge = wireless.Bridge(self.key, True)
-        self.server = await asyncio.start_server(bridge.charm, "127.0.0.1", 0,
+        self.bridge = wireless.Bridge(self.key, True)
+        self.server = await asyncio.start_server(self.bridge.charm, "127.0.0.1", 0,
                                                  ssl=wireless.context_for(self.key, server=True))
         self.addCleanup(self.server.close)
 
@@ -130,6 +130,29 @@ while True:
             await self.connect(os.urandom(16))
         self.assertFalse(self.keyfile.exists())
         self.assertFalse(self.path.exists())
+
+    async def test_only_a_matching_arm_delays_reconnect(self):
+        async with asyncio.timeout(5):
+            reader, board = await self.connect(self.key)
+            board.write(b"AMULET/1\n")
+            while not self.path.exists():
+                await asyncio.sleep(0)
+            rx, client = await asyncio.open_unix_connection(self.path)
+            command = b">measure=0123456789abcdef,wifi-on,60\n"
+            client.write(command)
+            self.assertEqual(await reader.readline(), command)
+            board.write(b'@armed {"id":"0000000000000000","seconds":60}\n')
+            await rx.readline()
+            self.assertEqual(self.bridge.reconnect_at, 0)
+            board.write(b"@arm")
+            self.assertEqual(await rx.readexactly(4), b"@arm")
+            start = asyncio.get_running_loop().time()
+            board.write(b'ed {"id":"0123456789abcdef","seconds":60}\n')
+            await rx.readline()
+            self.assertAlmostEqual(self.bridge.reconnect_at - start, 80, delta=1)
+            client.close()
+            board.close()
+            await board.wait_closed()
 
     async def cli(self, *args):
         return await asyncio.create_subprocess_exec(CLI, "--wifi", *args, stdout=asyncio.subprocess.PIPE,

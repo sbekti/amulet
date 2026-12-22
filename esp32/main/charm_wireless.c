@@ -343,13 +343,16 @@ static void command(esp_tls_t *tls, const char *line)
     else if (!muse_input_console_post(line + 1)) muse_bench_printf("@error busy\n");
 }
 
-static void session(esp_tls_t *tls)
+static uint32_t tailnet_ip(void);
+
+static void session(esp_tls_t *tls, uint32_t vpn)
 {
     int fd;
     if (esp_tls_get_conn_sockfd(tls, &fd) != ESP_OK || !send_all(tls, "AMULET/1\n", 9)) return;
     char line[256], buf[256];
     size_t used = 0;
-    while (s_connected && wifi_mgr_is_connected() && !muse_passcode_locked()) {
+    while (s_connected && wifi_mgr_is_connected() && !muse_passcode_locked() &&
+           (!vpn || tailnet_ip() == vpn)) {
         size_t len;
         char *bytes = xRingbufferReceiveUpTo(s_out, &len, 0, 4096);
         if (bytes) {
@@ -370,6 +373,7 @@ static void session(esp_tls_t *tls)
         if (n <= 0) return;
         for (int i = 0; i < n && s_connected; i++) {
             if (buf[i] == '\n') {
+                if (vpn && tailnet_ip() != vpn) return;
                 line[used] = 0;
                 command(tls, line);
                 used = 0;
@@ -435,7 +439,7 @@ static int listen_on(uint32_t ip)
     return -1;
 }
 
-static int wait_for_computer(unsigned generation, int64_t deadline)
+static int wait_for_computer(unsigned generation, int64_t deadline, uint32_t *via_vpn)
 {
     if (!wifi_mgr_is_connected() || muse_passcode_locked()) return -1;
     uint32_t ip = station_ip(), vpn = tailnet_ip();
@@ -451,7 +455,9 @@ static int wait_for_computer(unsigned generation, int64_t deadline)
         int ready = select(highest + 1, &read, NULL, NULL, &timeout);
         if (ready < 0) break;
         if (ready) {
-            fd = accept(lan >= 0 && FD_ISSET(lan, &read) ? lan : tunnel, NULL, NULL);
+            bool local = lan >= 0 && FD_ISSET(lan, &read);
+            *via_vpn = local ? 0 : vpn;
+            fd = accept(local ? lan : tunnel, NULL, NULL);
             break;
         }
     }
@@ -476,7 +482,8 @@ static void wireless_task(void *arg)
         uint8_t key[sizeof(s_key)];
         memcpy(key, s_key, sizeof(key));
         xSemaphoreGive(s_lock);
-        int fd = wait_for_computer(generation, deadline);
+        uint32_t vpn = 0;
+        int fd = wait_for_computer(generation, deadline, &vpn);
         if (fd >= 0) {
             static const int suites[] = { MBEDTLS_TLS_PSK_WITH_AES_128_GCM_SHA256, 0 };
             psk_hint_key_t psk = { .key = key, .key_size = sizeof(key), .hint = "amulet" };
@@ -495,7 +502,7 @@ static void wireless_task(void *arg)
                 void *stale;
                 while ((stale = xRingbufferReceive(s_out, &len, 0))) vRingbufferReturnItem(s_out, stale);
                 xSemaphoreTake(s_lock, portMAX_DELAY);
-                if (generation == s_generation && !muse_passcode_locked() &&
+                if (generation == s_generation && !muse_passcode_locked() && (!vpn || tailnet_ip() == vpn) &&
                     (!s_deadline || esp_timer_get_time() < s_deadline)) {
                     if (s_deadline && !store_key(key)) {
                         stop();
@@ -506,7 +513,7 @@ static void wireless_task(void *arg)
                     }
                 }
                 xSemaphoreGive(s_lock);
-                if (s_connected) session(tls);
+                if (s_connected) session(tls, vpn);
                 s_connected = false;
                 s_hold_until_s = 0;
                 s_generation++;

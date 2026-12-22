@@ -125,6 +125,8 @@ tools/amulet/amulet power compare before.json nap.json after.json
 
 Use `idle` for normal nap policy. `wifi-on` keeps the station connected. `wifi-nap` requests the existing
 disconnect as soon as the input task allows it. All three close TLS after acknowledging a unique run ID.
+Once the bridge sees the matching acknowledgment it pauses TCP retries for the sample duration
+plus 20 seconds to keep connection attempts out of the measurement window.
 The default 60-second PPK2 window (`--seconds 10..3600`) starts at least 10 seconds after acknowledgment.
 The charm samples its battery counters after 5 seconds and again 15 seconds beyond the requested duration
 from that first reading. These counters include guards. Current and sampled charge cover the inner window.
