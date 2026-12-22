@@ -1,6 +1,7 @@
 import hashlib
 import http.client
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import threading
@@ -13,6 +14,19 @@ from serve import FirmwareHandler, install
 
 
 class FirmwareTest(unittest.TestCase):
+    def test_protected_slot_blocks_installs_before_build(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.run(["git", "init", "-q", tmp], check=True)
+            cli = Path(tmp) / "tools/amulet/amulet"
+            cli.parent.mkdir(parents=True)
+            shutil.copy(Path(__file__).with_name("amulet"), cli)
+            subprocess.run([cli, "protect", "ota_1"], check=True, capture_output=True)
+            for args in (["flash"], ["ota", "--release"], ["--wifi", "ota"]):
+                result = subprocess.run([cli, *args], capture_output=True, text=True)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("preserve ota_1", result.stderr)
+            self.assertIn("unlocked", subprocess.check_output([cli, "protect", "off"], text=True))
+
     def test_tailnet_sizes_use_matching_unsigned_image_and_reserve_signature(self):
         with tempfile.TemporaryDirectory() as tmp, patch("firmware.ESP", Path(tmp)):
             target = Path(tmp) / "build-amulet-bench-tailnet"

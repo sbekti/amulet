@@ -6,6 +6,18 @@ Checks read the image description and close the connection. Installation checks 
 
 A new version starts as a trial. It confirms itself once settings load, input starts and the first frame reaches the display, with no network needed. If the charm resets before that, the bootloader returns to the previous version. A confirmed version stays selected across restarts.
 
+## Preserving a known firmware slot
+
+When a fallback image must survive experiments, run `tools/amulet/amulet protect ota_1`
+(or `ota_0` for the other slot). Use `amulet protect` to inspect the lock. The slot name
+records which image to preserve. The lock blocks `amulet flash`, `amulet ota` and
+`amulet --wifi ota` before building or contacting hardware, even on firmware without
+slot reporting. It applies only to this Git worktree. Other checkouts, direct scripts,
+Bluetooth and the charm's Software Update remain independent.
+
+Check the running image and both slots before `amulet protect off`. An ordinary update
+overwrites the inactive slot. Keep the lock set while the fallback is inactive.
+
 ## Amulet 1.0.0
 
 This release adds signed Wi-Fi updates and button-operated recovery for the Waveshare S3 AMOLED 2.16.
