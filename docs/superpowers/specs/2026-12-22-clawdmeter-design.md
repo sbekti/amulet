@@ -31,7 +31,19 @@ address with the charm's keyboard. The address is stored with the settings.
 **App.** `apps/clawdmeter`. It knows what the numbers mean, so a change to them needs no new firmware.
 
 **Characters.** The official art is Anthropic's and OpenAI's, so it isn't in this repository or the App Store. A private
-build adds it from a local file. Without it the app draws its own still mascot.
+build (`amulet clawd`) downloads and packs it outside the repository, and is an app of its own. Without it the app draws a
+still mascot. Scenes are packed with DEFLATE and unpacked one at a time. The canvas has the art's own pixels, and LVGL
+enlarges it 3 or 4 times.
+
+| | Measured |
+|---|---|
+| Firmware flash, release | 968 bytes |
+| Firmware internal RAM | 0 |
+| App | 7.7 KB, or 28 KB with both characters |
+| App memory | the one 64 KB page every app gets, and 6 KB for the canvas |
+
+**Moods.** Working and waiting come from the service. Too fast, used up and a reset come from the numbers. On the dim
+screen the character walks a few steps a minute, so it never stands on the same pixels for long.
 
 ## Screen
 
@@ -44,8 +56,8 @@ build adds it from a local file. Without it the app draws its own still mascot.
       Resets in 5d 14h
 ```
 
-- The line on each bar is how much of the period has passed. Green is on pace, amber is faster, red is used up. Words say
-  the same.
+- The line on each bar is how much of the period has passed. Green is on pace, amber is faster, red is used up. "Too fast" and
+  "Used up" say the same.
 - Right button, a tap on the name, or a swipe up or down: the other account. Left button: Back.
 - After the screen timeout on USB power, a dim look with thin gray numbers. On battery the screen goes dark.
 
@@ -53,8 +65,8 @@ build adds it from a local file. Without it the app draws its own still mascot.
 |---|---|---|
 | No address | Connect your computer | Enter Address |
 | First reading | Getting your limits | |
-| No Wi-Fi | No Wi-Fi | |
-| No answer | Can't reach your computer | Try Again |
-| Signed out | Sign in to Claude on your computer | |
-| Period not started | Starts with your next message | |
+| No Wi-Fi | No Wi-Fi | Turn it on in Settings |
+| No answer | Can't reach your computer | Try Again, Address |
+| Signed out | Signed out | Sign in again on your computer |
+| Period not started | Not started yet | |
 | Old numbers | Gray, with "Updated 25 min ago" | |

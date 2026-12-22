@@ -670,6 +670,10 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_simulator.py
     target_sources(amulet_music_app PRIVATE ../../apps/music/music.c)
     target_sources(amulet_clawdmeter_app PRIVATE ../../apps/clawdmeter/clawdmeter.c
         "${MUSE_COMPONENT_DIR}/../muse_apps/muse_apps_canvas.c")
+    set(CLAWD_ART "" CACHE FILEPATH "art.h of a private Clawdmeter (amulet clawd), to see it here")
+    if(CLAWD_ART)
+        target_compile_definitions(amulet_clawdmeter_app PRIVATE "ART=\"${CLAWD_ART}\"")
+    endif()
     foreach(app pomodoro timer stopwatch)
         set(source "${CMAKE_CURRENT_SOURCE_DIR}/../../apps/${app}/${app}.c")
         target_sources(amulet_time_apps PRIVATE "${source}")

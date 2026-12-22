@@ -1,18 +1,17 @@
 /* How much of your Claude and Codex limits you have used. The numbers come from a service on your computer
  * (tools/amulet/usage/README.md), which the charm asks for this app. */
+#ifdef __wasm__   /* small before fast: the charm keeps an app's code and data in memory, besides its file */
+#pragma clang attribute push(__attribute__((minsize)), apply_to = function)
+#endif
 #include "../../esp32/components/muse_apps/sdk/charm.h"
 
-GADGET_MANIFEST("{\"api\":\"1.7\",\"name\":\"clawdmeter\",\"title\":\"Clawdmeter\",\"icon\":\"chart\",\"color\":\"orange\","
-                "\"description\":\"See your Claude and Codex usage limits.\","
-                "\"requires\":[\"usage\"],\"uses\":[\"battery\"]}");
-
-#ifdef __wasm__
-#define LVGL_IMPORT(name) __attribute__((import_module("lvgl"), import_name(#name)))
-#else
-#define LVGL_IMPORT(name)
+#ifndef APP_ID
+#define APP_ID "clawdmeter"
 #endif
-LVGL_IMPORT(lv_image_set_scale) void image_set_scale(int32_t obj, int32_t scale);
-LVGL_IMPORT(lv_image_set_antialias) void image_set_antialias(int32_t obj, int32_t on);
+#define MANIFEST(json) GADGET_MANIFEST(json)   /* with APP_ID in place */
+MANIFEST("{\"api\":\"1.7\",\"name\":\"" APP_ID "\",\"title\":\"Clawdmeter\",\"icon\":\"chart\",\"color\":\"orange\","
+         "\"description\":\"See your Claude and Codex usage limits.\","
+         "\"requires\":[\"usage\"],\"uses\":[\"battery\"]}");
 
 enum { CLAUDE, CODEX, ACCOUNTS };
 enum { SESSION, WEEK, PERIODS };
@@ -22,7 +21,7 @@ enum { TICK = 1 };
 enum { NOTHING, CONNECT, NO_WIFI, NO_ANSWER, WAITING, SIGN_IN };
 enum { ASK_MS = 20000, ASK_DIM_MS = 60000, ASK_SOON_MS = 3000, OLD_S = 900 };
 enum { GREEN = 0x97b975, AMBER = 0xffbb66, RED = 0xff8376, DIM = 0x6e6a80 };
-enum { INSET = 10, STAGE_W = 55, STAGE_H = 52 };
+enum { INSET = 10 };
 
 /* The service's answer, number by number. */
 typedef struct {
@@ -50,6 +49,8 @@ static const struct {
 };
 static const int lengths[PERIODS] = {300 * 60, 10080 * 60};
 
+#include "character.h"
+
 static usage_t usage = {.accounts = {{.state = UNREAD}, {.state = UNREAD}}};
 static char answer[1024];
 static int problem;   /* why the last answer didn't come */
@@ -57,7 +58,7 @@ static int reading, next_ms, got_ms, failures;
 static int shown, saved, loading, switched, dim, minute;
 static int device, battery;
 
-static int stage, clock_label, dots[ACCOUNTS];
+static int greet, clock_label, dots[ACCOUNTS];
 static charm_action_t name;
 static struct meter {
     int card, percent, period, note, pace, track, fill, mark;
@@ -100,6 +101,20 @@ static int now(void)
 {
     return usage.now + (int)((uint32_t)(sys_millis() - got_ms) / 1000);
 }
+
+static int left_of(period_t p) { return p.reset > now() ? p.reset - now() : 0; }
+
+/* Past its reset, a period is as good as new. */
+static int used_of(period_t p) { return left_of(p) || !p.reset ? p.used : 0; }
+
+/* How much of the period has passed, in percent. */
+static int passed_of(period_t p, int length)
+{
+    int left = left_of(p);
+    return left && left < length ? 100 - left / (length / 100) : 0;
+}
+
+static int too_fast(period_t p, int length) { return left_of(p) && used_of(p) > passed_of(p, length) + 10; }
 
 static void ask(void)
 {
@@ -203,18 +218,14 @@ static struct meter meter(const char *period)
 static void draw_meter(struct meter *m, period_t p, int length, const char *old)
 {
     char line[48];
-    int started = p.reset > now();
-    int used = started || !p.reset ? p.used : 0;   /* past its reset: the next period */
-    int left = started ? p.reset - now() : 0;
-    int passed = started && left < length ? 100 - left / (length / 100) : 0;
-    int fast = started && used > passed + 10;
+    int left = left_of(p), used = used_of(p), passed = passed_of(p, length), fast = too_fast(p, length);
     int color = used >= 100 ? RED : fast ? AMBER : GREEN;
     int gray = dim || old;
 
     add(add_number(line, used), "%");
     ui_set_text(m->percent, P_TEXT, line);
-    if (started) add_span(add(line, "Resets in "), left);
-    ui_set_text(m->note, P_TEXT, old && *old ? old : started ? line : "Not started yet");
+    if (left) add_span(add(line, "Resets in "), left);
+    ui_set_text(m->note, P_TEXT, old && *old ? old : left ? line : "Not started yet");
     ui_set_text(m->pace, P_TEXT, gray ? "" : used >= 100 ? "Used up" : fast ? "Too fast" : "");
     ui_set(m->pace, P_TEXT_COLOR, color);
     ui_set(m->percent, P_TEXT_COLOR, gray ? DIM : MUSE_CHARM_ON_SURFACE);
@@ -222,7 +233,7 @@ static void draw_meter(struct meter *m, period_t p, int length, const char *old)
     ui_set(m->note, P_TEXT_COLOR, dim ? DIM : MUSE_CHARM_ON_SURFACE_VARIANT);
     ui_set(m->card, P_BG_OPA, dim ? 0 : 255);
     ui_set(m->track, P_HIDDEN, dim);
-    ui_set(m->mark, P_HIDDEN, gray || !started);
+    ui_set(m->mark, P_HIDDEN, gray || !left);
     ui_set(m->fill, P_HIDDEN, !used);
     ui_set(m->fill, P_BG_COLOR, old ? DIM : color);
     int width = charm_px(224 - 2 * INSET);
@@ -254,7 +265,6 @@ static void draw(void)
 
     ui_set_text(name.label, P_TEXT, names[shown]);
     ui_set(name.label, P_TEXT_COLOR, dim ? DIM : accents[shown]);
-    ui_set(stage, P_OPA, dim ? 100 : 255);
     for (int i = 0; i < ACCOUNTS; i++) {
         ui_set(dots[i], P_HIDDEN, dim);
         ui_set(dots[i], P_BG_COLOR, i == shown ? accents[shown] : MUSE_CHARM_OUTLINE);
@@ -290,17 +300,16 @@ static void draw(void)
     ui_set(enter.button, P_HIDDEN, !buttons || reason != CONNECT);
 }
 
-static void draw_mascot(void)
+/* What the character makes of it. */
+static int mood_of(const account_t *a)
 {
-    static const signed char parts[][4] = {
-        {18, 10, 19, 13}, {14, 15, 27, 5}, {20, 7, 4, 3}, {31, 7, 4, 3}, {20, 23, 3, 4}, {25, 23, 3, 4}, {30, 23, 3, 4}, {34, 23, 3, 4},
-    };
-    cv_fill(stage, 0);
-    for (unsigned i = 0; i < sizeof(parts) / sizeof(parts[0]); i++) {
-        cv_rect(stage, parts[i][0], parts[i][1], parts[i][2], parts[i][3], 0, accents[shown]);
+    int fast = 0, used_up = 0;
+    if (a->state != READ || failures > 1) return IDLE;
+    for (int i = 0; i < PERIODS; i++) {
+        fast |= too_fast(a->periods[i], lengths[i]);
+        used_up |= used_of(a->periods[i]) >= 100;
     }
-    cv_rect(stage, 22, 13, 2, 3, 0, 0);
-    cv_rect(stage, 31, 13, 2, 3, 0, 0);
+    return a->working == 2 ? NEEDED : used_up ? USED_UP : !a->working ? IDLE : fast ? FAST : WORKING;
 }
 
 /* ---- What happens ---- */
@@ -309,8 +318,9 @@ static void switch_account(void)
 {
     shown = !shown;
     switched = 1;
+    character_mood(mood_of(&usage.accounts[shown]));
     state_local_save(&shown, sizeof(shown));
-    draw_mascot();
+    character_show(shown);
     draw();
 }
 
@@ -319,7 +329,10 @@ static void tick(void)
     gadget_reading_t power;
     sys_ambient(battery > 0 && dev_read(battery, &power, sizeof(power)) > DEV_BATTERY_USB && power.v[DEV_BATTERY_USB] > 0);
     if (!reading && (int)((uint32_t)sys_millis() - (uint32_t)next_ms) >= 0) ask();
-    if (usage.now && now() / 60 != minute) draw();
+    if (usage.now && now() / 60 != minute) {
+        draw();
+        if (dim) character_walk();
+    }
 }
 
 GADGET_EXPORT(on_start) void on_start(void)
@@ -328,13 +341,10 @@ GADGET_EXPORT(on_start) void on_start(void)
     device = dev_find("usage");
     battery = dev_find(DEV_BATTERY);
 
-    stage = ui_create(W_CANVAS, UI_ROOT);
-    ui_set(stage, P_WIDTH, STAGE_W);
-    ui_set(stage, P_HEIGHT, STAGE_H);
-    image_set_antialias(stage, 0);
-    image_set_scale(stage, 4 * 256);
-    ui_align(stage, ALIGN_CENTER, charm_px(-57), charm_px(-70));
-
+    stage_start();
+    greet = charm_box(STAGE_Y, 110, 74);
+    ui_align(greet, ALIGN_CENTER, charm_px(STAGE_X), charm_px(STAGE_Y));
+    ui_on(greet, UI_CLICKED);
     clock_label = charm_label(UI_ROOT, FONT_48, 0);
     ui_align(clock_label, ALIGN_CENTER, charm_px(60), charm_px(-98));
     name = charm_action(60, -63, 100, 0);
@@ -357,7 +367,7 @@ GADGET_EXPORT(on_start) void on_start(void)
     loading = state_local_load(&saved, sizeof(saved));
     ask();
     sys_timer(TICK, 1000, 1);
-    draw_mascot();
+    character_show(shown);
     draw();
 }
 
@@ -377,18 +387,29 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
         failures = 0;
         if (!reading) ask();
         draw();
+    } else if (tapped && tapped == greet) {
+        character_act(HELLO);
     } else if (type == EV_TIMER) {
-        tick();
+        if (a == FRAME) character_frame();
+        else tick();
     } else if (type == EV_DONE && a == reading) {
+        period_t before = usage.accounts[shown].periods[SESSION];
         answered(b);
+        character_mood(mood_of(&usage.accounts[shown]));
+        if (usage.accounts[shown].periods[SESSION].used < before.used) character_act(HAPPY);
         draw();
     } else if (type == EV_DONE && a == loading && b == sizeof(saved) && saved == CODEX && !switched) {
         shown = saved;
-        draw_mascot();
+        character_show(shown);
         draw();
     } else if (type == EV_SCREEN) {
         dim = a == 2;
+        character_dim(dim);
         if (a == 1) next_ms = sys_millis();
         draw();
     }
 }
+
+#ifdef __wasm__
+#pragma clang attribute pop
+#endif

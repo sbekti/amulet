@@ -102,7 +102,8 @@ void muse_apps_free(void *p) { free(p); }
 /* ---- The app's calls ---- */
 
 static struct { int type, a, b; } s_queue[64];
-static int s_event_count, s_timer;
+static int s_event_count, s_timers[9];   /* each repeating one's period */
+static uint32_t s_once[9];               /* when each of the others is due */
 static bool s_exited;
 
 bool muse_apps_post(int type, int a, int b)
@@ -116,7 +117,13 @@ bool muse_apps_post(int type, int a, int b)
 
 int32_t sys_info(int32_t key) { return key == GADGET_INFO_SCREEN_WIDTH || key == GADGET_INFO_SCREEN_HEIGHT ? SIZE : 0; }
 int32_t sys_millis(void) { return (int32_t)s_now; }
-int32_t sys_timer(int32_t id, int32_t ms, int32_t repeat) { assert(id == 1 && repeat); s_timer = ms; return 0; }
+int32_t sys_timer(int32_t id, int32_t ms, int32_t repeat)
+{
+    assert(id >= 1 && id <= 8 && ms > 0);
+    s_timers[id] = repeat ? ms : 0;
+    s_once[id] = repeat ? 0 : s_now + (uint32_t)ms;
+    return 0;
+}
 void sys_exit(void) { s_exited = true; }
 int32_t ui_create(int32_t type, int32_t parent) { return gadget_ui_create(NULL, type, parent); }
 int32_t ui_clean(int32_t obj) { return gadget_ui_clean(NULL, obj); }
@@ -161,7 +168,12 @@ static void run(int ms)
         s_now += 10;
         lv_timer_handler();
         app_passes(10);
-        if (s_timer && s_now % s_timer == 0) muse_apps_post(GADGET_EV_TIMER, 1, 0);
+        for (int id = 1; id <= 8; id++) {
+            if (s_once[id] ? s_now >= s_once[id] : s_timers[id] && s_now % s_timers[id] == 0) {
+                s_once[id] = 0;
+                muse_apps_post(GADGET_EV_TIMER, id, 0);
+            }
+        }
         for (int i = 0; i < s_event_count; i++) app_event(s_queue[i].type, s_queue[i].a, s_queue[i].b);
         s_event_count = 0;
     }
@@ -243,8 +255,8 @@ static void view_close(void)
     lv_deinit();
 }
 
-/* The screen to a PPM, then >ui? on stdin (tools/amulet/test_ui.py). */
-static void view_answer(const char *path)
+/* The screen to a PPM. */
+static void view_draw(const char *path)
 {
     lv_refr_now(NULL);
     FILE *f = fopen(path, "wb");
@@ -256,6 +268,12 @@ static void view_answer(const char *path)
         fwrite(rgb, 1, 3, f);
     }
     fclose(f);
+}
+
+/* The same, then >ui? on stdin (tools/amulet/test_ui.py). */
+static void view_answer(const char *path)
+{
+    view_draw(path);
     char command[256];
     while (fgets(command, sizeof(command), stdin)) {
         command[strcspn(command, "\r\n")] = 0;

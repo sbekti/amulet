@@ -1,5 +1,6 @@
 /* Clawdmeter (apps/clawdmeter) on this LVGL, worked by a finger and the buttons (charm_app_sim.h). The computer's service
- * is a stand-in. "flow" walks through the app; any other scene draws one screen for tools/amulet/test_ui.py. */
+ * is a stand-in. "flow" walks through the app and "film" draws its character in each mood, with a private build's art if
+ * CLAWD_ART is set. Any other scene draws one screen for tools/amulet/test_ui.py. */
 #undef NDEBUG
 #define CHARM_APP_CANVAS
 #include "charm_app_sim.h"
@@ -20,14 +21,15 @@ static int s_answer = GADGET_ERR_FAILED, s_asked;
 static char s_line[2][96];
 static void *s_into;
 static bool s_slow;
+static int s_working[2];
 
 static void claude(int state, int seen, int used, int reset, int week, int week_reset)
 {
-    snprintf(s_line[0], sizeof(s_line[0]), "%d %d 0 %d %d %d %d", state, seen, used, reset, week, week_reset);
+    snprintf(s_line[0], sizeof(s_line[0]), "%d %d %d %d %d %d %d", state, seen, s_working[0], used, reset, week, week_reset);
 }
 static void codex(int state, int seen, int used, int reset, int week, int week_reset)
 {
-    snprintf(s_line[1], sizeof(s_line[1]), "%d %d 0 %d %d %d %d", state, seen, used, reset, week, week_reset);
+    snprintf(s_line[1], sizeof(s_line[1]), "%d %d %d %d %d %d %d", state, seen, s_working[1], used, reset, week, week_reset);
 }
 static void healthy(void)
 {
@@ -77,6 +79,12 @@ int32_t cv_rect(int32_t c, int32_t x, int32_t y, int32_t w, int32_t h, int32_t r
 {
     int32_t e = gadget_cv_rect(NULL, c, x, y, w, h, r, color);
     assert(!e);
+    return e;
+}
+int32_t cv_pixels(int32_t c, int32_t x, int32_t y, int32_t w, int32_t h, const void *data, int32_t len)
+{
+    int32_t e = gadget_cv_pixels(NULL, c, x, y, w, h, data, (uint32_t)len);
+    assert(!e && x >= 0 && x + w <= 55);
     return e;
 }
 void image_set_scale(int32_t obj, int32_t scale) { lv_image_set_scale(muse_apps_ui_obj(obj), (uint32_t)scale); }
@@ -232,6 +240,32 @@ static void scene(const char *n)
     if (!strcmp(n, "clawdmeter-new")) claude(0, AGO(60), 0, 0, 40, IN(5 * DAY + 14 * HOUR));
 }
 
+static void film(const char *path)
+{
+    static const struct { int working, used; } moods[] = {{0, 20}, {1, 20}, {1, 90}, {2, 20}, {1, 100}};
+    char file[256];
+    int n = 0;
+    for (int account = 0; account < 2; account++) {
+        for (size_t i = 0; i < sizeof(moods) / sizeof(moods[0]); i++) {
+            s_working[0] = s_working[1] = moods[i].working;
+            claude(0, NOW + 60, moods[i].used, IN(4 * HOUR), 1, IN(DAY));
+            codex(0, NOW + 60, moods[i].used, IN(4 * HOUR), 1, IN(DAY));
+            run(35000);
+            for (int shot = 0; shot < 8; shot++, run(330)) {
+                snprintf(file, sizeof(file), "%s-%03d.ppm", path, n++);
+                view_draw(file);
+            }
+        }
+        screen(2);
+        for (int shot = 0; shot < 8; shot++, run(20000)) {
+            snprintf(file, sizeof(file), "%s-%03d.ppm", path, n++);
+            view_draw(file);
+        }
+        screen(1);
+        key(GADGET_BUTTON_PRIMARY);
+    }
+}
+
 int main(int argc, char **argv)
 {
     assert(argc == 2 || argc == 3);
@@ -243,7 +277,8 @@ int main(int argc, char **argv)
     if (!flows) {
         assert(argc == 3);
         if (!strcmp(argv[1], "clawdmeter-dim")) screen(2);
-        view_answer(argv[2]);
+        if (!strcmp(argv[1], "film")) film(argv[2]);
+        else view_answer(argv[2]);
         return 0;
     }
     flow();

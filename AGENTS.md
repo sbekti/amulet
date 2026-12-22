@@ -47,6 +47,7 @@ same without the cable, except `flash` and `backup`.
 | `test-ui SCREEN...` | Compare named 480 px screens. Use `--update-goldens` with reviewed screen names, or `--release` to compare all. |
 | `pair HOST`, `connect [HOST]`, `devices` | Pair with the charm's six-digit PIN, open the Wi-Fi link, list it. `HOST` can be `tailscale:100.x.y.z` |
 | `power check\|run\|compare` | Timed battery measurements with a PPK2 (`tools/amulet/WIRELESS.md`) |
+| `clawd [--install]` | Clawdmeter with the official Clawd and Codex pet, as an app of its own (`clawd`). For the owner's charm only: never commit or publish that art |
 | `usage install\|status\|uninstall` | The service on this computer that gives Clawdmeter its numbers (`tools/amulet/usage/README.md`) |
 | `backup` | The whole flash, kept privately on both machines |
 

@@ -13,6 +13,7 @@
 #   amulet idf ARGS...                 idf.py in esp32/
 #   amulet app SRC.c [--install]       a WebAssembly app (the SDK's build.py), to
 #                                  tools/amulet/hil/build/; --install puts it on the board
+#   amulet clawd [--install]           Clawdmeter with the official characters, for your own charm only
 #   amulet apps [--serve]              the App Store's list and apps, to build/apps/; --serve offers
 #                                  them to the charm's Custom Update Server over HTTP
 #   amulet shell [ARGS...]             a shell (bash ARGS) in the container
@@ -251,6 +252,13 @@ app)
         id=$(basename "${src%.c}")
         console install "$out/$id.wasm" "$id" "${id^}"
     fi
+    ;;
+clawd)
+    [ $# -eq 0 ] || { [ $# -eq 1 ] && [ "$1" = --install ]; } || usage
+    # Outside the repository, where nothing can commit or publish it. HOME is $home in the container.
+    run python ../tools/amulet/clawd.py /home/amulet/clawd/clawd --cache /home/amulet/clawd/art
+    sdk_python components/muse_apps/sdk/build.py /home/amulet/clawd/clawd
+    [ $# -eq 0 ] || console install "$home/clawd/clawd/app.wasm" clawd Clawdmeter
     ;;
 apps)
     [ $# -eq 0 ] || { [ $# -eq 1 ] && [ "$1" = --serve ]; } || usage
