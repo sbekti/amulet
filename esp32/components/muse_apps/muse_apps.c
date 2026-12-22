@@ -65,7 +65,7 @@ static const char *TAG = "muse_apps";
 
 #define APP_MAX_BYTES (256 * 1024)          /* limits.module_bytes */
 #define BUDGET_MAX_BYTES (2 * 1024 * 1024)  /* limits.budget_bytes: the most an app gets */
-#define BUDGET_MIN_BYTES (1024 * 1024)      /* less than this beside the reserve: no app runs */
+#define BUDGET_MIN_BYTES (512 * 1024)       /* less than this beside the reserve: no app runs */
 #define RESERVE_BYTES (1024 * 1024)         /* PSRAM left for the rest of the gadget */
 #define FETCH_TIMEOUT_MS 30000
 #define STOP_GRACE_MS 2000                  /* on_stop's saves may finish this long */
