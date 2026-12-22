@@ -129,7 +129,7 @@ static void visit(const app_t *app, void (*steps)(void), int then_s)
 
 static void charm_new(void) { memset(s_charm, 0, sizeof(*s_charm)); }
 static void swipe_back(void) { press(120, 440, 360, 440); }
-static void screen(int state) { muse_apps_post(GADGET_EV_SCREEN, state, 0); run(100); }
+static void screen(int state) { muse_apps_post(GADGET_EV_SCREEN, state, 0); run(10); }
 
 #define PLAY "\xEE\x80\xB7"
 #define PAUSE "\xEE\x80\xB4"
@@ -237,7 +237,12 @@ static void timer_running(void)
 {
     see(PAUSE);
     about(1, 56);
-    run(2 * 60 * 1000);
+    run(60 * 1000);
+    screen(2);
+    see("01");
+    screen(1);
+    about(0, 56);
+    run(60 * 1000);
     see("Time's up");
     see("03:00");
     assert(s_awake && s_charm->notes >= 3 && s_charm->notes <= 6 && s_charm->kind == GADGET_KEEP_NONE);

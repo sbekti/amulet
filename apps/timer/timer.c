@@ -21,6 +21,13 @@ static int presets, preset[4], custom, picker, wheels[3], confirm, ring;
 static charm_clock_t face;
 static charm_action_t left, right;
 
+static void show_left(void)
+{
+    int left_ms = running ? sys_kept() : state.left_ms;
+    charm_clock_show(&face, screen == OVER ? state.total_ms : left_ms, 1);
+    charm_ring_left(ring, left_ms, state.total_ms);
+}
+
 static void draw(void)
 {
     int counting = screen == COUNTING || screen == OVER;
@@ -35,8 +42,7 @@ static void draw(void)
     ui_set_text(face.title, P_TEXT, screen == OVER ? "Time's up" : running ? "Timer" : "Paused");
     ui_set_text(left.label, P_TEXT, screen == OVER ? CHARM_ICON_RESET : CHARM_ICON_CLOSE);
     ui_set_text(right.label, P_TEXT, screen == OVER ? CHARM_ICON_CHECK : running ? CHARM_ICON_PAUSE : CHARM_ICON_PLAY);
-    charm_clock_show(&face, screen == OVER ? state.total_ms : state.left_ms, 1);
-    charm_ring_left(ring, screen == OVER ? 0 : state.left_ms, state.total_ms);
+    show_left();
 }
 
 static void show(int next)
@@ -76,10 +82,8 @@ static void sound(int on)
 static void tick(void)
 {
     if (running) {
-        int left_ms = sys_kept();
-        if (left_ms > 0) {
-            charm_clock_show(&face, left_ms, 1);
-            charm_ring_left(ring, left_ms, state.total_ms);
+        if (sys_kept() > 0) {
+            show_left();
         } else {
             halt(0, OVER);
             sound(1);
@@ -111,6 +115,7 @@ static void press(int button)
     if (screen == CUSTOM) {
         if (button == confirm && picked()) start(picked());
     } else if (button == right.button) {
+        tick();   /* it may be over by now */
         if (screen == OVER) show(PRESETS);
         else if (running) halt(sys_kept(), COUNTING);
         else run(state.left_ms);
@@ -191,9 +196,8 @@ static void restore(int size)
     int kept = sys_kept();
     if (kept > state.total_ms) state.total_ms = kept;
     running = kept > 0;
-    if (kept > 0) state.left_ms = kept;
     if (!kept) halt(0, OVER);   /* and the charm said so */
-    else show(state.left_ms ? COUNTING : PRESETS);
+    else show(running || state.left_ms ? COUNTING : PRESETS);
 }
 
 GADGET_EXPORT(on_start) void on_start(void)
