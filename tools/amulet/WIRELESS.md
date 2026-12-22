@@ -63,9 +63,18 @@ Recent bench builds report the running and next update slots in `amulet --wifi d
 and accept `>guard?` for boot counts and the last crash since power-on. Older builds omit
 slot labels and reject the new command. Slot labels alone do not verify an image's contents.
 
-The remote console accepts diagnostics, wake, the auxiliary key, return to face, speaker restore and
-UI operations used by these tests. Direct USB setup, reset and recovery commands are unavailable.
-The bridge fans out replies to all local clients. Use one command driver at a time. Logs may drop under load.
+Commands run through the USB console's own code, so `amulet --wifi` takes the same words, apps (`app SRC.c --install`),
+device tests and benchmarks (`fps`) as the cable. `amulet --wifi log` starts with the last 16 KB the charm kept, from
+before the computer connected. The bridge fans out replies to all local clients. Use one command driver at a time.
+Logs may drop under load.
+
+These need the cable:
+
+- Resets and accounts: `setup.`, `wifi.`, `hatch.`, `sdk_token`, `pair.`, `ble.forget`, `safe`, `power.off` and
+  `power.reset` (`cable_only` in [`charm_wireless.c`](../../esp32/main/charm_wireless.c)).
+- `amulet flash`, `amulet backup` and a charm that can't start or join Wi-Fi.
+- The log of a boot while it happens, and the device tests marked `usb`, which read it.
+
 `amulet devices` prints JSON with the running image, trial and battery state, available internal RAM
 and PSRAM, minimum free debug task stack (bytes), and dropped or truncated output count since boot.
 

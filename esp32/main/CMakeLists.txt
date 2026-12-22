@@ -260,6 +260,7 @@ idf_component_register(
 
 if(CONFIG_MUSE_CHARM_WIRELESS_BENCH)
     target_link_libraries(${COMPONENT_LIB} PRIVATE idf::protocomm)   # charm_pair.c's SRP
+    target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=printf" "-Wl,--wrap=puts")   # charm_wireless.c
 endif()
 if(CONFIG_MUSE_CHARM_TAILNET)
     target_link_libraries(${COMPONENT_LIB} PRIVATE idf::microlink)

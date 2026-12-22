@@ -14,9 +14,9 @@ METRICS = ("free", "minimum", "largest")
 
 
 def collect(url):
-    link = Link("wifi" if url == "wifi" else int(url.rpartition(":")[2]))
+    link = Link(url)
     device = {}
-    if url == "wifi":
+    if link.wifi:
         status = link.ask(">bench?", "bench")
         device = {key: status[key] for key in ("version", "sha", "usb", "asleep", "trial")}
     for _ in range(3):  # A heartbeat can interrupt a line of the task dump.
@@ -37,7 +37,7 @@ def collect(url):
         print(f"Incomplete task list from >tasks ({len(tasks)} of {task_count or 'unknown'})", file=sys.stderr)
     uptime, wifi, ws, raw, ble, *sizes = link.expect(HEARTBEAT, 65).groups()
     fields = ("internal", "internal_largest", "internal_min", "dma", "dma_largest", "psram")
-    return dict(uptime_s=int(uptime), transport="wifi" if url == "wifi" else "usb",
+    return dict(uptime_s=int(uptime), transport="wifi" if link.wifi else "usb",
                 device=device, wifi=wifi, ws=ws, raw=raw, ble=ble,
                 heap_kib=dict(zip(fields, map(int, sizes))), heap_bytes=pools,
                 tasks_complete=complete, task_count=task_count, tasks=tasks)
@@ -65,11 +65,11 @@ def compare(before, after):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("port", help="the bench server, bench://127.0.0.1:PORT")
+    parser.add_argument("url", help="bench://wifi or bench://127.0.0.1:PORT")
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--compare", type=Path, metavar="BASELINE", help="compare with a previous --json report")
     args = parser.parse_args()
-    report = collect(args.port)
+    report = collect(args.url)
     if args.compare:
         try:
             baseline = json.loads(args.compare.read_text())

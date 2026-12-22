@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """The board's console through the bench server (benchd.py), from this machine (amulet console, log, heap, shot).
 
-  link.py PORT console LINE [--until REGEX] [--secs N]
-  link.py PORT log SECS
-  link.py PORT shot OUT.png
-  link.py PORT install APP.wasm ID NAME
+  link.py URL console LINE [--until REGEX] [--secs N]
+  link.py URL log SECS
+  link.py URL shot OUT.png
+  link.py URL install APP.wasm ID NAME
 
 console sends LINE and prints what the board logs until it has been quiet for 0.3 s, or with --until only
-the first line matching REGEX (exit 1 if none comes within --secs). PORT is the local end of the forwarded server.
+the first line matching REGEX (exit 1 if none comes within --secs). URL is bench://127.0.0.1:PORT, the forwarded
+server, or bench://wifi.
 """
 import argparse
 import json
@@ -44,8 +45,11 @@ def write_png(path: Path, w: int, h: int, rgb565: bytes):
 
 
 class Link:
-    def __init__(self, port: int | str):
-        if port == "wifi":
+    def __init__(self, url: int | str):
+        """bench://wifi for the paired charm, or bench://127.0.0.1:PORT (or PORT) for the bench server on USB."""
+        port = str(url).rpartition("/")[2].rpartition(":")[2]
+        self.wifi = port == "wifi"
+        if self.wifi:
             self.sock = socket.socket(socket.AF_UNIX)
             self.sock.settimeout(5)
             try:
@@ -60,7 +64,7 @@ class Link:
         self.heard = False
 
     def send(self, data: str):
-        self.sock.sendall(data.encode() + (b"\n" if data.startswith(">") or self.sock.family == socket.AF_UNIX else b""))
+        self.sock.sendall(data.encode() + (b"\n" if data.startswith(">") or self.wifi else b""))
 
     def lines(self, secs: float, quiet: float | None = None):
         """The board's lines for up to SECS, or until it has been quiet for QUIET seconds after it first spoke (or
@@ -132,7 +136,7 @@ def wireless_query(line, tag):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("port", help="forwarded USB port or wifi")
+    ap.add_argument("url", help="bench://wifi or bench://127.0.0.1:PORT")
     sub = ap.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("console")
     c.add_argument("line")
@@ -148,13 +152,13 @@ def main():
     try:
         return run(a)
     except ConnectionRefusedError as error:
-        if a.port == "wifi":
+        if a.url.endswith("wifi"):
             sys.exit(str(error))
         return NO_LINK
 
 
 def run(a):
-    link = Link(a.port)
+    link = Link(a.url)
     if a.cmd == "install":
         install(lambda line: link.ask(line, "app"), a.id, a.name, a.wasm.read_bytes())
         print(f"installed {a.id}")
@@ -162,20 +166,22 @@ def run(a):
         link.shot(a.out)
         print(a.out)
     elif a.cmd == "log":
+        if link.wifi:
+            link.send(">log.recent")   # what came before, as logcat shows it
         for line in link.lines(a.secs):
             print(line, flush=True)
     else:
         until = re.compile(a.until) if a.until else None
         link.send(a.line)
         for line in link.lines(a.secs, None if until else QUIET_S):
-            if a.port == "wifi" and line.startswith("@error "):
+            if link.wifi and line.startswith("@error "):
                 sys.exit(line)
             if not until:
                 print(line, flush=True)
             elif until.search(line):
                 print(line)
                 return 0
-        if a.port == "wifi" and not link.heard:
+        if link.wifi and not link.heard:
             sys.exit("No wireless reply. Check state before repeating the command.")
         return 1 if until else 0
 

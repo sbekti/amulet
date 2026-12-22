@@ -19,6 +19,7 @@ from link import WIRELESS_SOCKET, wireless_query
 KEY = Path.home() / ".config/amulet/wireless.key"
 TARGET = KEY.with_suffix(".host")
 PORT = 4556
+LINE = 1024   # session() in esp32/main/charm_wireless.c
 UNIT = "amulet-connect.service"
 PAIRING = b"AMULET-PAIR/1\n"
 
@@ -156,7 +157,7 @@ class Bridge:
             clients.add(client)
             try:
                 while line := await incoming.readline():
-                    if not line.endswith(b"\n") or len(line) > 256:
+                    if not line.endswith(b"\n") or len(line) > LINE:
                         break
                     if arm := re.fullmatch(rb">measure=([0-9a-f]{16}),[a-z-]+,([0-9]{1,4})\n", line):
                         duration = int(arm[2])
@@ -180,7 +181,7 @@ class Bridge:
                 sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPINTVL, 10)
                 sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPCNT, 3)
             print("Connected. Use amulet --wifi in another terminal.", flush=True)
-            async with await asyncio.start_unix_server(console, WIRELESS_SOCKET, limit=256) as local:
+            async with await asyncio.start_unix_server(console, WIRELESS_SOCKET, limit=LINE) as local:
                 try:
                     while data := await reader.read(16384):
                         # An accepted arm closes TLS. Even failed TCP retries wake a sleeping station.

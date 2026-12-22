@@ -27,8 +27,8 @@ USER_SETTINGS = ("volume", "speaker", "mic_gain", "brightness", "sleep")
 class Board(Charm):
     """The charm (charm.py) over pytest-embedded's dut, with the board's own reports."""
 
-    def __init__(self, dut, send=None):
-        super().__init__(send or dut.write, self._expect)
+    def __init__(self, dut):
+        super().__init__(dut.write, self._expect)
         self.dut = dut
 
     def _expect(self, pattern: str, timeout: float) -> re.Match:
@@ -67,19 +67,16 @@ class Board(Charm):
         self.ui(text="Wi-Fi").wait()
 
 
-def pytest_addoption(parser):
-    parser.addoption("--wireless", action="store_true", help="Use the paired Wi-Fi bench")
+def pytest_collection_modifyitems(config, items):
+    if config.getoption("port") == "bench://wifi":
+        for item in items:
+            if item.get_closest_marker("usb"):
+                item.add_marker(pytest.mark.skip(reason="reads the boot, which only USB carries"))
 
 
 @pytest.fixture
-def board(request):
-    if request.config.getoption("--wireless"):
-        from link import Link
-        link = Link("wifi")
-        request.addfinalizer(link.sock.close)
-        board = Board(link, link.send)
-    else:
-        board = Board(request.getfixturevalue("dut"))
+def board(dut):
+    board = Board(dut)
     before = board.user_settings()
     board.ask(">wake", "@wake")
     board.go("face")

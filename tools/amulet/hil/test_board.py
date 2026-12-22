@@ -1,5 +1,7 @@
 import re
 
+import pytest
+
 PANIC = r"Guru Meditation|abort\(\) was called|Backtrace:|assert failed"
 ROM_RESET = r"rst:0x[0-9a-f]+ \("   # the ROM's first line after any reset
 # link.register needs one 16 KiB DMA-capable block, or the tunnel never comes up.
@@ -8,6 +10,7 @@ DMA_LARGEST_FLOOR = 16 * 1024
 INT_MIN_FLOOR = 8 * 1024
 
 
+@pytest.mark.usb
 def test_restart_reconnects_without_losing_settings(board):
     before = board.status()["device"]
     board.send(">restart")

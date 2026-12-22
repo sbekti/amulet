@@ -23,7 +23,8 @@ on the bench host.
 
 ## Commands
 
-Run from the repository root as `tools/amulet/amulet COMMAND`.
+Run from the repository root as `tools/amulet/amulet COMMAND`. With a charm paired over Wi-Fi, `amulet --wifi COMMAND` does the
+same without the cable, except `flash` and `backup` (`tools/amulet/WIRELESS.md`).
 
 | Command | What it does |
 |---|---|

@@ -7,6 +7,7 @@
 #include <string.h>
 #include "bootloader_common.h"
 #include "esp_app_desc.h"
+#include "esp_attr.h"
 #include "esp_heap_caps.h"
 #include "esp_ota_ops.h"
 #include "esp_timer.h"
@@ -19,8 +20,10 @@
 #include "nvs.h"
 #include "charm.h"
 #include "charm_pair.h"
+#include "diagnostic_log.h"
 #include "log_tee.h"
 #include "muse_battery.h"
+#include "muse_ble.h"
 #include "muse_console.h"
 #include "muse_input.h"
 #include "muse_keep.h"
@@ -109,27 +112,38 @@ static void log_line(const char *text, size_t len, size_t full, uint32_t token)
     else s_dropped++;
 }
 
-void muse_bench_printf(const char *format, ...)
+/* Every printf() and puts() of the image, the console's replies among them, to the computer too (-Wl,--wrap in
+ * CMakeLists.txt). */
+static int print(const char *format, va_list args)
+{
+    if (!s_connected) return vprintf(format, args);
+    if (muse_console_host()) {
+        va_list usb;
+        va_copy(usb, args);
+        vprintf(format, usb);
+        va_end(usb);
+    }
+    char *text;
+    int len = vasprintf(&text, format, args);
+    if (len >= 0) {
+        muse_wireless_write(text, len);
+        free(text);
+    }
+    return len;
+}
+
+int __wrap_printf(const char *format, ...)
 {
     va_list args;
     va_start(args, format);
-    if (s_connected) {
-        if (muse_console_host()) {
-            va_list usb;
-            va_copy(usb, args);
-            vprintf(format, usb);
-            va_end(usb);
-        }
-        char *text;
-        int len = vasprintf(&text, format, args);
-        if (len >= 0) {
-            muse_wireless_write(text, len);
-            free(text);
-        }
-    } else {
-        vprintf(format, args);
-    }
+    int len = print(format, args);
     va_end(args);
+    return len;
+}
+
+int __wrap_puts(const char *text)
+{
+    return __wrap_printf("%s\n", text);
 }
 
 static void hex(char *out, const uint8_t *bytes, size_t len)
@@ -217,12 +231,12 @@ static void arm(esp_tls_t *tls, const char *args)
         }
     }
     if (!profile || !strcmp(id, s_run.id)) {
-        muse_bench_printf("@armed {\"error\":\"Require new ID, supported profile, confirmed idle asleep on battery\"}\n");
+        printf("@armed {\"error\":\"Require new ID, supported profile, confirmed idle asleep on battery\"}\n");
         return;
     }
     int wake = muse_keep_wake_in_s();
     if (wake >= 0 && wake <= seconds + SETTLE_S + TAIL_S) {
-        muse_bench_printf("@armed {\"error\":\"Countdown may wake the charm during this run\"}\n");
+        printf("@armed {\"error\":\"Countdown may wake the charm during this run\"}\n");
         return;
     }
     char ack[96];
@@ -258,7 +272,7 @@ static void measure(void)
 static void result(void)
 {
     muse_battery_counters_t a = s_run.start, b = s_run.end;
-    muse_bench_printf("@measure {\"id\":\"%s\",\"profile\":\"%s\",\"valid\":%s,\"ready\":%s,\"armed_us\":%lld,"
+    printf("@measure {\"id\":\"%s\",\"profile\":\"%s\",\"valid\":%s,\"ready\":%s,\"armed_us\":%lld,"
                       "\"saver\":%s,"
                       "\"start_us\":%lld,\"end_us\":%lld,\"wifi_start_us\":%lld,\"wifi_end_us\":%lld,"
                       "\"off_us\":%lld,\"rest_us\":%lld,\"slept_us\":%lld,\"sleeps\":%lu}\n",
@@ -292,16 +306,33 @@ static void update(const char *line)
     bool busy = charm_busy();
     charm_status_t status;
     charm_status(&status);
-    muse_bench_printf("@update {\"ok\":%s,\"busy\":%s,\"available\":%s,\"failed\":%s}\n",
+    printf("@update {\"ok\":%s,\"busy\":%s,\"available\":%s,\"failed\":%s}\n",
                       ok ? "true" : "false", busy ? "true" : "false",
                       status.phase == CHARM_AVAILABLE ? "true" : "false",
                       status.phase == CHARM_FAILED ? "true" : "false");
 }
 
-static void command(esp_tls_t *tls, const char *line)
+/* What erases the charm, changes its accounts or networks, or cuts it off. */
+static const char *const cable_only[] = {
+    ">setup.", ">wifi.", ">wifi_proxy", ">hatch.", ">sdk", ">pair.", ">ble.forget", ">safe", ">power.off", ">power.reset",
+};
+
+/* The log kept in memory, from before the computer connected. */
+static void recent_log(esp_tls_t *tls)
+{
+    diagnostic_log_snapshot_t log;
+    if (!diagnostic_log_snapshot(&log)) {
+        printf("@error no log\n");
+        return;
+    }
+    if (!send_all(tls, log.data, log.len)) s_connected = false;
+    diagnostic_log_snapshot_free(&log);
+}
+
+static void command(esp_tls_t *tls, char *line)
 {
     if (muse_passcode_locked()) {
-        muse_bench_printf("@error locked\n");
+        printf("@error locked\n");
         return;
     }
     if (!strncmp(line, ">update", 7)) {
@@ -319,7 +350,7 @@ static void command(esp_tls_t *tls, const char *line)
     bool hold = !strcmp(line, ">wifi.hold=1");
     if (hold || !strcmp(line, ">wifi.hold=0")) {
         s_hold_until_s = hold ? esp_timer_get_time() / 1000000 + 15 * 60 : 0;
-        muse_bench_printf("@wifi.hold {\"seconds\":%u}\n", hold_seconds());
+        printf("@wifi.hold {\"seconds\":%u}\n", hold_seconds());
         return;
     }
     if (!strcmp(line, ">bench?")) {
@@ -329,7 +360,7 @@ static void command(esp_tls_t *tls, const char *line)
         char sha[65];
         hex(sha, app->app_elf_sha256, 32);
         muse_power_t p = muse_state_power();
-        muse_bench_printf("@bench {\"version\":\"%s\",\"sha\":\"%s\",\"trial\":%s,\"usb\":%s,"
+        printf("@bench {\"version\":\"%s\",\"sha\":\"%s\",\"trial\":%s,\"usb\":%s,"
                           "\"slot\":\"%s\",\"update_slot\":\"%s\",\"wifi_hold_s\":%u,"
                           "\"wake_in_s\":%d,\"saver\":%s,"
                           "\"battery_pct\":%d,\"battery_mv\":%d,\"asleep\":%s,\"uptime_us\":%lld,"
@@ -343,34 +374,27 @@ static void command(esp_tls_t *tls, const char *line)
                           (unsigned)uxTaskGetStackHighWaterMark(NULL), (unsigned)s_dropped);
         return;
     }
+    if (!strcmp(line, ">log.recent")) {
+        recent_log(tls);
+        return;
+    }
     if (!strcmp(line, "p")) {
         s_shot.tls = tls;
         s_shot.data = heap_caps_malloc(4096, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
         s_shot.used = 0;
-        if (!s_shot.data || !muse_ui_wireless_snapshot(snapshot_line)) muse_bench_printf("@ui.busy\n");
+        if (!s_shot.data || !muse_ui_wireless_snapshot(snapshot_line)) printf("@ui.busy\n");
         else if (s_connected && !muse_passcode_locked() && !send_all(tls, s_shot.data, s_shot.used)) s_connected = false;
         free(s_shot.data);
         return;
     }
-    if (!strcmp(line, ">speaker=1") || !strcmp(line, ">speaker=0")) {
-        muse_settings_set_speaker_on(line[9] == '1');
-        muse_bench_printf("cmd %s -> ok\n", line + 1);
-        return;
+    for (size_t i = 0; i < sizeof(cable_only) / sizeof(*cable_only); i++) {
+        if (!strncmp(line, cable_only[i], strlen(cable_only[i]))) {
+            printf("@error needs the USB cable\n");
+            return;
+        }
     }
-    static const char *const words[] = {
-        ">status", ">tasks", ">guard?", ">power", ">ambient", ">page?", ">page=face", ">wake", ">wake?",
-        ">key=aux", ">ui?", ">ui.idle"
-    };
-    static const char *const prefixes[] = {
-        ">press=", ">tap=home.", ">tap=set.", ">ui?name=", ">ui?text=", ">ui.tap=name=", ">ui.tap=text=", ">ui.idle="
-    };
-    bool allowed = false;
-    for (size_t i = 0; i < sizeof(words) / sizeof(*words); i++) allowed |= !strcmp(line, words[i]);
-    for (size_t i = 0; i < sizeof(prefixes) / sizeof(*prefixes); i++) {
-        allowed |= !strncmp(line, prefixes[i], strlen(prefixes[i]));
-    }
-    if (!allowed) muse_bench_printf("@error unsupported\n");
-    else if (!muse_input_console_post(line + 1)) muse_bench_printf("@error busy\n");
+    /* As the USB console runs it (serial_task in muse_input.c). */
+    if (*line == '>' && !muse_input_console_line(line + 1)) muse_ble_command(line + 1, MUSE_LINE_WIRELESS);
 }
 
 static uint32_t tailnet_ip(void);
@@ -379,7 +403,8 @@ static void session(esp_tls_t *tls, uint32_t vpn)
 {
     int fd;
     if (esp_tls_get_conn_sockfd(tls, &fd) != ESP_OK || !send_all(tls, "AMULET/1\n", 9)) return;
-    char line[256], buf[256];
+    static EXT_RAM_BSS_ATTR char line[1024];   /* the USB console's: an app arrives in 768-character pieces */
+    char buf[256];
     size_t used = 0;
     while (s_connected && wifi_mgr_is_connected() && !muse_passcode_locked() &&
            (!vpn || tailnet_ip() == vpn)) {

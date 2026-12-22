@@ -25,6 +25,7 @@ def choose(board, ma):
     board.ui(text=f"Up to {ma} mA").scroll_into_view()
 
 
+@pytest.mark.usb
 def test_chosen_current_lasts_across_a_restart(board, current):
     ma = 300 if current == 100 else 100
     choose(board, ma)

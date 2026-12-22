@@ -3890,7 +3890,7 @@ void muse_ui_ambient_status(void)
     static const char *const LOOKS[] = { "none", "app", "clock", "home" };
     muse_dim_look_t look = muse_state_dim();
     const char *screen = look != MUSE_DIM_NONE ? "dim" : muse_state_asleep() ? "dark" : "lit";
-    muse_bench_printf("@ambient {\"screen\":\"%s\",\"look\":\"%s\",\"walk\":[%d,%d],\"brightness\":%d,\"min\":%d}\n",
+    printf("@ambient {\"screen\":\"%s\",\"look\":\"%s\",\"walk\":[%d,%d],\"brightness\":%d,\"min\":%d}\n",
            screen, LOOKS[look], s_walk_dx, s_walk_dy, s_brightness, muse_settings_brightness_min());
     fflush(stdout);
 }

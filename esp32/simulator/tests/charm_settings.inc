@@ -1,4 +1,3 @@
-#include <stdarg.h>
 /* Deterministic device services for the 480 px Settings layout tests. */
 #include "muse_home.h"
 #include "muse_keep.h"
@@ -160,14 +159,6 @@ void muse_wireless_note(char *out, size_t len, char pin[8])
             "Connect to Wi-Fi. Pair only with a computer you trust to control this charm.", len);
     strlcpy(pin, pairing ? "012 345" : "", 8);
 }
-void muse_bench_printf(const char *format, ...)
-{
-    va_list args;
-    va_start(args, format);
-    vprintf(format, args);
-    va_end(args);
-}
-
 static int charge_ma = 200;
 static int fake_charge_ma(void) { return charge_ma; }
 static esp_err_t fake_set_charge_ma(int ma) { charge_ma = ma; return ESP_OK; }

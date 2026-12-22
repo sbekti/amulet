@@ -2272,7 +2272,7 @@ static void print_page(const char *arg)
     (void)arg;
     char page[48];
     muse_ui_page_name(page, sizeof(page));
-    muse_bench_printf("@page %s\n", page);
+    printf("@page %s\n", page);
     fflush(stdout);
 }
 
@@ -2285,7 +2285,7 @@ static void ui_tap(const char *selector)
         muse_touch_press(x, y, x, y, MUSE_TOUCH_TAP_MS);
         ESP_LOGI(BENCH_XY_TAG, "ui.tap at %d,%d", x, y);
     }
-    muse_bench_printf("@ui.tap {\"ok\":%s}\n", found ? "true" : "false");
+    printf("@ui.tap {\"ok\":%s}\n", found ? "true" : "false");
     fflush(stdout);
 }
 
@@ -2299,9 +2299,9 @@ static void ui_idle(const char *ms)
         until = now + (int64_t)atoi(ms) * 1000;
     }
     if (muse_ui_query_idle()) {
-        muse_bench_printf("@ui.idle {\"ms\":%d}\n", (int)((now - since) / 1000));
+        printf("@ui.idle {\"ms\":%d}\n", (int)((now - since) / 1000));
     } else if (now >= until) {
-        muse_bench_printf("@ui.idle {\"timeout\":true,\"animations\":%d,\"touch\":%s}\n", muse_ui_query_animations(),
+        printf("@ui.idle {\"timeout\":true,\"animations\":%d,\"touch\":%s}\n", muse_ui_query_animations(),
                muse_ui_query_touching() ? "true" : "false");
     } else {
         muse_ui_run_in_lvgl(ui_idle, "");   /* this frame's slot is free again: the next frame checks */
@@ -2314,7 +2314,7 @@ static void ui_idle(const char *ms)
 static void ui_post(void (*fn)(const char *), const char *arg)
 {
     if (!muse_ui_run_in_lvgl(fn, arg)) {
-        muse_bench_printf("@ui.busy\n");
+        printf("@ui.busy\n");
         fflush(stdout);
     }
 }
@@ -2552,7 +2552,7 @@ static bool console_command(char *line, bool whole)
     if (!strncmp(line, "ui.tap=", 7)) {
         muse_state_poke();
         if (bench_screen_off()) {
-            muse_bench_printf("@ui.tap {\"ok\":false,\"asleep\":true}\n");   /* a tap would only wake it: wake first */
+            printf("@ui.tap {\"ok\":false,\"asleep\":true}\n");   /* a tap would only wake it: wake first */
             fflush(stdout);
         } else {
             ui_post(ui_tap, line + 7);
@@ -2996,10 +2996,10 @@ static bool console_command(char *line, bool whole)
 #else
             const char *ble_only = "false";
 #endif
-            muse_bench_printf("@status {\"board\":\"%s\",\"chat\":%s,\"device\":%s,\"ble_only\":%s,\"replies\":%s%s}\n",
+            printf("@status {\"board\":\"%s\",\"chat\":%s,\"device\":%s,\"ble_only\":%s,\"replies\":%s%s}\n",
                    muse_board->name, CHAT_OVER_SERIAL, json, ble_only, replies, wake_word);
 #else
-            muse_bench_printf("@status {\"board\":\"%s\",\"chat\":%s,\"device\":%s%s}\n", muse_board->name,
+            printf("@status {\"board\":\"%s\",\"chat\":%s,\"device\":%s%s}\n", muse_board->name,
                    CHAT_OVER_SERIAL, json, wake_word);
 #endif
             fflush(stdout);
@@ -3047,7 +3047,7 @@ static bool console_command(char *line, bool whole)
         char *json = heap_caps_malloc(cap, MUSE_BIG_CAPS);
         if (json) {
             muse_battery_json(json, cap);
-            muse_bench_printf("@power %s\n", json);
+            printf("@power %s\n", json);
             free(json);
         }
         fflush(stdout);
@@ -3174,7 +3174,7 @@ static bool console_command(char *line, bool whole)
         set_asleep(false, "console");
         muse_state_poke();
         link_user("wake");   /* the screen lit by the bench, as by a user: link modes sleep -> ready */
-        muse_bench_printf("@wake\n");
+        printf("@wake\n");
         fflush(stdout);
         return true;
     }
@@ -3195,7 +3195,7 @@ static bool console_command(char *line, bool whole)
         for (unsigned i = 0; i < 3; i++) {
             multi_heap_info_t info;
             heap_caps_get_info(&info, caps[i] | MALLOC_CAP_8BIT);
-            muse_bench_printf("@heap %s %u %u %u\n", names[i], (unsigned)info.total_free_bytes,
+            printf("@heap %s %u %u %u\n", names[i], (unsigned)info.total_free_bytes,
                               (unsigned)info.minimum_free_bytes, (unsigned)info.largest_free_block);
         }
 #endif
@@ -3213,11 +3213,11 @@ static bool console_command(char *line, bool whole)
                                 ? ((unsigned)((uint8_t *)snap.pxEndOfStack - (uint8_t *)st[i].pxStackBase) + 16u) & ~15u
                                 : 0;
             if (size > 65536) size = 0;   /* a task deleted since the list: no size */
-            muse_bench_printf("@task %s prio %u free %u of %u %s %c\n", st[i].pcTaskName,
+            printf("@task %s prio %u free %u of %u %s %c\n", st[i].pcTaskName,
                    (unsigned)st[i].uxCurrentPriority, (unsigned)st[i].usStackHighWaterMark, size,
                    ext ? "psram" : "internal", STATE[state]);
         }
-        muse_bench_printf("@tasks %u; internal %u free, largest %u, lowest %u\n", (unsigned)n,
+        printf("@tasks %u; internal %u free, largest %u, lowest %u\n", (unsigned)n,
                (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
                (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
                (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL));
