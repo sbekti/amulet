@@ -36,10 +36,10 @@ bool muse_battery_cpu_us(int64_t *at_us, int64_t busy_us[2])
     busy_us[1] = 300000 * reads;
     return true;
 }
-const char *muse_app_view_last(size_t *peak) { *peak = 84 * 1024; return started ? "Pomodoro" : NULL; }
+const char *muse_app_view_last(size_t *peak) { *peak = 108 * 1024; return started ? "Pomodoro" : NULL; }
 void muse_app_view_storage(size_t *used, size_t *total)
 {
-    *used = started ? 340 * 1024 : 0;
+    *used = started ? 16 * 1024 : 0;
     *total = started ? 2048 * 1024 : 0;
 }
 static int sensors;   /* installed: one while the page is open */

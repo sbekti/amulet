@@ -38,10 +38,10 @@ Five meters, each a name, a value and Software Update's progress bar, then rows 
 |---|---|
 | CPU 1, CPU 2 | Share of each core's time spent busy since the last refresh; "-" until there are two readings |
 | RAM, PSRAM | Used and total, such as "236 / 297 KB". The bar fills as memory is used |
-| Storage | The apps' flash, used and total |
+| Storage | The apps' flash, used and total, such as "16 KB / 2.0 MB" |
 | Temperature | The chip's: Normal, Warm from 65°C or Hot from 80°C, then the number |
 | Wi-Fi | Good, Fair or Weak, as the status bar's three bars, then the signal in dBm; or Off, or Not connected |
-| Last App | Its name and peak memory, or "None since restart" |
+| Last App | Its name and the most memory it took, or "None since restart" |
 | Uptime | Time since restart |
 | Lowest Free RAM | The least free since restart |
 | Largest Free Block | The largest single piece of RAM that could be allocated |

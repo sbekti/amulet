@@ -4075,11 +4075,14 @@ static void show_cpu(void)
 /* How much of total is used, in text and as the bar. */
 static void show_used(lv_obj_t *value, lv_obj_t *bar, size_t used, size_t total)
 {
-    char text[32];
-    if (total < 1024 * 1024) {
-        snprintf(text, sizeof(text), "%u / %u KB", (unsigned)(used / 1024), (unsigned)(total / 1024));
+    const size_t mb = 1024 * 1024;
+    unsigned kb = used / 1024, u = used / (mb / 10), t = total / (mb / 10);   /* u and t: tenths of a MB */
+    char text[40];
+    if (total < mb) {
+        snprintf(text, sizeof(text), "%u / %u KB", kb, (unsigned)(total / 1024));
+    } else if (!u) {
+        snprintf(text, sizeof(text), "%u KB / %u.%u MB", kb, t / 10, t % 10);
     } else {
-        unsigned u = used / (1024 * 1024 / 10), t = total / (1024 * 1024 / 10);   /* tenths of a MB */
         snprintf(text, sizeof(text), "%u.%u / %u.%u MB", u / 10, u % 10, t / 10, t % 10);
     }
     set_text(value, text);
@@ -4142,12 +4145,16 @@ static void tick_activity(void)
     size_t peak;
     const char *app = muse_app_view_last(&peak);
     if (app) {
-        snprintf(text, sizeof(text), "%s, peak %u KB", app, (unsigned)(peak / 1024));
+        snprintf(text, sizeof(text), "%s, %u KB", app, (unsigned)(peak / 1024));
         muse_text_to_ascii(text, sizeof(text));
     }
     set_text(s_act.app, app ? text : "None since restart");
-    int64_t up = now / 1000000;
-    snprintf(text, sizeof(text), "%d h %02d min", (int)(up / 3600), (int)(up / 60 % 60));
+    int up = now / 60000000;
+    if (up < 60) {
+        snprintf(text, sizeof(text), "%d min", up);
+    } else {
+        snprintf(text, sizeof(text), "%d h %d min", up / 60, up % 60);
+    }
     set_text(s_act.uptime, text);
 }
 
