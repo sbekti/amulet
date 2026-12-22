@@ -98,18 +98,19 @@ Two ending together: the newer alert replaces the older one, whose chip stays on
 
 The length of the ring and the order on Home are this design's own choices.
 
-## Cost limits
+## Cost
 
 The release build has 6,136 bytes of code room and 9,432 of constants before it takes another 64 KB of PSRAM.
 
-| | Limit |
-|---|---|
-| Code | 4 KB |
-| Constants | 1 KB |
-| Internal RAM | 64 bytes |
-| Signed image and PSRAM code pages | No growth |
+| | Limit | Release | Bench with Tailscale |
+|---|---|---|---|
+| Code | 4 KB | 2,412 bytes | 2,344 bytes |
+| Constants | 1 KB | 240 bytes | 240 bytes |
+| Internal RAM | 64 bytes | 16 bytes | 16 bytes |
+| PSRAM | | 592 bytes | 592 bytes |
+| Signed image and PSRAM code pages | No growth | 0 | 0 |
 
-Measured with all four profiles against `7c12f585`.
+Measured against `7c12f585`. Release has 3,724 bytes of code room left.
 
 ## Steps
 
