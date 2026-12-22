@@ -41,6 +41,13 @@ tools/amulet/amulet --wifi log 10
 tools/amulet/amulet --wifi hil sound display ota
 ```
 
+Save a complete idle sample with `amulet --wifi mem --json > idle.json`. Repeat the workload
+and run `amulet --wifi mem --compare idle.json`. Positive byte deltas mean more headroom.
+Add `--json` for the full report with `delta_bytes`. Comparisons require the same transport,
+link states and complete task and heap reports. Wireless samples also record the running ELF
+and check USB power, screen sleep and trial state. Match the workloads, route, enabled features
+and boot history separately. Heap minima cover the whole boot. Internal and DMA pools overlap.
+
 The remote console accepts diagnostics, wake, the auxiliary key, return to face, speaker restore and
 UI operations used by these tests. Direct USB setup, reset and recovery commands are unavailable.
 The bridge fans out replies to all local clients. Use one command driver at a time. Logs may drop under load.
