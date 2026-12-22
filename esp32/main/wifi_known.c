@@ -78,17 +78,13 @@ void wifi_known_init(void) {
     if (!s_lock) s_lock = xSemaphoreCreateMutex();
 }
 
-static bool secured(wifi_known_auth_t auth) {
-    return auth == WIFI_KNOWN_AUTH_PSK || auth == WIFI_KNOWN_AUTH_SAE;
-}
-
 // Whether a proxy set up for a network of one kind may go out over one of the
 // other under the same name: only between two secured ones, or two that
 // aren't. An unknown kind matches nothing.
 static bool same_kind(wifi_known_auth_t a, wifi_known_auth_t b) {
     bool known = a != WIFI_KNOWN_AUTH_UNKNOWN && a != WIFI_KNOWN_AUTH_UNSUPPORTED
                  && b != WIFI_KNOWN_AUTH_UNKNOWN && b != WIFI_KNOWN_AUTH_UNSUPPORTED;
-    return known && secured(a) == secured(b);
+    return known && wifi_known_auth_secured(a) == wifi_known_auth_secured(b);
 }
 
 // The kind a record saved before the kind was kept had, from its password:
@@ -490,16 +486,18 @@ static bool save_locked(wifi_known_list_t *list) {
     // cut anywhere leaves each name with its own kind or none, never another
     // (weaker) one: the old pair goes kind first where its password says the
     // same kind (open, WPA2), password first where it doesn't (OWE, WPA3,
-    // which reads as OWE, or unjoinable, without one); the new name reads as
-    // unknown until its kind is there, then as that kind, joinable once its
-    // password fits.
+    // enterprise, which reads as OWE, or unjoinable, without one); the new
+    // name reads as unknown until its kind is there, then as that kind,
+    // joinable once its password fits.
     // The same network with the same password, between two kinds that both
     // take it (WPA2 heard as WPA3 alone once joined: app.c joined_kind()), has
     // only its kind rewritten: a power cut leaves it joinable as one or the
     // other, never without its password.
-    bool kind_only = !moved && secured(stored_auth) && secured(first->auth) && same_password;
+    bool kind_only = !moved && wifi_known_auth_secured(stored_auth) && wifi_known_auth_secured(first->auth)
+                     && same_password;
     bool relabel = (moved || stored_auth != first->auth) && !kind_only;
-    bool kind_last = stored_auth == WIFI_KNOWN_AUTH_OWE || stored_auth == WIFI_KNOWN_AUTH_SAE;
+    bool kind_last = stored_auth == WIFI_KNOWN_AUTH_OWE || stored_auth == WIFI_KNOWN_AUTH_SAE
+                     || stored_auth == WIFI_KNOWN_AUTH_EAP;
     // Each write failing stops the ones after it.
     bool written = (!both || put(OTHERS_KEY, both, NULL))
                    && (!proxy_goes || config_erase_key(PROXY_KEY))

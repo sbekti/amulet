@@ -33,6 +33,7 @@
 
 #include "wifi_mgr_fakes.h"
 #include "link_events.h"
+#include "wifi_enterprise.h"
 #include "wifi_known.h"
 #include "wifi_mgr.h"
 
@@ -141,6 +142,13 @@ static struct fake_netif s_netif;
 esp_err_t esp_netif_init(void) { return ESP_OK; }
 esp_netif_t *esp_netif_create_default_wifi_sta(void) { return &s_netif; }
 
+// ---- Enterprise (the real one: test_wifi_enterprise) ----
+static bool s_eap_on, s_signed_in, s_eap_stops;
+void wifi_enterprise_init(void) {}
+bool wifi_enterprise_begin(const char *ssid, const char *password) { (void)ssid; (void)password; return s_eap_on = s_signed_in; }
+void wifi_enterprise_end(void) { s_eap_on = false; }
+bool wifi_enterprise_stop(uint8_t reason) { return s_eap_on && s_eap_stops && reason == WIFI_REASON_802_1X_AUTH_FAILED; }
+
 // ---- The radio ----------------------------------------------------------------
 typedef struct {
     const char *ssid;
@@ -200,6 +208,8 @@ static int ap_strength(wifi_auth_mode_t m) {
         case WIFI_AUTH_WPA_PSK: return 2;
         case WIFI_AUTH_WPA2_PSK: case WIFI_AUTH_WPA_WPA2_PSK: case WIFI_AUTH_WPA2_WPA3_PSK: return 3;
         case WIFI_AUTH_WPA3_PSK: return 4;
+        case WIFI_AUTH_WPA2_ENTERPRISE: return 5;
+        case WIFI_AUTH_WPA3_ENTERPRISE: return 6;
         default: return 9;
     }
 }
@@ -241,7 +251,11 @@ esp_err_t esp_wifi_connect(void) {
         return ESP_OK;
     }
     fake_ap_t *a = &s_aps[best];
-    if (a->auth != WIFI_AUTH_OPEN && a->auth != WIFI_AUTH_OWE && strncmp(pw, a->password, 64) != 0) {
+    if (s_eap_on && s_eap_stops) {
+        deliver_disconnect(WIFI_REASON_802_1X_AUTH_FAILED, a->bssid);
+        return ESP_OK;
+    }
+    if (!s_eap_on && a->auth != WIFI_AUTH_OPEN && a->auth != WIFI_AUTH_OWE && strncmp(pw, a->password, 64) != 0) {
         deliver_disconnect(WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT, a->bssid);
         return ESP_OK;
     }
@@ -1279,6 +1293,31 @@ int main(int argc, char **argv) {
         CHECK(wifi_mgr_authmode_asks_password(WIFI_AUTH_WPA2_PSK) && wifi_mgr_authmode_asks_password(WIFI_AUTH_WPA3_PSK)
               && wifi_mgr_authmode_asks_password(WIFI_AUTH_WPA2_ENTERPRISE));
         printf("PASS owe_shadow\n");
+    } else if (!strcmp(which, "enterprise")) {
+        // Open, WPA2 and WPA3 lookalikes, all stronger.
+        add_ap("corp", 1, -30, WIFI_AUTH_OPEN, NULL);
+        add_ap("corp", 2, -31, WIFI_AUTH_WPA2_PSK, "longpassword");
+        add_ap("corp", 3, -32, WIFI_AUTH_WPA3_PSK, "longpassword");
+        // No sign-in for it: nothing goes on the air.
+        int calls = s_connect_calls;
+        CHECK(!join_as("corp", "longpassword", WIFI_KNOWN_AUTH_EAP) && s_connect_calls == calls);
+        CHECK(!strcmp(wifi_mgr_last_join_failure(), "unsupported_security"));
+        s_signed_in = true;
+        CHECK(!join_as("corp", "longpassword", WIFI_KNOWN_AUTH_EAP) && s_joined < 0);
+        int wpa2 = add_ap("corp", 4, -60, WIFI_AUTH_WPA2_ENTERPRISE, NULL);
+        CHECK(join_as("corp", "longpassword", WIFI_KNOWN_AUTH_EAP) && on(wpa2) && s_eap_on);
+        CHECK(!s_first_cfg.sta.password[0] && s_first_cfg.sta.pmf_cfg.capable);
+        s_aps[wpa2].present = false;
+        int wpa3 = add_ap("corp", 5, -60, WIFI_AUTH_WPA3_ENTERPRISE, NULL);
+        CHECK(join_as("corp", "longpassword", WIFI_KNOWN_AUTH_EAP) && on(wpa3));
+        // Refused, by the person's rule or the server's: once is enough.
+        s_eap_stops = true;
+        calls = s_connect_calls;
+        CHECK(!join_as("corp", "longpassword", WIFI_KNOWN_AUTH_EAP) && s_connect_calls == calls + 1);
+        // Any other network turns EAP off.
+        int home = add_ap("home", 6, -50, WIFI_AUTH_WPA2_PSK, "longpassword");
+        CHECK(join("home", "longpassword") && on(home) && !s_eap_on);
+        printf("PASS enterprise\n");
     } else if (!strcmp(which, "kind_mismatch")) {
         // A join whose password doesn't fit its kind, or of a kind nobody
         // knows, goes to no driver: no password never makes a secured network

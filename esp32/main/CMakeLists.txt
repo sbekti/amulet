@@ -68,6 +68,10 @@ if(CONFIG_HOMEHUB_PAIR_CONFIRM_CONSOLE)
     list(APPEND GADGET_SRCS "pair_confirm_console.c")
 endif()
 
+if(CONFIG_MUSE_ENTERPRISE_WIFI)
+    list(APPEND GADGET_SRCS "wifi_enterprise.c")
+endif()
+
 set(GADGET_REQUIRES
     muse_wakeword   # empty unless MUSE_WAKEWORD_ENABLE (wake_word.c)
     nvs_flash
@@ -76,6 +80,7 @@ set(GADGET_REQUIRES
     log_tee   # the support log's lines (diagnostic_log.c)
     secure_random
     esp_wifi
+    wpa_supplicant   # the EAP client (wifi_enterprise.c)
     esp_event
     esp_netif
     esp_http_client

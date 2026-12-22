@@ -31,18 +31,20 @@ typedef enum {
     WIFI_KNOWN_AUTH_OWE,          // no password, encrypted (Wi-Fi Enhanced Open)
     WIFI_KNOWN_AUTH_PSK,          // a password: WPA2-Personal or better
     WIFI_KNOWN_AUTH_SAE,          // a password: WPA3-Personal
+    WIFI_KNOWN_AUTH_EAP,          // a username and a password: enterprise (wifi_enterprise.h)
     WIFI_KNOWN_AUTH_UNSUPPORTED,  // a kind the phone named that this firmware can't join; never saved
 } wifi_known_auth_t;
 
 // (Inline, so the setup parser and the radio use them without the store.)
-// "open", "owe", "psk", "sae", as provision_v2's "auth" names them; NULL for
-// UNKNOWN and UNSUPPORTED.
+// "open", "owe", "psk", "sae", as provision_v2's "auth" names them, and "eap";
+// NULL for UNKNOWN and UNSUPPORTED.
 static inline const char *wifi_known_auth_name(wifi_known_auth_t auth) {
     switch (auth) {
         case WIFI_KNOWN_AUTH_OPEN: return "open";
         case WIFI_KNOWN_AUTH_OWE: return "owe";
         case WIFI_KNOWN_AUTH_PSK: return "psk";
         case WIFI_KNOWN_AUTH_SAE: return "sae";
+        case WIFI_KNOWN_AUTH_EAP: return "eap";
         default: return NULL;
     }
 }
@@ -56,10 +58,14 @@ static inline wifi_known_auth_t wifi_known_auth_from_name(const char *name) {
     return WIFI_KNOWN_AUTH_UNSUPPORTED;
 }
 
+static inline bool wifi_known_auth_secured(wifi_known_auth_t auth) {
+    return auth == WIFI_KNOWN_AUTH_PSK || auth == WIFI_KNOWN_AUTH_SAE || auth == WIFI_KNOWN_AUTH_EAP;
+}
+
 // Whether a join of this kind can use this password: none for an open or OWE
 // network, one for a secured network, and nothing for an unknown kind.
 static inline bool wifi_known_auth_fits(wifi_known_auth_t auth, const char *password) {
     bool have = password && password[0];
     if (auth == WIFI_KNOWN_AUTH_OPEN || auth == WIFI_KNOWN_AUTH_OWE) return !have;
-    return (auth == WIFI_KNOWN_AUTH_PSK || auth == WIFI_KNOWN_AUTH_SAE) && have;
+    return wifi_known_auth_secured(auth) && have;
 }

@@ -732,7 +732,7 @@ static void test_kind_is_saved(void) {
     fake_put("password", "pa");
     fake_put("wifi_others",
              "[{\"s\":\"Open\",\"p\":\"\"},{\"s\":\"Sec\",\"p\":\"x\"},{\"s\":\"Gone\"},"
-             "{\"s\":\"Odd\",\"p\":\"x\",\"a\":\"open\"},{\"s\":\"Newer\",\"p\":\"x\",\"a\":\"eap\"}]");
+             "{\"s\":\"Odd\",\"p\":\"x\",\"a\":\"open\"},{\"s\":\"Newer\",\"p\":\"x\",\"a\":\"dpp\"}]");
     CHECK(joinable("A") && joinable("Open") && joinable("Sec"), "legacy kinds");
     CHECK(!joinable("Gone") && !joinable("Odd") && !joinable("Newer"), "no password, or a mismatch: not joined");
     // Saved again, a network of unknown kind keeps no password: it can't come
@@ -763,6 +763,7 @@ static const struct { const char *ssid, *pass; wifi_known_auth_t auth; } s_kinds
     {"Airport", "", WIFI_KNOWN_AUTH_OWE},
     {"Home", "home-pass", WIFI_KNOWN_AUTH_PSK},
     {"Lab", "lab-pass", WIFI_KNOWN_AUTH_SAE},
+    {"Corp", "corp-pass", WIFI_KNOWN_AUTH_EAP},
 };
 #define KINDS ((int)(sizeof(s_kinds) / sizeof(s_kinds[0])))
 

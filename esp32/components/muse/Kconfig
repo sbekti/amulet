@@ -678,6 +678,17 @@ menu "Muse"
         depends on SECURE_SIGNED_ON_UPDATE_NO_SECURE_BOOT && MUSE_GADGET_BLE_SMP
         default n
 
+    config MUSE_ENTERPRISE_WIFI
+        bool "Enterprise Wi-Fi (PEAP-MSCHAPv2)"
+        depends on MUSE_CHARM_UI && ESP_WIFI_ENTERPRISE_SUPPORT && ESP_WIFI_MBEDTLS_TLS_CLIENT
+        depends on MBEDTLS_CERTIFICATE_BUNDLE
+        default y
+        help
+            Joins networks that ask for a username and a password, once the
+            person has checked their server's certificate (main/wifi_enterprise.h).
+            About 40 KB of flash, most of it ESP-IDF's EAP client, and with
+            SPIRAM_FETCH_INSTRUCTIONS as much PSRAM.
+
     config MUSE_CHARM_TAILNET
         bool "Experimental Amulet Tailscale client"
         depends on MUSE_CHARM_OTA

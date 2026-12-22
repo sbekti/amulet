@@ -52,6 +52,19 @@ typedef struct {
     bool secure;
 } muse_wifi_ap_t;
 
+/* An enterprise network's server certificate, for the person to check before it gets their password. */
+#define MUSE_WIFI_USER_MAX 64
+#define MUSE_WIFI_NAME_MAX 64     /* X.509's longest common name */
+#define MUSE_WIFI_SHA256_LEN 64
+typedef struct muse_wifi_cert {
+    char ssid[MUSE_SSID_MAX + 1];
+    char server[MUSE_WIFI_NAME_MAX + 1];
+    char issuer[MUSE_WIFI_NAME_MAX + 1];
+    int year, month, day;                      /* the last it's valid */
+    bool ca;                                   /* sha256 is of the CA's certificate; else the server's own */
+    char sha256[MUSE_WIFI_SHA256_LEN + 1];     /* upper-case hex */
+} muse_wifi_cert_t;
+
 #define MUSE_WIFI_SAVED_MAX 8
 typedef struct {
     char ssid[MUSE_SSID_MAX + 1];

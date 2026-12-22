@@ -18,6 +18,7 @@
 #if CONFIG_MUSE_CHARM_TAILNET
 #include "muse_tailnet.h"
 #endif
+#include "wifi_enterprise.h"
 #include "wifi_known.h"
 #include "network_proxy_tls.h"
 
@@ -593,7 +594,7 @@ static void event_handler(void *arg, esp_event_base_t base,
             if (floor_dropped) {
                 atomic_store(&s_sta_idle, false);
                 esp_wifi_connect();
-            } else if (s_retry < MAX_INITIAL_RETRY) {
+            } else if (!wifi_enterprise_stop(event ? event->reason : 0) && s_retry < MAX_INITIAL_RETRY) {
                 s_retry++;
                 ESP_LOGI(TAG, "retry connect (%d/%d)", s_retry, MAX_INITIAL_RETRY);
                 atomic_store(&s_sta_idle, false);
@@ -643,6 +644,7 @@ void wifi_mgr_init(void) {
     ESP_ERROR_CHECK(esp_event_loop_create_default());
     s_sta_netif = esp_netif_create_default_wifi_sta();
 
+    wifi_enterprise_init();
     wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
     ESP_ERROR_CHECK(esp_wifi_init(&cfg));
 
@@ -685,9 +687,15 @@ void wifi_mgr_init(void) {
 #define OWE_JOINS 0
 #endif
 
+#if CONFIG_MUSE_ENTERPRISE_WIFI
+#define ENTERPRISE_JOINS 1
+#else
+#define ENTERPRISE_JOINS 0
+#endif
+
 bool wifi_mgr_joins(wifi_known_auth_t auth) {
     return auth == WIFI_KNOWN_AUTH_OPEN || auth == WIFI_KNOWN_AUTH_PSK || auth == WIFI_KNOWN_AUTH_SAE
-           || (auth == WIFI_KNOWN_AUTH_OWE && OWE_JOINS);
+           || (auth == WIFI_KNOWN_AUTH_OWE && OWE_JOINS) || (auth == WIFI_KNOWN_AUTH_EAP && ENTERPRISE_JOINS);
 }
 
 bool wifi_mgr_connect(const char *ssid, const char *password, wifi_known_auth_t auth, int timeout_ms) {
@@ -752,11 +760,12 @@ bool wifi_mgr_connect(const char *ssid, const char *password, wifi_known_auth_t 
     wc.sta.threshold.authmode = auth == WIFI_KNOWN_AUTH_OPEN ? WIFI_AUTH_OPEN
                                 : auth == WIFI_KNOWN_AUTH_OWE ? WIFI_AUTH_OWE
                                 : auth == WIFI_KNOWN_AUTH_SAE ? WIFI_AUTH_WPA3_PSK
+                                : auth == WIFI_KNOWN_AUTH_EAP ? WIFI_AUTH_WPA2_ENTERPRISE   // or WPA3
                                 : WIFI_AUTH_WPA2_PSK;
 #if OWE_JOINS
     wc.sta.owe_enabled = auth == WIFI_KNOWN_AUTH_OWE;
 #endif
-    wc.sta.pmf_cfg.capable = true;   // OWE needs it
+    wc.sta.pmf_cfg.capable = true;   // OWE and WPA3 need it
     wc.sta.pmf_cfg.required = auth == WIFI_KNOWN_AUTH_SAE;
 #if CONFIG_MUSE_ENABLED
     // Beacons between wakes in max modem sleep (Muse asleep on battery):
@@ -830,10 +839,16 @@ bool wifi_mgr_connect(const char *ssid, const char *password, wifi_known_auth_t 
     s_reconnect_backoff_ms = RECONNECT_BACKOFF_MIN_MS;
     xEventGroupClearBits(s_events, BIT_CONNECTED | BIT_FAIL | BIT_GOT_IP | BIT_CANCEL);
 
+    esp_err_t err = ESP_OK;
+    if (auth != WIFI_KNOWN_AUTH_EAP) {
+        wifi_enterprise_end();
+    } else if (!wifi_enterprise_begin(ssid, password)) {
+        atomic_store(&s_join_failure, (int)JOIN_FAILURE_UNSUPPORTED_SECURITY);
+        goto done;
+    }
     // esp_wifi_set_config returns ESP_ERR_WIFI_STATE while the STA is still
     // tearing down a prior association; poll briefly instead of failing the
     // connect (which would surface as a misleading wifi_failed).
-    esp_err_t err = ESP_OK;
     for (int i = 0; i < 30; i++) {  // ~1.5s budget @ 50ms
         sta_cfg_lock();
         err = esp_wifi_set_config(WIFI_IF_STA, &wc);
