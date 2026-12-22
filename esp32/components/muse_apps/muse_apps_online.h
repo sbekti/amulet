@@ -16,10 +16,16 @@
 typedef enum {
     MUSE_APPS_ONLINE_OK,
     MUSE_APPS_ONLINE_NO_WIFI,
-    MUSE_APPS_ONLINE_FAILED,    /* the server, the connection, or memory for them */
-    MUSE_APPS_ONLINE_CHANGED,   /* the app isn't the one listed any more */
+    MUSE_APPS_ONLINE_NO_ANSWER,     /* no server, or none this network reaches */
+    MUSE_APPS_ONLINE_UNAVAILABLE,   /* it answered, without what was asked for */
+    MUSE_APPS_ONLINE_INTERRUPTED,
+    MUSE_APPS_ONLINE_DAMAGED,       /* not the bytes the list promises */
+    MUSE_APPS_ONLINE_CHANGED,       /* the list's version of the app is gone */
+    MUSE_APPS_ONLINE_BUSY,          /* too little memory, or too many requests */
     MUSE_APPS_ONLINE_NO_SPACE,
     MUSE_APPS_ONLINE_TOO_MANY,
+    MUSE_APPS_ONLINE_NOT_SAVED,
+    MUSE_APPS_ONLINE_FAILED,        /* anything else: the installer refused the app */
 } muse_apps_online_result_t;
 
 /* ---- The app task ---- */

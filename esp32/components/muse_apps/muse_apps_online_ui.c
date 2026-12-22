@@ -14,6 +14,7 @@
 
 #include "lvgl.h"
 #include "muse_app_view.h"
+#include "muse_charm_update.h"
 #include "muse_apps_online.h"
 #include "muse_apps_priv.h"
 #include "muse_charm_ui.h"
@@ -94,6 +95,36 @@ static lv_obj_t *main_action(lv_obj_t *list, const char *icon, const char *label
     return b;
 }
 
+/* ---- What went wrong ---- */
+
+_Static_assert(MUSE_APPS_MAX == 24, "problem() says how many apps fit");
+
+/* What happened, then what to do about it. */
+static const char *problem(muse_apps_online_result_t result, bool app)
+{
+    switch (result) {
+    case MUSE_APPS_ONLINE_OK: return NULL;
+    case MUSE_APPS_ONLINE_NO_WIFI:
+        return app ? "Your charm isn't connected to Wi-Fi. Connect to get this app."
+                   : "Your charm isn't connected to Wi-Fi. Connect to see the apps.";
+    case MUSE_APPS_ONLINE_NO_ANSWER:
+        return charm_server_enabled()
+                   ? "Your custom server isn't answering. Check that it's running and that this Wi-Fi can reach it."
+                   : "The App Store isn't answering. Check that your Wi-Fi has internet.";
+    case MUSE_APPS_ONLINE_UNAVAILABLE: return "The App Store isn't working right now. Try again later.";
+    case MUSE_APPS_ONLINE_INTERRUPTED: return "The download stopped partway. Check your Wi-Fi connection.";
+    case MUSE_APPS_ONLINE_DAMAGED: return "The download was damaged, so nothing was installed.";
+    case MUSE_APPS_ONLINE_CHANGED: return "There's a newer version of this app. Refresh to get it.";
+    case MUSE_APPS_ONLINE_BUSY: return "Your charm is busy right now. Give it a moment.";
+    case MUSE_APPS_ONLINE_NO_SPACE: return "There's no room for this app. Remove one you don't use first.";
+    case MUSE_APPS_ONLINE_TOO_MANY:
+        return "Your charm is full, with 24 apps. Remove one you don't use first.";
+    case MUSE_APPS_ONLINE_NOT_SAVED: return "Your charm couldn't save this app. Restarting the charm may help.";
+    case MUSE_APPS_ONLINE_FAILED: break;
+    }
+    return "This app couldn't be installed. Try again later.";
+}
+
 /* ---- The list ---- */
 
 static void one_line(lv_obj_t *label)
@@ -142,42 +173,15 @@ static void build_list(lv_obj_t *list)
     if (apps) {
         return;
     }
+    note(list, MUSE_CHARM_LABEL, MUSE_CHARM_ON_SURFACE, problem(muse_apps_online_result(), false));
     if (muse_apps_online_result() == MUSE_APPS_ONLINE_NO_WIFI) {
-        note(list, MUSE_CHARM_LABEL, MUSE_CHARM_ON_SURFACE, "Connect to Wi-Fi to see apps.");
         main_action(list, MUSE_CHARM_ICON_WIFI, "Wi-Fi Settings", WIFI);
     } else {
-        note(list, MUSE_CHARM_LABEL, MUSE_CHARM_ON_SURFACE, "Can't reach the App Store.");
         main_action(list, MUSE_CHARM_ICON_REFRESH, "Try Again", RELOAD);
     }
 }
 
 /* ---- An app's page ---- */
-
-_Static_assert(MUSE_APPS_MAX == 24, "app_status() says how many apps fit");
-
-/* How the last try went, or what the app needs; NULL when its size says enough. */
-static const char *app_status(const muse_apps_online_t *o, bool installed, bool update)
-{
-    if (s_open_failed) {
-        return installed ? "Couldn't open it. Try again." : "It was damaged. Install it again.";
-    }
-    if (s_app == s_installing) {
-        switch (muse_apps_online_result()) {
-        case MUSE_APPS_ONLINE_OK:
-            if (installed) return s_updating ? "Updated" : "Installed";
-            break;   /* and removed since */
-        case MUSE_APPS_ONLINE_NO_WIFI: return "Connect to Wi-Fi to download it.";
-        case MUSE_APPS_ONLINE_CHANGED: return "This app was just updated.";
-        case MUSE_APPS_ONLINE_NO_SPACE: return "Not enough room. Remove an app first.";
-        case MUSE_APPS_ONLINE_TOO_MANY: return "You have 24 apps. Remove one first.";
-        case MUSE_APPS_ONLINE_FAILED: return "Couldn't download it.";
-        }
-    }
-    if (!o->supported && (update || !installed)) {
-        return "Update your charm to use this app.";
-    }
-    return installed && !update ? "Installed" : NULL;
-}
 
 static void build_app(lv_obj_t *list, const muse_apps_online_t *o)
 {
@@ -189,23 +193,32 @@ static void build_app(lv_obj_t *list, const muse_apps_online_t *o)
     muse_text_to_ascii(name, sizeof(name));
     muse_charm_header(list, name);
     muse_apps_disc(list, muse_charm_px(APP_DISC), &o->app);
-    note(list, MUSE_CHARM_LABEL, MUSE_CHARM_ON_SURFACE, o->description);
-    if (s_busy && s_app == s_installing) {
+    bool tried = s_app == s_installing, needs_charm = !o->supported && (update || !installed);
+    muse_apps_online_result_t result = tried && !s_busy ? muse_apps_online_result() : MUSE_APPS_ONLINE_OK;
+    const char *wrong = !s_open_failed ? problem(result, true)
+                        : installed    ? "This app couldn't open. If it happens again, restart your charm."
+                                       : "This app was damaged, so your charm removed it. Install it again.";
+    note(list, MUSE_CHARM_LABEL, MUSE_CHARM_ON_SURFACE, wrong ? wrong : o->description);
+    if (s_busy && tried) {
         muse_charm_button_enable(main_action(list, NULL, install_label(), INSTALL), false);
         return;
     }
-    const char *status = app_status(o, installed, update);
     snprintf(size, sizeof(size), "%u KB", (unsigned)(o->app.bytes + 1023) / 1024);
-    note(list, MUSE_CHARM_SECONDARY, MUSE_CHARM_ON_SURFACE_VARIANT, status ? status : size);
-    if (!o->supported && (update || !installed)) {
+    if (!wrong) {
+        note(list, MUSE_CHARM_SECONDARY, MUSE_CHARM_ON_SURFACE_VARIANT,
+             needs_charm            ? "Needs newer charm software."
+             : update || !installed ? size
+             : tried && s_updating  ? "Updated"
+                                    : "Installed");
+    }
+    if (needs_charm) {
         main_action(list, MUSE_CHARM_ICON_SETTINGS, "Update Charm", SYSTEM);
     } else if (update || !installed) {
-        muse_apps_online_result_t result = s_app == s_installing ? muse_apps_online_result() : MUSE_APPS_ONLINE_OK;
         if (result == MUSE_APPS_ONLINE_CHANGED) {
             main_action(list, MUSE_CHARM_ICON_REFRESH, "Refresh", RELOAD);
         } else if (result == MUSE_APPS_ONLINE_NO_WIFI) {
             main_action(list, MUSE_CHARM_ICON_WIFI, "Wi-Fi Settings", WIFI);
-        } else if (result == MUSE_APPS_ONLINE_FAILED) {
+        } else if (result != MUSE_APPS_ONLINE_OK) {
             main_action(list, MUSE_CHARM_ICON_REFRESH, "Try Again", INSTALL);
         } else {
             lv_obj_t *b = main_action(list, MUSE_CHARM_ICON_DOWNLOAD, update ? "Update" : "Install", INSTALL);

@@ -82,6 +82,8 @@ static bool s_store_full;
 static char s_went[24], s_opened[MUSE_APPS_ID_MAX];
 void muse_state_poke(void) { s_idle = 0; }
 float muse_state_idle_secs(void) { return s_idle; }
+static bool s_custom_server;
+bool charm_server_enabled(void) { return s_custom_server; }
 void muse_apps_launcher_close(void) { s_closed = true; }
 void muse_ui_open_settings(void) { strcpy(s_went, "settings"); }
 void muse_settings_ui_open(const char *name) { strcpy(s_went, name); }
@@ -284,15 +286,17 @@ static void flow(void)
     see("Getting apps...");
     assert(s_opens == 1);
     answer(MUSE_APPS_ONLINE_NO_WIFI);
-    see("Connect to Wi-Fi to see apps.");
+    see("Your charm isn't connected to Wi-Fi. Connect to see the apps.");
     tap("Wi-Fi Settings");
     assert(s_closed && !strcmp(s_went, "settings/wifi"));
     swipe_back();
     see("Activity");
     assert(s_closes == 1);
     open_store();
-    answer(MUSE_APPS_ONLINE_FAILED);
-    see("Can't reach the App Store.");
+    s_custom_server = true;
+    answer(MUSE_APPS_ONLINE_NO_ANSWER);
+    see("Your custom server isn't answering. Check that it's running and that this Wi-Fi can reach it.");
+    s_custom_server = false;
     tap("Try Again");
     assert(s_reloads == 1);
     answer(MUSE_APPS_ONLINE_OK);
@@ -321,20 +325,24 @@ static void flow(void)
     tap("Pomodoro");
     tap("Update");
     see("Updating...");
-    answer(MUSE_APPS_ONLINE_FAILED);
-    see("Couldn't download it.");
+    answer(MUSE_APPS_ONLINE_INTERRUPTED);
+    see("The download stopped partway. Check your Wi-Fi connection.");
+    assert(!shows("Focus for 25 minutes, then take a break."));   /* in its place, so the button stays in view */
+    tap("Try Again");
+    answer(MUSE_APPS_ONLINE_DAMAGED);
+    see("The download was damaged, so nothing was installed.");
     tap("Try Again");
     answer(MUSE_APPS_ONLINE_OK);
     see("Updated");
     s_store_full = true;
     tap("Open");
-    see("Couldn't open it. Try again.");
+    see("This app couldn't open. If it happens again, restart your charm.");
     s_store_full = false;
     tap("Open");
     assert(!strcmp(s_opened, "pomodoro"));
     muse_apps_launcher_open_failed("no memory");
     run(300);
-    see("Couldn't open it. Try again.");
+    see("This app couldn't open. If it happens again, restart your charm.");
 
     /* Removed only after the question. */
     scroll_down();
@@ -353,7 +361,7 @@ static void flow(void)
     /* An app this firmware can't run. */
     scroll_down();
     tap("Zen");
-    see("Update your charm to use this app.");
+    see("Needs newer charm software.");
     assert(!shows("Install"));
     s_went[0] = '\0';
     tap("Update Charm");
@@ -364,7 +372,7 @@ static void flow(void)
     tap("Pomodoro");
     tap("Install");
     answer(MUSE_APPS_ONLINE_CHANGED);
-    see("This app was just updated.");
+    see("There's a newer version of this app. Refresh to get it.");
     tap("Refresh");
     see("Getting apps...");
     assert(s_reloads == 2);
@@ -376,10 +384,10 @@ static void flow(void)
     swipe_back();
     answer(MUSE_APPS_ONLINE_NO_SPACE);
     tap("Pomodoro");
-    see("Not enough room. Remove an app first.");
+    see("There's no room for this app. Remove one you don't use first.");
 
     /* Left and opened again while an install runs: it's still shown, and the apps already here wait for it. */
-    tap("Install");
+    tap("Try Again");
     swipe_back();
     swipe_back();
     open_store();
@@ -392,7 +400,7 @@ static void flow(void)
     see("App Store");
     answer(MUSE_APPS_ONLINE_FAILED);
     tap("Pomodoro");
-    see("Couldn't download it.");
+    see("This app couldn't be installed. Try again later.");
     swipe_back();
 
     /* Back to Apps, which has what was installed. */
@@ -422,7 +430,9 @@ static void scene(const char *name)
 {
     if (!strcmp(name, "apps")) return;
     open_store();
-    answer(!strcmp(name, "store-offline") ? MUSE_APPS_ONLINE_NO_WIFI : MUSE_APPS_ONLINE_OK);
+    answer(!strcmp(name, "store-offline")       ? MUSE_APPS_ONLINE_NO_WIFI
+           : !strcmp(name, "store-unreachable") ? MUSE_APPS_ONLINE_NO_ANSWER
+                                                : MUSE_APPS_ONLINE_OK);
     static const struct { const char *scene, *app, *button; bool fails; } PAGES[] = {
         { "store-install", "Clawdmeter", NULL, false },     { "store-installing", "Clawdmeter", "Install", false },
         { "store-failed", "Clawdmeter", "Install", true },  { "store-update", "Pomodoro", NULL, false },
@@ -436,11 +446,11 @@ static void scene(const char *name)
         if (PAGES[i].button) {
             if (!shows(PAGES[i].button)) scroll_down();
             tap(PAGES[i].button);
-            if (PAGES[i].fails) answer(MUSE_APPS_ONLINE_FAILED);
+            if (PAGES[i].fails) answer(MUSE_APPS_ONLINE_DAMAGED);
         }
         return;
     }
-    assert(!strcmp(name, "store") || !strcmp(name, "store-offline"));
+    assert(!strcmp(name, "store") || !strcmp(name, "store-offline") || !strcmp(name, "store-unreachable"));
 }
 
 int main(int argc, char **argv)

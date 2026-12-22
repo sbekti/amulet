@@ -120,33 +120,39 @@ int main(void)
 
     /* What keeps it from loading. */
     s_reply.redirects = 99;
-    assert(load() == MUSE_APPS_ONLINE_FAILED);
-    static const struct { int status; int64_t length; int body; const char *text; } broken[] = {
-        {0, 0, 0, NULL}, {404, 9, 9, "Not Found"}, {500, 0, 0, NULL}, {200, 9, 9, "not a list"}, {200, 0, 0, NULL},
-        {200, -1, 100, LIST}, {200, 8193, 8193, NULL}, {200, sizeof(LIST) - 1, 40, LIST},
+    assert(load() == MUSE_APPS_ONLINE_NO_ANSWER);
+    static const struct { int status; int64_t length; int body; const char *text; muse_apps_online_result_t result; } broken[] = {
+        {0, 0, 0, NULL, MUSE_APPS_ONLINE_NO_ANSWER},
+        {404, 9, 9, "Not Found", MUSE_APPS_ONLINE_UNAVAILABLE},
+        {500, 0, 0, NULL, MUSE_APPS_ONLINE_UNAVAILABLE},
+        {200, 9, 9, "not a list", MUSE_APPS_ONLINE_UNAVAILABLE},
+        {200, 0, 0, NULL, MUSE_APPS_ONLINE_UNAVAILABLE},
+        {200, -1, 100, LIST, MUSE_APPS_ONLINE_UNAVAILABLE},
+        {200, 8193, 8193, NULL, MUSE_APPS_ONLINE_UNAVAILABLE},
+        {200, sizeof(LIST) - 1, 40, LIST, MUSE_APPS_ONLINE_INTERRUPTED},
     };
     for (size_t i = 0; i < sizeof(broken) / sizeof(broken[0]); i++) {
         serve(broken[i].status, broken[i].length, broken[i].body, broken[i].text);
-        assert(load() == MUSE_APPS_ONLINE_FAILED);
+        assert(load() == broken[i].result);
     }
     serve_list();
     s_reply.stall_ms = 31000;   /* past the deadline after one read */
     s_reply.body = 40;
-    assert(load() == MUSE_APPS_ONLINE_FAILED);
+    assert(load() == MUSE_APPS_ONLINE_INTERRUPTED);
     serve_list();
     s_reply.redirects = 5;
     s_reply.hop_ms = 9000;   /* past it before the last redirect */
-    assert(load() == MUSE_APPS_ONLINE_FAILED && s_client.redirects < 5);
+    assert(load() == MUSE_APPS_ONLINE_NO_ANSWER && s_client.redirects < 5);
     serve_list();
     s_wifi = false;
     assert(load() == MUSE_APPS_ONLINE_NO_WIFI);
     s_wifi = true;
     s_dma = 27 * 1024;
-    assert(load() == MUSE_APPS_ONLINE_FAILED);
+    assert(load() == MUSE_APPS_ONLINE_BUSY);
     s_dma = 64 * 1024;
     s_full = true;
     muse_apps_online_reload();
-    assert(!muse_apps_online_busy() && muse_apps_online_result() == MUSE_APPS_ONLINE_FAILED);
+    assert(!muse_apps_online_busy() && muse_apps_online_result() == MUSE_APPS_ONLINE_BUSY);
     s_full = false;
 
     /* The Custom Update Server, over HTTP. */
@@ -159,16 +165,20 @@ int main(void)
     serve(200, 2000, 2000, NULL);
     assert(install() == MUSE_APPS_ONLINE_OK && !strcmp(s_url, GITHUB SHA ".wasm"));
     serve(200, 1999, 1999, NULL);
-    assert(install() == MUSE_APPS_ONLINE_CHANGED);
+    assert(install() == MUSE_APPS_ONLINE_DAMAGED);
     serve(404, 0, 0, NULL);
     assert(install() == MUSE_APPS_ONLINE_CHANGED);
     serve(200, 2000, 1500, NULL);
-    assert(install() == MUSE_APPS_ONLINE_FAILED);
+    assert(install() == MUSE_APPS_ONLINE_INTERRUPTED);
+    serve(500, 0, 0, NULL);
+    assert(install() == MUSE_APPS_ONLINE_UNAVAILABLE);
 
     /* What the installer answers. */
     static const struct { const char *code; muse_apps_online_result_t result; } codes[] = {
-        {"hash_mismatch", MUSE_APPS_ONLINE_CHANGED}, {"no_space", MUSE_APPS_ONLINE_NO_SPACE},
-        {"too_many_apps", MUSE_APPS_ONLINE_TOO_MANY}, {"storage_failed", MUSE_APPS_ONLINE_FAILED}, {NULL, MUSE_APPS_ONLINE_OK},
+        {"hash_mismatch", MUSE_APPS_ONLINE_DAMAGED},   {"no_space", MUSE_APPS_ONLINE_NO_SPACE},
+        {"too_many_apps", MUSE_APPS_ONLINE_TOO_MANY},  {"no_memory", MUSE_APPS_ONLINE_BUSY},
+        {"storage_failed", MUSE_APPS_ONLINE_NOT_SAVED}, {"invalid_app", MUSE_APPS_ONLINE_FAILED},
+        {NULL, MUSE_APPS_ONLINE_OK},
     };
     for (size_t i = 0; i < sizeof(codes) / sizeof(codes[0]); i++) {
         muse_apps_online_install(muse_apps_online_list(&n));

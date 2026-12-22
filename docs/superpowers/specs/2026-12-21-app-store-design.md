@@ -101,16 +101,27 @@ other button that would wait for it is disabled.
 | Update available | Update available | Update, `download` |
 | Working | Installing... or Updating... | disabled |
 | Finished | Installed or Updated | Open, `play_arrow` |
-| No Wi-Fi | Connect to Wi-Fi to see apps. | Wi-Fi Settings, `wifi` |
-| Server unreachable | Can't reach the App Store. | Try Again, `refresh` |
-| Download failed | Couldn't download it. | Try Again, `refresh` |
-| Wi-Fi lost before a download | Connect to Wi-Fi to download it. | Wi-Fi Settings, `wifi` |
-| List out of date | This app was just updated. | Refresh, `refresh` |
-| No room | Not enough room. Remove an app first. | Install or Update, `download` |
-| 24 apps installed | You have 24 apps. Remove one first. | Install, `download` |
-| Won't open | Couldn't open it. Try again. | Open, `play_arrow` |
-| Removed because its file was damaged | It was damaged. Install it again. | Install, `download` |
-| Needs newer firmware, for its API, icon or colour | Update your charm to use this app. | Update Charm, `settings`: opens Settings > System |
+| Needs newer firmware, for its API, icon or colour | Needs newer charm software. | Update Charm, `settings`: opens Settings > System |
+
+A message says what happened, then what to do, without repeating its button. On an app's page it takes the place of the
+description, so the button stays in view.
+
+| What went wrong | Text | Button and icon |
+|---|---|---|
+| No Wi-Fi | Your charm isn't connected to Wi-Fi. Connect to see the apps. (or: to get this app) | Wi-Fi Settings, `wifi` |
+| No answer from GitHub | The App Store isn't answering. Check that your Wi-Fi has internet. | Try Again, `refresh` |
+| No answer from a Custom Update Server | Your custom server isn't answering. Check that it's running and that this Wi-Fi can reach it. | Try Again |
+| An answer without the list or app | The App Store isn't working right now. Try again later. | Try Again |
+| Cut off, or over 30 s | The download stopped partway. Check your Wi-Fi connection. | Try Again |
+| Wrong size or SHA-256 | The download was damaged, so nothing was installed. | Try Again |
+| The listed version is gone | There's a newer version of this app. Refresh to get it. | Refresh, `refresh` |
+| Too little memory | Your charm is busy right now. Give it a moment. | Try Again |
+| No room | There's no room for this app. Remove one you don't use first. | Try Again |
+| 24 apps installed | Your charm is full, with 24 apps. Remove one you don't use first. | Try Again |
+| Couldn't write the app | Your charm couldn't save this app. Restarting the charm may help. | Try Again |
+| Refused by the installer | This app couldn't be installed. Try again later. | Try Again |
+| Won't open | This app couldn't open. If it happens again, restart your charm. | Open, `play_arrow` |
+| Its file was damaged on the charm | This app was damaged, so your charm removed it. Install it again. | Install, `download` |
 
 - The App Store row uses Material's `storefront` (new). Apps keep the glyph and colour they have in the Apps menu.
 - Remove uses the Apps menu's "Remove App?" question. Holding a row in that menu still works.

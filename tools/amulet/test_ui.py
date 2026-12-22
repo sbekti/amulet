@@ -18,7 +18,8 @@ SCENES = {
     "activity-start": "CPU 1",
 }
 APPS_SCENES = {
-    "apps": "App Store", "store": "Update available", "store-offline": "Wi-Fi Settings", "store-install": "Install",
+    "apps": "App Store", "store": "Update available", "store-offline": "Wi-Fi Settings",
+    "store-unreachable": "Try Again", "store-install": "Install",
     "store-installing": "Installing...", "store-failed": "Try Again", "store-update": "Update",
     "store-long": "Install", "store-newer": "Update Charm", "store-remove": "Remove App?",
 }

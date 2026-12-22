@@ -62,9 +62,12 @@ void muse_apps_online_done(const char *code)
         const char *code;
         muse_apps_online_result_t result;
     } results[] = {
-        {"offline", MUSE_APPS_ONLINE_NO_WIFI},      {"not_found", MUSE_APPS_ONLINE_CHANGED},
-        {"hash_mismatch", MUSE_APPS_ONLINE_CHANGED}, {"no_space", MUSE_APPS_ONLINE_NO_SPACE},
-        {"too_many_apps", MUSE_APPS_ONLINE_TOO_MANY},
+        {"offline", MUSE_APPS_ONLINE_NO_WIFI},        {"no_answer", MUSE_APPS_ONLINE_NO_ANSWER},
+        {"unavailable", MUSE_APPS_ONLINE_UNAVAILABLE}, {"interrupted", MUSE_APPS_ONLINE_INTERRUPTED},
+        {"hash_mismatch", MUSE_APPS_ONLINE_DAMAGED},  {"not_found", MUSE_APPS_ONLINE_CHANGED},
+        {"no_memory", MUSE_APPS_ONLINE_BUSY},         {"busy", MUSE_APPS_ONLINE_BUSY},
+        {"no_space", MUSE_APPS_ONLINE_NO_SPACE},      {"too_many_apps", MUSE_APPS_ONLINE_TOO_MANY},
+        {"storage_failed", MUSE_APPS_ONLINE_NOT_SAVED},
     };
     s_result = code ? MUSE_APPS_ONLINE_FAILED : MUSE_APPS_ONLINE_OK;
     for (size_t i = 0; code && i < sizeof(results) / sizeof(results[0]); i++) {
@@ -200,15 +203,15 @@ static const char *fetch(const char *file, size_t exact, uint8_t **out, size_t *
     esp_http_client_handle_t client = esp_http_client_init(&config);
     int status = client ? open_url(client, deadline_us) : -1;
     int64_t size = status == 200 ? esp_http_client_get_content_length(client) : 0;
-    const char *code = status == 404 ? "not_found" : "fetch_failed";
+    const char *code = status < 0 ? "no_answer" : status == 404 ? "not_found" : "unavailable";
     if (exact && status == 200 && size != (int64_t)exact) {
         code = "hash_mismatch";
     } else if (size > 0 && size <= (int64_t)(exact ? exact : LIST_MAX_BYTES)) {
         *len = (size_t)size;
         *out = heap_caps_malloc(*len + 1, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-        if (*out && read_body(client, *out, *len, deadline_us)) {
+        code = !*out ? "no_memory" : read_body(client, *out, *len, deadline_us) ? NULL : "interrupted";
+        if (!code) {
             (*out)[*len] = '\0';
-            code = NULL;
         }
     }
     if (client) {
@@ -229,10 +232,10 @@ const char *muse_apps_online_load(void)
     const char *code = fetch(LIST_FILE, 0, &text, &len);
     if (!code) {
         s_list = muse_apps_catalog_parse_online((const char *)text, &s_count);
-        code = s_list ? NULL : "bad_list";
+        code = s_list ? NULL : "unavailable";
         free(text);
     } else if (!strcmp(code, "not_found")) {
-        code = "fetch_failed";   /* no list at all: nothing to refresh */
+        code = "unavailable";   /* no list at all: nothing to refresh */
     }
     return code;
 }
