@@ -135,13 +135,19 @@ Measured by building all four profiles before and after:
 Static PSRAM falls because the launcher kept a second copy of the installed apps only to notice changes. A revision number
 from the store replaces it. HTTPS, certificates, JSON and the UI parts were already linked.
 
-Estimates, until measured on a charm:
+While it is in use, with the store's own code in Espressif's ESP32-S3 emulator and the release build's TLS, network and
+memory settings, over Ethernet rather than Wi-Fi:
 
-| | Internal RAM | PSRAM |
-|---|---:|---:|
-| Open, 2 apps | about 0 | about 5 KB |
-| Open, 24 apps | about 0 | about 45 KB |
-| Downloading, for a few seconds | 4 to 8 KB | about 50 KB, mostly TLS, and the app |
+| | Internal RAM, peak | PSRAM, peak | Kept afterwards |
+|---|---:|---:|---:|
+| Loading the list from GitHub | 2.7 KB | 55 KB | the list, about 0.3 KB an app |
+| Installing Pomodoro from a local HTTP server | 2.5 KB | 17 KB | 0 |
+| Downloading 54 KB through GitHub's redirects | 2.7 KB | 116 KB | 0 |
+| 20 rounds of open, remove, install and close | | | 0 |
+
+The store task's 8 KB stack kept at least 2.1 KB free throughout. The screens add at most 6.4 KB of PSRAM to what the Apps
+menu uses with four apps listed, measured in the 64-bit simulator, whose pointers are twice the charm's. With 24 apps that
+is about 45 KB, an estimate.
 
 ## Limits
 
