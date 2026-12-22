@@ -17,7 +17,9 @@ SCENES = {
     "failed": "Try Again", "activity": "31%", "activity-more": "Pomodoro, 108 KB",
     "activity-start": "CPU 1",
     "battery": "Up to 200 mA", "battery-hot": "Charging slowly to stay cool",
-    "battery-full": "Fully charged", "battery-low": "18%  3.61 V", "charging": "Maximum Current",
+    "battery-full": "Fully charged", "battery-low": "18%  3.61 V",
+    "battery-saver": "Battery Saver", "alert": "Turn Off Saver", "quick": "Quick Settings", "quick-usb": "Quick Settings",
+    "charging": "Maximum Current",
 }
 APPS_SCENES = {
     "apps": "App Store", "store": "Update available", "store-offline": "Wi-Fi Settings",

@@ -1052,6 +1052,8 @@ static void watcher_buttons(unsigned ev)
 }
 #endif
 
+#define SAVER_SLEEP_S 10   /* Battery Saver's longest screen timeout */
+
 /* Return the active timeout only while idle can dim the panel or turn it off. */
 static int check_sleep(void)
 {
@@ -1078,6 +1080,9 @@ static int check_sleep(void)
     if (mg_ble_haptic_busy()) return 0;
 #endif
     int after = muse_settings_sleep_s();
+#if CONFIG_MUSE_CHARM_UI
+    if (muse_battery_saver() && (!after || after > SAVER_SLEEP_S)) after = SAVER_SLEEP_S;
+#endif
     float mode_t;
     muse_mode_t mode = muse_state_mode(&mode_t);
     int64_t now = esp_timer_get_time();
@@ -1107,6 +1112,7 @@ static int check_sleep(void)
         .app_ambient = muse_app_view_ambient(),
         .app_keep_awake = muse_app_view_keep_awake(),
         .held = held,
+        .saver = muse_battery_saver(),
     };
     muse_dim_look_t dim = muse_state_dim();
     if (dim != MUSE_DIM_NONE) {

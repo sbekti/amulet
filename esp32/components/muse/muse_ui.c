@@ -55,6 +55,7 @@
 
 #include "muse_ble.h"
 #include "muse_audio.h"
+#include "muse_battery.h"
 #include "muse_board.h"
 #if CONFIG_MUSE_GADGET_BLE_LIVE_CALL
 #include "muse_call.h"
@@ -4100,6 +4101,9 @@ static bool update_sleep(void)
                 target = s_preview_brightness;
             }
         }
+#if CONFIG_MUSE_CHARM_UI
+        if (muse_battery_saver()) target = LV_MAX(target / 2, muse_settings_brightness_min());
+#endif
 #if CONFIG_MUSE_CHARM_UI && CONFIG_MUSE_AMBIENT
         target = muse_idle_brightness(target, muse_settings_brightness_min(),
                                       muse_input_idle_timeout_s(), muse_state_idle_secs());
@@ -5257,6 +5261,37 @@ static void power_menu_tick(void)
 }
 #endif
 
+#if CONFIG_MUSE_CHARM_UI
+static atomic_bool s_low_battery;   /* an alert for it is due */
+
+void muse_ui_low_battery(bool low)
+{
+    atomic_store(&s_low_battery, low);
+    if (low) muse_state_set_asleep(false);
+}
+
+static void saver_off(void)
+{
+    muse_battery_set_saver(false);
+}
+
+/* An alert waits for a turn, a call, a card or the video view to end, and goes when one starts or the screen turns off. */
+static void alert_tick(void)
+{
+    bool clear = !muse_state_asleep() && !passcode_busy() && !muse_ui_card_shown();
+#if CONFIG_MUSE_VIDEO
+    clear = clear && !muse_video_is_open();
+#endif
+    if (!clear) {
+        muse_charm_alert_close();
+    } else if (atomic_exchange(&s_low_battery, false)) {
+        char text[48];
+        snprintf(text, sizeof(text), "%d%% left.\nBattery Saver is on.", muse_state_power().battery_pct);
+        muse_charm_alert("Battery Low", text, "OK", "Turn Off Saver", saver_off);
+    }
+}
+#endif
+
 static void frame_tick_body(void)
 {
 #if CONFIG_MUSE_PIXEL_AVATAR
@@ -5336,6 +5371,9 @@ static void frame_tick_body(void)
     power_menu_tick();
 #endif
     update_card_wake();
+#if CONFIG_MUSE_CHARM_UI
+    alert_tick();
+#endif
     if (update_sleep()) {
         atomic_store(&s_ask_shown, false);   /* dark: the update card isn't on show, and its presses don't count */
         return;

@@ -17,6 +17,7 @@
 #include "muse_battery.h"
 
 #include <stdarg.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -491,6 +492,7 @@ static int64_t s_reading_us;
 static bool s_have_reading;
 static muse_battery_policy_t s_low;
 static muse_battery_thresholds_t s_low_thresholds;
+static atomic_bool s_saver;
 
 /* muse_input.c: the board's goodbye and power-off, on the input task. */
 void muse_input_request_power_off(void);
@@ -513,6 +515,9 @@ muse_battery_level_t muse_battery_low_level(void)
     return s_low.level;
 }
 
+bool muse_battery_saver(void) { return atomic_load(&s_saver); }
+void muse_battery_set_saver(bool on) { atomic_store(&s_saver, on); }
+
 /* Low battery: from the input task, after each reading. It goes by the
  * reading's own USB flag, never on_battery's as-if (a bench nap on USB): on
  * USB nothing is low and nothing shuts down (muse_battery_policy_step). */
@@ -521,6 +526,11 @@ static void check_low(const muse_power_t *p)
     muse_battery_level_t was = s_low.level;
     muse_battery_level_t now = muse_battery_policy_step(&s_low, &s_low_thresholds, p->battery_pct, p->battery_mv,
                                                         p->usb);
+    if (p->usb) {
+        muse_battery_set_saver(false);
+    } else if (was == MUSE_BATTERY_LEVEL_OK && now != was) {
+        muse_battery_set_saver(true);
+    }
     if (now == was) {
         return;
     }

@@ -761,7 +761,8 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_simulator.py
     endforeach()
     target_compile_definitions(amulet_settings PRIVATE CONFIG_MUSE_CHARM_UI=1 CONFIG_MUSE_CHARM_OTA=1
         CONFIG_MUSE_APP_VIEW=1 CONFIG_MUSE_APPS_NAV=1)
-    target_sources(amulet_settings PRIVATE "${MUSE_COMPONENT_DIR}/muse_status_bar.c")
+    target_sources(amulet_settings PRIVATE "${MUSE_COMPONENT_DIR}/muse_status_bar.c"
+        "${MUSE_COMPONENT_DIR}/muse_quick_ui.c")
     if(NOT AMULET_TAILNET)
         # charm_settings.inc shows it on the battery pages only.
         set_source_files_properties("${MUSE_COMPONENT_DIR}/muse_status_bar.c" PROPERTIES

@@ -1,6 +1,7 @@
 #include "muse_quick_ui.h"
 
 #include "esp_timer.h"
+#include "muse_battery.h"
 #include "muse_ble.h"
 #include "muse_board.h"
 #include "muse_input.h"
@@ -13,7 +14,7 @@
 
 #define CONFIRM_US 3000000   /* power off: the second tap within 3 s, as Settings has it */
 
-typedef enum { WIFI, BLUETOOTH, SPEAKER, BRIGHTNESS, SLEEP, LOCK, SETTINGS, POWER, BUTTONS } button_t;
+typedef enum { WIFI, BLUETOOTH, SPEAKER, BRIGHTNESS, SLEEP, LOCK, SAVER, SETTINGS, POWER, BUTTONS } button_t;
 
 #define TITLE "Quick Settings"
 
@@ -25,6 +26,15 @@ static void hint(const char *text)
 {
     lv_label_set_text(s_title, text ? text : TITLE);
     lv_obj_set_style_text_color(s_title, lv_color_hex(text ? MUSE_CHARM_ON_SURFACE_VARIANT : MUSE_CHARM_ON_BACKGROUND), 0);
+}
+
+/* One that can't be used now is dimmed; a tap says why. */
+static void usable(lv_obj_t *button, bool can)
+{
+    lv_opa_t opacity = can ? LV_OPA_COVER : LV_OPA_40;
+    if (lv_obj_get_style_opa(button, 0) != opacity) {
+        lv_obj_set_style_opa(button, opacity, 0);
+    }
 }
 
 static void on_button(lv_event_t *e)
@@ -61,6 +71,13 @@ static void on_button(lv_event_t *e)
         muse_ui_show_face();
         muse_passcode_lock_now();
         return;
+    case SAVER:
+        if (muse_state_power().usb) {
+            hint("Works on battery only");
+            break;
+        }
+        muse_battery_set_saver(!muse_battery_saver());
+        break;
     case SETTINGS:
         muse_ui_open_settings();
         return;
@@ -103,10 +120,9 @@ void muse_quick_ui_refresh(void)
     /* The phone keeping the charm unlocked (Keep Unlocked Near iPhone): its lock shows the phone's link. */
     muse_charm_icon_toggle_set(s_buttons[LOCK], muse_passcode_trusted() ? MUSE_CHARM_ICON_PHONELINK_LOCK
                                                                          : MUSE_CHARM_ICON_LOCK, false);
-    lv_opa_t opacity = muse_passcode_on() ? LV_OPA_COVER : LV_OPA_40;
-    if (lv_obj_get_style_opa(s_buttons[LOCK], 0) != opacity) {
-        lv_obj_set_style_opa(s_buttons[LOCK], opacity, 0);
-    }
+    muse_charm_icon_toggle_set(s_buttons[SAVER], MUSE_CHARM_ICON_BATTERY_SAVER, muse_battery_saver());
+    usable(s_buttons[LOCK], muse_passcode_on());
+    usable(s_buttons[SAVER], !muse_state_power().usb);
     if (s_buttons[POWER]) {
         bool armed = s_power_armed_us && esp_timer_get_time() - s_power_armed_us < CONFIRM_US;
         if (!armed && s_power_armed_us) {
@@ -129,12 +145,14 @@ void muse_quick_ui_build(lv_obj_t *panel)
         [WIFI] = MUSE_CHARM_ICON_WIFI,         [BLUETOOTH] = MUSE_CHARM_ICON_BLUETOOTH,
         [SPEAKER] = MUSE_CHARM_ICON_VOLUME_UP, [BRIGHTNESS] = MUSE_CHARM_ICON_BRIGHTNESS_6,
         [SLEEP] = MUSE_CHARM_ICON_BEDTIME,     [LOCK] = MUSE_CHARM_ICON_LOCK,
+        [SAVER] = MUSE_CHARM_ICON_BATTERY_SAVER,
         [SETTINGS] = MUSE_CHARM_ICON_SETTINGS, [POWER] = MUSE_CHARM_ICON_POWER_SETTINGS_NEW,
     };
     /* The icon buttons' names, as tests and the bench find them (>ui?name=quick.wifi). */
     static const char *const NAMES[BUTTONS] = {
         [WIFI] = "quick.wifi",         [BLUETOOTH] = "quick.bluetooth", [SPEAKER] = "quick.speaker",
         [BRIGHTNESS] = "quick.brightness", [SLEEP] = "quick.sleep",     [LOCK] = "quick.lock",
+        [SAVER] = "quick.saver",
         [SETTINGS] = "quick.settings", [POWER] = "quick.power",
     };
     muse_charm_top_bar(panel);   /* the battery is the status bar's */

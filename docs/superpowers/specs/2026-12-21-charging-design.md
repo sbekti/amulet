@@ -100,19 +100,21 @@ any cell, so it is saved in NVS and applied at boot. Reset Preferences turns it 
 
 - On by its switch, by its button in Quick Settings, or at 15% on battery. Off when USB is connected.
 - Turned off below 15%, it stays off until the next charge.
-- Unavailable on USB. The Quick Settings button is dimmed and answers "Unplug to use Battery Saver".
-- While on: the screen times out after 10 s at most, brightness is 30% at most, apps included, and the always-on dim
-  look is replaced by a dark screen. These are limits applied where the settings are read, so nothing is saved over.
+- Unavailable on USB. The Quick Settings button is dimmed and answers "Works on battery only".
+- While on: the screen times out after 10 s at most, brightness is halved, apps included, and the always-on dim look is
+  replaced by a dark screen. Halving keeps the brightness slider useful, where a cap would not. These are limits applied
+  where the settings are read, so nothing is saved over.
 - Not kept across a restart. At or below 15% it comes back on by itself.
 
 ## Alert
 
-`muse_charm_alert()` is the charm's standard alert: a title, a detail and one or two buttons, as Wear's AlertDialog. It
-covers apps and the lock screen, lies under the sleep cover, and shows nothing private by itself. One shows at a time
-and the next waits. It waits for a call, a voice turn or a pairing prompt to end.
+`muse_charm_alert()` is the charm's standard alert, as Wear's AlertDialog: a title, a detail, a button that closes it and
+an optional second one. It uses the same list, header and buttons as Settings' questions, so every dialog looks alike. It
+covers apps and the lock screen, so it must show nothing private. A new alert replaces the one showing. It waits for a
+voice turn, a call, a card or the video view to end, and closes when one starts or the screen turns off.
 
-Battery Saver uses it first, once per discharge: "Battery low", "15% left. Battery Saver is on.", **OK**, **Turn Off
-Saver**. It wakes the screen and closes after 10 s.
+Battery Saver uses it first, once per discharge: "Battery Low", "15% left. Battery Saver is on.", **OK**, **Turn Off
+Saver**. It wakes the screen, and closes with it.
 
 ## Charging screen
 

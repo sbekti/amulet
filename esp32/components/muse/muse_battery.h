@@ -70,6 +70,10 @@ int64_t muse_battery_reading_us(void);
  */
 void muse_battery_set_shutdown_mv(int mv);   /* from muse_app_run(), the board's threshold; 0: none */
 muse_battery_level_t muse_battery_low_level(void);   /* the level now, for the battery icon */
+/* Battery Saver, for the UI to act on: on at 15 % (WARN15), or when set; off with USB, and once turned off, until the
+ * next charge. Not saved: a boot at 15 % or less turns it on again. Set it only on battery. Any task. */
+bool muse_battery_saver(void);
+void muse_battery_set_saver(bool on);
 /* The UI's hook (weak no-op here; the UI defines it): called from the input
  * task when the level changes, WARN10 once per discharge, CRITICAL just
  * before the power-off. pct is the battery percentage. Don't block. */

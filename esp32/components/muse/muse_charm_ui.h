@@ -81,6 +81,7 @@
 #define MUSE_CHARM_ICON_STOREFRONT "\xEE\xA8\x92"
 #define MUSE_CHARM_ICON_POWER "\xEE\x98\xBC"
 #define MUSE_CHARM_ICON_SPEED "\xEE\xA7\xA4"
+#define MUSE_CHARM_ICON_BATTERY_SAVER "\xEE\xBF\x9E"
 
 typedef enum {
     MUSE_CHARM_TITLE,       /* TitleMedium: a list's header */
@@ -182,6 +183,12 @@ void muse_charm_picker_separator(lv_obj_t *pickers, const char *text);
 void muse_charm_picker_activate(lv_obj_t *picker);
 /* A picker's confirm button (EdgeButton, small, as a pill: this glass has no round edge to follow). */
 lv_obj_t *muse_charm_confirm_button(lv_obj_t *parent);
+/* Wear's AlertDialog, over everything, the lock screen too: a title, what it means, a button that only closes it, and
+ * under that another for action (NULL: none). A swipe right closes it as well. A new one takes the place of the last.
+ * Say nothing private in one. LVGL task. */
+void muse_charm_alert(const char *title, const char *detail, const char *dismiss, const char *action,
+                      void (*on_action)(void));
+void muse_charm_alert_close(void);
 /* An lv_keyboard with a phone's layout (muse_charm_keys.h) in Wear's tonal keys, done in Primary. Wear has no
  * keyboard element of its own. The caller sizes it; every key grows with it. */
 lv_obj_t *muse_charm_keyboard(lv_obj_t *parent);

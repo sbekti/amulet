@@ -155,7 +155,22 @@ class LowBatteryTest(HarnessCase):
     discharge), shut down cleanly at the board's voltage, never on USB."""
 
     def events(self, *commands: str) -> list[str]:
-        return [l for l in self.run_harness_raw(*commands) if l.startswith(("@ui.", "@poweroff", "level"))]
+        return [l for l in self.run_harness_raw(*commands) if l.startswith(("@ui.", "@poweroff", "level", "saver"))]
+
+    def saver(self, *commands: str) -> list[int]:
+        """Battery Saver after each command."""
+        lines = self.run_harness_raw(*[c for command in commands for c in (command, "saver")])
+        return [int(l.split()[1]) for l in lines if l.startswith("saver")]
+
+    def test_saver_turns_on_at_15_and_off_with_usb(self) -> None:
+        self.assertEqual(self.saver("p 0 40 3900", "p 0 16 3700", "p 0 15 3690", "p 0 9 3600", "p 1 9 3700",
+                                    "p 1 60 4000", "p 0 60 3950"), [0, 0, 1, 1, 0, 0, 0])
+        self.assertEqual(self.saver("p 0 12 3650"), [1])   # a boot below 15 %
+
+    def test_saver_by_hand_lasts_until_the_next_charge(self) -> None:
+        self.assertEqual(self.saver("p 0 40 3900", "saver 1", "p 0 39 3890", "p 1 39 3900"), [0, 1, 1, 0])
+        self.assertEqual(self.saver("p 0 15 3690", "saver 0", "p 0 14 3680", "p 0 10 3600", "p 0 5 3500", "p 1 5 3600",
+                                    "p 0 15 3690"), [1, 0, 0, 0, 0, 0, 1])
 
     def test_warnings(self) -> None:
         ev = self.events("p 0 40 3900", "p 0 15 3700", "level", "p 0 14 3690", "p 0 10 3660", "level",

@@ -389,7 +389,7 @@ static int64_t s_batt_shown_us;
 /* Its Charging page, where the board has the choice (muse_board_t.set_charge_ma). */
 static const int CHARGE_MA[] = { 100, 200, 300, 400 };
 #define CHARGE_COUNT (int)(sizeof(CHARGE_MA) / sizeof(CHARGE_MA[0]))
-static lv_obj_t *s_charging, *s_charge_value, *s_charge_checks[CHARGE_COUNT];
+static lv_obj_t *s_saver_sw, *s_saver_note, *s_charging, *s_charge_value, *s_charge_checks[CHARGE_COUNT];
 #endif
 
 /* Text entry page. */
@@ -4206,6 +4206,11 @@ static const char *charge_status(const muse_power_t *p)
                               : "Charging";
 }
 
+static void on_saver_sw(lv_event_t *e)
+{
+    muse_battery_set_saver(lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED));
+}
+
 static void on_battery_percent_sw(lv_event_t *e)
 {
     muse_settings_set_battery_percent(lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED));
@@ -4249,6 +4254,8 @@ static void build_battery_page(lv_obj_t *tile)
     s_batt_status = note(list, "");
     s_batt_level = info_row(list, "Battery");
 #if CONFIG_MUSE_CHARM_UI
+    s_saver_sw = switch_row(list, "Battery Saver", muse_battery_saver(), on_saver_sw);
+    s_saver_note = note(list, "");
     s_charge_value = NULL;
     if (muse_board->set_charge_ma) {
         row(list, NULL, "Charging", &s_charge_value, on_nav, (void *)&CHARGING);
@@ -4309,8 +4316,17 @@ static void tick_battery(void)
     set_text(s_batt_level, buf);
     lv_obj_set_flag(row_card(s_batt_level), LV_OBJ_FLAG_HIDDEN, p.battery_pct < 0);
 #if CONFIG_MUSE_CHARM_UI
-    if (s_current == s_battery && s_charge_value) {
-        set_val(s_charge_value, "Up to %d mA", muse_board->charge_ma());
+    if (s_current == s_battery) {
+        lv_obj_set_state(s_saver_sw, LV_STATE_CHECKED, muse_battery_saver());
+        lv_obj_t *button = lv_obj_get_parent(s_saver_sw);
+        if (p.usb != lv_obj_has_state(button, LV_STATE_DISABLED)) {
+            muse_charm_button_enable(button, !p.usb);
+            lv_obj_set_style_opa(s_saver_sw, p.usb ? LV_OPA_40 : LV_OPA_COVER, 0);
+        }
+        set_text(s_saver_note, p.usb ? "Works on battery only." : "Dims the screen and turns it off sooner.");
+        if (s_charge_value) {
+            set_val(s_charge_value, "Up to %d mA", muse_board->charge_ma());
+        }
     }
 #endif
     if (s_current != s_usage) return;

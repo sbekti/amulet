@@ -21,6 +21,7 @@ typedef struct {
     bool app_ambient;     /* it called sys_ambient(1) */
     bool app_keep_awake;  /* it called sys_keep_awake(1) */
     bool held;            /* the charged hold, or a sleep timeout of "Never" */
+    bool saver;           /* Battery Saver: always dark */
 } muse_ambient_in_t;
 
 /* At the timeout: the dim look to show, or MUSE_DIM_NONE for dark. */

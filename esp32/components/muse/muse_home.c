@@ -476,6 +476,13 @@ static void tick_battery(void)
 void muse_ui_notify_low_battery(int pct, muse_battery_level_t level)
 {
     (void)pct;
+#if CONFIG_MUSE_CHARM_UI
+    static bool low;
+    if (low != (level != MUSE_BATTERY_LEVEL_OK)) {
+        low = !low;
+        muse_ui_low_battery(low);
+    }
+#endif
     if (level == MUSE_BATTERY_LEVEL_WARN10) {
         /* Once per discharge: an owner's caption, which research activity and
          * a pending hint never cost the user (muse_state.h). */

@@ -24,6 +24,9 @@ int main(void)
     assert(LOOK(.app_keep_awake = 1) == MUSE_DIM_NONE);
     printf("anything else goes dark\n");
 
+    assert(LOOK(.saver = 1, .app_open = 1, .app_ambient = 1, .app_keep_awake = 1, .held = 1) == MUSE_DIM_NONE);
+    printf("Battery Saver is always dark\n");
+
     assert(muse_ambient_timeout_s(0) == 60 && muse_ambient_timeout_s(30) == 30);
     printf("Never means a minute\n");
     assert(muse_idle_brightness(26, 10, 30, 24) == 26);

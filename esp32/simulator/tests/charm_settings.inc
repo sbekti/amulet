@@ -1,4 +1,5 @@
 /* Deterministic device services for the 480 px Settings layout tests. */
+#include "muse_quick_ui.h"
 #include "muse_ui_query.h"
 
 static bool started;
@@ -17,7 +18,14 @@ size_t muse_sim_strlcat(char *dst, const char *src, size_t size)
     size_t n = strnlen(dst, size);
     return n + muse_sim_strlcpy(dst + n, src, size - n);
 }
-static bool battery_percent = true;
+static bool battery_percent = true, saver;
+bool muse_battery_saver(void) { return saver; }
+void muse_battery_set_saver(bool on) { saver = on; }
+/* Quick Settings' own actions, and the names this LVGL is built without. */
+void lv_obj_set_name_static(lv_obj_t *obj, const char *name) { (void)obj; (void)name; }
+bool muse_passcode_on(void);
+void muse_ui_open_settings(void) { abort(); }
+void muse_passcode_lock_now(void) { abort(); }
 bool muse_settings_battery_percent(void) { return battery_percent; }
 void muse_settings_set_battery_percent(bool on) { battery_percent = on; }
 bool muse_passcode_trusted(void) { return false; }
@@ -97,6 +105,9 @@ static int charge_ma = 200;
 static int fake_charge_ma(void) { return charge_ma; }
 static esp_err_t fake_set_charge_ma(int ma) { charge_ma = ma; return ESP_OK; }
 
+static void saver_off(void) { saver = false; }
+static bool alert_shown(void) { return lv_obj_get_child_count(lv_layer_top()) != 0; }
+
 static void charm_snapshot(lv_display_t *display, const char *scenario, const char *path)
 {
     sweep = true;
@@ -144,9 +155,26 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
         if (!strcmp(scenario, "battery-hot")) power_now.charge_hot = true;
         else if (!strcmp(scenario, "battery-full"))
             power_now = (muse_power_t){.battery_pct=100, .battery_mv=4190, .usb=true, .charge_done=true};
+        else if (!strcmp(scenario, "battery-saver")) {
+            power_now = (muse_power_t){.battery_pct=64, .battery_mv=3840};
+            open_page(&BATTERY);
+            lv_obj_send_event(lv_obj_get_parent(s_saver_sw), LV_EVENT_CLICKED, NULL);
+            assert(saver);
+        }
         else if (!strcmp(scenario, "battery-low")) power_now = (muse_power_t){.battery_pct=18, .battery_mv=3610};
         else assert(!strcmp(scenario, "battery"));
         open_page(&BATTERY);
+    } else if (!strcmp(scenario, "alert")) {
+        power_now = (muse_power_t){.battery_pct=15, .battery_mv=3590};
+        saver = true;
+        muse_charm_alert("Replaced", "By the one under it.", "OK", NULL, NULL);
+        muse_charm_alert("Battery Low", "15% left.\nBattery Saver is on.", "OK", "Turn Off Saver", saver_off);
+    } else if (!strncmp(scenario, "quick", 5)) {
+        bool usb = !strcmp(scenario, "quick-usb");
+        power_now = (muse_power_t){.battery_pct=64, .usb=usb, .charging=usb};
+        saver = !usb;
+        lv_obj_set_hidden(s_home, true);
+        muse_quick_ui_build(s_tile);
     } else if (!strcmp(scenario, "charging")) {
         open_page(&CHARGING);
         lv_obj_send_event(row_card(s_charge_checks[0]), LV_EVENT_CLICKED, NULL);
@@ -196,6 +224,17 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
         open_page(&ACTIVITY);
         s_act.shown_us = 0;
         muse_settings_ui_tick(true);
+    }
+    if (!strcmp(scenario, "alert")) {
+        /* The action runs and the alert goes; OK only closes it. */
+        for (int i = 2; i >= 1; i--) {
+            lv_obj_t *list = lv_obj_get_child(lv_obj_get_child(lv_layer_top(), 0), 0);
+            saver = true;
+            lv_obj_send_event(lv_obj_get_child(list, i), LV_EVENT_CLICKED, NULL);
+            lv_timer_handler();
+            assert(!alert_shown() && saver == (i == 1));
+            muse_charm_alert("Battery Low", "15% left.\nBattery Saver is on.", "OK", "Turn Off Saver", saver_off);
+        }
     }
 #if CONFIG_MUSE_CHARM_TAILNET
     if (!strcmp(scenario, "tailnet")) {

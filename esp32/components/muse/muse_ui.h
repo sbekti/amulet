@@ -68,6 +68,8 @@ void muse_ui_show_volume_hint(int volume);
 
 #if CONFIG_MUSE_CHARM_UI && CONFIG_MUSE_BOARD_WAVESHARE_S3_216
 bool muse_ui_has_drawn(void);
+/* The battery fell to 15 % on battery (low), or no longer is: wakes the screen for an alert. Any task. */
+void muse_ui_low_battery(bool low);
 void muse_ui_power_menu_hold(bool held);
 void muse_ui_power_menu_close(void);
 bool muse_ui_power_menu_open(void);

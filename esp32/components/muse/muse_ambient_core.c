@@ -2,6 +2,7 @@
 
 muse_dim_look_t muse_ambient_look(const muse_ambient_in_t *in)
 {
+    if (in->saver) return MUSE_DIM_NONE;
     if (in->app_open) {
         if (in->app_ambient) return MUSE_DIM_APP;
         return in->app_keep_awake || in->held ? MUSE_DIM_CLOCK : MUSE_DIM_NONE;

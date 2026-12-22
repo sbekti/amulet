@@ -34,6 +34,7 @@
  *   save <file>            writes the RTC memory, for a later run to boot with
  *   lowmv <mv>             muse_battery_set_shutdown_mv()
  *   level                  prints muse_battery_low_level()
+ *   saver [<0|1>]          muse_battery_set_saver(), or prints muse_battery_saver()
  * and before any of those, a boot:
  *   load <file>            the RTC memory a run saved
  *   flash <file>           the NVS, kept in the file as it's committed (none: no NVS)
@@ -295,6 +296,10 @@ int main(void)
             muse_battery_set_shutdown_mv(atoi(line + 6));
         } else if (!strcmp(line, "level")) {
             printf("level %d\n", (int)muse_battery_low_level());
+        } else if (!strcmp(line, "saver")) {
+            printf("saver %d\n", muse_battery_saver());
+        } else if (!strncmp(line, "saver ", 6)) {
+            muse_battery_set_saver(atoi(line + 6));
         } else if (!strcmp(line, "j") || !strncmp(line, "j ", 2)) {
             static char json[4096 + 1];   /* and a byte past cap, to check it's left alone */
             size_t cap = line[1] ? strtoul(line + 2, NULL, 10) : 2048;   /* muse_input's ">power" */

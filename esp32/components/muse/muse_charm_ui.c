@@ -1017,3 +1017,65 @@ lv_obj_t *muse_charm_confirm_button(lv_obj_t *parent)
     lv_obj_center(muse_charm_icon(b, MUSE_CHARM_ICON_CHECK, MUSE_CHARM_ON_PRIMARY));
     return b;
 }
+
+/* ---- AlertDialog ---- */
+
+static lv_obj_t *s_alert;
+
+void muse_charm_alert_close(void)
+{
+    if (s_alert) {
+        lv_obj_delete_async(s_alert);   /* it may be handling its own touch */
+        s_alert = NULL;
+    }
+}
+
+static void on_alert_button(lv_event_t *e)
+{
+    void (*action)(void) = lv_event_get_user_data(e);
+    muse_charm_alert_close();
+    if (action) {
+        action();
+    }
+}
+
+static void on_alert_gesture(lv_event_t *e)
+{
+    (void)e;
+    if (lv_indev_get_gesture_dir(lv_indev_active()) == LV_DIR_RIGHT) {
+        lv_indev_wait_release(lv_indev_active());
+        muse_charm_alert_close();
+    }
+}
+
+void muse_charm_alert(const char *title, const char *detail, const char *dismiss, const char *action,
+                      void (*on_action)(void))
+{
+    muse_charm_alert_close();
+    s_alert = lv_obj_create(lv_layer_top());
+    lv_obj_remove_style_all(s_alert);
+    lv_obj_set_size(s_alert, lv_pct(100), lv_pct(100));
+    lv_obj_set_style_bg_color(s_alert, lv_color_hex(MUSE_CHARM_BACKGROUND), 0);
+    lv_obj_set_style_bg_opa(s_alert, LV_OPA_COVER, 0);
+    lv_obj_remove_flag(s_alert, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_GESTURE_BUBBLE);
+    lv_obj_add_event_cb(s_alert, on_alert_gesture, LV_EVENT_GESTURE, NULL);
+
+    lv_obj_t *list = muse_charm_list(s_alert);
+    lv_obj_set_style_pad_bottom(list, muse_charm_px(12), 0);   /* it fits its screen: nothing to scroll */
+    lv_obj_t *header = muse_charm_header(list, title);
+    lv_obj_set_style_pad_row(header, muse_charm_px(4), 0);
+    lv_obj_t *l = lv_label_create(header);
+    muse_charm_text(l, MUSE_CHARM_BODY);
+    lv_obj_set_style_text_color(l, lv_color_hex(MUSE_CHARM_ON_SURFACE_VARIANT), 0);
+    lv_obj_set_width(l, lv_pct(100));
+    lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_WRAP);
+    lv_label_set_text(l, detail);
+
+    lv_obj_t *b = muse_charm_text_button(list, NULL, dismiss, MUSE_CHARM_ON_SURFACE);
+    lv_obj_set_style_bg_color(b, lv_color_hex(MUSE_CHARM_PRIMARY_CONTAINER), 0);
+    lv_obj_add_event_cb(b, on_alert_button, LV_EVENT_CLICKED, NULL);
+    if (action) {
+        b = muse_charm_text_button(list, NULL, action, MUSE_CHARM_ON_SURFACE);
+        lv_obj_add_event_cb(b, on_alert_button, LV_EVENT_CLICKED, on_action);
+    }
+}

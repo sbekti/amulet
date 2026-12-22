@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "muse_battery.h"
 #include "muse_ble.h"
 #include "muse_chat.h"
 #include "muse_home.h"
@@ -23,6 +24,7 @@
 #define BATTERY_H 11
 #define BATTERY_LOW 20     /* %: on battery, the fill turns red at or under it */
 #define CHARGING 0x30d158  /* the fill while charging and once full: iOS's green */
+#define SAVER 0xffd60a     /* and with Battery Saver: iOS's yellow */
 #define TICK_MS 1000
 
 /* The bar's children, left to right. */
@@ -30,7 +32,7 @@ enum { MUTED, MUSE, BLE, WIFI,
 #if CONFIG_MUSE_CHARM_TAILNET
        TAILNET,
 #endif
-       PCT, BATTERY, BOLT, PLUG };
+       PCT, BATTERY, BOLT, PLUS, PLUG };
 
 static lv_obj_t *icon(lv_obj_t *bar, const char *glyph)
 {
@@ -49,13 +51,18 @@ static void shown(lv_obj_t *obj, bool show)
     }
 }
 
+static void text(lv_obj_t *bar, const char *s)
+{
+    lv_obj_t *l = lv_label_create(bar);
+    muse_charm_text(l, MUSE_CHARM_SECONDARY);
+    lv_obj_set_style_translate_y(l, 0, 0);   /* centred by the row, as the icons are */
+    lv_obj_set_style_text_color(l, lv_color_hex(MUSE_CHARM_ON_SURFACE), 0);
+    lv_label_set_text(l, s);
+}
+
 static void build_battery(lv_obj_t *bar)
 {
-    lv_obj_t *pct = lv_label_create(bar);
-    muse_charm_text(pct, MUSE_CHARM_SECONDARY);
-    lv_obj_set_style_translate_y(pct, 0, 0);   /* centred by the row, as the icons are */
-    lv_obj_set_style_text_color(pct, lv_color_hex(MUSE_CHARM_ON_SURFACE), 0);
-    lv_label_set_text(pct, "");
+    text(bar, "");
 
     int stroke = muse_charm_px(1);
     lv_obj_t *battery = lv_obj_create(bar);
@@ -85,6 +92,7 @@ static void build_battery(lv_obj_t *bar)
     lv_obj_align(nub, LV_ALIGN_RIGHT_MID, muse_charm_px(1) + 2 * stroke, 0);
 
     icon(bar, MUSE_CHARM_ICON_BOLT);
+    text(bar, "+");   /* Battery Saver */
     icon(bar, MUSE_CHARM_ICON_POWER);   /* no battery: on USB power */
 }
 
@@ -92,18 +100,19 @@ static void tick_battery(lv_obj_t *bar)
 {
     lv_obj_t *pct_l = lv_obj_get_child(bar, PCT), *battery = lv_obj_get_child(bar, BATTERY);
     muse_power_t p = muse_state_power();
-    bool none = p.battery_pct < 0;
+    bool none = p.battery_pct < 0, saver = muse_battery_saver();
     bool percentage = !none && muse_settings_battery_percent();
 #if CONFIG_MUSE_CHARM_TAILNET
     /* Reserve the clock's column when all the optional indicators are present. */
     int badges = !lv_obj_is_hidden(lv_obj_get_child(bar, MUTED)) +
                  !lv_obj_is_hidden(lv_obj_get_child(bar, MUSE)) +
-                 !lv_obj_is_hidden(lv_obj_get_child(bar, TAILNET)) + p.charging;
+                 !lv_obj_is_hidden(lv_obj_get_child(bar, TAILNET)) + (p.charging || saver);
     percentage = percentage && badges < 3;
 #endif
     shown(pct_l, percentage);
     shown(battery, !none);
     shown(lv_obj_get_child(bar, BOLT), !none && p.charging);
+    shown(lv_obj_get_child(bar, PLUS), saver);
     shown(lv_obj_get_child(bar, PLUG), none);
     if (none) {
         return;
@@ -118,7 +127,7 @@ static void tick_battery(lv_obj_t *bar)
     if (lv_obj_get_style_width(fill, 0) != lv_pct(pct)) {
         lv_obj_set_width(fill, lv_pct(pct));
     }
-    uint32_t color = p.charging || p.charge_done ? CHARGING : !p.usb && pct <= BATTERY_LOW ? MUSE_CHARM_ERROR : MUSE_CHARM_ON_SURFACE;
+    uint32_t color = p.charging || p.charge_done ? CHARGING : saver ? SAVER : !p.usb && pct <= BATTERY_LOW ? MUSE_CHARM_ERROR : MUSE_CHARM_ON_SURFACE;
     if (!lv_color_eq(lv_obj_get_style_bg_color(fill, 0), lv_color_hex(color))) {
         lv_obj_set_style_bg_color(fill, lv_color_hex(color), 0);
     }
