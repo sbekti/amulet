@@ -191,7 +191,11 @@ static void pomodoro_over(void)
     assert(s_charm->notes == 8);
     tap(SKIP);
     see("Go to Break?");
-    tap(CHECK);
+    key(GADGET_BUTTON_SECONDARY);
+    see("Focus");
+    tap(SKIP);
+    see("Go to Break?");
+    key(GADGET_BUTTON_PRIMARY);
     see("Short Break");
     tap(RESET);
     see("Reset Timer?");
@@ -254,6 +258,9 @@ static void timer_running(void)
     assert(s_charm->kind == GADGET_KEEP_COUNTDOWN);
     run(3 * 60 * 1000 + 300);
     int notes = s_charm->notes;
+    key(GADGET_BUTTON_PRIMARY);   /* the first press is only for the ringing */
+    see("Time's up");
+    assert(!s_awake);
     tap(CHECK);
     see("5 min");
     run(10000);

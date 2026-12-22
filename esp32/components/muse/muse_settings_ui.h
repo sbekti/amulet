@@ -42,6 +42,8 @@ void muse_settings_ui_tick(bool visible);
 bool muse_settings_ui_in_subpage(void);
 /* Back to the menu's first page (the menu's 30 s idle close). */
 void muse_settings_ui_go_home(void);
+/* As a swipe right: a page up, and from the top out of Settings. */
+void muse_settings_ui_back(void);
 /* Settings comes on screen: its page slides in (muse_charm_slide_in). */
 void muse_settings_ui_enter(void);
 /* Opens a page by name ("sound", "display", "talk", "about"...): bench and renderer. */

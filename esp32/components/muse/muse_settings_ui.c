@@ -6298,6 +6298,11 @@ void muse_settings_ui_enter(void)
     muse_charm_slide_in(s_current, LV_DIR_RIGHT);
 }
 
+void muse_settings_ui_back(void)
+{
+    go_back();
+}
+
 void muse_settings_ui_go_home(void)
 {
     if (s_current == s_text) {

@@ -8,7 +8,7 @@ GADGET_MANIFEST("{\"api\":\"1.7\",\"name\":\"music\",\"title\":\"Music\",\"icon\
 enum { PLAYING, SONG, SONGS, PROGRESS, LENGTH, READINGS };
 enum { PLAY, PAUSE, SEEK, SHOW_VOLUME };
 enum { MESSAGE, LIST, PLAYER };
-enum { MAX_SONGS = 100, NAMES = 32768, STEPS = 1000, TICK = 1 };
+enum { MAX_SONGS = 100, NAMES = 32768, STEPS = 1000, TICK = 1, TWICE_MS = 400 };
 
 static int32_t music;
 static gadget_reading_t now;
@@ -254,6 +254,20 @@ static void play_or_pause(void)
     else if (value(SONG)) command_to(PLAY, now.v[SONG]);
 }
 
+/* The right button: at once, and a second press soon after is the next song instead. */
+static void right_button(void)
+{
+    static uint32_t pressed;
+    uint32_t at = sys_millis();
+    if (at - pressed < TWICE_MS && value(SONG) && value(SONG) < count) {
+        pressed = 0;
+        command_to(PLAY, now.v[SONG] + 1);
+        return;
+    }
+    pressed = at;
+    play_or_pause();
+}
+
 static void back(void)
 {
     if (screen == PLAYER) show_list();
@@ -295,7 +309,7 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
     if (up == BUTTON_SECONDARY) {
         back();
     } else if (up == BUTTON_PRIMARY) {
-        if (ready == 1) play_or_pause();
+        if (ready == 1) right_button();
     } else if (type == EV_DEV_EVENT) {
         refresh();
     } else if (type == EV_TIMER) {

@@ -152,7 +152,16 @@ static void flow(void)
     asked("play 1");
     key(GADGET_BUTTON_PRIMARY);
     asked("pause 0");
+    run(400);
     key(GADGET_BUTTON_PRIMARY);
+    asked("play 1");
+    run(400);
+    key(GADGET_BUTTON_PRIMARY);
+    asked("pause 0");
+    key(GADGET_BUTTON_PRIMARY);   /* twice: the next song */
+    asked("play 2");
+    run(400);
+    tap(ICON_PREVIOUS);
     asked("play 1");
 
     /* A tap and a drag on the bar, the drag not taken for the swipe back; also at its lower edge. */

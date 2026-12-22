@@ -77,17 +77,26 @@ and KEY3 from left to right; the label on the back lists them the other way
 round (`+/KEY`, `PWR`, `BOOT/-`). The mic icon sits under KEY3 and the power
 icon under BOOT.
 
-- **KEY3 (GPIO18, active low):** push-to-talk, pairing confirmation and wake.
-- **PWR:** wired only to the AXP2101. The port latches its key edges over I2C
-  and treats them as talk too. While the firmware runs, holding PWR never
-  powers the board off: the port turns off the PMU's power-off hold while PWR
-  is down, so a talk can run its full length. If the firmware has stopped, a
-  10 s hold still cuts the power, unless it stopped during a PWR talk: then
-  only removing power turns it off. Otherwise hold BOOT to power off. Because
-  its IRQ isn't wired to the ESP32, PWR can't wake the chip from light sleep: a
-  quick press while the screen is off is ignored, so use KEY3 to wake it.
-  Holding KEY3 and PWR together keeps one turn going until both are released.
-- **BOOT (GPIO0):** the aux button. In an app or the apps list, held 2 s it goes home.
+With the charm UI (`CONFIG_MUSE_CHARM_UI`; `components/muse/muse_charm_buttons.c`), on every screen but recovery:
+
+- **BOOT (GPIO0) is Back.** On Home it does nothing. In an app or the apps list, held 2 s it goes home.
+- **PWR is Home.** On Home it turns the screen off. Held 2 s, it opens the power menu. Held 6 s, the power chip cuts the
+  power. It is wired only to the AXP2101, whose key edges the port polls over I2C. Its IRQ isn't wired to the ESP32, so
+  PWR can't wake the chip from light sleep, and a quick press then may be missed.
+- **KEY3 (GPIO18, active low) is the screen's main action.** Held, it talks to Muse: at once on Home, after 0.5 s elsewhere,
+  with Muse's face over an app for that turn.
+- On a pairing or update prompt, BOOT cancels and KEY3 confirms. On an alert, any button dismisses it and does only that.
+- On a dark or dim screen, any of them wakes it.
+
+Without it:
+
+- **KEY3** is push-to-talk, pairing confirmation and wake.
+- **PWR** talks too. While the firmware runs, holding PWR never powers the board off: the port turns off the PMU's
+  power-off hold while PWR is down, so a talk can run its full length. If the firmware has stopped, a 10 s hold still
+  cuts the power, unless it stopped during a PWR talk: then only removing power turns it off. Holding KEY3 and PWR
+  together keeps one turn going until both are released.
+- **BOOT** is the aux button: a press turns the screen off, two toggle phone setup, and a hold powers off.
+
 - **Apps** (`CONFIG_MUSE_APPS_NAV`; amulet builds with `devices/sdkconfig.muse-apps`): swipe up
   on Home for Apps or down for Quick. Swipe right to close either. A downward swipe at
   the top of Apps or an upward swipe on Quick also closes it. From Apps or an app,

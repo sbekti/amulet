@@ -407,12 +407,13 @@ class OnlyTheGadgetsOwnPressOnThePrompt(unittest.TestCase):
     def test_the_muse_boards_keys(self) -> None:
         inp = (ROOT / "components" / "muse" / "muse_input.c").read_text()
         self.assertNotIn("setup_hold", inp)
+        self.assertIn("unsigned typed = bench_talk();", inp)   # the bench's: never the prompt's
         self.assertIn("own = update_prompt_press(own);", inp)   # the board's own keys (poll_buttons) only
         self.assertLess(inp.index("unsigned own = muse_board->poll_buttons();"),
                         inp.index("own = update_prompt_press(own);"))
         self.assertLess(inp.index("own = update_prompt_press(own);"),
                         inp.index("muse_input_press(MUSE_PRESS_KEY);"))   # the confirming press is nothing else
-        self.assertLess(inp.index("own = update_prompt_press(own);"), inp.index("unsigned keys = own | bench_talk();"))
+        self.assertLess(inp.index("own = update_prompt_press(own);"), inp.index("unsigned keys = own | typed;"))
         key_check = inp.index("own = update_prompt_press(own);")
         pad_poll = inp.index("unsigned pad = poll_capacitive_input();")
         self.assertLess(key_check, pad_poll)

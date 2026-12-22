@@ -192,6 +192,9 @@ lv_obj_t *muse_charm_confirm_button(lv_obj_t *parent);
 void muse_charm_alert(const char *title, const char *detail, const char *dismiss, void (*on_dismiss)(void),
                       const char *action, void (*on_action)(void));
 void muse_charm_alert_close(void);
+/* As its first button: closed, and seen. */
+void muse_charm_alert_dismiss(void);
+bool muse_charm_alert_shown(void);   /* any task */
 /* The battery's level in a ring over a line of status, where an alert goes and closed as one is; a tap closes it too. */
 void muse_charm_charging(int pct, const char *status);
 #define MUSE_CHARM_CHARGING 0x30d158   /* a battery charging or full: iOS's green */

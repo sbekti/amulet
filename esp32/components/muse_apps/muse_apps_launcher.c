@@ -818,6 +818,14 @@ static void answer(bool remove)
 
 static void on_button(int button, int edge)
 {
+#if CONFIG_MUSE_CHARM_UI
+    /* The left button goes back; rows take touch (muse_charm_buttons.h). */
+    if (button == MUSE_APP_BUTTON_SECONDARY && edge == MUSE_APP_BTN_DOWN) {
+        if (s_view == VIEW_ASK) answer(false);
+        else muse_apps_launcher_close();
+    }
+    return;
+#endif
     bool talk = button == MUSE_APP_BUTTON_PRIMARY;
     /* On a touch screen the highlight starts hidden: a button's first press
      * only shows it, so nothing opens or asks about a row you can't see. */

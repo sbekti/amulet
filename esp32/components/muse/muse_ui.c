@@ -116,6 +116,7 @@ extern uint16_t muse_pixel_cell_rgb565(int x, int y) __attribute__((weak));
 LV_FONT_DECLARE(muse_font_charm_face_date_480);
 #endif
 #if CONFIG_MUSE_CHARM_UI
+#include "muse_charm_buttons.h"
 #include "muse_quick_ui.h"
 #endif
 #include "muse_vol_show.h"
@@ -544,6 +545,10 @@ static bool touch_confirms(void)
 }
 
 static atomic_bool s_card_shown;   /* sync_card's last answer, for other tasks (muse_ui_card_shown) */
+#if CONFIG_MUSE_CHARM_UI
+static atomic_bool s_prompt_shown;   /* s_pair alone */
+bool muse_ui_prompt_shown(void) { return atomic_load(&s_prompt_shown); }
+#endif
 
 static void drop_held_touch(void);
 /* This touch went down on Confirm (its PRESSED), as a real touch where one is needed; a PRESS_LOST clears it. And
@@ -568,6 +573,9 @@ static void sync_card(void)
         s_ok_down = false;
     }
     atomic_store(&s_card_shown, card);
+#if CONFIG_MUSE_CHARM_UI
+    atomic_store(&s_prompt_shown, pair);
+#endif
 #if CONFIG_MUSE_GADGET_BLE_LIVE_CALL
     muse_subs_card(card);
     muse_call_card(card);
@@ -5216,6 +5224,31 @@ void muse_ui_power_menu_hold(bool held)
 bool muse_ui_power_menu_open(void) { return atomic_load(&s_power_menu); }
 void muse_ui_power_menu_close(void) { atomic_store(&s_power_menu, false); }
 
+static atomic_uint s_buttons;
+
+void muse_ui_button(unsigned does) { atomic_fetch_or(&s_buttons, does); }
+
+static void button_tick(void)
+{
+    unsigned does = atomic_exchange(&s_buttons, 0);
+    if (does & MUSE_CHARM_DO_DISMISS) muse_charm_alert_dismiss();
+    if ((does & (MUSE_CHARM_DO_CONFIRM | MUSE_CHARM_DO_CANCEL)) && s_pair_ok == PAIR_OK_COMPARE) {
+        muse_ble_compare_answer(s_pair_compare_code, does & MUSE_CHARM_DO_CONFIRM);
+    }
+    bool back = does & MUSE_CHARM_DO_BACK, home = does & MUSE_CHARM_DO_HOME;
+    if (back && muse_app_view_talking()) {
+        muse_app_view_talk_end();
+    } else if (back && muse_passcode_ui_covering()) {
+        muse_passcode_ui_back();
+    } else if (back && settings_shown()) {
+        muse_settings_ui_back();
+    } else if (back || home) {
+        if (muse_passcode_ui_covering()) muse_passcode_ui_back();
+        if (settings_shown()) muse_settings_ui_go_home();
+        muse_ui_show_face();
+    }
+}
+
 static void power_action(lv_event_t *e)
 {
     if (atomic_load(&s_power_held) || !muse_ui_power_menu_open()) return;
@@ -5470,6 +5503,8 @@ static void frame_tick_body(void)
     passcode_rules_tick();
 #if CONFIG_MUSE_CHARM_UI && CONFIG_MUSE_BOARD_WAVESHARE_S3_216
     power_menu_tick();
+    button_tick();
+    muse_app_view_talk_tick();
 #endif
     update_card_wake();
 #if CONFIG_MUSE_CHARM_UI

@@ -47,6 +47,7 @@ static const char *TAG = "muse_app_view";
 static atomic_bool s_open;          /* the root exists and covers the face */
 static atomic_uint s_app_down;      /* held buttons (bit per muse_app_view_buttons() row) whose press the app got */
 static atomic_bool s_talk_to_muse;  /* the talk key records for Muse, not the app */
+static atomic_bool s_talking;       /* so too, with Muse's face over the app */
 static muse_app_view_cbs_t s_cbs;
 static lv_obj_t *s_root;            /* under LVGL's lock */
 static lv_obj_t *s_close;
@@ -285,6 +286,7 @@ bool muse_app_view_open(const muse_app_view_cbs_t *cbs)
         s_touch_down = false;
         s_cbs = *cbs;
         atomic_store(&s_talk_to_muse, false);
+        atomic_store(&s_talking, false);
         /* A press held from before (another app's) is no longer this view's:
          * neither its release nor its hold timers. */
         atomic_store(&s_app_down, 0);
@@ -316,6 +318,7 @@ bool muse_app_view_open(const muse_app_view_cbs_t *cbs)
 void muse_app_view_close(void)
 {
     atomic_store(&s_open, false);
+    atomic_store(&s_talking, false);
     muse_app_view_set_app(false, false, false);
     atomic_store(&s_nav, NULL);
     atomic_store(&s_long_button, 0);
@@ -388,6 +391,38 @@ bool muse_app_view_keep_awake(void) { return muse_app_view_app_running() && atom
 void muse_app_view_talk_to_muse(bool on)
 {
     atomic_store(&s_talk_to_muse, on);
+}
+
+#define TALK_STAY_US (5 * 1000000LL)   /* to read what Muse said last */
+
+bool muse_app_view_talking(void)
+{
+    return atomic_load(&s_talking);
+}
+
+void muse_app_view_talk(void)
+{
+    atomic_store(&s_talking, atomic_load(&s_open));
+}
+
+void muse_app_view_talk_end(void)
+{
+    atomic_store(&s_talking, false);
+    if (s_root) lv_obj_remove_flag(s_root, LV_OBJ_FLAG_HIDDEN);
+}
+
+void muse_app_view_talk_tick(void)
+{
+    static int64_t busy_at;
+    if (!muse_app_view_talking() || !s_root) return;
+    muse_mode_t mode = muse_state_mode(NULL);
+    int64_t now = esp_timer_get_time();
+    if (!lv_obj_has_flag(s_root, LV_OBJ_FLAG_HIDDEN)) {
+        lv_obj_add_flag(s_root, LV_OBJ_FLAG_HIDDEN);
+        busy_at = now;
+    }
+    if (mode == MUSE_MODE_LISTENING || mode == MUSE_MODE_THINKING || mode == MUSE_MODE_SPEAKING) busy_at = now;
+    else if (now - busy_at > TALK_STAY_US) muse_app_view_talk_end();
 }
 
 void muse_app_view_size(int *w, int *h, bool *round)
@@ -473,7 +508,7 @@ void muse_app_view_preempt(int reason)
 
 bool muse_app_view_tick(void)
 {
-    return atomic_load(&s_open);
+    return atomic_load(&s_open) && !muse_app_view_talking();
 }
 
 /* ---- Buttons (the input task) ---- */
@@ -541,7 +576,7 @@ unsigned muse_app_view_buttons(unsigned ev)
         { MUSE_BTN_LEFT, MUSE_APP_BUTTON_LEFT },   { MUSE_BTN_RIGHT, MUSE_APP_BUTTON_RIGHT },
         { MUSE_BTN_ENTER, MUSE_APP_BUTTON_ENTER }, { MUSE_BTN_ESCAPE, MUSE_APP_BUTTON_BACK },
     };
-    bool talk_to_muse = atomic_load(&s_talk_to_muse);
+    bool talk_to_muse = atomic_load(&s_talk_to_muse) || muse_app_view_talking();
     for (size_t i = 0; i < sizeof(held) / sizeof(held[0]); i++) {
         if (muse_board && muse_board->app_touch_exit && held[i].button == MUSE_APP_BUTTON_PRIMARY) continue;
         if (talk_to_muse && held[i].button == MUSE_APP_BUTTON_PRIMARY) {

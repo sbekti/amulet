@@ -100,6 +100,12 @@ void muse_app_view_storage(size_t *used, size_t *total);
 
 /* While on, the talk key records for Muse rather than going to the app. */
 void muse_app_view_talk_to_muse(bool on);
+/* The charm: Muse's face over the app for a talk turn begun in it (the input task), while the app runs on. It ends a few
+ * seconds after the turn (talk_tick, LVGL's task, each frame) or at once (talk_end, LVGL's task). */
+void muse_app_view_talk(void);
+void muse_app_view_talk_end(void);
+void muse_app_view_talk_tick(void);
+bool muse_app_view_talking(void);   /* any task */
 void muse_app_view_size(int *w, int *h, bool *round);
 /* A 2 s hold of PRIMARY (the talk button, physical or touch) closes the app
  * or launcher, unless the app has given it back to Muse. Its release after

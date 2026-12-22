@@ -1067,6 +1067,15 @@ void muse_charm_alert_close(void)
     }
 }
 
+bool muse_charm_alert_shown(void) { return s_alert; }
+
+void muse_charm_alert_dismiss(void)
+{
+    if (!s_alert) return;
+    muse_charm_alert_close();
+    if (s_on_dismiss) s_on_dismiss();
+}
+
 static void on_alert_button(lv_event_t *e)
 {
     void (*action)(void) = lv_event_get_user_data(e);
@@ -1081,10 +1090,7 @@ static void on_alert_gesture(lv_event_t *e)
     (void)e;
     if (lv_indev_get_gesture_dir(lv_indev_active()) == LV_DIR_RIGHT) {
         lv_indev_wait_release(lv_indev_active());
-        muse_charm_alert_close();
-        if (s_on_dismiss) {
-            s_on_dismiss();
-        }
+        muse_charm_alert_dismiss();
     }
 }
 

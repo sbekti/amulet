@@ -76,6 +76,11 @@ bool muse_ui_has_drawn(void);
 void muse_ui_low_battery(bool low);
 /* USB was plugged in: shows the battery's level for a moment. Any task. */
 void muse_ui_plugged_in(void);
+/* What a button does (MUSE_CHARM_DO_* of muse_charm_buttons.h) that the screen decides: Back, Home, an alert's
+ * dismissal, a pairing code's answer. Any task. */
+void muse_ui_button(unsigned does);
+/* The pairing or update card is up. Any task. */
+bool muse_ui_prompt_shown(void);
 void muse_ui_power_menu_hold(bool held);
 void muse_ui_power_menu_close(void);
 bool muse_ui_power_menu_open(void);

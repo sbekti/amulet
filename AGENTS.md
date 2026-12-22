@@ -78,7 +78,8 @@ Lines starting with `>` are commands (`esp32/components/muse/muse_input.c`); a s
   end in SAFE mode.
 - `>press=X,Y[,X2,Y2,MS]`: a raw touch, for gestures. Prefer the words above for anything on the screen.
 - `>tap=set.*`, `>tap=home.*`, `>tap=pass.N`, `>tap=pass.swipe.*`: the SDK's named controls.
-- `>key=aux`: the BOOT button (it only wakes a sleeping screen). `>key=talk` starts a voice turn.
+- `>key=aux`: left, Back. `>key=power`: middle, Home (on Home, the screen off). `>key=talk[,MS]`: right, held for MS (400):
+  on Home it starts a voice turn, elsewhere from 500 ms.
 - `>app.status|list|stop|launcher`, `>app.run=ID`, `>app.press=talk|second,down|up`, `>app.logs`: apps.
 - `>motion`, `>motion.accel=X,Y,Z` (3 s, the screen's upright frame), `>ambient`, `>pass`, `>pass lock`,
   `>pass clear`, `>fps`, `>pair.demo=CODE|0`, `>options.demo[=0]`.

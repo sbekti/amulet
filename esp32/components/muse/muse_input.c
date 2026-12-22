@@ -61,6 +61,10 @@
 #include "muse_ble.h"
 #include "muse_board.h"
 #include "muse_charged.h"
+#if CONFIG_MUSE_CHARM_UI
+#include "muse_charm_buttons.h"
+#include "muse_charm_ui.h"
+#endif
 #include "muse_chat.h"
 #include "muse_options.h"
 #include "muse_console.h"
@@ -1313,29 +1317,73 @@ static bool update_wifi_nap(TickType_t now, bool paused)
 }
 
 #if CONFIG_MUSE_CHARM_UI && CONFIG_MUSE_BOARD_WAVESHARE_S3_216
-static unsigned charm_power_key(unsigned ev)
+static muse_charm_on_t charm_showing(void)
 {
-    static bool down, woke, held;
-    if (ev & MUSE_BTN_POWER_PRESS) {
-        down = true;
-        woke = muse_state_asleep();
-        muse_state_poke();
-        if (woke) set_asleep(false, "PWR");
+    if (muse_state_asleep()) return MUSE_CHARM_ON_DARK;
+    if (muse_ui_power_menu_open()) return MUSE_CHARM_ON_POWER;
+    if (muse_charm_alert_shown()) return MUSE_CHARM_ON_ALERT;
+    if (muse_link_state() == MUSE_LINK_CONFIRM || muse_ui_prompt_shown()) return MUSE_CHARM_ON_PROMPT;
+    if (muse_ui_card_shown()) return MUSE_CHARM_ON_KEYPAD;
+    if (muse_app_view_talking()) return MUSE_CHARM_ON_TALK;
+    if (muse_app_view_app_running()) return MUSE_CHARM_ON_APP;
+    return muse_ui_face_active() ? MUSE_CHARM_ON_HOME : MUSE_CHARM_ON_PANEL;
+}
+
+/* Returns the edge that goes on. */
+static unsigned charm_prompt(bool confirm)
+{
+    if (muse_local_press_prompting()) {
+        if (confirm) return MUSE_BTN_TALK_PRESS;   /* update_prompt_press's */
+        muse_local_press_cancel("the left button");
+    } else if (muse_link_state() == MUSE_LINK_CONFIRM) {
+        if (confirm) (void)muse_link_confirm_key_press();
+        else (void)muse_link_confirm_dismiss();
+    } else {
+        muse_ui_button(confirm ? MUSE_CHARM_DO_CONFIRM : MUSE_CHARM_DO_CANCEL);   /* a phone's pairing code */
     }
-    if (down && (ev & MUSE_BTN_POWER_LONG)) {
-        held = true;
-        muse_ui_power_menu_hold(true);
+    return 0;
+}
+
+/* The three buttons (muse_charm_buttons.h): own, the charm's edges, and typed, the bench's. Returns own's that go on,
+ * and leaves typed's. */
+static unsigned charm_buttons(unsigned own, unsigned *typed)
+{
+    static muse_charm_buttons_t s;
+    static bool talk_typed;     /* the right button's press is the bench's */
+    static unsigned let_go;     /* the bench's releases, a poll after their presses */
+    unsigned bench = atomic_exchange(&s_bench_keys, 0) | atomic_exchange(&s_bench_keys_wireless, 0);
+    *typed |= bench | let_go;
+    let_go = (bench & MUSE_BTN_AUX_PRESS ? MUSE_BTN_AUX_RELEASE : 0) |
+             (bench & MUSE_BTN_POWER_PRESS ? MUSE_BTN_POWER_RELEASE : 0);
+    unsigned ev = own | *typed, does;
+    if (!ev && !s.talk_waits) return 0;
+    if (ev & MUSE_BTN_TALK_PRESS) talk_typed = !(own & MUSE_BTN_TALK_PRESS);
+
+    int64_t now = esp_timer_get_time();
+    muse_charm_on_t on = charm_showing();
+    ev = muse_charm_buttons(&s, on, ev, (uint32_t)(now / 1000), &does);
+    if (does) muse_state_poke();
+    if (does & MUSE_CHARM_DO_WAKE) set_asleep(false, "button");
+    if (does & MUSE_CHARM_DO_SLEEP) set_asleep(true, "PWR");
+    if (does & MUSE_CHARM_DO_POWER_HOLD) muse_ui_power_menu_hold(true);
+    if (does & MUSE_CHARM_DO_POWER_LET_GO) muse_ui_power_menu_hold(false);
+    if (does & MUSE_CHARM_DO_POWER_CLOSE) muse_ui_power_menu_close();
+    if ((does & MUSE_CHARM_DO_CONFIRM) && !talk_typed) ev |= charm_prompt(true);   /* only a real press confirms */
+    if (does & MUSE_CHARM_DO_CANCEL) (void)charm_prompt(false);
+    if (does & MUSE_CHARM_DO_TALK) muse_app_view_talk();
+    if (does & MUSE_CHARM_DO_HOME) (void)muse_app_view_power();
+    if ((does & MUSE_CHARM_DO_BACK) && on == MUSE_CHARM_ON_PANEL && muse_app_view_is_open()) {
+        ev |= MUSE_BTN_AUX_PRESS;   /* the Apps list goes back by itself, as an app */
+    } else {
+        muse_ui_button(does & (MUSE_CHARM_DO_BACK | MUSE_CHARM_DO_HOME | MUSE_CHARM_DO_DISMISS));
     }
-    if (down && (ev & MUSE_BTN_POWER_RELEASE)) {
-        if (held) muse_ui_power_menu_hold(false);
-        else if (!woke && !muse_ui_power_menu_open()) set_asleep(true, "PWR");
-        down = held = false;
+    if (ev & MUSE_BTN_TALK_PRESS) {   /* a hold's time counts from its press */
+        s_capacitive_press_at_us = does & MUSE_CHARM_DO_TALK ? now - MUSE_CHARM_HOLD_MS * 1000LL : 0;
     }
-    if (muse_ui_power_menu_open()) {
-        if (ev & MUSE_BTN_AUX_PRESS) muse_ui_power_menu_close();
-        ev &= ~(MUSE_BTN_AUX_PRESS | MUSE_BTN_TALK_PRESS);
-    }
-    return ev & ~(MUSE_BTN_POWER_PRESS | MUSE_BTN_POWER_RELEASE | MUSE_BTN_POWER_LONG);
+    unsigned bits = *typed & ~MUSE_BTN_TALK_PRESS;
+    if (talk_typed) bits |= MUSE_BTN_TALK_PRESS;
+    *typed = ev & bits;
+    return ev & ~bits;
 }
 #endif
 
@@ -1603,8 +1651,13 @@ static unsigned bench_hold_take_due(void)
  * automation builds take both (line_talk_ok). */
 static void bench_key(const char *k)
 {
+#if CONFIG_MUSE_CHARM_UI && CONFIG_MUSE_BOARD_WAVESHARE_S3_216
+    const bool power = true;
+#else
+    const bool power = muse_board->power_button;
+#endif
     unsigned bit = !strcmp(k, "speaker") && muse_board->speaker_button ? MUSE_BTN_SPEAKER_PRESS
-                 : !strcmp(k, "power") && muse_board->power_button   ? MUSE_BTN_POWER_PRESS
+                 : !strcmp(k, "power") && power                      ? MUSE_BTN_POWER_PRESS
                  : !strcmp(k, "aux") && muse_board->aux_button       ? MUSE_BTN_AUX_PRESS
                                                                      : 0;
     if (!bit) {
@@ -1804,8 +1857,9 @@ static void input_task(void *arg)
         }
 #endif
         unsigned own = muse_board->poll_buttons();
+        unsigned typed = bench_talk();
 #if CONFIG_MUSE_CHARM_UI && CONFIG_MUSE_BOARD_WAVESHARE_S3_216
-        own = charm_power_key(own);
+        own = charm_buttons(own, &typed);
 #endif
         bool injected_aux = false;
         update_wake_take();               /* an update asks: the screen up (the keypad first if locked) */
@@ -1813,7 +1867,7 @@ static void input_task(void *arg)
         if (own & MUSE_BTN_TALK_PRESS) {
             muse_input_press(MUSE_PRESS_KEY);   /* the talk key's own press (never the bench's below) */
         }
-        unsigned keys = own | bench_talk();
+        unsigned keys = own | typed;
         /* Where each talk press went down (s_down_seq): a key's here, at its edge; a hold on the face, and a
          * touch's, at its touch-down. */
         s_down_seq = (keys & MUSE_BTN_TALK_HELD) ? atomic_load(&s_touch_down_seq) : muse_link_prompt_seq();

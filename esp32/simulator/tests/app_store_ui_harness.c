@@ -280,6 +280,12 @@ static void flow(void)
 {
     see("Pomodoro");
     see("Activity");
+    press_button(MUSE_APP_BUTTON_PRIMARY);   /* rows take touch */
+    press_button(MUSE_APP_BUTTON_PRIMARY);
+    assert(!s_opened[0] && !s_closed);
+    press_button(MUSE_APP_BUTTON_SECONDARY);
+    assert(s_closed);
+    s_closed = false;
 
     /* No Wi-Fi, then a server that can't be reached, then the list. */
     open_store();

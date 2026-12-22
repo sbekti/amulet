@@ -809,7 +809,7 @@ class MgBleTest(unittest.TestCase):
         muse = ROOT / "components/muse"
         inp = (muse / "muse_input.c").read_text()
         poll = inp[inp.index("unsigned own = muse_board->poll_buttons();"):]
-        self.assertLess(poll.index("muse_input_press(MUSE_PRESS_KEY);"), poll.index("unsigned keys = own | bench_talk();"))
+        self.assertLess(poll.index("muse_input_press(MUSE_PRESS_KEY);"), poll.index("unsigned keys = own | typed;"))
         self.assertEqual(inp.count("muse_input_press(MUSE_PRESS_"), 1)
         for f in ("muse_home.c", "muse_ui.c"):
             self.assertIn("if (muse_touch_real()) {\n            muse_input_press(MUSE_PRESS_PANEL);", (muse / f).read_text(), f)

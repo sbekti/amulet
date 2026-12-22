@@ -548,6 +548,11 @@ static void cancel(void)
     }
 }
 
+void muse_passcode_ui_back(void)
+{
+    cancel();
+}
+
 static void wrong(const char *text, after_t after)
 {
     s_red = true;

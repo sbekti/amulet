@@ -61,6 +61,8 @@ void muse_passcode_ui_screen_off(void);
 bool muse_passcode_ui_locked_face(void);
 /* A passcode screen covers the panel (the keypad, the wait, Forgot). */
 bool muse_passcode_ui_covering(void);
+/* As its Cancel. */
+void muse_passcode_ui_back(void);
 
 /* Settings > Passcode's flows over the keypad; done(true) once it changed
  * something (on, a new code, off), done(false) if it was left. */
@@ -84,6 +86,7 @@ static inline void muse_passcode_ui_tick(bool face) { (void)face; }
 static inline void muse_passcode_ui_screen_off(void) {}
 static inline bool muse_passcode_ui_locked_face(void) { return false; }
 static inline bool muse_passcode_ui_covering(void) { return false; }
+static inline void muse_passcode_ui_back(void) {}
 static inline void muse_passcode_ui_flow(muse_pass_flow_t flow, void (*done)(bool changed))
 {
     (void)flow;

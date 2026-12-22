@@ -213,9 +213,9 @@ static void restore(int size)
 GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
 {
     int button = charm_button_up(type, a, b);
-    if (button == BUTTON_PRIMARY && !confirm) {
-        action(primary.button);
-    } else if (button == BUTTON_PRIMARY || button == BUTTON_SECONDARY) {
+    if (button == BUTTON_PRIMARY) {
+        action(confirm ? skip.button : primary.button);   /* its check mark, while it asks */
+    } else if (button == BUTTON_SECONDARY) {
         back();
     } else if (type == EV_DONE && a == load_op) {
         restore(b);
