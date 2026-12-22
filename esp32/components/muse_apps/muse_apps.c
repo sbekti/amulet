@@ -1630,7 +1630,7 @@ static void handle(req_t *r)
     case REQ_OPEN_FAILED:
         muse_apps_reply(&r->o, muse_apps_error(r->code, r->message));
         if (r->o.from == MUSE_APPS_FROM_LAUNCHER && s_launcher) {
-            muse_apps_launcher_note(r->message);
+            muse_apps_launcher_open_failed(r->message);
         }
         break;
     case REQ_LAUNCHER:
@@ -1640,7 +1640,9 @@ static void handle(req_t *r)
         break;
     case REQ_RUN_VM:
     case REQ_RUN_BYTES:
-        run(r);
+        if (r->o.from != MUSE_APPS_FROM_LAUNCHER || s_launcher) {   /* else it was left while a download held this up */
+            run(r);
+        }
         break;
     }
     free(r->bytes);

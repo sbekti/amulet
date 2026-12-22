@@ -49,7 +49,7 @@ typedef struct {
 typedef struct {
     muse_apps_entry_t app;
     char description[MUSE_APPS_DESCRIPTION_MAX];
-    bool supported;   /* this firmware serves the app API it needs */
+    bool supported;   /* this firmware has the app API, icon and colour it needs */
 } muse_apps_online_t;
 
 /* Loads the catalog from a directory (a mounted partition), dropping entries

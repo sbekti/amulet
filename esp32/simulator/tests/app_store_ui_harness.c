@@ -78,6 +78,7 @@ int muse_apps_safe_inset(void) { return 0; }
 
 static float s_idle;
 static bool s_closed;
+static bool s_store_full;
 static char s_went[24], s_opened[MUSE_APPS_ID_MAX];
 void muse_state_poke(void) { s_idle = 0; }
 float muse_state_idle_secs(void) { return s_idle; }
@@ -140,7 +141,7 @@ bool muse_apps_store_open(const muse_apps_origin_t *o, const char *id)
 {
     assert(o->from == MUSE_APPS_FROM_LAUNCHER);
     strcpy(s_opened, id);
-    return true;
+    return !s_store_full;
 }
 bool muse_apps_store_remove(const muse_apps_origin_t *o, const char *id)
 {
@@ -166,7 +167,14 @@ static bool s_asked, s_loaded;
 static int s_opens, s_reloads, s_closes;
 static char s_wanted[MUSE_APPS_ID_MAX];
 static muse_apps_online_result_t s_result_now;
-void muse_apps_online_open(void) { s_opens++; s_asked = true; s_loaded = false; }
+bool muse_apps_online_open(void)
+{
+    s_opens++;
+    if (s_asked) return true;
+    s_asked = true;
+    s_loaded = false;
+    return false;
+}
 void muse_apps_online_reload(void) { s_reloads++; s_asked = true; s_loaded = false; }
 void muse_apps_online_install(const muse_apps_online_t *app) { s_asked = true; strcpy(s_wanted, app->app.id); }
 bool muse_apps_online_busy(void) { return s_asked; }
@@ -176,7 +184,7 @@ const muse_apps_online_t *muse_apps_online_list(int *count)
     *count = s_loaded ? (int)(sizeof(LISTED) / sizeof(LISTED[0])) : 0;
     return s_loaded ? LISTED : NULL;
 }
-void muse_apps_online_close(void) { s_closes++; }
+void muse_apps_online_close(void) { s_closes++; if (!s_asked) s_loaded = false; }
 
 /* ---- Working it ---- */
 
@@ -231,6 +239,13 @@ static void tap(const char *text)
     snprintf(selector, sizeof(selector), "text=%s", text);
     assert(muse_ui_query_point(selector, &x, &y));
     press(x, y, x, y);
+}
+
+static void press_button(int button)
+{
+    muse_apps_post(MUSE_APP_EV_BUTTON, button, MUSE_APP_BTN_DOWN);
+    muse_apps_post(MUSE_APP_EV_BUTTON, button, MUSE_APP_BTN_UP);
+    run(600);
 }
 
 static void swipe_back(void) { press(120, 240, 360, 240); }
@@ -311,8 +326,15 @@ static void flow(void)
     tap("Try Again");
     answer(MUSE_APPS_ONLINE_OK);
     see("Updated");
+    s_store_full = true;
+    tap("Open");
+    see("Couldn't open it. Try again.");
+    s_store_full = false;
     tap("Open");
     assert(!strcmp(s_opened, "pomodoro"));
+    muse_apps_launcher_open_failed("no memory");
+    run(300);
+    see("Couldn't open it. Try again.");
 
     /* Removed only after the question. */
     scroll_down();
@@ -348,11 +370,36 @@ static void flow(void)
     assert(s_reloads == 2);
     answer(MUSE_APPS_ONLINE_OK);
 
+    /* An install that fails while its page isn't shown still says so there. */
+    tap("Pomodoro");
+    tap("Install");
+    swipe_back();
+    answer(MUSE_APPS_ONLINE_NO_SPACE);
+    tap("Pomodoro");
+    see("Not enough room. Remove an app first.");
+
+    /* Left and opened again while an install runs: it's still shown, and the apps already here wait for it. */
+    tap("Install");
+    swipe_back();
+    swipe_back();
+    open_store();
+    see("Installing...");
+    tap("Clawdmeter");
+    s_opened[0] = '\0';
+    tap("Open");
+    assert(!s_opened[0]);
+    press_button(MUSE_APP_BUTTON_SECONDARY);   /* back, as a swipe */
+    see("App Store");
+    answer(MUSE_APPS_ONLINE_FAILED);
+    tap("Pomodoro");
+    see("Couldn't download it.");
+    swipe_back();
+
     /* Back to Apps, which has what was installed. */
     swipe_back();
     see("Activity");
     see("Clawdmeter");
-    assert(!shows("Pomodoro") && s_closes == 2);
+    assert(!shows("Pomodoro") && s_closes == 3);
     tap("Activity");
     assert(!strcmp(s_went, "activity"));
 }

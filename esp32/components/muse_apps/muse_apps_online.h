@@ -24,8 +24,9 @@ typedef enum {
 
 /* ---- The app task ---- */
 
-/* Loads the list, unless a request from before the store was closed still runs. */
-void muse_apps_online_open(void);
+/* Loads the list, unless a request from before the App Store was closed still runs: true, and an install's list is
+ * still there. */
+bool muse_apps_online_open(void);
 void muse_apps_online_reload(void);
 /* Installs or updates an app of the list. */
 void muse_apps_online_install(const muse_apps_online_t *app);

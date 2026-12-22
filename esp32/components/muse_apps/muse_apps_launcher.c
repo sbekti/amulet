@@ -720,6 +720,18 @@ void muse_apps_launcher_note(const char *text)
     muse_app_view_unlock();
 }
 
+void muse_apps_launcher_open_failed(const char *text)
+{
+    muse_app_view_lock();
+#if CONFIG_MUSE_APPS_ONLINE
+    if (muse_apps_online_ui_shown()) {
+        muse_apps_online_ui_open_failed();
+    }
+#endif
+    note_locked(text);
+    muse_app_view_unlock();
+}
+
 /* ---- Acting on it, under LVGL's lock ---- */
 
 static int find(const char *id)
@@ -877,7 +889,7 @@ void muse_apps_launcher_event(int type, int a, int b)
     muse_app_view_lock();
 #if CONFIG_MUSE_APPS_ONLINE
     if (muse_apps_online_ui_shown()) {
-        muse_apps_online_ui_event(type, a);
+        muse_apps_online_ui_event(type, a, b);
         muse_app_view_unlock();
         return;
     }

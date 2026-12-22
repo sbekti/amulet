@@ -52,8 +52,10 @@ jobs:
       # The list goes last, so it never names an app that isn't there. Older apps stay for charms with an older list.
       - name: Publish new apps, then the list
         run: |
-          gh release view apps --json assets --jq '.assets[].name' > "$RUNNER_TEMP/published"
+          # An upload GitHub failed can leave an asset that isn't "uploaded": replace it.
+          gh release view apps --json assets --jq '.assets[] | select(.state == "uploaded") | .name' \
+            > "$RUNNER_TEMP/published"
           for app in apps/*.wasm; do
-            grep -qxF "$(basename "$app")" "$RUNNER_TEMP/published" || gh release upload apps "$app"
+            grep -qxF "$(basename "$app")" "$RUNNER_TEMP/published" || gh release upload apps "$app" --clobber
           done
           gh release upload apps apps/apps.json --clobber

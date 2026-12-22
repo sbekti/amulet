@@ -4,14 +4,13 @@
  * Apps workflow fills (tools/amulet/apps.py); Developer's Custom Update Server
  * can stand in for it.
  *
- * One request runs at a time, and s_state says whose the list is: the app
- * task's, or, while it loads, the store task's. If the store closes meanwhile,
- * the store's task frees the list when it's done.
+ * One request runs at a time. While the list loads it's the store task's, else
+ * the app task's. If the App Store closes during a request, the store's task
+ * frees the list when it's done, unless the App Store is open again by then.
  */
 
 #include "muse_apps_online.h"
 
-#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -22,6 +21,7 @@
 #include "esp_http_client.h"
 #include "esp_log.h"
 #include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
 #include "muse_apps_priv.h"
 #include "muse_charm_update.h"
 #include "muse_wifi.h"
@@ -32,7 +32,7 @@ static const char *TAG = "muse_apps_online";
 #define LIST_FILE "apps.json"
 #define LIST_MAX_BYTES 8192   /* as tools/amulet/apps.py */
 #define TIMEOUT_MS 10000      /* each socket operation */
-#define DEADLINE_MS 30000     /* the whole download, checked between reads */
+#define DEADLINE_MS 30000     /* the whole download, checked between redirects and reads */
 #define CHUNK_BYTES 1024
 #define TX_BUFFER_BYTES 2048  /* GitHub redirects to a signed URL of about 1 KB */
 #define MAX_REDIRECTS 5
@@ -40,17 +40,20 @@ static const char *TAG = "muse_apps_online";
  * send, 8 KB for the connection and 4 KB for Wi-Fi, as main/image_fetch.c. */
 #define DMA_FREE_MIN (28 * 1024)
 
-enum { IDLE, BUSY, ABANDONED };   /* ABANDONED: busy, and the store closed */
-static atomic_int s_state;
+static portMUX_TYPE s_lock = portMUX_INITIALIZER_UNLOCKED;   /* s_busy, s_closed, and letting go of the list */
+static bool s_busy;
+static bool s_closed;   /* the App Store closed during the request */
 static muse_apps_online_result_t s_result;
 static muse_apps_online_t *s_list;
 static int s_count;
 
-static void free_list(void)
+/* The list, no longer kept here, for the caller to free outside the lock. */
+static muse_apps_online_t *take_list(void)
 {
-    free(s_list);
+    muse_apps_online_t *list = s_list;
     s_list = NULL;
     s_count = 0;
+    return list;
 }
 
 void muse_apps_online_done(const char *code)
@@ -69,16 +72,26 @@ void muse_apps_online_done(const char *code)
             s_result = results[i].result;
         }
     }
-    int busy = BUSY;
-    if (!atomic_compare_exchange_strong(&s_state, &busy, IDLE)) {
-        free_list();
-        atomic_store(&s_state, IDLE);
-    }
+    portENTER_CRITICAL(&s_lock);
+    muse_apps_online_t *unwanted = s_closed ? take_list() : NULL;
+    s_busy = s_closed = false;
+    portEXIT_CRITICAL(&s_lock);
+    free(unwanted);
+}
+
+static void begin(void)
+{
+    portENTER_CRITICAL(&s_lock);
+    s_busy = true;
+    portEXIT_CRITICAL(&s_lock);
 }
 
 bool muse_apps_online_busy(void)
 {
-    return atomic_load(&s_state) != IDLE;
+    portENTER_CRITICAL(&s_lock);
+    bool busy = s_busy;
+    portEXIT_CRITICAL(&s_lock);
+    return busy;
 }
 
 muse_apps_online_result_t muse_apps_online_result(void)
@@ -94,24 +107,28 @@ const muse_apps_online_t *muse_apps_online_list(int *count)
 
 void muse_apps_online_reload(void)
 {
-    free_list();
-    atomic_store(&s_state, BUSY);
+    free(take_list());
+    begin();
     if (!muse_apps_store_online_list()) {
         muse_apps_online_done("busy");
     }
 }
 
-void muse_apps_online_open(void)
+bool muse_apps_online_open(void)
 {
-    int abandoned = ABANDONED;
-    if (!atomic_compare_exchange_strong(&s_state, &abandoned, BUSY)) {
+    portENTER_CRITICAL(&s_lock);
+    bool running = s_busy;
+    s_closed = false;
+    portEXIT_CRITICAL(&s_lock);
+    if (!running) {
         muse_apps_online_reload();
     }
+    return running;
 }
 
 void muse_apps_online_install(const muse_apps_online_t *app)
 {
-    atomic_store(&s_state, BUSY);
+    begin();
     if (!muse_apps_store_online_install(&app->app)) {
         muse_apps_online_done("busy");
     }
@@ -119,14 +136,15 @@ void muse_apps_online_install(const muse_apps_online_t *app)
 
 void muse_apps_online_close(void)
 {
-    int busy = BUSY;
-    if (!atomic_compare_exchange_strong(&s_state, &busy, ABANDONED) && busy == IDLE) {
-        free_list();
-    }
+    portENTER_CRITICAL(&s_lock);
+    s_closed = s_busy;
+    muse_apps_online_t *unwanted = s_busy ? NULL : take_list();
+    portEXIT_CRITICAL(&s_lock);
+    free(unwanted);
 }
 
 /* The final response's status, or -1. ESP-IDF refuses a redirect from https to anything else. */
-static int open_url(esp_http_client_handle_t client)
+static int open_url(esp_http_client_handle_t client, int64_t deadline_us)
 {
     for (int hops = 0;; hops++) {
         if (esp_http_client_open(client, 0) != ESP_OK || esp_http_client_fetch_headers(client) < 0) {
@@ -136,7 +154,7 @@ static int open_url(esp_http_client_handle_t client)
         if (status < 300 || status >= 400) {
             return status;
         }
-        if (hops == MAX_REDIRECTS || esp_http_client_set_redirection(client) != ESP_OK) {
+        if (hops == MAX_REDIRECTS || esp_timer_get_time() >= deadline_us || esp_http_client_set_redirection(client) != ESP_OK) {
             return -1;
         }
         esp_http_client_close(client);
@@ -180,7 +198,7 @@ static const char *fetch(const char *file, size_t exact, uint8_t **out, size_t *
     };
     int64_t deadline_us = esp_timer_get_time() + DEADLINE_MS * 1000LL;
     esp_http_client_handle_t client = esp_http_client_init(&config);
-    int status = client ? open_url(client) : -1;
+    int status = client ? open_url(client, deadline_us) : -1;
     int64_t size = status == 200 ? esp_http_client_get_content_length(client) : 0;
     const char *code = status == 404 ? "not_found" : "fetch_failed";
     if (exact && status == 200 && size != (int64_t)exact) {

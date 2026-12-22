@@ -20,7 +20,7 @@ static const char LIST[] = "{\"version\":1,\"apps\":[{\"id\":\"timer\",\"name\":
 
 struct fake_client { int sent, redirects; };
 static struct fake_client s_client;
-static struct { int status, redirects; int64_t length; int body, stall_ms; const char *text; } s_reply;
+static struct { int status, redirects; int64_t length; int body, stall_ms, hop_ms; const char *text; } s_reply;
 static char s_url[256];
 static int s_open_clients;
 static bool s_wifi = true, s_custom, s_tls;
@@ -35,7 +35,7 @@ esp_http_client_handle_t esp_http_client_init(const esp_http_client_config_t *c)
     s_open_clients++;
     return &s_client;
 }
-esp_err_t esp_http_client_open(esp_http_client_handle_t c, int len) { (void)c; assert(!len); return s_reply.status ? ESP_OK : -1; }
+esp_err_t esp_http_client_open(esp_http_client_handle_t c, int len) { (void)c; assert(!len); s_now += s_reply.hop_ms * 1000LL; return s_reply.status ? ESP_OK : -1; }
 int64_t esp_http_client_fetch_headers(esp_http_client_handle_t c) { (void)c; return 0; }
 int esp_http_client_get_status_code(esp_http_client_handle_t c) { return c->redirects < s_reply.redirects ? 302 : s_reply.status; }
 int64_t esp_http_client_get_content_length(esp_http_client_handle_t c) { (void)c; return s_reply.length; }
@@ -134,6 +134,10 @@ int main(void)
     s_reply.body = 40;
     assert(load() == MUSE_APPS_ONLINE_FAILED);
     serve_list();
+    s_reply.redirects = 5;
+    s_reply.hop_ms = 9000;   /* past it before the last redirect */
+    assert(load() == MUSE_APPS_ONLINE_FAILED && s_client.redirects < 5);
+    serve_list();
     s_wifi = false;
     assert(load() == MUSE_APPS_ONLINE_NO_WIFI);
     s_wifi = true;
@@ -176,7 +180,7 @@ int main(void)
     muse_apps_online_close();
     assert(!muse_apps_online_list(&n) && !n);
     serve_list();
-    muse_apps_online_open();
+    assert(!muse_apps_online_open());
     muse_apps_online_close();
     assert(muse_apps_online_busy());
     task_turn();
@@ -186,8 +190,8 @@ int main(void)
     assert(load() == MUSE_APPS_ONLINE_OK);
     muse_apps_online_install(muse_apps_online_list(&n));
     muse_apps_online_close();
-    muse_apps_online_open();
-    assert(muse_apps_online_busy() && !s_list_asked);
+    assert(muse_apps_online_open() && muse_apps_online_busy() && !s_list_asked);
+    assert(muse_apps_online_list(&n) && n == 1);
     serve(200, 2000, 2000, NULL);
     task_turn();
     assert(muse_apps_online_list(&n) && n == 1);

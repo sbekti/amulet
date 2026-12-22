@@ -267,11 +267,14 @@ void muse_apps_list_swipes(struct _lv_obj_t *list);
 /* It takes the launcher's place on the view's root, and gives it back when swiped away. */
 void muse_apps_online_ui_show(struct _lv_obj_t *root);
 bool muse_apps_online_ui_shown(void);
-void muse_apps_online_ui_event(int type, int a);
+void muse_apps_online_ui_event(int type, int a, int b);
+void muse_apps_online_ui_open_failed(void);
 void muse_apps_online_ui_frame(void);
 
 /* A line at the bottom for a few seconds: "Pomodoro stopped". */
 void muse_apps_launcher_note(const char *text);
+/* The app opened there won't: says why. */
+void muse_apps_launcher_open_failed(const char *text);
 
 /* ---- Muse's VM, over Link's session (muse_apps_vm.c) ---- */
 

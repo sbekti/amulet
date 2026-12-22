@@ -297,7 +297,9 @@ void muse_apps_catalog_open(const char *dir) {
         if (read_entry(item, &e) && find(e.id) < 0 && s_count < MUSE_APPS_MAX && module_there(e.sha256, e.bytes)) {
             s_apps[s_count++].e = e;
         } else {
-            ESP_LOGW(TAG, "dropped %s from the installed apps: its module is missing", e.id[0] ? e.id : "an entry");
+            const char *id = cJSON_GetStringValue(cJSON_GetObjectItem(item, "id"));
+            ESP_LOGW(TAG, "dropped %s from the installed apps: its entry is damaged or its module is missing",
+                     id ? id : "an entry");
             dropped = true;
         }
     }
@@ -520,6 +522,12 @@ cJSON *muse_apps_catalog_json(void) {
 }
 
 #if CONFIG_MUSE_APPS_ONLINE
+// Whether read_entry() knew the look an item names: an install refuses one this firmware doesn't have.
+static bool look_known(const cJSON *item, const char *key, const char *known) {
+    const char *name = cJSON_GetStringValue(cJSON_GetObjectItem(item, key));
+    return !name || !*name || *known;
+}
+
 muse_apps_online_t *muse_apps_catalog_parse_online(const char *json, int *count) {
     *count = 0;
     cJSON *root = cJSON_Parse(json);
@@ -540,7 +548,8 @@ muse_apps_online_t *muse_apps_catalog_parse_online(const char *json, int *count)
         while (strcmp(list[same].app.id, o->app.id)) same++;
         if (same < *count) continue;
         set_name(o->description, description, sizeof(o->description));
-        o->supported = major == MUSE_APPS_API_MAJOR && minor <= MUSE_APPS_API_MINOR;
+        o->supported = major == MUSE_APPS_API_MAJOR && minor <= MUSE_APPS_API_MINOR &&
+                       look_known(item, "icon", o->app.icon) && look_known(item, "color", o->app.color);
         (*count)++;
     }
     cJSON_Delete(root);

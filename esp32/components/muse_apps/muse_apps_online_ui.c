@@ -13,6 +13,7 @@
 #include <string.h>
 
 #include "lvgl.h"
+#include "muse_app_view.h"
 #include "muse_apps_online.h"
 #include "muse_apps_priv.h"
 #include "muse_charm_ui.h"
@@ -38,6 +39,7 @@ static int s_scroll;          /* the list's, for coming back to it */
 static bool s_busy;           /* as the page shows it */
 static int s_installing;      /* the app being installed, or just tried, in the list; NO_APP: the list loads */
 static bool s_updating;       /* that install replaces an app */
+static bool s_open_failed;    /* this page's app */
 static unsigned s_revision;   /* of the installed apps, as the page shows them */
 
 static void on_tap(lv_event_t *e)
@@ -156,6 +158,9 @@ _Static_assert(MUSE_APPS_MAX == 24, "app_status() says how many apps fit");
 /* How the last try went, or what the app needs; NULL when its size says enough. */
 static const char *app_status(const muse_apps_online_t *o, bool installed, bool update)
 {
+    if (s_open_failed) {
+        return installed ? "Couldn't open it. Try again." : "It was damaged. Install it again.";
+    }
     if (s_app == s_installing) {
         switch (muse_apps_online_result()) {
         case MUSE_APPS_ONLINE_OK:
@@ -209,12 +214,11 @@ static void build_app(lv_obj_t *list, const muse_apps_online_t *o)
     }
     if (installed) {
         const char *open = "Open", *icon = MUSE_CHARM_ICON_PLAY_ARROW;
-        if (update) {
-            action(list, icon, open, MUSE_CHARM_ON_SURFACE, OPEN);
-        } else {
-            main_action(list, icon, open, OPEN);
-        }
-        action(list, MUSE_CHARM_ICON_DELETE, "Remove", MUSE_CHARM_ERROR, REMOVE);
+        lv_obj_t *b = update ? action(list, icon, open, MUSE_CHARM_ON_SURFACE, OPEN)
+                             : main_action(list, icon, open, OPEN);
+        muse_charm_button_enable(b, !s_busy);   /* they'd wait for the download */
+        b = action(list, MUSE_CHARM_ICON_DELETE, "Remove", MUSE_CHARM_ERROR, REMOVE);
+        muse_charm_button_enable(b, !s_busy);
     }
 }
 
@@ -270,8 +274,9 @@ void muse_apps_online_ui_show(lv_obj_t *root)
     s_screen = muse_apps_screen(root);
     lv_obj_add_event_cb(s_screen, on_deleted, LV_EVENT_DELETE, NULL);
     s_scroll = 0;
-    s_installing = NO_APP;
-    muse_apps_online_open();
+    if (!muse_apps_online_open()) {
+        s_installing = NO_APP;
+    }
     go(PAGE_LIST, LV_DIR_RIGHT);
 }
 
@@ -292,7 +297,7 @@ static void back(void)
         lv_obj_delete(s_screen);
         muse_apps_launcher_show(true);
     } else {
-        go(PAGE_LIST, LV_DIR_LEFT);
+        go(s_page == PAGE_ASK ? PAGE_APP : PAGE_LIST, LV_DIR_LEFT);
     }
 }
 
@@ -307,8 +312,9 @@ static void tapped(int what)
         if (s_page == PAGE_LIST && what < count) {
             s_scroll = scrolled();
             s_app = what;
-            if (!s_busy) {
-                s_installing = NO_APP;   /* how the last one went is old news */
+            s_open_failed = false;
+            if (!s_busy && what != s_installing) {
+                s_installing = NO_APP;   /* how another one went is old news */
             }
             go(PAGE_APP, LV_DIR_RIGHT);
         }
@@ -326,6 +332,7 @@ static void tapped(int what)
         switch (what) {
         case INSTALL:
             if (!s_busy) {
+                s_open_failed = false;
                 s_updating = muse_apps_store_find(o->app.id, &mine);
                 s_installing = s_app;
                 muse_apps_online_install(o);
@@ -333,7 +340,9 @@ static void tapped(int what)
             }
             break;
         case OPEN:
-            muse_apps_store_open(&s_origin, o->app.id);
+            if (!muse_apps_store_open(&s_origin, o->app.id)) {
+                muse_apps_online_ui_open_failed();
+            }
             break;
         case REMOVE:
             go(PAGE_ASK, LV_DIR_RIGHT);
@@ -342,11 +351,20 @@ static void tapped(int what)
     }
 }
 
-void muse_apps_online_ui_event(int type, int a)
+void muse_apps_online_ui_open_failed(void)
+{
+    if (s_page == PAGE_APP) {
+        s_open_failed = true;
+        build(LV_DIR_NONE);
+    }
+}
+
+void muse_apps_online_ui_event(int type, int a, int b)
 {
     if (type == MUSE_APPS_EV_ONLINE) {
         tapped(a);
-    } else if (type == MUSE_APPS_EV_BACK) {
+    } else if (type == MUSE_APPS_EV_BACK ||
+               (type == MUSE_APP_EV_BUTTON && a == MUSE_APP_BUTTON_SECONDARY && b == MUSE_APP_BTN_DOWN)) {
         back();
     } else if (type == MUSE_APPS_EV_ANSWER && s_page == PAGE_ASK) {
         int count;
@@ -362,13 +380,9 @@ void muse_apps_online_ui_event(int type, int a)
 
 void muse_apps_online_ui_frame(void)
 {
-    int count;
     bool busy = muse_apps_online_busy();
     if (busy) {
         muse_state_poke();   /* stays lit and open until it's done */
-    } else if (s_busy && !muse_apps_online_list(&count) && muse_apps_online_result() == MUSE_APPS_ONLINE_OK) {
-        load();   /* the store was closed and opened while another request ran, and its list is gone */
-        return;
     }
     if (s_page != PAGE_ASK && (busy != s_busy || s_revision != muse_apps_store_revision())) {
         build(LV_DIR_NONE);

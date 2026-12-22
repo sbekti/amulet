@@ -119,6 +119,10 @@ static void online_list(void) {
         CHECK(!list[1].supported && !list[2].supported);   /* newer, and another major version */
     }
     free(list);
+    list = muse_apps_catalog_parse_online("{\"version\":1,\"apps\":[{\"id\":\"a\",\"name\":\"A\",\"description\":\"\","
+                                          "\"icon\":\"rocket\",\"api\":\"1.0\",\"bytes\":9,\"sha256\":\"" SHA "\"}]}", &n);
+    CHECK(list && !list[0].supported);   /* an icon from a later firmware: the installer would refuse it */
+    free(list);
     static const char *const refused[] = {
         "", "[]", "{}", "{\"version\":1}", "{\"version\":1,\"apps\":{}}", "{\"version\":1,\"apps\":[7]}", LIST(""),
         "{\"version\":2,\"apps\":[" APP("timer", "1.0", "9", SHA) "]}", LIST(APP("Timer!", "1.0", "9", SHA)),

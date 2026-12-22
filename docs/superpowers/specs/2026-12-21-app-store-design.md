@@ -90,8 +90,8 @@ targets come from those parts.
                                               (  🗑  Remove       )
 ```
 
-An installed app also has Open and Remove under its main button. One app downloads at a time: meanwhile the others'
-Install and Update are disabled.
+An installed app also has Open and Remove under its main button. One request runs at a time: during a download, every
+other button that would wait for it is disabled.
 
 | Situation | Text | Button and icon |
 |---|---|---|
@@ -108,13 +108,15 @@ Install and Update are disabled.
 | List out of date | This app was just updated. | Refresh, `refresh` |
 | No room | Not enough room. Remove an app first. | Install or Update, `download` |
 | 24 apps installed | You have 24 apps. Remove one first. | Install, `download` |
-| Needs newer firmware | Update your charm to use this app. | Update Charm, `settings`: opens Settings > System |
+| Won't open | Couldn't open it. Try again. | Open, `play_arrow` |
+| Removed because its file was damaged | It was damaged. Install it again. | Install, `download` |
+| Needs newer firmware, for its API, icon or colour | Update your charm to use this app. | Update Charm, `settings`: opens Settings > System |
 
 - The App Store row uses Material's `storefront` (new). Apps keep the glyph and colour they have in the Apps menu.
 - Remove uses the Apps menu's "Remove App?" question. Holding a row in that menu still works.
-- Swipe back goes from details to list to Apps, and the list keeps its scroll position.
+- Swipe back, or the second button, goes from details to list to Apps. The list keeps its scroll position.
 - Swipe home and the 30 s idle close work as in the Apps menu, except that a running download keeps the screen open.
-  Leaving doesn't cancel an install.
+  Leaving doesn't cancel an install: open the App Store again and it's still shown, and so is how it went.
 - One screen exists at a time: its widgets are freed before the next is built.
 - An app Muse made with the same id as a store app is replaced only when the person taps Update.
 
@@ -124,13 +126,13 @@ Measured by building all four profiles before and after:
 
 | | Release | Bench | Release + Tailscale | Bench + Tailscale |
 |---|---:|---:|---:|---:|
-| Code | +4,364 B | +4,192 B | +4,284 B | +4,352 B |
-| Constants and icons | +1,984 B | +1,968 B | +1,984 B | +1,984 B |
+| Code | +4,724 B | +4,548 B | +4,632 B | +4,696 B |
+| Constants and icons | +2,064 B | +2,064 B | +2,064 B | +2,064 B |
 | Signed image, padded to 64 KB | 0 | 0 | 0 | 0 |
 | PSRAM reserved for code, in 64 KB pages | 0 | 0 | 0 | 0 |
 | Static PSRAM | -4,520 B | -4,520 B | -4,520 B | -4,520 B |
-| Static internal RAM | +64 B | +64 B | +64 B | +48 B |
-| Code that still fits the current pages | 13.2 KB | 28.9 KB | 44.1 KB | 59.4 KB |
+| Static internal RAM | +64 B | +80 B | +80 B | +48 B |
+| Code that still fits the current pages | 12.8 KB | 28.6 KB | 43.7 KB | 59.1 KB |
 
 Static PSRAM falls because the launcher kept a second copy of the installed apps only to notice changes. A revision number
 from the store replaces it. HTTPS, certificates, JSON and the UI parts were already linked.
@@ -141,7 +143,7 @@ memory settings, over Ethernet rather than Wi-Fi:
 | | Internal RAM, peak | PSRAM, peak | Kept afterwards |
 |---|---:|---:|---:|
 | Loading the list from GitHub | 2.7 KB | 55 KB | the list, about 0.3 KB an app |
-| Installing Pomodoro from a local HTTP server | 2.5 KB | 17 KB | 0 |
+| Installing Pomodoro from a local HTTP server | 2.5 KB | 18 KB | 0 |
 | Downloading 54 KB through GitHub's redirects | 2.7 KB | 116 KB | 0 |
 | 20 rounds of open, remove, install and close | | | 0 |
 
