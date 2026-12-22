@@ -1137,7 +1137,7 @@ static int check_sleep(void)
         return 0;
     }
     bool rested = !held_seen_us || now - held_seen_us > (int64_t)after * 1000000;
-    if (!after || muse_state_asleep() || (mode != MUSE_MODE_IDLE && !turn) || !rested) return 0;
+    if (!after || muse_state_asleep() || mode == MUSE_MODE_BOOT || mode == MUSE_MODE_OFF || !rested) return 0;
     if (muse_state_idle_secs() <= after) {
 #if CONFIG_MUSE_AMBIENT
         if (muse_ambient_look(&in) != MUSE_DIM_NONE) return 0;

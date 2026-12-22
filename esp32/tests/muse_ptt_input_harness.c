@@ -442,6 +442,7 @@ int main(int argc,char **argv) {
         mode=MUSE_MODE_LISTENING; check_sleep(); assert(!asleep);
         own_turn=false; mode=MUSE_MODE_IDLE; clock_us+=121000000;
         check_sleep(); assert(asleep);   /* truly idle: sleeps */
+        asleep=false; mode=MUSE_MODE_ERROR; check_sleep(); assert(asleep);   /* so does an error that stays */
     } else if(scenario==25) {
         /* muse_input_call(): a call asked for of the current epoch goes on the queue, and a sleeping screen (and a
          * resting voice task) wakes for it; with no room, nothing is asked and nothing woken. */
