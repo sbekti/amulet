@@ -1,0 +1,169 @@
+# App Store: design
+
+An App Store on the Waveshare ESP32-S3-Touch-AMOLED-2.16 charm: browse, install and update WebAssembly apps published
+as GitHub release assets. Until now apps reached the charm only over USB (`amulet app SRC.c --install`) or from Muse's
+VM (`app.install`).
+
+## Goals
+
+- Browse, install, update, open and remove apps on the charm, over Wi-Fi, without a phone or computer.
+- Publish apps without a firmware release.
+- Cost almost nothing while the store is closed. Flash and RAM are reserved for Tailscale.
+
+## Non-goals
+
+Third-party catalogs, app signing, permission prompts, accounts, ratings, search, screenshots, categories, automatic
+updates and new Muse commands. There is one publisher, the repository's owner.
+
+## Approaches
+
+| Approach | Trade-off |
+|---|---|
+| **One `apps` prerelease in this repository (chosen)** | Apps stay beside their SDK and update without firmware. The list is replaced in place; git keeps its history. |
+| A separate apps repository | Cleaner release history, but a second repository and an SDK version to keep in sync. |
+| Inside each firmware release | Least to build, but every app change needs a firmware release. |
+
+The shape follows similar devices. [Tactility](https://github.com/TactilityProject/Tactility) browses, installs and
+updates apps on an ESP32. [Bangle.js](https://github.com/espruino/BangleApps) generates `apps.json` from each app's
+metadata. [Flipper Zero](https://github.com/flipperdevices/flipper-application-catalog) builds its catalog from source.
+
+## Publishing
+
+```
+apps/*/  --Publish Apps workflow-->  release "apps": apps.json + <sha256>.wasm
+                                              | HTTPS
+Apps menu > App Store > details > Install --> existing installer --> "apps" partition
+```
+
+The workflow is started by hand on `main`. The release is a prerelease and never the latest: the charm finds firmware
+through `releases/latest`, and a prerelease cannot take that place
+([GitHub's releases API](https://docs.github.com/en/rest/releases/releases)).
+
+```json
+{"version":1,"apps":[{"id":"pomodoro","name":"Pomodoro","description":"Focus for 25 minutes, then take a break.",
+  "icon":"timer","color":"red","api":"1.7","bytes":6223,"sha256":"..."}]}
+```
+
+- Every field comes from the built app. `description`, up to 60 characters, is a key in the app's own `GADGET_MANIFEST`. The
+  firmware and `sdk/build.py` ignore keys they don't know, so the app API doesn't change. Its length keeps an app's main
+  button on its first screen.
+- A file is named by its SHA-256, as on the charm. App files are uploaded first and `apps.json` last, so the list never
+  names a missing file. Old files stay, so a charm holding an older list can still install from it.
+- Apps have no version numbers. An installed app whose SHA-256 differs from the list's has an update.
+- The list holds at most 24 apps, the charm's own limit, in at most 8 KB.
+- GitHub's [immutable releases](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases)
+  must stay off for this repository, because `apps.json` is replaced in place.
+
+Anyone who can publish to the repository can publish apps. The hashes catch damage, not a stolen account. Reconsider
+signing if anyone else contributes apps.
+
+## On the charm
+
+- **Address:** `https://github.com/sbekti/amulet/releases/download/apps`, or the Custom Update Server when it is on, so
+  apps can be tested before they are published. Only that server may use HTTP.
+- **Download:** one bounded GET with `esp_http_client` and the certificate bundle, a 10 s socket timeout and an overall
+  deadline. ESP-IDF 6.0.3 refuses a redirect from HTTPS to HTTP.
+- **Install:** `muse_apps_catalog_install()` as it is, with the list's SHA-256 as `want_sha256`. A failed download or
+  check leaves the installed app and its saved state as they were.
+- **Task:** the store task that already does every install, on its 8 KB PSRAM stack. `image_fetch.c` uses the same size
+  for HTTPS. Opening an app waits while a list or an app downloads; the timeouts bound the wait.
+- **Memory:** an app download allocates the size the list gives and refuses any other. The JSON is freed once parsed. The
+  parsed list is allocated for the apps it has and freed when the store closes. It is never written to flash, so
+  browsing wears nothing.
+- **Validation:** an entry with a bad id, hash or size is skipped.
+- **Gate:** `CONFIG_MUSE_APPS_ONLINE`, for the charm only. Other boards build as before.
+
+## Screens
+
+The screens follow Wear OS Material 3 through the parts in `muse_charm_ui.h`: a list header, full-width tonal buttons
+with a large icon, a label and a secondary label, and one filled button for the main action. Type, colours and touch
+targets come from those parts.
+
+```
+      Apps                  App Store                 Pomodoro
+ ( ● Pomodoro   )     ( ● Pomodoro       )               ●
+ ( ● Clawdmeter )     (   Update available)     Focus for 25 minutes,
+ ( ▣ App Store  )     ( ● Clawdmeter     )       then take a break.
+ ( ⚙ Settings   )     (   Installed      )              6 KB
+                                              (  ↓  Update       )
+                                              (  ▷  Open         )
+                                              (  🗑  Remove       )
+```
+
+An installed app also has Open and Remove under its main button. One app downloads at a time: meanwhile the others'
+Install and Update are disabled.
+
+| Situation | Text | Button and icon |
+|---|---|---|
+| Loading the list | Getting apps... | none |
+| Not installed | the app's description | Install, `download` (new) |
+| Installed | Installed | Open, `play_arrow` |
+| Update available | Update available | Update, `download` |
+| Working | Installing... or Updating... | disabled |
+| Finished | Installed or Updated | Open, `play_arrow` |
+| No Wi-Fi | Connect to Wi-Fi to see apps. | Wi-Fi Settings, `wifi` |
+| Server unreachable | Can't reach the App Store. | Try Again, `refresh` |
+| Download failed | Couldn't download it. | Try Again, `refresh` |
+| Wi-Fi lost before a download | Connect to Wi-Fi to download it. | Wi-Fi Settings, `wifi` |
+| List out of date | This app was just updated. | Refresh, `refresh` |
+| No room | Not enough room. Remove an app first. | Install or Update, `download` |
+| 24 apps installed | You have 24 apps. Remove one first. | Install, `download` |
+| Needs newer firmware | Update your charm to use this app. | Update Charm, `settings`: opens Settings > System |
+
+- The App Store row uses Material's `storefront` (new). Apps keep the glyph and colour they have in the Apps menu.
+- Remove uses the Apps menu's "Remove App?" question. Holding a row in that menu still works.
+- Swipe back goes from details to list to Apps, and the list keeps its scroll position.
+- Swipe home and the 30 s idle close work as in the Apps menu, except that a running download keeps the screen open.
+  Leaving doesn't cancel an install.
+- One screen exists at a time: its widgets are freed before the next is built.
+- An app Muse made with the same id as a store app is replaced only when the person taps Update.
+
+## Cost
+
+Measured by building all four profiles before and after:
+
+| | Release | Bench | Release + Tailscale | Bench + Tailscale |
+|---|---:|---:|---:|---:|
+| Code | +4,364 B | +4,192 B | +4,284 B | +4,352 B |
+| Constants and icons | +1,984 B | +1,968 B | +1,984 B | +1,984 B |
+| Signed image, padded to 64 KB | 0 | 0 | 0 | 0 |
+| PSRAM reserved for code, in 64 KB pages | 0 | 0 | 0 | 0 |
+| Static PSRAM | -4,520 B | -4,520 B | -4,520 B | -4,520 B |
+| Static internal RAM | +64 B | +64 B | +64 B | +48 B |
+| Code that still fits the current pages | 13.2 KB | 28.9 KB | 44.1 KB | 59.4 KB |
+
+Static PSRAM falls because the launcher kept a second copy of the installed apps only to notice changes. A revision number
+from the store replaces it. HTTPS, certificates, JSON and the UI parts were already linked.
+
+Estimates, until measured on a charm:
+
+| | Internal RAM | PSRAM |
+|---|---:|---:|
+| Open, 2 apps | about 0 | about 5 KB |
+| Open, 24 apps | about 0 | about 45 KB |
+| Downloading, for a few seconds | 4 to 8 KB | about 50 KB, mostly TLS, and the app |
+
+## Limits
+
+- Signed image size and reserved code pages stay the same in all four profiles: release and bench, each with and without
+  Tailscale. At most 9 KB of code and 4 KB of constants.
+- No new task, no larger stack, no new library and no static buffers. Raise the stack, by 2 to 4 KB of PSRAM, only if
+  less than 1.5 KB of it stays free during a download.
+- A download starts only if it leaves the 16 KB DMA reserve that Noise needs to send, and passes the memory check
+  `image_fetch.c` makes for HTTPS.
+- Free memory returns to its starting level after 20 rounds of open, install and close.
+
+## Verification
+
+- **Host:** the catalog tool (`tools/amulet/test_apps.py`); the list's parser with valid, malformed, oversized,
+  duplicate and newer-API entries (`test_app_store.py`); downloads, redirects, failures and closing mid-request against a
+  scripted server (`test_app_online.py`). An unchanged app builds to the same SHA-256.
+- **Screens:** the simulator's `amulet_apps flow` works them with a finger, and `amulet test-ui` compares ten of them with
+  reference images.
+- **Size and memory:** `amulet size` for the four profiles. `amulet mem --json` with the store closed, open, downloading
+  and after 20 rounds, with both links up. Repeat with Tailscale running before shipping that profile.
+- **On the charm, from a local server:** list, install, open, update with saved state kept, remove. Then Wi-Fi off, a
+  server that stops mid-download, a wrong hash, and leaving during an install.
+- **On the charm, from GitHub:** an install through the real redirects. `releases/latest/download/amulet-s3-216.bin` still
+  returns the firmware.
+- **Hardware test:** one `store` journey opens the list and an app's details, then goes back. It installs nothing.
