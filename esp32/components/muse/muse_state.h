@@ -50,6 +50,9 @@ typedef struct {
      * boards whose muse_board_t.charged is MUSE_CHARGED_DONE
      * (muse_charged.h). Never derived from the percentage. */
     bool charge_done;
+    /* The AXP2101's other stages (muse_pmu.c), while charging: near the end, at constant voltage; and slowed by the
+     * charger to keep itself cool. */
+    bool charge_ending, charge_hot;
     /* What a fuel gauge adds (the ESP-Mosaico's BQ27220); 0 / false where the
      * board can't measure it. For report_battery_status. */
     bool has_current;

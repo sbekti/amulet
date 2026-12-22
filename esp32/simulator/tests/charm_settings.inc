@@ -17,9 +17,15 @@ size_t muse_sim_strlcat(char *dst, const char *src, size_t size)
     size_t n = strnlen(dst, size);
     return n + muse_sim_strlcpy(dst + n, src, size - n);
 }
+static bool battery_percent = true;
+bool muse_settings_battery_percent(void) { return battery_percent; }
+void muse_settings_set_battery_percent(bool on) { battery_percent = on; }
+bool muse_passcode_trusted(void) { return false; }
 #if !CONFIG_MUSE_CHARM_TAILNET
+lv_obj_t *real_status_bar_create(lv_obj_t *parent, int mid);
 lv_obj_t *muse_status_bar_create(lv_obj_t *parent, int mid)
 {
+    if (power_now.battery_pct >= 0) return real_status_bar_create(parent, mid);
     lv_obj_t *bar = lv_obj_create(parent);
     lv_obj_set_hidden(bar, true);
     (void)mid;
@@ -80,7 +86,6 @@ void muse_clock_set_local(const struct tm *t) { (void)t; abort(); }
 void muse_clock_set_sync_from(muse_clock_sync_t from) { (void)from; abort(); }
 
 #if CONFIG_MUSE_CHARM_TAILNET
-bool muse_passcode_trusted(void) { return false; }
 static muse_tailnet_status_t tailnet = { .status = "Off" };
 void muse_tailnet_status(muse_tailnet_status_t *out) { *out = tailnet; }
 void muse_tailnet_enable(bool enabled) { tailnet.enabled = enabled; }
@@ -134,8 +139,13 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
         if (!strcmp(scenario, "activity-more"))
             lv_obj_scroll_to_view_recursive(lv_obj_get_parent(s_act.app), LV_ANIM_OFF);
     }
-    else if (!strcmp(scenario, "battery")) {
+    else if (!strncmp(scenario, "battery", 7)) {
         power_now = (muse_power_t){.battery_pct=80, .battery_mv=4050, .usb=true, .charging=true};
+        if (!strcmp(scenario, "battery-hot")) power_now.charge_hot = true;
+        else if (!strcmp(scenario, "battery-full"))
+            power_now = (muse_power_t){.battery_pct=100, .battery_mv=4190, .usb=true, .charge_done=true};
+        else if (!strcmp(scenario, "battery-low")) power_now = (muse_power_t){.battery_pct=18, .battery_mv=3610};
+        else assert(!strcmp(scenario, "battery"));
         open_page(&BATTERY);
     } else if (!strcmp(scenario, "charging")) {
         open_page(&CHARGING);

@@ -94,6 +94,9 @@ class MusePmu(unittest.TestCase):
     def test_battery_swap_on_usb_restores_the_default_current(self):
         self.run_case(8)
 
+    def test_charge_stages(self):
+        self.run_case(9)
+
 
 # Fakes for the boards' poll_buttons(): GPIO buttons and the PMU's latched key
 # edges, one queued per poll, and every muse_pmu_set_key_shutdown() call.

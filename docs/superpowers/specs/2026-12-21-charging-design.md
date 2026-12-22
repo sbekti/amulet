@@ -45,10 +45,10 @@ settings on other boards. Background timers have their own design.
 
 ```
 Battery                          Charging
- Charging, up to 200 mA           Battery Protection       (switch)
+ Charging                         Battery Protection       (switch)
  Battery            80%  4.05 V    Stops at about 90% so the battery lasts longer.
  Battery Saver         (switch)   Maximum Current
- Charging              200 mA >    ( ) 100 mA   (o) 200 mA
+ Charging        Up to 200 mA >    ( ) 100 mA   (o) 200 mA
  Battery Percentage    (switch)    ( ) 300 mA   ( ) 400 mA
  Usage Details                >    Don't exceed your battery's capacity: up to 400 mA for 400 mAh.
 ```
@@ -76,7 +76,7 @@ Each choice is its own row. 500, 700 and 900 mA are added once a 900 mAh cell ha
 
 | Charger | Settings | Top bar battery |
 |---|---|---|
-| Trickle, pre-charge or constant current | Charging, up to 200 mA | Green, bolt |
+| Trickle, pre-charge or constant current | Charging | Green, bolt |
 | The same, slowed by the chip's temperature | Charging slowly to stay cool | Green, bolt |
 | Constant voltage | Almost full | Green, bolt |
 | Done | Fully charged | Green |

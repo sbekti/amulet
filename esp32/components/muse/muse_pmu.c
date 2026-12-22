@@ -25,8 +25,9 @@ static const char *TAG = "muse_pmu";
 
 #define AXP2101_ADDR 0x34
 
-#define REG_STATUS1 0x00        /* bit5 VBUS good, bit3 battery present */
+#define REG_STATUS1 0x00        /* bit5 VBUS good, bit3 battery present, bit1 charging slowed to cool the chip */
 #define REG_STATUS2 0x01        /* bits[6:5] 01 = charging; bits[2:0] the charger's state, 100 = charge done */
+#define CHG_STATE_CV 0x3
 #define CHG_STATE_DONE 0x4
 #define REG_COMMON_CFG 0x10     /* bit0 = soft power-off, bit2 = shut down after 16 s of PWR */
 #define REG_PWRON_STATUS 0x20   /* what turned it on: bit0 PWRON key, bit2 VBUS insert (datasheet 6.13.2.17) */
@@ -309,6 +310,8 @@ esp_err_t muse_pmu_read_power(muse_power_t *out)
      * bits[2:0]: 000 trickle, 001 pre-charge, 010 CC, 011 CV, 100 done, 101
      * not charging), never the gauge's percentage. */
     out->charge_done = out->usb && battery && (s2 & 0x7) == CHG_STATE_DONE;
+    out->charge_ending = out->charging && (s2 & 0x7) == CHG_STATE_CV;
+    out->charge_hot = out->charging && (s1 & (1u << 1));
     out->battery_pct = -1;
     out->battery_mv = 0;
     if (battery && rd(REG_BAT_PERCENT, &pct) == ESP_OK && pct <= 100) {

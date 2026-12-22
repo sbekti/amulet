@@ -120,7 +120,10 @@ muse_power_t muse_state_power(void) {
     if (crowded_bar) return (muse_power_t){.battery_pct=100, .charging=true};
     return power_now;
 }
-void muse_battery_read(muse_battery_t *out) { *out = (muse_battery_t){0}; }
+void muse_battery_read(muse_battery_t *out) {
+    bool running = power_now.battery_pct >= 0 && !power_now.usb;
+    *out = (muse_battery_t){.started=running, .running=running, .secs=running ? 7380 : 0};
+}
 bool muse_battery_drain(const muse_battery_t *b, int *rate, int *hours) { (void)b; (void)rate; (void)hours; return false; }
 void muse_wifi_apply(void) { abort(); }
 void muse_wifi_forget(const char *ssid) { (void)ssid; abort(); }

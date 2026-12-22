@@ -147,6 +147,10 @@ int muse_settings_text_size(void);
 /* The UI's size for a person who hasn't chosen one: what the screen showed
  * before the setting existed. Not saved. */
 void muse_settings_set_text_size_default(int size);
+#if CONFIG_MUSE_CHARM_UI
+bool muse_settings_battery_percent(void);   /* the number beside the top bar's battery; on by default */
+void muse_settings_set_battery_percent(bool on);
+#endif
 bool muse_settings_wifi_on(void);
 bool muse_settings_ble_on(void);
 /* StopWatch: false selects realtime PTT; true selects voice notes only. */

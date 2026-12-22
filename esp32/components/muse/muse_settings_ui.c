@@ -4196,6 +4196,21 @@ static void build_usage(lv_obj_t *tile)
 static const page_t USAGE = { &s_usage, build_usage, &BATTERY };
 
 #if CONFIG_MUSE_CHARM_UI
+/* On USB with a battery. */
+static const char *charge_status(const muse_power_t *p)
+{
+    return p->charge_done     ? "Fully charged"
+           : !p->charging     ? "Not charging"
+           : p->charge_hot    ? "Charging slowly to stay cool"
+           : p->charge_ending ? "Almost full"
+                              : "Charging";
+}
+
+static void on_battery_percent_sw(lv_event_t *e)
+{
+    muse_settings_set_battery_percent(lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED));
+}
+
 static void tick_charging(void)
 {
     int ma = muse_board->charge_ma();
@@ -4238,6 +4253,7 @@ static void build_battery_page(lv_obj_t *tile)
     if (muse_board->set_charge_ma) {
         row(list, NULL, "Charging", &s_charge_value, on_nav, (void *)&CHARGING);
     }
+    switch_row(list, "Battery Percentage", muse_settings_battery_percent(), on_battery_percent_sw);
 #endif
     row(list, NULL, "Usage Details", NULL, on_nav, (void *)&USAGE);
 }
@@ -4275,6 +4291,11 @@ static void tick_battery(void)
     } else {
         snprintf(buf, sizeof(buf), T(b.running ? "On battery for %s" : "Last run: %s on battery"), t);
     }
+#if CONFIG_MUSE_CHARM_UI
+    if (p.usb && p.battery_pct >= 0) {
+        strlcpy(buf, charge_status(&p), sizeof(buf));
+    }
+#endif
     set_text(s_batt_status, buf);
 
     if (p.battery_pct < 0) {

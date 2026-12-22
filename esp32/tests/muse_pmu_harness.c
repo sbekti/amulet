@@ -271,6 +271,33 @@ static void battery_swap_on_usb_restores_the_default(void)
     assert(muse_pmu_read_power(&p) == ESP_OK && muse_pmu_charge_ma() == 200);
 }
 
+/* Each stage of a charge, as REG00 and REG01 report it. */
+static void charge_stages(void)
+{
+    static const struct {
+        uint8_t status1, status2;
+        bool charging, ending, hot, done;
+    } CASES[] = {
+        { 0x28, 0x22, true, false, false, false },    /* constant current */
+        { 0x2A, 0x22, true, false, true, false },     /* slowed to cool down */
+        { 0x28, 0x23, true, true, false, false },     /* constant voltage */
+        { 0x28, 0x04, false, false, false, true },
+        { 0x28, 0x05, false, false, false, false },   /* on USB, not charging */
+        { 0x0A, 0x43, false, false, false, false },   /* on battery: nothing left over from a charge */
+        { 0x22, 0x23, false, false, false, false },   /* no battery */
+    };
+    assert(muse_pmu_init(&s_bus, true) == ESP_OK);
+    for (size_t i = 0; i < sizeof(CASES) / sizeof(CASES[0]); i++) {
+        muse_power_t p;
+        memset(&p, 0xFF, sizeof(p));
+        s_regs[STATUS1] = CASES[i].status1;
+        s_regs[0x01] = CASES[i].status2;
+        assert(muse_pmu_read_power(&p) == ESP_OK);
+        assert(p.charging == CASES[i].charging && p.charge_ending == CASES[i].ending && p.charge_hot == CASES[i].hot &&
+               p.charge_done == CASES[i].done);
+    }
+}
+
 int main(int argc, char **argv)
 {
     assert(argc == 2);
@@ -284,6 +311,7 @@ int main(int argc, char **argv)
     case 6: charger_keeps_a_choice_until_it_resets(); break;
     case 7: charger_defaults_are_retried(); break;
     case 8: battery_swap_on_usb_restores_the_default(); break;
+    case 9: charge_stages(); break;
     default: return 2;
     }
     return 0;

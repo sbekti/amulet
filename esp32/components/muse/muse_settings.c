@@ -93,6 +93,9 @@ static int s_brightness_min = 10;   /* muse_settings_set_brightness_min */
 /* StopWatch samples this at the next press, never during an active call. */
 static atomic_bool s_voice_notes;
 static atomic_bool s_keep_unlocked;   /* Keep Unlocked Near iPhone */
+#if CONFIG_MUSE_CHARM_UI
+static atomic_bool s_battery_percent = true;
+#endif
 #if CONFIG_MUSE_MOTION_GESTURES
 static atomic_bool s_lift_wake, s_face_down_quiet;
 #if CONFIG_MUSE_APP_SPEAKER
@@ -239,6 +242,9 @@ esp_err_t muse_settings_init(void)
     b = MUSE_AVATAR_BUILTIN;
     load_u8("avatar_src_v1", &b);
     atomic_store(&s_avatar_source, b == MUSE_AVATAR_PERSONAL ? b : MUSE_AVATAR_BUILTIN);
+#endif
+#if CONFIG_MUSE_CHARM_UI
+    if (nvs_get_u8(s_nvs, "batt_pct", &b) == ESP_OK) atomic_store(&s_battery_percent, b != 0);
 #endif
     load_u8("volume", &s.volume);
     if (nvs_get_u8(s_nvs, "speaker", &b) == ESP_OK) {
@@ -490,6 +496,14 @@ void muse_settings_set_tap_sound(bool on)
 {
     atomic_store(&s_tap_sound, on);
     save_u8("tap_sound", on);
+}
+#endif
+#if CONFIG_MUSE_CHARM_UI
+bool muse_settings_battery_percent(void) { return atomic_load(&s_battery_percent); }
+void muse_settings_set_battery_percent(bool on)
+{
+    atomic_store(&s_battery_percent, on);
+    save_u8("batt_pct", on);
 }
 #endif
 bool muse_settings_keep_unlocked(void) { return atomic_load(&s_keep_unlocked); }
