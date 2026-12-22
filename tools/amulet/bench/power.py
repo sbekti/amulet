@@ -100,7 +100,7 @@ def check_board(seconds=60):
     if "ready" not in measurement:
         reasons.append("Firmware cannot confirm idle and Tailscale state. Check them on the charm.")
     elif not reasons and measurement["ready"] is not True:
-        reasons.append("Wait for idle with Tailscale off and the charm unlocked")
+        reasons.append("Wait for idle with audio resting, Tailscale off and the charm unlocked")
     return dict(version=status["version"], sha=status["sha"], usb=status["usb"],
                 battery_pct=status["battery_pct"], battery_mv=status["battery_mv"],
                 asleep=status["asleep"], saver=status.get("saver"), wake_in_s=status.get("wake_in_s"),

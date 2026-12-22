@@ -102,6 +102,7 @@ waiting for the clock. The charm refuses runs that overlap a countdown, includin
 of measurement guards. Stopwatches can keep running. The result records Battery Saver at
 arming and is invalid if it differs at either board sample. Compare runs with matching
 Battery Saver state. Older builds report neither field, so check timers and Saver manually.
+Stop playback before arming. Even with the screen off, active audio prevents the charm from resting.
 
 For battery work use a reachable LAN address with Tailscale off. Allow TCP 4556 from the
 paired computer. Use a DHCP reservation if possible. A change of network or DHCP address

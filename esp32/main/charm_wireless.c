@@ -27,6 +27,7 @@
 #include "muse_settings.h"
 #include "muse_state.h"
 #include "muse_ui.h"
+#include "muse_voice.h"
 #include "secure_random.h"
 #include "wifi_mgr.h"
 #if CONFIG_MUSE_CHARM_TAILNET
@@ -170,7 +171,7 @@ static bool idle_on_battery(void)
     if (state.enabled || strcmp(state.status, "Off")) return false;
 #endif
     return muse_state_on_battery_real() && muse_state_asleep() && muse_state_mode(NULL) == MUSE_MODE_IDLE &&
-           !charm_busy() && !charm_trial() && !muse_passcode_locked();
+           muse_voice_resting() && !charm_busy() && !charm_trial() && !muse_passcode_locked();
 }
 
 /* One in-memory result, owned by the socket task. Only a complete ACK arms the timer. */
