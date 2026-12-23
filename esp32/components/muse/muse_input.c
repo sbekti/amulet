@@ -1171,12 +1171,18 @@ int muse_input_idle_timeout_s(void)
 }
 #endif
 
+#if CONFIG_MUSE_CHARM_UI
+#define IDLE_MHZ 80   /* awake with nothing to run: 3 mA less, and drawing still gets the full clock */
+#else
+#define IDLE_MHZ CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ
+#endif
+
 static void set_cpu_low(bool low)
 {
 #if CONFIG_PM_ENABLE
     esp_pm_config_t pm = {
         .max_freq_mhz = CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ,
-        .min_freq_mhz = low ? CONFIG_XTAL_FREQ : CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ,
+        .min_freq_mhz = low ? CONFIG_XTAL_FREQ : IDLE_MHZ,
         .light_sleep_enable = low,
     };
     if (s_cpu_pd) {
