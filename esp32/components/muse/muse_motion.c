@@ -28,6 +28,7 @@ static bool s_requested, s_polled;
 static atomic_bool s_active, s_quiet;
 static atomic_int s_pose;
 static atomic_int s_x, s_y, s_z;
+#define RETRY_MS 5000   /* after a failed read or start: one lost I2C transfer must not end the gestures */
 static uint32_t s_last_poll, s_last_sample;
 #if CONFIG_MUSE_AUTO_ROTATE
 #include "esp_timer.h"
@@ -171,7 +172,7 @@ static void failed(esp_err_t err)
     atomic_store(&s_active, false);
     clear_state();
     (void)muse_board->motion_enable(false);
-    ESP_LOGW("muse_motion", "motion disabled (%s); toggle gestures off/on to retry", esp_err_to_name(err));
+    ESP_LOGW("muse_motion", "motion off (%s); again in %d s", esp_err_to_name(err), RETRY_MS / 1000);
 }
 
 bool muse_motion_tick(uint32_t now)
@@ -196,7 +197,8 @@ bool muse_motion_tick(uint32_t now)
 #if CONFIG_MUSE_AUTO_ROTATE
     wanted = wanted || muse_settings_rotation_auto();
 #endif
-    if (wanted != s_requested) {
+    bool retry = wanted && !muse_motion_active() && (uint32_t)(now - s_last_sample) >= RETRY_MS;
+    if (wanted != s_requested || retry) {
         s_requested = wanted;
         clear_state();
         s_polled = false;
@@ -229,11 +231,11 @@ bool muse_motion_tick(uint32_t now)
     }
 #endif
     if (err == ESP_ERR_NOT_FINISHED && (uint32_t)(now - s_last_sample) < 1000) return false;
+    s_last_sample = now;
     if (err != ESP_OK) {
         failed(err);
         return false;
     }
-    s_last_sample = now;
     if (measuring) {
         sample_level(a);
         return false;

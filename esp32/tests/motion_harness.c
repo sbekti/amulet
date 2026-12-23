@@ -242,6 +242,12 @@ static void runtime_test(void)
     enable_error = ESP_FAIL;
     muse_motion_tick(5400);
     assert(!muse_motion_active() && !muse_motion_quiet());
+    enable_error = read_error = ESP_OK;           /* a lost transfer passes: it starts again by itself */
+    muse_motion_tick(10300);
+    assert(!muse_motion_active());
+    previous = reads;
+    muse_motion_tick(10400);
+    assert(muse_motion_active() && reads == previous + 1);
 }
 
 static void driver_test(void)
