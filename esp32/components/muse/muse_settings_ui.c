@@ -4451,7 +4451,7 @@ static void tick_battery(void)
             muse_charm_button_enable(button, !p.usb);
             lv_obj_set_style_opa(s_saver_sw, p.usb ? LV_OPA_40 : LV_OPA_COVER, 0);
         }
-        set_text(s_saver_note, p.usb ? "Works on battery only." : "Dims the screen, turns it off sooner, then turns off Wi-Fi and Bluetooth.");
+        set_text(s_saver_note, p.usb ? "Works on battery only." : "Turns the screen off sooner, then Wi-Fi and Bluetooth.");
         if (s_charge_value) {
             set_val(s_charge_value, "Up to %d mA", muse_board->charge_ma());
         }
