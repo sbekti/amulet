@@ -317,6 +317,7 @@ static const char *TAG = "muse_input";
 #define POWER_MS 2000          /* refresh battery */
 #define REST_POWER_MS 10000    /* ... while paused */
 #define WIFI_NAP_MS (2 * 60 * 1000)   /* low power this long: Wi-Fi off until it ends */
+#define SAVER_NAP_MS 10000     /* ... with Battery Saver */
 #define DOUBLE_TICKS 35        /* 350 ms: a second aux press within this toggles phone setup */
 
 #define GOODBYE_MS 1500        /* let the goodbye animation play */
@@ -1305,8 +1306,12 @@ static bool update_wifi_nap(TickType_t now, bool paused)
         s_nap_now = false;
         muse_state_set_as_if_battery(false);
     }
+    uint32_t after = WIFI_NAP_MS;
+#if CONFIG_MUSE_CHARM_UI
+    if (muse_battery_saver()) after = SAVER_NAP_MS;
+#endif
     bool nap = paused && !muse_voice_notes_waiting()
-               && (s_nap_now || (s_cpu_low && now - low_since >= pdMS_TO_TICKS(WIFI_NAP_MS)));
+               && (s_nap_now || (s_cpu_low && now - low_since >= pdMS_TO_TICKS(after)));
 #if CONFIG_MUSE_CHARM_WIRELESS_BENCH
     if (paused && !muse_voice_notes_waiting()) nap = muse_wireless_nap(nap);
 #endif
