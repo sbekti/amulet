@@ -48,6 +48,7 @@ static const char *TAG = "muse_audio";
 static esp_codec_dev_handle_t s_spk;
 static esp_codec_dev_handle_t s_mic;
 static bool s_open;
+static volatile bool s_switching;   /* opening or closing, the amp's settling included: reads and writes wait for the lock */
 static int s_rate = MUSE_AUDIO_RATE;   /* the codecs' now */
 /* The codecs should be open (initialized, not resting) but aren't: their DMA
  * buffers didn't fit (open_codecs). Reads and writes try again, at most once
@@ -331,6 +332,7 @@ esp_err_t muse_audio_init(int volume, int mic_gain_db)
  * speaker if the mic fails, and the amp is still off). Call with the lock. */
 static void open_locked(void)
 {
+    s_switching = true;
     codec_power(true);
     if (open_codecs() == ESP_OK) {
         apply_volume(muse_settings_volume());
@@ -341,11 +343,13 @@ static void open_locked(void)
     } else {
         codec_power(false);
     }
+    s_switching = false;
 }
 
 /* The other way round: the amp first, so it never passes on their power-down. Call with the lock. */
 static void close_locked(void)
 {
+    s_switching = true;
     if (muse_board->audio_power) {
         muse_board->audio_power(false);
     }
@@ -360,6 +364,7 @@ static void close_locked(void)
     esp_log_level_set("i2s_common", lvl);
     s_open = false;
     codec_power(false);
+    s_switching = false;
 }
 
 void muse_audio_power(bool on)
@@ -392,6 +397,15 @@ void muse_audio_power(bool on)
     unlock();
 }
 
+void muse_audio_close_until_used(void)
+{
+    LOCK();
+    if (s_open && !muse_board->mic_init) {
+        close_locked();
+    }
+    unlock();
+}
+
 /*
  * Reads and writes: the codecs are open at hz, or open now. While they should be
  * open but their DMA buffers don't fit (open_codecs), they try again at most
@@ -399,7 +413,7 @@ void muse_audio_power(bool on)
  */
 static bool ensure_open(int hz)
 {
-    if ((s_open && s_rate == hz) || muse_board->mic_init) {
+    if ((s_open && !s_switching && s_rate == hz) || muse_board->mic_init) {
         return true;
     }
     if (!s_want_open || (!s_open && esp_timer_get_time() < s_retry_us)) {

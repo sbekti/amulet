@@ -36,6 +36,8 @@ esp_err_t muse_audio_init(int volume, int mic_gain_db);
 /* Off closes the codecs: ADC, DAC, speaker amp and I2S stop. On reopens them
  * with the saved volume and mic gain. Reads and writes need it on. */
 void muse_audio_power(bool on);
+/* Closes them too, but the next read or write opens them again, in about 0.2 s. */
+void muse_audio_close_until_used(void);
 /* Which muse_audio function holds its lock now, or NULL: a stuck-task report. */
 const char *muse_audio_lock_holder(void);
 

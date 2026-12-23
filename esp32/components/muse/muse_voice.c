@@ -1489,8 +1489,7 @@ static const char *not_ready_reason(void)
 
 static volatile bool s_resting;
 #if CONFIG_MUSE_CHARM_UI
-static bool s_codecs_saved;   /* off with the screen on (save_codecs) */
-static int64_t s_codecs_used_us;
+static int s_codecs_idle;   /* idle chunks since the codecs were last used (save_codecs) */
 #endif
 
 /*
@@ -1506,8 +1505,7 @@ static void set_resting(bool rest)
     }
     s_resting = rest;
 #if CONFIG_MUSE_CHARM_UI
-    s_codecs_saved = false;   /* on or off with the rest, below */
-    s_codecs_used_us = esp_timer_get_time();
+    s_codecs_idle = 0;
 #endif
     AT(rest ? "codecs off (rest)" : "codecs on (awake)");
     muse_audio_power(!rest);
@@ -2932,29 +2930,33 @@ static void claim_turn(void)
 #endif
 
 #if CONFIG_MUSE_CHARM_UI
-#define SAVER_CODECS_MS 3000   /* Battery Saver: idle this long with the screen on, the codecs go off */
+#define SAVER_CODECS_CHUNKS 150   /* Battery Saver: idle for 3 s with the screen on, the codecs go off */
 
 /* Before the mic or the speaker is used: on again if Battery Saver had them off, in about 0.2 s. A press is read as
  * held only after HOLD_MS, so its recording loses no more than one that wakes the screen. */
 static void use_codecs(void)
 {
-    s_codecs_used_us = esp_timer_get_time();
-    if (s_codecs_saved) {
-        s_codecs_saved = false;
+    bool closed = s_codecs_idle == SAVER_CODECS_CHUNKS;
+    s_codecs_idle = 0;
+    if (closed) {
         muse_audio_power(true);
     }
 }
 
-/* Idle with the screen on, the codecs draw 53 mA. True while Battery Saver keeps them off. */
+/* Once per idle chunk, so a turn's own length never counts. Idle with the screen on, the codecs draw 53 mA. True while
+ * Battery Saver keeps them off. */
 static bool save_codecs(void)
 {
     if (!muse_battery_saver() || client_playing() || s_monitor || muse_wakeword_enabled()) {
         use_codecs();
-    } else if (!s_codecs_saved && esp_timer_get_time() - s_codecs_used_us > SAVER_CODECS_MS * 1000LL) {
-        s_codecs_saved = true;
-        muse_audio_power(false);
+        return false;
     }
-    return s_codecs_saved;
+    if (s_codecs_idle < SAVER_CODECS_CHUNKS) {
+        s_codecs_idle++;
+        return false;
+    }
+    muse_audio_close_until_used();   /* each time: a sound shorter than a chunk opens them unseen */
+    return true;
 }
 #else
 static void use_codecs(void) {}
@@ -3164,7 +3166,7 @@ static void voice_task(void *arg)
                 s_settle = SETTLE_CHUNKS;   /* the music on the speaker isn't pre-roll */
             } else if (save_codecs()) {
                 voice_fed();
-                vTaskDelay(pdMS_TO_TICKS(20));
+                (void)xQueuePeek(s_queue, &next, pdMS_TO_TICKS(20));   /* a press ends the wait */
             } else {
                 idle_capture(false);
             }

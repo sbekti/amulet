@@ -389,6 +389,7 @@ static float s_mic_scale;
 static esp_codec_dev_handle_t s_spk;
 static esp_codec_dev_handle_t s_mic;
 static bool s_open;
+static volatile bool s_switching;
 static int s_rate = MUSE_AUDIO_RATE;
 static bool s_want_open;
 static bool s_short;

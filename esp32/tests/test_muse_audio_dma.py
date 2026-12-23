@@ -198,6 +198,17 @@ int main(void)
     muse_audio_power(true);
     assert(s_spk_open && s_mic_open && s_opens == 6);
     printf("rest and wake\n");
+    /* Closed until used: the next write opens them again. Not while resting. */
+    muse_audio_close_until_used();
+    assert(!s_spk_open && !s_mic_open);
+    s_now += 1000 * 1000;
+    assert(muse_audio_write(pcm, MUSE_AUDIO_CHUNK) == ESP_OK && s_spk_open && s_mic_open);
+    muse_audio_close_until_used();
+    muse_audio_power(false);
+    s_now += 1000 * 1000;
+    assert(muse_audio_write(pcm, MUSE_AUDIO_CHUNK) == ESP_ERR_INVALID_STATE && !s_spk_open);
+    muse_audio_power(true);
+    printf("closed until used\n");
 
     /* Awake but closed (an open that failed), and another task holds the
      * lock for good: a read gives up after 5 s and fails; nothing hangs. */
@@ -265,8 +276,19 @@ int main(void)
 # A board whose amp the codec driver doesn't switch (muse_board_t.audio_power): on only over open, set-up codecs,
 # at boot as at every wake, so it never passes their power-up (the Waveshare 2.16's start-up pop).
 AMP = HARNESS[:HARNESS.index("static const muse_board_t s_board")] + r"""
-static bool s_amp_on;
-static void audio_power(bool on) { assert(!on || (s_spk_open && s_mic_open)); s_amp_on = on; }
+static bool s_amp_on, s_checked;
+/* A write that comes while the amp settles or the codecs close waits for the lock (given up here), so none of it is lost. */
+static void audio_power(bool on)
+{
+    int16_t pcm[MUSE_AUDIO_CHUNK] = { 0 };
+    assert(!on || (s_spk_open && s_mic_open));
+    if (s_checked) {
+        s_lock_held = 1;
+        assert(muse_audio_write(pcm, MUSE_AUDIO_CHUNK) == ESP_ERR_INVALID_STATE);
+        s_lock_held = 0;
+    }
+    s_amp_on = on;
+}
 static const muse_board_t s_board = { .audio_init = audio_init, .codec_power = codec_power,
                                       .audio_power = audio_power, .mic_slot = 0 };
 const muse_board_t *muse_board = &s_board;
@@ -275,6 +297,7 @@ int main(void)
 {
     assert(muse_audio_init(50, 24) == ESP_OK);
     assert(s_opens == 2 && s_amp_on);
+    s_checked = true;
     muse_audio_power(false);
     assert(!s_amp_on);
     muse_audio_power(true);
@@ -315,7 +338,7 @@ class AudioDmaGuardTest(unittest.TestCase):
                      "freertos/FreeRTOS.h", "freertos/semphr.h", "freertos/task.h", "driver/gpio.h", "lvgl.h"):
             files[name] = '#include "fakes.h"\n'
         out = compile_and_run(self, files, [MUSE / "muse_audio.c", MUSE / "muse_audio_dma.c", MUSE / "muse_spk_dsp.c"],
-                              ["deferred, then opened by a read", "rest and wake: the kept buffers", "rest and wake",
+                              ["deferred, then opened by a read", "rest and wake: the kept buffers", "rest and wake", "closed until used",
                                "held lock: the read gave up"])
         # Said once per spell, and its end too: only at start, before the channels held buffers of this size.
         self.assertEqual(out.count("audio unavailable"), 1)
