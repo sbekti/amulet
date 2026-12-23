@@ -55,10 +55,10 @@ bool muse_settings_battery_percent(void) { return battery_percent; }
 void muse_settings_set_battery_percent(bool on) { battery_percent = on; }
 bool muse_passcode_trusted(void) { return false; }
 static bool on_tailnet;   /* a Tailscale scene, whose mark is in the bar */
-lv_obj_t *real_status_bar_create(lv_obj_t *parent, int mid);
-lv_obj_t *muse_status_bar_create(lv_obj_t *parent, int mid)
+lv_obj_t *real_status_bar_create(lv_obj_t *parent, int mid, int clock_w, bool muted);
+lv_obj_t *muse_status_bar_create(lv_obj_t *parent, int mid, int clock_w, bool muted)
 {
-    if (power_now.battery_pct >= 0 || on_tailnet) return real_status_bar_create(parent, mid);
+    if (power_now.battery_pct >= 0 || on_tailnet) return real_status_bar_create(parent, mid, clock_w, muted);
     lv_obj_t *bar = lv_obj_create(parent);
     lv_obj_set_hidden(bar, true);
     (void)mid;

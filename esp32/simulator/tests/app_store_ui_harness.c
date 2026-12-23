@@ -61,11 +61,11 @@ size_t muse_sim_strlcpy(char *dst, const char *src, size_t cap)
 
 bool muse_clock_local(struct tm *out) { *out = (struct tm){ .tm_hour = 9, .tm_min = 41 }; return true; }
 bool muse_clock_24h(void) { return true; }
-lv_obj_t *muse_status_bar_create(lv_obj_t *parent, int mid)
+lv_obj_t *muse_status_bar_create(lv_obj_t *parent, int mid, int clock_w, bool muted)
 {
     lv_obj_t *bar = lv_obj_create(parent);
     lv_obj_set_hidden(bar, true);
-    (void)mid;
+    (void)mid; (void)clock_w; (void)muted;
     return bar;
 }
 

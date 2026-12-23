@@ -86,12 +86,15 @@ Each choice is its own row. 500, 700 and 900 mA are added once a 900 mAh cell ha
 | Done, with Battery Protection | Charged to about 90% | Green |
 | On USB, not charging | Not charging | White |
 | On battery | As before | White, red at 20% or less |
-| On battery, Battery Saver on | As before | Yellow, plus |
+| On battery, Battery Saver on | As before | Yellow |
 | No battery | As before | A plug instead |
 
-The top bar keeps its drawn battery, because it fills to the exact level. The colours follow
+The top bar keeps its drawn battery, because it fills to the exact level. As on
+[iOS](https://www.macrumors.com/2022/09/20/apple-ios-16-1-beta-2-battery-charge-level/), the percentage is inside it, with
+the bolt. It has one width in every state: "100" and the bolt fit. The colours follow
 [Android 16](https://www.androidauthority.com/android-16-new-battery-icon-3534047). Battery Percentage is on by default
-and saved in NVS. The number still hides when the top bar is crowded, to keep the clock clear.
+and saved in NVS. From the right: the battery, Wi-Fi, Bluetooth, Tailscale, Muse unreachable, the speaker muted (not on
+Home, whose Speaker button shows it). Icons that don't fit beside the clock go on in a second row right under the first.
 
 ## Battery Protection
 

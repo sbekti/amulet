@@ -50,7 +50,7 @@ static void read_finger(lv_indev_t *indev, lv_indev_data_t *data)
 size_t muse_sim_strlcpy(char *dst, const char *src, size_t cap) { return (size_t)snprintf(dst, cap, "%s", src); }
 bool muse_clock_local(struct tm *out) { (void)out; return false; }
 bool muse_clock_24h(void) { return true; }
-lv_obj_t *muse_status_bar_create(lv_obj_t *parent, int mid) { (void)mid; return lv_obj_create(parent); }
+lv_obj_t *muse_status_bar_create(lv_obj_t *parent, int mid, int clock_w, bool muted) { (void)mid; (void)clock_w; (void)muted; return lv_obj_create(parent); }
 void muse_app_view_lock(void) {}
 void muse_app_view_unlock(void) {}
 lv_obj_t *muse_app_view_root(void) { return s_root; }

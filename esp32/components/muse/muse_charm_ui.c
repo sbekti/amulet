@@ -106,6 +106,13 @@ const lv_font_t *muse_charm_status_font(void)
     return &muse_font_charm_icons_status_480;
 }
 
+LV_FONT_DECLARE(muse_font_charm_battery_480)
+
+const lv_font_t *muse_charm_battery_font(void)
+{
+    return &muse_font_charm_battery_480;
+}
+
 #if CONFIG_MUSE_CHARM_TAILNET
 static void tailnet_icon(lv_event_t *e)
 {
@@ -334,7 +341,9 @@ void muse_charm_top_bar(lv_obj_t *parent)
     lv_obj_align(time, LV_ALIGN_TOP_LEFT, muse_charm_px(MUSE_CHARM_INSET_SIDE),
                  mid - lv_font_get_line_height(muse_charm_font(MUSE_CHARM_TIME)) / 2);
     lv_obj_add_flag(time, LV_OBJ_FLAG_FLOATING);
-    lv_obj_add_flag(muse_status_bar_create(parent, mid), LV_OBJ_FLAG_FLOATING);
+    lv_point_t room;
+    lv_text_get_size(&room, "00:00", muse_charm_font(MUSE_CHARM_TIME), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    lv_obj_add_flag(muse_status_bar_create(parent, mid, room.x, true), LV_OBJ_FLAG_FLOATING);
 }
 
 static void invalidate_sliding(lv_obj_t *screen)

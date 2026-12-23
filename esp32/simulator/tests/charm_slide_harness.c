@@ -19,8 +19,9 @@ static uint32_t s_now;
 bool muse_clock_local(struct tm *out) { *out = (struct tm){ .tm_hour = 9, .tm_min = 41 }; return true; }
 bool muse_clock_24h(void) { return true; }
 int muse_type_ink_top(const lv_font_t *font, uint32_t letter) { (void)font; (void)letter; return 0; }
-lv_obj_t *muse_status_bar_create(lv_obj_t *parent, int mid)
+lv_obj_t *muse_status_bar_create(lv_obj_t *parent, int mid, int clock_w, bool muted)
 {
+    (void)clock_w; (void)muted;
     lv_obj_t *bar = lv_obj_create(parent);
     lv_obj_align(bar, LV_ALIGN_TOP_RIGHT, 0, mid);
     return bar;

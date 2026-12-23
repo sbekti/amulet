@@ -153,7 +153,7 @@ int muse_settings_text_size(void);
  * before the setting existed. Not saved. */
 void muse_settings_set_text_size_default(int size);
 #if CONFIG_MUSE_CHARM_UI
-bool muse_settings_battery_percent(void);   /* the number beside the top bar's battery; on by default */
+bool muse_settings_battery_percent(void);   /* the number inside the top bar's battery; on by default */
 void muse_settings_set_battery_percent(bool on);
 bool muse_settings_battery_protect(void);   /* Battery Protection (muse_board_t.protect_battery); off by default */
 void muse_settings_set_battery_protect(bool on);

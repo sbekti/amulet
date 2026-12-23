@@ -93,6 +93,10 @@ static lv_obj_t *s_batt, *s_batt_fill, *s_batt_nub;
 static lv_obj_t *s_bolt;   /* the charging bolt while external power is connected */
 #endif
 static lv_obj_t *s_time, *s_line, *s_name;
+#if CONFIG_MUSE_CHARM_UI
+#define AMPM_GAP 4   /* dp after the time */
+static lv_obj_t *s_ampm;
+#endif
 static lv_obj_t *s_hold;
 static lv_obj_t *s_spk, *s_spk_icon;
 #if CONFIG_MUSE_GADGET_BLE_LIVE_CALL
@@ -1032,7 +1036,16 @@ void muse_home_build(lv_obj_t *face, const muse_home_geom_t *g)
     int inset = muse_charm_px(MUSE_CHARM_INSET_TOP), side = muse_charm_px(MUSE_CHARM_INSET_SIDE);
     int lift = g->time_top - inset;
     lv_align_t align = LV_ALIGN_TOP_LEFT;
-    muse_status_bar_create(s_root, muse_charm_top_bar_mid());   /* where every screen has it */
+    s_ampm = lv_label_create(s_root);
+    muse_charm_text(s_ampm, MUSE_CHARM_SECONDARY);
+    lv_obj_set_style_translate_y(s_ampm, 0, 0);   /* on the time's baseline (muse_home_tick) */
+    lv_obj_set_style_text_color(s_ampm, lv_color_hex(COLOR_DIM), 0);
+    lv_label_set_text(s_ampm, "");
+    lv_point_t time, ampm;
+    lv_text_get_size(&time, "00:00", type->time, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    lv_text_get_size(&ampm, "AM", muse_charm_font(MUSE_CHARM_SECONDARY), 1, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    muse_status_bar_create(s_root, muse_charm_top_bar_mid(), time.x + muse_charm_px(AMPM_GAP) + ampm.x,
+                           false);   /* where every screen has it; Speaker shows muted */
 #else
     int lift = 0, side = 0;
     lv_align_t align = LV_ALIGN_TOP_MID;
@@ -1458,7 +1471,17 @@ void muse_home_tick(const muse_home_state_t *st)
             snprintf(buf, sizeof(buf), "%d:%02d", h ? h : 12, tm.tm_min);
         }
     }
+#if CONFIG_MUSE_CHARM_UI
+    const char *ampm = !buf[0] || muse_clock_24h() ? "" : tm.tm_hour < 12 ? "AM" : "PM";
+    if (strcmp(lv_label_get_text(s_time), buf) || strcmp(lv_label_get_text(s_ampm), ampm)) {
+        lv_label_set_text(s_time, buf);
+        lv_label_set_text(s_ampm, ampm);
+        lv_obj_align_to(s_ampm, s_time, LV_ALIGN_OUT_RIGHT_BOTTOM, muse_charm_px(AMPM_GAP),
+                        lv_obj_get_style_text_font(s_ampm, 0)->base_line - lv_obj_get_style_text_font(s_time, 0)->base_line);
+    }
+#else
     set_label(s_time, buf);
+#endif
 
     /* The state line: a fresh caption, else the link's state, else the date.
      * The read stays unconditional, so a reply caption's turn flag is taken

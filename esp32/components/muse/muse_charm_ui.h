@@ -102,6 +102,7 @@ void muse_charm_text(lv_obj_t *label, muse_charm_text_t text);
 const lv_font_t *muse_charm_icon_font(void);
 /* The status bar's icons: 18 dp (wifi, its bars, bluetooth, phonelink_lock, power, bolt, cloud_off, volume_off). */
 const lv_font_t *muse_charm_status_font(void);
+const lv_font_t *muse_charm_battery_font(void);   /* digits and the bolt, inside the top bar's battery */
 #if CONFIG_MUSE_CHARM_TAILNET
 /* Tailscale's mark: nine dots, the logo's T bright among them. */
 lv_obj_t *muse_charm_tailnet_icon(lv_obj_t *parent, int size, uint32_t color);

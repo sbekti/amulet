@@ -585,7 +585,7 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_simulator.py
         target_link_options(muse_draw_buf_test PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
     endif()
     # The charm UI's entrance slide (muse_charm_ui.c) against this LVGL.
-    set(charm_fonts title label secondary body time subtitle picker icons icons_button icons_status)
+    set(charm_fonts title label secondary body time subtitle picker icons icons_button icons_status battery)
     list(TRANSFORM charm_fonts PREPEND "${MUSE_COMPONENT_DIR}/fonts/charm/muse_font_charm_")
     list(TRANSFORM charm_fonts APPEND "_480.c")
     add_executable(muse_charm_slide_test tests/charm_slide_harness.c ${charm_fonts}
