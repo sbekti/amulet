@@ -29,7 +29,7 @@ def test_settings(board):
     until(lambda: page(board) == "face", 3, "Home")
     press(board, "left")
     assert board.screen() == "awake"
-    press(board, "middle")
+    board.ask(">key=power", "key power pressed")   # on battery a dark screen never says it's idle
     until(lambda: board.screen() != "awake", 3, "the screen off")
     board.ask(">key=power", "key power pressed")
     until(lambda: board.screen() == "awake", 3, "the screen on")
