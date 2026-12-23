@@ -46,6 +46,8 @@
 #include "muse_lcd_bands.h"
 #include "muse_mem.h"
 #include "muse_pmu.h"
+#include "muse_settings.h"
+#include "muse_state.h"
 #include "pcf85063.h"
 #include "muse_lvgl_hold.h"
 
@@ -337,17 +339,40 @@ static void panel_sleep(bool sleep)
     vTaskDelay(pdMS_TO_TICKS(120)); /* settle before the next command */
 }
 
+static volatile bool s_tapped;
+
+/* The touch controller's INT, low for a tap with the screen off. Level-triggered, so off until armed again. */
+static void on_tap(void *input_task)
+{
+    gpio_intr_disable(BSP_LCD_TOUCH_INT);
+    s_tapped = true;
+    BaseType_t woken = pdFALSE;
+    vTaskNotifyGiveFromISR(input_task, &woken);
+    portYIELD_FROM_ISR(woken);
+}
+
 /*
  * Screen off: LVGL stops, and the touch controller is put to sleep with the
  * CST9217's deep-sleep command (0xD1 0x05, as on the 1.75C), where it only
- * answers its reset line (GPIO40).
+ * answers its reset line (GPIO40). With Tap to Wake on Battery it goes into
+ * low power instead (0xD1 0x07; its gesture mode, 0x04, costs milliamps), and
+ * its INT, LVGL's while the screen is on, wakes the input task.
  */
 static void display_pause(bool pause)
 {
     if (pause) {
+        bool tap = muse_settings_tap_wake();
         muse_lvgl_hold(MUSE_LVGL_HOLD_SCREEN, true);   /* bounded, shared with video */
-        esp_lcd_panel_io_tx_param(s_tp->io, 0xD1, (uint8_t[]){ 0x05 }, 1);
+        esp_lcd_panel_io_tx_param(s_tp->io, 0xD1, (uint8_t[]){ tap ? 0x07 : 0x05 }, 1);
+        if (tap) {
+            s_tapped = false;
+            gpio_isr_handler_add(BSP_LCD_TOUCH_INT, on_tap, xTaskGetCurrentTaskHandle());
+            gpio_wakeup_enable(BSP_LCD_TOUCH_INT, GPIO_INTR_LOW_LEVEL);
+        }
     } else {
+        gpio_wakeup_disable(BSP_LCD_TOUCH_INT);
+        gpio_set_intr_type(BSP_LCD_TOUCH_INT, GPIO_INTR_NEGEDGE);
+        gpio_isr_handler_add(BSP_LCD_TOUCH_INT, (gpio_isr_t)s_tp->config.interrupt_callback, s_tp);
         gpio_set_level(BSP_LCD_TOUCH_RST, 0);
         vTaskDelay(pdMS_TO_TICKS(10));
         gpio_set_level(BSP_LCD_TOUCH_RST, 1);
@@ -491,6 +516,10 @@ static void wait_buttons(int timeout_ms)
     /* The PMU's IRQ line isn't wired to the ESP32, so PWR can't wake the chip
      * from light sleep; the PMU handles power on/off itself. */
     muse_gpio_buttons_wait((muse_gpio_button_t *const[]){ &s_key, &s_boot }, 2, timeout_ms);
+    if (s_tapped) {
+        s_tapped = false;
+        muse_state_set_asleep(false);
+    }
 }
 
 /* SAFE mode (muse_board_t.safe_display_off): the AMOLED held in reset (it drops its frame and stays dark; no backlight). */

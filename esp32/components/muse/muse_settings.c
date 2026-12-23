@@ -93,6 +93,9 @@ static atomic_bool s_keep_unlocked;   /* Keep Unlocked Near iPhone */
 #if CONFIG_MUSE_CHARM_UI
 static atomic_bool s_battery_percent = true, s_battery_protect;
 #endif
+#if CONFIG_MUSE_BOARD_WAVESHARE_S3_216
+static atomic_bool s_tap_wake = true;
+#endif
 #if CONFIG_MUSE_MOTION_GESTURES
 static atomic_bool s_lift_wake, s_face_down_quiet;
 #if CONFIG_MUSE_APP_SPEAKER
@@ -224,6 +227,9 @@ esp_err_t muse_settings_init(void)
     if (nvs_get_u8(s_nvs, "tap_sound", &b) == ESP_OK) atomic_store(&s_tap_sound, b != 0);
 #endif
     if (nvs_get_u8(s_nvs, "keep_unlock", &b) == ESP_OK) atomic_store(&s_keep_unlocked, b != 0);
+#if CONFIG_MUSE_BOARD_WAVESHARE_S3_216
+    if (nvs_get_u8(s_nvs, "tap_wake", &b) == ESP_OK) atomic_store(&s_tap_wake, b != 0);
+#endif
 #if CONFIG_MUSE_MOTION_GESTURES
     if (nvs_get_u8(s_nvs, "lift_wake", &b) == ESP_OK) atomic_store(&s_lift_wake, b != 0);
     if (nvs_get_u8(s_nvs, "face_quiet", &b) == ESP_OK) atomic_store(&s_face_down_quiet, b != 0);
@@ -575,6 +581,14 @@ void muse_settings_set_face_down_quiet(bool on)
 {
     atomic_store(&s_face_down_quiet, on);
     save_u8("face_quiet", on);
+}
+#endif
+#if CONFIG_MUSE_BOARD_WAVESHARE_S3_216
+bool muse_settings_tap_wake(void) { return atomic_load(&s_tap_wake); }
+void muse_settings_set_tap_wake(bool on)
+{
+    atomic_store(&s_tap_wake, on);
+    save_u8("tap_wake", on);
 }
 #endif
 #if CONFIG_MUSE_AUTO_ROTATE

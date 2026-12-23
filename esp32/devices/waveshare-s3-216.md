@@ -86,7 +86,8 @@ With the charm UI (`CONFIG_MUSE_CHARM_UI`; `components/muse/muse_charm_buttons.c
 - **KEY3 (GPIO18, active low) is the screen's main action.** Held, it talks to Muse: at once on Home, after 0.5 s elsewhere,
   with Muse's face over an app for that turn.
 - On a pairing or update prompt, BOOT cancels and KEY3 confirms. On an alert, any button dismisses it and does only that.
-- On a dark or dim screen, any of them wakes it.
+- On a dark or dim screen, any of them wakes it. So does a tap: always on USB, and on battery with Settings > Display >
+  Gestures > Tap to Wake on Battery.
 
 Without it:
 

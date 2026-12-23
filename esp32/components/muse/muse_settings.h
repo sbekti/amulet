@@ -131,6 +131,11 @@ bool muse_settings_face_down_quiet(void);
 void muse_settings_set_lift_wake(bool on);
 void muse_settings_set_face_down_quiet(bool on);
 #endif
+#if CONFIG_MUSE_BOARD_WAVESHARE_S3_216
+/* Tap to Wake on Battery: on by default. On USB a tap always wakes the screen. */
+bool muse_settings_tap_wake(void);
+void muse_settings_set_tap_wake(bool on);
+#endif
 #if CONFIG_MUSE_AUTO_ROTATE
 /* Display > Rotation > Auto (muse_orient_core.h): the turn follows the accelerometer; a fixed turn turns it off. */
 bool muse_settings_rotation_auto(void);

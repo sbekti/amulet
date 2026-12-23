@@ -3525,6 +3525,13 @@ static void on_lift_sw(lv_event_t *e)
     muse_settings_set_lift_wake(lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED));
 }
 
+#if CONFIG_MUSE_BOARD_WAVESHARE_S3_216
+static void on_tap_wake_sw(lv_event_t *e)
+{
+    muse_settings_set_tap_wake(lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED));
+}
+#endif
+
 static void on_face_quiet_sw(lv_event_t *e)
 {
     muse_settings_set_face_down_quiet(lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED));
@@ -3710,6 +3717,9 @@ static void build_gestures(lv_obj_t *tile)
     lv_obj_t *list;
     s_gestures = page(tile, "Gestures", true, &list);
     switch_row(list, "Lift to Wake", muse_settings_lift_wake(), on_lift_sw);
+#if CONFIG_MUSE_BOARD_WAVESHARE_S3_216
+    switch_row(list, "Tap to Wake on Battery", muse_settings_tap_wake(), on_tap_wake_sw);
+#endif
     switch_row(list, CHARM_OR("Flip to Mute", "Face-Down Quiet"), muse_settings_face_down_quiet(), on_face_quiet_sw);
 #if CONFIG_MUSE_BOARD_WAVESHARE_S3_216
     row(list, NULL, "Calibrate Motion", NULL, on_nav, (void *)&CALIBRATION);
