@@ -18,6 +18,19 @@ Bluetooth and the charm's Software Update remain independent.
 Check the running image and both slots before `amulet protect off`. An ordinary update
 overwrites the inactive slot. Keep the lock set while the fallback is inactive.
 
+## Amulet 1.4.0
+
+This release makes the battery last longer. Bluetooth now turns off with Wi-Fi while the charm sleeps, by default 1 minute
+after the screen: about 3 mA instead of 8 with Bluetooth on. Meanwhile the Muse app can't reach the charm. Settings >
+Bluetooth > Stay On While Asleep keeps it on, except in Battery Saver. Talk works from sleep: it records while the phone
+comes back. Battery Saver also turns off the sound chips between uses, and no longer dims the screen.
+
+A tap wakes the charm on battery. The battery shows its percentage inside, Home shows AM or PM with the 12-hour clock, and
+a chime says that a charger is connected. Lift to Wake, Auto rotation and Flip to Mute come back by themselves if the
+motion sensor misses a reading.
+
+Pairing, settings and installed apps stay.
+
 ## Amulet 1.3.0
 
 This release gives the three buttons one meaning on every screen: left goes back, middle goes Home, and right is the
