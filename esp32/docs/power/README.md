@@ -72,8 +72,9 @@ and record the answers next to your results.
    battery's and PMU's range (3872 mV was a Li-ion example). A series diode
    lowers the voltage at the board; measure it under load if you want DUT
    energy rather than source-setpoint energy.
-5. **Peak current.** The PPK2 source is good to roughly 1 A. Radio TX bursts
-   reached ~0.4 A on the Watcher; check your board's worst case.
+5. **Peak current.** Nordic's limit for the PPK2 is
+   [600 mA in source mode](https://mouser.com/pdfDocs/Nordic_PPK2_UG.pdf) (table 5).
+   Radio TX bursts reached ~0.4 A on the Watcher; check your board's worst case.
 6. **Staying on without USB.** Find any power latch the firmware must hold
    (the Watcher's expander `EXP_PWR_SYSTEM` bit, a PMU power-key hold).
 7. **Rails that survive an MCU reset.** Codecs, sensors, displays or radios on

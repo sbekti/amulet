@@ -77,7 +77,7 @@ Before enabling source mode:
    Measure voltage at the DUT under load: a blocking diode and wires can drop
    voltage. PPK setpoint-based energy is not necessarily DUT energy.
 5. Supply the PPK2 according to Nordic's instructions, with adequate peak
-   capacity. Do not treat its roughly 1 A ceiling as an overload test target.
+   capacity. Do not treat its 600 mA source mode limit as an overload test target.
    Stop and investigate brownouts/overrange rather than averaging them away.
 6. Close conflicting PPK tools with the owner's consent. Do not kill another
    acquisition or keeper. The runner claims the whole PPK identity and opens

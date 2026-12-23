@@ -45,7 +45,7 @@ def build_parser():
         owner.add_argument("--output", type=Path, required=True, help="new aggregate JSONL (never overwrite)")
         owner.add_argument("--control-dir", type=Path, help="new private FIFO directory; default OUTPUT.control")
         owner.add_argument("--raw", type=Path, help="optional new little-endian <Qf raw file")
-        owner.add_argument("--max-output-bytes", type=int, default=16 * 1024 * 1024)
+        owner.add_argument("--max-output-bytes", type=int, default=256 * 1024 * 1024)
         owner.add_argument("--max-raw-bytes", type=int, default=64 * 1024 * 1024)
         owner.add_argument("--window-s", type=float, default=0.1)
         owner.add_argument("--reservoir-capacity", type=int, default=4096)
@@ -105,7 +105,7 @@ def interactive_command(line):
 
 def _acknowledgment(args):
     checks = [
-        ("ack_source_wiring", "source wiring and polarity verified; source limit/peak (<1 A) suitable"),
+        ("ack_source_wiring", "source wiring and polarity verified; source limit/peak (<600 mA) suitable"),
         ("ack_battery_isolated", "battery physically disconnected/isolated"),
         ("ack_no_charging_backfeed", "actual fixture USB/source overlap assessed as suitable with no harmful charging backfeed; owner assertion/evidence basis recorded, no external protection inferred"),
         ("ack_usb_connected_before_start", "DUT USB is still connected; do not remove until owner READY"),

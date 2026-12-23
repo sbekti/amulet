@@ -48,13 +48,17 @@ USB-reconnected acknowledgment for Amulet.
 
 With owner approval, verify the output with a meter on and off before
 connecting anything. Verify lead polarity against the actual board,
-peak demand below 1 A, no other power path and the additional 1 A USB
-supply on the PPK2. Remove DUT USB. With the PPK2 output off and the cell
-removed, connect the verified lead. After separate approval to enable
-output, use the explicit measurement interface in a persistent terminal.
+peak demand below 600 mA, no other power path and a USB supply of 1 A or
+more on the PPK2's USB POWER ONLY port. Remove DUT USB. With the PPK2
+output off and the cell removed, connect the verified lead. After separate
+approval to enable output, use the explicit measurement interface in a persistent terminal.
+`amulet setup` installs the bench host's Python environment. Run this there,
+from `~/.cache/amulet/repo/esp32`, with `$RUN` outside that folder, because
+syncing the tools deletes anything else in it.
 
 ```sh
-python tools/power/ppk2_profile.py hold --port "$PPK_PORT" --voltage-mv 3700 \
+~/.local/share/amulet/venv/bin/python tools/power/ppk2_profile.py hold \
+  --port "$PPK_PORT" --voltage-mv 3700 \
   --ack-battery-header-only --ack-battery-isolated --ack-source-wiring \
   --ack-no-charging-backfeed --receiver-max-bytes 16777216 \
   --output "$RUN/ppk.jsonl" --control-dir "$RUN/control"
@@ -78,9 +82,11 @@ these, and write down the basis of each answer:
 - The battery is physically disconnected or isolated. Never put the PPK2
   source in parallel with a cell.
 - Source polarity, grounds, connector pinout, current limit and peak demand
-  are verified. The PPK2 source is good to roughly 1 A; it is unsuitable for a
-  load approaching or exceeding that, and its ceiling is not an overload test
-  target. Investigate brownouts or overrange instead of averaging them away.
+  are verified. Nordic's limit for the PPK2 is
+  [600 mA in source mode](https://mouser.com/pdfDocs/Nordic_PPK2_UG.pdf)
+  (table 5); it is unsuitable for a load approaching or exceeding that, and
+  its ceiling is not an overload test target. Investigate brownouts or
+  overrange instead of averaging them away.
 - USB/source overlap is suitable for the **actual** power path: the charger,
   the battery-detect and thermistor state, and any onboard blocking. Where the
   path needs it, use verified external blocking (a diode or ideal diode) or
@@ -144,6 +150,14 @@ tools/power/.venv/bin/python tools/power/ppk2_profile.py --help
 Dependencies are pinned (`ppk2-api==0.9.2`, `pyserial==3.5`); reuse an
 existing environment only when its versions match. No vendor code is copied
 into this repository.
+
+ModemManager probes new serial ports. Have it ignore the PPK2 with
+`/etc/udev/rules.d/99-ppk2-no-modemmanager.rules`, reload with
+`sudo udevadm control --reload`, then plug the PPK2 in:
+
+```
+ATTRS{idVendor}=="1915", ATTRS{idProduct}=="c00a", ENV{ID_MM_DEVICE_IGNORE}="1"
+```
 
 With permission to inspect USB descriptors:
 
@@ -355,9 +369,9 @@ decoding, statistics or file writes. Consumer batches are at most 64 KiB.
   named separately when a measured DUT voltage was supplied.
 - Raw records are little-endian `<Qf`: valid received ordinal and float32 µA,
   the upstream calibrated/filtered current rather than ADC words. The JSONL
-  documents the schema and voltage basis. Default caps are 16 MiB aggregate
-  and 64 MiB raw, at most 512 MiB each. Raw exhaustion sets `raw_truncated`;
-  aggregate or write faults pause recording, keep ownership, and invalidate
+  documents the schema and voltage basis. Default caps are 256 MiB aggregate
+  (about 6 h of labelled 0.1 s windows) and 64 MiB raw, at most 512 MiB each.
+  Raw exhaustion sets `raw_truncated`; aggregate or write faults pause recording, keep ownership, and invalidate
   completeness claims.
 
 ## Accepting a capture

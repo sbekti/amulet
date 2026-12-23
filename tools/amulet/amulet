@@ -271,7 +271,8 @@ setup)
         "$venv/bin/pip" install -q --disable-pip-version-check -r "$root/tools/amulet/bench/requirements.txt"
     sync_tools
     ssh "${ssh_opts[@]}" "$bench_host" "python3 -m venv ~/$bench_venv &&
-        ~/$bench_venv/bin/pip install -q --disable-pip-version-check -r ~/$bench_repo/tools/amulet/bench/requirements.txt"
+        ~/$bench_venv/bin/pip install -q --disable-pip-version-check \
+            -r ~/$bench_repo/tools/amulet/bench/requirements.txt -r ~/$bench_repo/esp32/tools/power/requirements.txt"
     ;;
 doctor)
     if [[ $transport == wifi ]]; then
@@ -283,7 +284,7 @@ doctor)
     check "local venv (amulet setup)" "'$venv/bin/python' -m pytest --version"
     check "ssh $bench_host" "ssh ${ssh_opts[*]} $bench_host true"
     check "bench user in dialout" "ssh ${ssh_opts[*]} $bench_host 'id -nG | grep -qw dialout'"
-    check "bench venv (amulet setup)" "ssh ${ssh_opts[*]} $bench_host '~/$bench_venv/bin/python -m esptool version'"
+    check "bench venv (amulet setup)" "ssh ${ssh_opts[*]} $bench_host '~/$bench_venv/bin/python -m esptool version && ~/$bench_venv/bin/python -c \"import ppk2_api\"'"
     check "board shared by the bench server" "console console '>status' --until @status"
     exit $fail
     ;;
