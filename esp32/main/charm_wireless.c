@@ -248,7 +248,8 @@ static void arm(esp_tls_t *tls, const char *args)
     char id[17], name[16], extra;
     int seconds;
     enum profile profile = DEBUGGING;
-    if (sscanf(args, "%16[0-9a-f],%15[a-z-],%4d%c", id, name, &seconds, &extra) == 3 &&
+    /* The hyphen goes first: picolibc doesn't match one at the end of a set. */
+    if (sscanf(args, "%16[0-9a-f],%15[-a-z],%4d%c", id, name, &seconds, &extra) == 3 &&
         strlen(id) == 16 && seconds >= 10 && seconds <= 3600 && idle_on_battery()) {
         for (int i = IDLE; i <= WIFI_NAP; i++) {
             if (!strcmp(name, profiles[i])) profile = i;
