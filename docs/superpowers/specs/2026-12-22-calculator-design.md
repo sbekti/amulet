@@ -44,7 +44,8 @@ Not goals: history, memory keys, scientific functions, unit or currency conversi
 
 - Swipe left from the keys, as for Music's visualizer. Swipe right or the left button goes back.
 - The bill is the number on the keys' page. Rows for 10, 15, 18 and 20 % show the tip, rounded to cents, and the total.
-- − and + set how many people share. From two, a third column shows what each pays, rounded up so the shares cover the bill.
+- A bill over 8,000 gets no tips: the columns have room for 9,999.99.
+- − and + set how many people share, up to 20. From two, a third column shows what each pays, rounded up so the shares cover the bill.
 
 ## Approaches
 

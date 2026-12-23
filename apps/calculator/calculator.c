@@ -1,8 +1,9 @@
-/* A calculator. Works as a phone's does: x and / before + and -, and a share of the first number for "100 + 10 %". */
+/* A calculator. Works as a phone's does: x and / before + and -, and a share of the first number for "100 + 10 %".
+ * A page to its right works out the tip on the number shown. */
 #include "../../esp32/components/muse_apps/sdk/charm.h"
 
 GADGET_MANIFEST("{\"api\":\"1.8\",\"name\":\"calculator\",\"title\":\"Calculator\",\"icon\":\"calculator\",\"color\":\"indigo\","
-                "\"description\":\"Quick sums on your charm.\"}");
+                "\"description\":\"Quick sums, and tips to split.\"}");
 
 enum { DIGITS = 12, COLUMNS = 4 };
 
@@ -38,6 +39,15 @@ static state_t saved;
 static int load_op, number;
 static charm_action_t keys[KEY_COUNT];
 static int colon;           /* over a minus, it makes the divide sign no app font has */
+
+/* The tips: a row for each rate, under the columns' names. */
+static const int RATES[] = {10, 15, 18, 20};
+enum { ROWS = 1 + sizeof(RATES) / sizeof(RATES[0]) };
+enum { RATE, TIP, TOTAL, EACH, TIP_COLUMNS };
+enum { MAX_BILL = 8000, MAX_PEOPLE = 20 };   /* the columns have room for 9,999.99 */
+static int tips;            /* this page shows, not the keys */
+static int cells[ROWS][TIP_COLUMNS], heading, party, people = 1;
+static charm_action_t fewer, more;
 
 /* ---- Numbers as text ---- */
 
@@ -251,7 +261,7 @@ static void press(char key)
     }
 }
 
-/* ---- The app ---- */
+/* ---- The pages ---- */
 
 static charm_action_t make_key(int i)
 {
@@ -282,16 +292,94 @@ static charm_action_t make_key(int i)
     return a;
 }
 
-GADGET_EXPORT(on_start) void on_start(void)
+static void show_keys(void)
 {
-    ui_set(UI_ROOT, P_BG_COLOR, MUSE_CHARM_BACKGROUND);
+    tips = 0;
+    ui_clean(UI_ROOT);
     number = charm_label(UI_ROOT, FONT_HEADLINE, -102);
     ui_set(number, P_WIDTH, charm_px(200));
     ui_set(number, P_TEXT_ALIGN, TEXT_ALIGN_RIGHT);
     ui_set(number, P_TEXT_COLOR, MUSE_CHARM_ON_SURFACE);
     for (int i = 0; i < KEY_COUNT; i++) keys[i] = make_key(i);
-    for (int i = COLUMNS - 1; i < KEY_COUNT - 1; i += COLUMNS) paint_operator(i, 0);
+    for (int i = COLUMNS - 1; i < KEY_COUNT - 1; i += COLUMNS) paint_operator(i, KEYS[i] == lit);
+    charm_page_dots(2, 0);
     show_typed();
+}
+
+/* "1,234.50" of cents, under 10,000. */
+static const char *money(int cents)
+{
+    static char text[9];
+    char *s = text;
+    for (int place = 100000; place; place /= 10) {
+        if (s > text || cents >= place || place <= 100) *s++ = (char)('0' + cents / place % 10);
+        if (s > text && place == 100000) *s++ = ',';
+        if (place == 100) *s++ = '.';
+    }
+    *s = 0;
+    return text;
+}
+
+static void draw_tips(void)
+{
+    int known = now.value > 0 && now.value <= MAX_BILL, bill = known ? (int)(now.value * 100 + 0.5) : 0;
+    int last = people > 1 ? EACH : TOTAL, step = people > 1 ? 67 : 90;
+    for (int row = 0; row < ROWS; row++) {
+        int tip = row ? (bill * RATES[row - 1] + 50) / 100 : 0, total = bill + tip;
+        int cents[] = {0, tip, total, (total + people - 1) / people};   /* each rounds up: together they cover it */
+        for (int column = TIP; column < TIP_COLUMNS; column++) {
+            ui_set(cells[row][column], P_HIDDEN, column > last);
+            ui_align(cells[row][column], ALIGN_CENTER, charm_px(80 - step * (last - column)), charm_px(28 * row - 78));
+            if (row) ui_set_text(cells[row][column], P_TEXT, known ? money(cents[column]) : "-");
+        }
+    }
+    char text[24] = "Tip on ", *s = text + 7;
+    for (const char *m = money(bill); *m; m++) *s++ = *m;
+    ui_set_text(heading, P_TEXT, known ? text : now.value > 0 ? "Up to 8,000 only" : "Type the bill first");
+    s = people > 9 ? charm_two_digits(text, people) : text;
+    if (people < 10) *s++ = (char)('0' + people);
+    for (const char *unit = people > 1 ? " people" : " person"; *unit;) *s++ = *unit++;
+    *s = 0;
+    ui_set_text(party, P_TEXT, text);
+    ui_set(fewer.button, P_DISABLED, people == 1);
+    ui_set(more.button, P_DISABLED, people == MAX_PEOPLE);
+}
+
+static void show_tips(void)
+{
+    static const char *const NAMES[] = {"", "Tip", "Total", "Each"};
+    tips = 1;
+    ui_clean(UI_ROOT);
+    heading = charm_label(UI_ROOT, FONT_BODY, -103);
+    for (int row = 0; row < ROWS; row++) {
+        for (int column = RATE; column < TIP_COLUMNS; column++) {
+            int cell = cells[row][column] = charm_label(UI_ROOT, FONT_BODY, 0);
+            ui_set(cell, P_WIDTH, charm_px(68));
+            ui_set(cell, P_TEXT_ALIGN, column == RATE ? TEXT_ALIGN_LEFT : TEXT_ALIGN_RIGHT);
+            ui_set(cell, P_TEXT_COLOR, !row ? MUSE_CHARM_ON_SURFACE_VARIANT : column == RATE ? MUSE_CHARM_PRIMARY : MUSE_CHARM_ON_SURFACE);
+            ui_set_text(cell, P_TEXT, NAMES[row ? 0 : column]);
+        }
+        if (!row) continue;
+        char rate[4] = {0};
+        *charm_two_digits(rate, RATES[row - 1]) = '%';
+        ui_set_text(cells[row][RATE], P_TEXT, rate);
+        ui_align(cells[row][RATE], ALIGN_CENTER, charm_px(-80), charm_px(28 * row - 78));
+    }
+    fewer = charm_icon_action(-80, 80, 48, 0);
+    more = charm_icon_action(80, 80, 48, 0);
+    ui_set_text(fewer.label, P_TEXT, CHARM_ICON_REMOVE);
+    ui_set_text(more.label, P_TEXT, CHARM_ICON_ADD);
+    party = charm_label(UI_ROOT, FONT_BODY, 80);
+    charm_page_dots(2, 1);
+    draw_tips();
+}
+
+/* ---- The app ---- */
+
+GADGET_EXPORT(on_start) void on_start(void)
+{
+    ui_set(UI_ROOT, P_BG_COLOR, MUSE_CHARM_BACKGROUND);
+    show_keys();
     load_op = state_local_load(&saved, sizeof(saved));
     if (load_op < 0) load_op = 0;
 }
@@ -312,9 +400,18 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
         if (b != sizeof(saved) || saved.version != 1) saved = (state_t){0};
         now.value = saved.value;
         show_value();
-    } else if (button == BUTTON_SECONDARY || (type == EV_GESTURE && a == GESTURE_RIGHT)) sys_exit();
-    else if (load_op) return;
-    else if (button == BUTTON_PRIMARY) press('=');
+    } else if (button == BUTTON_SECONDARY || (type == EV_GESTURE && a == GESTURE_RIGHT)) {
+        if (tips) show_keys();
+        else sys_exit();
+    } else if (load_op) return;
+    else if (tips) {
+        if (type != EV_UI || b != UI_CLICKED) return;
+        int next = people + (a == more.button) - (a == fewer.button);
+        if (next < 1 || next > MAX_PEOPLE) return;   /* a second quick tap, from before the button was greyed */
+        people = next;
+        draw_tips();
+    } else if (button == BUTTON_PRIMARY) press('=');
+    else if (type == EV_GESTURE && a == GESTURE_LEFT) show_tips();
     else if (type == EV_UI && b == UI_CLICKED) {
         for (int i = 0; i < KEY_COUNT; i++) {
             if (keys[i].button == a) press(KEYS[i]);

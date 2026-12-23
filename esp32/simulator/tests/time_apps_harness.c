@@ -84,8 +84,10 @@ int32_t dev_call(int32_t dev, int32_t action, const void *params, int32_t len, c
     return 0;
 }
 
+static int s_clicked;   /* the last control */
 static void app_event(int type, int a, int b)
 {
+    if (type == GADGET_EV_UI && b == GADGET_UI_CLICKED) s_clicked = a;
     if (type == GADGET_EV_DONE && b > 0) memcpy(s_load_into, s_charm->state, (size_t)b);
     s_app->event(type, a, b);
 }
@@ -381,6 +383,66 @@ static void calculator_sums(void)
     key(GADGET_BUTTON_PRIMARY);
     see("0.125");
 }
+static void swipe_next(void) { press(360, 30, 120, 30); }
+static void calculator_tips(void)
+{
+    see("0");
+    swipe_next();
+    see("Type the bill first");
+    see("10%");
+    assert(!shows("0.00"));
+    key(GADGET_BUTTON_SECONDARY);
+    keys("48.5");
+    swipe_next();
+    see("Tip on 48.50");
+    static const char *const ONE[] = { "10%", "4.85", "53.35", "15%", "7.28", "55.78", "18%", "8.73", "57.23", "20%", "9.70", "58.20", "1 person" };
+    for (size_t i = 0; i < sizeof(ONE) / sizeof(ONE[0]); i++) see(ONE[i]);
+    assert(!shows("Each"));
+    key(GADGET_BUTTON_PRIMARY);
+    tap("\xEE\x85\x9B");   /* nobody can't share it */
+    see("1 person");
+    tap("\xEE\x85\x85");
+    static const char *const TWO[] = { "Each", "2 people", "26.68", "27.89", "28.62", "29.10", "53.35" };
+    for (size_t i = 0; i < sizeof(TWO) / sizeof(TWO[0]); i++) see(TWO[i]);
+    tap("\xEE\x85\x9B");
+    see("1 person");
+    muse_apps_post(GADGET_EV_UI, s_clicked, GADGET_UI_CLICKED);   /* a tap from before it was greyed */
+    run(10);
+    see("1 person");
+    for (int i = 0; i < 20; i++) tap("\xEE\x85\x85");
+    see("20 people");
+    press(120, 30, 360, 30);   /* back, and an operator goes on waiting */
+    assert(!s_exited);
+    see("48.5");
+    keys("+1.5");
+    swipe_next();
+    see("Tip on 1.50");
+    see("20 people");
+    key(GADGET_BUTTON_SECONDARY);
+    keys("=");
+    see("50");
+    keys("C8000");
+    swipe_next();
+    see("Tip on 8,000.00");
+    see("9,600.00");
+    key(GADGET_BUTTON_SECONDARY);
+    keys("C8000.01");
+    swipe_next();
+    see("Up to 8,000 only");
+    key(GADGET_BUTTON_SECONDARY);
+    keys("C5~");
+    swipe_next();
+    see("Type the bill first");
+    key(GADGET_BUTTON_SECONDARY);
+    keys("C1/3=");
+    swipe_next();
+    see("Tip on 0.33");
+    see("0.03");
+    key(GADGET_BUTTON_SECONDARY);
+    see("0.33333333333");
+    keys("*3=");
+    see("1");
+}
 static void calculator_again(void)
 {
     int saves = s_charm->saves;
@@ -414,6 +476,8 @@ static void flow(void)
     visit(&CALCULATOR, calculator_sums, 3600);
     visit(&CALCULATOR, calculator_again, 0);
     assert(s_charm->saves == 1);   /* the same number */
+    charm_new();
+    visit(&CALCULATOR, calculator_tips, 0);
     printf("ok\n");
 }
 
@@ -434,7 +498,13 @@ static void scene(const char *name)
         if (!strcmp(name, "timer-dim")) screen(2);
     } else if (!strncmp(name, "calculator", 10)) {
         app_open(&CALCULATOR);
-        keys(!strcmp(name, "calculator") ? "1234.5*" : "123456789012~");
+        if (!strncmp(name, "calculator-tip", 14)) {
+            keys(!strcmp(name, "calculator-tips-most") ? "8000" : "48.5");
+            swipe_next();
+            if (strcmp(name, "calculator-tip")) tap("\xEE\x85\x85");
+        } else {
+            keys(!strcmp(name, "calculator") ? "1234.5*" : "123456789012~");
+        }
     } else {
         app_open(&STOPWATCH);
         if (!strcmp(name, "stopwatch")) return;
