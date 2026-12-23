@@ -18,6 +18,16 @@ Bluetooth and the charm's Software Update remain independent.
 Check the running image and both slots before `amulet protect off`. An ordinary update
 overwrites the inactive slot. Keep the lock set while the fallback is inactive.
 
+## Amulet 1.5.0
+
+There is now one build of Amulet, so what is tested is what you get. The debugging tools are in it, off until you turn on
+Settings > Developer. Wireless debugging also needs a computer paired with a six-digit PIN.
+
+Once the charm is set up, commands over USB need Developer on and the charm unlocked. Before, a computer on the cable could
+change its networks and accounts at any time. Turning Developer off forgets the paired computer.
+
+Pairing, settings and installed apps stay.
+
 ## Amulet 1.4.0
 
 This release makes the battery last longer. Bluetooth now turns off with Wi-Fi while the charm sleeps, by default 1 minute
