@@ -49,7 +49,8 @@ def validate(run):
             and board["id"] == run["id"] and capture["label"] == f"amulet-{profile}-{run['id']}"):
         raise ValueError("Missing or mismatched run")
     span = board["end_us"] - board["start_us"]
-    if not (5e6 - 10000 <= board["start_us"] - board["armed_us"] <= 7e6
+    # The board times its 5 s with RTOS ticks, which run about 0.5% fast while it light sleeps.
+    if not (4.9e6 <= board["start_us"] - board["armed_us"] <= 7e6
             and abs(span - (seconds + 15) * 1e6) <= 1e6 and 10 <= run["begin_ack_s"] <= 15
             and board["off_us"] == span and board["rest_us"] == span):
         raise ValueError("Capture outside the guarded rest interval or screen woke")

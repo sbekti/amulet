@@ -96,6 +96,14 @@ class PowerTest(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 power.validate(run)
 
+    def test_allows_for_the_boards_fast_ticks_in_light_sleep(self):
+        run = run_fixture()
+        run["board"]["armed_us"] = run["board"]["start_us"] - 4976569   # from a real 5 s wait
+        power.validate(run)
+        run["board"]["armed_us"] = run["board"]["start_us"] - 4800000
+        with self.assertRaises(ValueError):
+            power.validate(run)
+
     def test_drift_and_bracketing(self):
         a, b, c = run_fixture(), run_fixture(30, 1000), run_fixture(60, 2100)
         b["sha"] = "variant"
