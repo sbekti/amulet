@@ -76,6 +76,7 @@
 #if CONFIG_MUSE_MIRROR
 #include "muse_mirror.h"
 #endif
+#include "muse_music.h"
 #include "muse_perf.h"
 #define MUSE_PIXEL_OPTIONAL_CELLS
 #include "muse_pixel.h"
@@ -5408,6 +5409,10 @@ static void alert_tick(void)
         muse_charm_charging(p.battery_pct, started ? muse_settings_ui_charge_status(&p) : "Plugged in");
         charging_at = lv_tick_get() | 1;
         s_rings = 0;
+        if (!muse_music_playing()) {   /* as the tap's sound */
+            muse_voice_request_note(784, 120, 60);
+            muse_voice_request_note(1175, 350, 60);
+        }
     } else if (atomic_exchange(&s_low_battery, false)) {
         char text[48];
         snprintf(text, sizeof(text), "%d%% left.\nBattery Saver is on.", p.battery_pct);
