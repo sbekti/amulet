@@ -33,6 +33,7 @@
 #include "mg_loud1s.h"   /* the loudest 1 s window in the "recorded" line (header-only) */
 #include "muse_adpcm.h"
 #include "muse_audio.h"
+#include "muse_battery.h"
 #include "muse_mic_ring.h"
 #include "muse_board.h"
 #include "muse_chat.h"
@@ -1487,6 +1488,10 @@ static const char *not_ready_reason(void)
 }
 
 static volatile bool s_resting;
+#if CONFIG_MUSE_CHARM_UI
+static bool s_codecs_saved;   /* off with the screen on (save_codecs) */
+static int64_t s_codecs_used_us;
+#endif
 
 /*
  * Asleep on battery with nothing to do: power the codecs down (the loop rests
@@ -1500,6 +1505,10 @@ static void set_resting(bool rest)
         return;
     }
     s_resting = rest;
+#if CONFIG_MUSE_CHARM_UI
+    s_codecs_saved = false;   /* on or off with the rest, below */
+    s_codecs_used_us = esp_timer_get_time();
+#endif
     AT(rest ? "codecs off (rest)" : "codecs on (awake)");
     muse_audio_power(!rest);
     AT("voice session rest");
@@ -2922,6 +2931,36 @@ static void claim_turn(void)
 #define client_playing() false
 #endif
 
+#if CONFIG_MUSE_CHARM_UI
+#define SAVER_CODECS_MS 3000   /* Battery Saver: idle this long with the screen on, the codecs go off */
+
+/* Before the mic or the speaker is used: on again if Battery Saver had them off, in about 0.2 s. A press is read as
+ * held only after HOLD_MS, so its recording loses no more than one that wakes the screen. */
+static void use_codecs(void)
+{
+    s_codecs_used_us = esp_timer_get_time();
+    if (s_codecs_saved) {
+        s_codecs_saved = false;
+        muse_audio_power(true);
+    }
+}
+
+/* Idle with the screen on, the codecs draw 53 mA. True while Battery Saver keeps them off. */
+static bool save_codecs(void)
+{
+    if (!muse_battery_saver() || client_playing() || s_monitor || muse_wakeword_enabled()) {
+        use_codecs();
+    } else if (!s_codecs_saved && esp_timer_get_time() - s_codecs_used_us > SAVER_CODECS_MS * 1000LL) {
+        s_codecs_saved = true;
+        muse_audio_power(false);
+    }
+    return s_codecs_saved;
+}
+#else
+static void use_codecs(void) {}
+static bool save_codecs(void) { return false; }
+#endif
+
 /* While a toggled note records, the buttons treat talk as held: no menu or sleep (#297). */
 static void note_toggled(bool on)
 {
@@ -2961,6 +3000,7 @@ static void voice_task(void *arg)
             if (mg_voice_capture_requested()) {
                 ESP_LOGI(TAG, "client capture: starting");
                 set_resting(false);
+                use_codecs();
                 AT("client capture");
                 mg_turn(MG_ROUTE_BLE, true, false, false);
                 pre_reset();
@@ -2987,6 +3027,7 @@ static void voice_task(void *arg)
              * without backing off, so retrying before it's read would spin. */
             if (held_due() && !press_waiting()) {
                 set_resting(false);   /* full power while it goes, even asleep */
+                use_codecs();
                 muse_wifi_power(MUSE_WIFI_FULL);
                 claim_audio(true);
                 atomic_store(&s_wifi_turn, true);
@@ -3026,6 +3067,7 @@ static void voice_task(void *arg)
             }
             if (s_chirp || s_mp3test || s_loopback || notes) {
                 claim_audio(true);
+                use_codecs();
             }
 #if CONFIG_MUSE_APP_SPEAKER
             if (notes) {
@@ -3092,6 +3134,7 @@ static void voice_task(void *arg)
             if (xQueuePeek(s_queue, &next, 0) != pdTRUE && muse_chat_incoming()) {
 #endif
                 /* Muse took long and has the answer now (#268): light the screen, say it. */
+                use_codecs();
                 bool delivered;
                 muse_state_set_asleep(false);
                 muse_wifi_power(MUSE_WIFI_FULL);
@@ -3116,8 +3159,12 @@ static void voice_task(void *arg)
             int music_hz = client_playing() ? 0 : muse_music_read(s_chunk, MUSE_AUDIO_CHUNK);
             if (music_hz) {
                 voice_fed();
+                use_codecs();
                 muse_audio_write_at(s_chunk, MUSE_AUDIO_CHUNK, music_hz);
                 s_settle = SETTLE_CHUNKS;   /* the music on the speaker isn't pre-roll */
+            } else if (save_codecs()) {
+                voice_fed();
+                vTaskDelay(pdMS_TO_TICKS(20));
             } else {
                 idle_capture(false);
             }
@@ -3130,6 +3177,7 @@ static void voice_task(void *arg)
             if (xQueueReceive(s_queue, &ev, 0) != pdTRUE) {
                 continue;
             }
+            use_codecs();
             muse_state_poke();
 #if CONFIG_MUSE_REALTIME_VOICE
             if (ev.type == MUSE_PTT_CALL) {

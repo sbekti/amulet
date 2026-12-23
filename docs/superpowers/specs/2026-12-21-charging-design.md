@@ -113,6 +113,8 @@ any cell, so it is saved in NVS and applied at boot. Reset Preferences turns it 
   with it, about 3 without), because its clock is the main crystal. Meanwhile the phone can't reach the charm, and Keep
   Unlocked Near iPhone stops. Only the controller stops: a full restart of the stack would need its 30 KB block of
   internal RAM again, and leave our NimBLE timers pointing at freed memory. A Bluetooth update keeps it on.
+- While on: the microphone's and speaker's chips turn off after 3 s without use, which saves 53 mA with the screen on. They
+  take 0.2 s to come back, less than the 0.25 s that tells a held Talk from a tap. A tap sound starts that much later.
 - Not kept across a restart. At or below 15% it comes back on by itself.
 
 ## Alert
