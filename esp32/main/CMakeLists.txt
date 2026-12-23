@@ -265,6 +265,10 @@ endif()
 if(CONFIG_MUSE_CHARM_TAILNET)
     target_link_libraries(${COMPONENT_LIB} PRIVATE idf::microlink)
 endif()
+if(CONFIG_MUSE_CHARM_UI AND CONFIG_BT_CTRL_MAIN_XTAL_PU_DURING_LIGHT_SLEEP AND CONFIG_RTC_CLK_SRC_INT_RC)
+    target_sources(${COMPONENT_LIB} PRIVATE "ble_wake.c")
+    target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=esp_timer_create" "-Wl,--wrap=esp_timer_start_once")
+endif()
 
 # Apply only to main; the selected component exports the include directories.
 if(control_component)
