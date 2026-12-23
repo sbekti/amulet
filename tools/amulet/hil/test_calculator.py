@@ -9,7 +9,7 @@ def test_a_sum_and_its_tips(board):
         board.ui(text=key).tap()
     board.ui(text="14").wait()
     board.swipe("back")   # starts on a key, which must not type
-    calculator.tap()
+    calculator.scroll_into_view().tap()
     board.ui(text="14").wait()
     board.swipe("next")
     board.ui(text="Tip on 14.00").wait()
@@ -18,6 +18,6 @@ def test_a_sum_and_its_tips(board):
     board.swipe("back")
     board.ui(text="AC").tap()
     board.swipe("back")
-    calculator.wait()
+    calculator.scroll_into_view()
     board.swipe("back")
     calculator.wait_gone()
