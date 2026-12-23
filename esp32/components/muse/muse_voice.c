@@ -3508,6 +3508,14 @@ bool muse_voice_request_note(int hz, int ms, int volume)
     if (queued) muse_state_nudge();
     return queued;
 }
+
+void muse_voice_tap_sound(void)
+{
+    /* Not over music: the speaker would leave its rate for half a second. */
+    if (muse_settings_tap_sound() && !muse_music_playing()) {
+        muse_voice_request_note(1047, 90, 45);   /* the Pomodoro chime's top note, short and soft */
+    }
+}
 #endif
 
 void muse_voice_request_loopback(void)

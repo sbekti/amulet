@@ -26,7 +26,6 @@
 #include "muse_board.h"
 #include "muse_link.h"
 #include "muse_local_press.h"
-#include "muse_music.h"
 #include "muse_settings.h"
 #include "muse_state.h"
 #include "muse_ui.h"
@@ -524,11 +523,7 @@ static void button_edge(int button, bool press, bool release)
         if (exit_button) {
             atomic_store(&s_exit_swallow, false);
         }
-#if CONFIG_MUSE_APP_SPEAKER
-        if (muse_settings_tap_sound() && !muse_music_playing()) {
-            muse_voice_request_note(1047, 90, 45);   /* Settings > Sound > Tap sound, as for a tap */
-        }
-#endif
+        muse_voice_tap_sound();
         emit(MUSE_APP_EV_BUTTON, button, MUSE_APP_BTN_DOWN);
         if (!release && s_long_timer) {
             atomic_store(&s_long_button, button);

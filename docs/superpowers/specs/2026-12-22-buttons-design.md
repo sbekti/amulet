@@ -46,6 +46,8 @@ Back, Home and a third key from left to right is also the order of Android's nav
 - **Removed from left on Home:** screen off, power off (held) and Phone Setup (pressed twice). The middle button and
   Settings > Bluetooth have them.
 - **Kept:** holding left for 2 s in an app still goes Home. It is the SDK's exit from an app and `device.guide` tells Muse about it.
+- **With Tap Sound on, a press that does something sounds** like a tap, once. The screen going on or off, a hold and a press
+  that does nothing are silent, so the charm is quiet at night and Muse doesn't hear the note.
 - **Recovery is unchanged.** It has no touch, its screen labels the buttons, and it must work when other code doesn't.
 
 ## Approaches

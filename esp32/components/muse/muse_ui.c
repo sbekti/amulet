@@ -73,7 +73,6 @@
 #include "muse_link.h"
 #include "muse_mem.h"
 #include "muse_menu.h"
-#include "muse_music.h"
 #if CONFIG_MUSE_MIRROR
 #include "muse_mirror.h"
 #endif
@@ -3392,12 +3391,10 @@ static bool takes_taps(lv_obj_t *obj)
     return false;
 }
 
-/* Settings > Sound > Tap sound: the Pomodoro chime's top note, short and soft. */
 static void on_tap_sound(lv_event_t *e)
 {
-    /* Not over music: the speaker would leave its rate for half a second. */
-    if (muse_settings_tap_sound() && !muse_music_playing() && !muse_ui_touch_swiped() && takes_taps(lv_event_get_param(e))) {
-        muse_voice_request_note(1047, 90, 45);
+    if (!muse_ui_touch_swiped() && takes_taps(lv_event_get_param(e))) {
+        muse_voice_tap_sound();
     }
 }
 #endif

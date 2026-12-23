@@ -95,6 +95,10 @@ void muse_voice_request_chirp(void);
 /* An app's note (muse_audio_note), played in turn when idle. false: Muse is
  * listening, thinking or speaking, or 8 notes already wait. */
 bool muse_voice_request_note(int hz, int ms, int volume);
+/* Settings > Sound > Tap Sound, for a tap or a button that did something. */
+void muse_voice_tap_sound(void);
+#else
+static inline void muse_voice_tap_sound(void) {}
 #endif
 
 /* Runs muse_audio_loopback_test() at the current volume (when idle); results go to the log. */

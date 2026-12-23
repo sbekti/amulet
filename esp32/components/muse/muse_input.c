@@ -1373,9 +1373,10 @@ static unsigned charm_buttons(unsigned own, unsigned *typed)
     if (does & MUSE_CHARM_DO_TALK) muse_app_view_talk();
     if (does & MUSE_CHARM_DO_HOME) (void)muse_app_view_power();
     if ((does & MUSE_CHARM_DO_BACK) && on == MUSE_CHARM_ON_PANEL && muse_app_view_is_open()) {
-        ev |= MUSE_BTN_AUX_PRESS;   /* the Apps list goes back by itself, as an app */
+        ev |= MUSE_BTN_AUX_PRESS;   /* the Apps list goes back by itself and sounds, as an app */
     } else {
         muse_ui_button(does & (MUSE_CHARM_DO_BACK | MUSE_CHARM_DO_HOME | MUSE_CHARM_DO_DISMISS));
+        if (does & MUSE_CHARM_DO_SOUNDS) muse_voice_tap_sound();
     }
     if (ev & MUSE_BTN_TALK_PRESS) {   /* a hold's time counts from its press */
         s_capacitive_press_at_us = does & MUSE_CHARM_DO_TALK ? now - MUSE_CHARM_HOLD_MS * 1000LL : 0;

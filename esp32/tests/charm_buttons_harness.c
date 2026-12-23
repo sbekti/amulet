@@ -57,6 +57,27 @@ static void presses(void)
     printf("each button does what the layout says\n");
 }
 
+static int sounds(muse_charm_on_t on, unsigned ev)
+{
+    step(on, ev, 10);
+    return (does & MUSE_CHARM_DO_SOUNDS) != 0;
+}
+
+static void tap_sound(void)
+{
+    for (size_t i = 0; i < sizeof(LAYOUT) / sizeof(LAYOUT[0]); i++) {
+        muse_charm_on_t on = LAYOUT[i].on;
+        bool screen = on == MUSE_CHARM_ON_DARK || on == MUSE_CHARM_ON_HOME;   /* on or off */
+        assert(sounds(on, LEFT) == (!screen && on != MUSE_CHARM_ON_APP));   /* an app's presses sound by themselves */
+        assert(sounds(on, MUSE_BTN_POWER_PRESS) + sounds(on, MUSE_BTN_POWER_RELEASE) ==
+               (!screen && on != MUSE_CHARM_ON_PROMPT));
+        assert(sounds(on, RIGHT) == (on == MUSE_CHARM_ON_ALERT || on == MUSE_CHARM_ON_PROMPT));
+        assert(!sounds(on, RIGHT_UP));
+    }
+    assert(!(MUSE_CHARM_DO_SOUNDS & (MUSE_CHARM_DO_TALK | MUSE_CHARM_DO_POWER_HOLD | MUSE_CHARM_DO_POWER_LET_GO)));
+    printf("a press that does something sounds once\n");
+}
+
 static void holds(void)
 {
     static const muse_charm_on_t HELD[] = { MUSE_CHARM_ON_APP, MUSE_CHARM_ON_PANEL };
@@ -89,6 +110,7 @@ static void holds(void)
 int main(void)
 {
     presses();
+    tap_sound();
     holds();
     return 0;
 }

@@ -38,6 +38,9 @@ enum {
     MUSE_CHARM_DO_POWER_HOLD = 1 << 8,   /* the power menu opens */
     MUSE_CHARM_DO_POWER_LET_GO = 1 << 9,
     MUSE_CHARM_DO_POWER_CLOSE = 1 << 10,
+    /* With Tap Sound on, these sound. Not the screen going on or off, nor a hold: Muse would hear it. */
+    MUSE_CHARM_DO_SOUNDS = MUSE_CHARM_DO_BACK | MUSE_CHARM_DO_HOME | MUSE_CHARM_DO_DISMISS | MUSE_CHARM_DO_CONFIRM |
+                           MUSE_CHARM_DO_CANCEL | MUSE_CHARM_DO_POWER_CLOSE,
 };
 
 typedef struct {
