@@ -36,7 +36,8 @@ APPS_SCENES = {
 TIME_SCENES = {
     "pomodoro": "Focus", "pomodoro-dim": "min", "timer": "Custom", "timer-custom": "sec", "timer-running": "Timer",
     "timer-paused": "Paused", "timer-over": "Time's up", "timer-dim": "min", "stopwatch": "Start",
-    "stopwatch-laps": "Reset", "stopwatch-hours": "Reset",
+    "stopwatch-laps": "Reset", "stopwatch-hours": "Reset", "calculator": "1,234.5",
+    "calculator-long": "-123,456,789,012",
 }
 MUSIC_SCENES = {
     "music": "Cafe del Mar", "music-current": "\ue037", "music-many": "First 100 of 130", "music-reading": "Reading your card...",

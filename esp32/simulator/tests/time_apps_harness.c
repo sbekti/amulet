@@ -1,4 +1,4 @@
-/* Pomodoro, Timer and Stopwatch (apps/) on charm_app_sim.h. "flow" works each one with a finger, closing and opening it as
+/* Pomodoro, Timer, Stopwatch and Calculator (apps/) on charm_app_sim.h. "flow" works each one with a finger, closing and opening it as
  * the charm does: every opening is a process of its own, so an app starts from nothing but what it saved and the time
  * the charm kept. Any other scene draws one screen for tools/amulet/test_ui.py. */
 #undef NDEBUG
@@ -11,9 +11,10 @@
 #define APP(name) \
     void name##_start(void); \
     void name##_event(int32_t type, int32_t a, int32_t b);
-APP(pomodoro) APP(timer) APP(stopwatch)
+APP(pomodoro) APP(timer) APP(stopwatch) APP(calculator)
 void timer_stop(int32_t reason);
 void stopwatch_stop(int32_t reason);
+void calculator_stop(int32_t reason);
 void stopwatch_frame(int32_t now);
 
 typedef struct {
@@ -26,6 +27,7 @@ typedef struct {
 static const app_t POMODORO = { "pomodoro", pomodoro_start, pomodoro_event, NULL, NULL };
 static const app_t TIMER = { "timer", timer_start, timer_event, timer_stop, NULL };
 static const app_t STOPWATCH = { "stopwatch", stopwatch_start, stopwatch_event, stopwatch_stop, stopwatch_frame };
+static const app_t CALCULATOR = { "calculator", calculator_start, calculator_event, calculator_stop, NULL };
 static const app_t *s_app;
 
 /* What outlives an app: the charm's clock, its kept time and its flash. */
@@ -343,6 +345,54 @@ static void stopwatch_stopped(void)
     assert(s_exited);
 }
 
+/* ---- Calculator ---- */
+
+/* Presses keys: digits and . + - * / = % as they are, C is AC, ~ is +/- and < deletes. */
+static void keys(const char *s)
+{
+    for (; *s; s++) {
+        char digit[] = { *s, 0 };
+        tap(*s == '+' ? "\xEE\x85\x85" : *s == '-' ? "\xEE\x85\x9B" : *s == '*' ? CLOSE : *s == '/' ? ":" :
+            *s == '<' ? "\xEE\x85\x8A" : *s == 'C' ? "AC" : *s == '~' ? "+/-" : digit);
+    }
+}
+
+static void calculator_sums(void)
+{
+    static const struct { const char *keys, *shown; } SUMS[] = {
+        { "2+3*4=", "14" }, { "2*3+4=", "10" }, { "2+3+", "5" }, { "10-4/2-1=", "7" },
+        { "2+3+*4=", "14" }, { "8/*2=", "16" }, { "5+=", "5" }, { "2+3=4+1=", "5" },   /* a changed mind */
+        { "0.1+0.2=", "0.3" }, { "1/3=", "0.33333333333" }, { "1/3*3=", "1" }, { "2/3=*3=", "2" },
+        { "999999*1000=", "999,999,000" }, { "1234.50", "1,234.50" }, { "1234.5+0=", "1,234.5" },
+        { "1234567890123", "123,456,789,012" }, { "0.123456789019", "0.12345678901" }, { "007", "7" }, { "1..5", "1.5" },
+        { "999999999999+1=", "Error" }, { "999999999999*10=+7=", "7" }, { "5/0=", "Error" }, { "0/0=", "Error" }, { "5/0+", "Error" },
+        { "100+10%=", "110" }, { "80-15%=", "68" }, { "50%", "0.5" }, { "200*10%=", "20" }, { "100+2*10%=", "100.2" },
+        { "5~", "-5" }, { "~5", "-5" }, { "5~~", "5" }, { "3-5=~", "2" }, { "1234~", "-1,234" }, { "9*3~=", "-27" },
+        { "12.5<", "12." }, { "12.5<<<", "1" }, { "12<<<", "0" }, { "5~<", "0" }, { "12+<", "12" }, { "12+<3=", "3" },
+        { "2+3*<=", "5" }, { "5/0=<", "0" },
+    };
+    for (size_t i = 0; i < sizeof(SUMS) / sizeof(SUMS[0]); i++) {
+        keys("C");
+        keys(SUMS[i].keys);
+        if (!shows(SUMS[i].shown)) fprintf(stderr, "%s is wrong\n", SUMS[i].keys);
+        see(SUMS[i].shown);
+    }
+    keys("C1/8");
+    key(GADGET_BUTTON_PRIMARY);
+    see("0.125");
+}
+static void calculator_again(void)
+{
+    int saves = s_charm->saves;
+    see("0.125");
+    assert(saves == 1);
+    keys("*8=");
+    see("1");
+    keys("/8=");
+    press(120, 30, 360, 30);   /* over the number: only the charm keeps a swipe from the key under its start */
+    assert(s_exited && s_charm->saves == saves);
+}
+
 static void flow(void)
 {
     visit(&POMODORO, pomodoro_first, 600 - 1);
@@ -360,6 +410,10 @@ static void flow(void)
     visit(&STOPWATCH, stopwatch_first, 60);
     visit(&STOPWATCH, stopwatch_running, 3600);
     visit(&STOPWATCH, stopwatch_stopped, 0);
+    charm_new();
+    visit(&CALCULATOR, calculator_sums, 3600);
+    visit(&CALCULATOR, calculator_again, 0);
+    assert(s_charm->saves == 1);   /* the same number */
     printf("ok\n");
 }
 
@@ -378,6 +432,9 @@ static void scene(const char *name)
         run(!strcmp(name, "timer-over") ? 10 * 60 * 1000 : 3 * 60 * 1000);
         if (!strcmp(name, "timer-paused")) tap(PAUSE);
         if (!strcmp(name, "timer-dim")) screen(2);
+    } else if (!strncmp(name, "calculator", 10)) {
+        app_open(&CALCULATOR);
+        keys(!strcmp(name, "calculator") ? "1234.5*" : "123456789012~");
     } else {
         app_open(&STOPWATCH);
         if (!strcmp(name, "stopwatch")) return;

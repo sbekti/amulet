@@ -674,7 +674,7 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_simulator.py
     if(CLAWD_ART)
         target_compile_definitions(amulet_clawdmeter_app PRIVATE "ART=\"${CLAWD_ART}\"")
     endif()
-    foreach(app pomodoro timer stopwatch)
+    foreach(app pomodoro timer stopwatch calculator)
         set(source "${CMAKE_CURRENT_SOURCE_DIR}/../../apps/${app}/${app}.c")
         target_sources(amulet_time_apps PRIVATE "${source}")
         set_source_files_properties("${source}" PROPERTIES COMPILE_DEFINITIONS

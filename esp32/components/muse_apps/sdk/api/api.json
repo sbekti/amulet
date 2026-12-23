@@ -1906,7 +1906,7 @@
       ["api", "string", true, "The API version the app was written for, \"1.0\". A gadget serving an older minor version, or another major one, refuses the app."],
       ["name", "string", true, "The app's folder name under ~/workspace/gadgets/apps/: a-z, 0-9 and '-'."],
       ["title", "string", false, "A name for people: the gadget's launcher shows it under the app's icon."],
-      ["icon", "string", false, "Its glyph in the gadget's launcher, on a coloured disc: one of timer, clock, calendar, check, list, note, chat, mic, music, heart, pulse, moon, sun, cloud, drop, leaf, bolt, star, spark, smile, game, dice, target, bricks, book, chart, compass, globe, cup, bell, home, pin, camera, flag, wind. Without one the launcher shows the title's first letter."],
+      ["icon", "string", false, "Its glyph in the gadget's launcher, on a coloured disc: one of timer, clock, calendar, check, list, note, chat, mic, music, heart, pulse, moon, sun, cloud, drop, leaf, bolt, star, spark, smile, game, dice, target, bricks, book, chart, compass, globe, cup, bell, home, pin, camera, flag, wind, calculator. Without one the launcher shows the title's first letter."],
       ["color", "string", false, "The disc's colour: one of red, orange, yellow, green, mint, teal, blue, indigo, purple, pink, brown or gray. Without one the gadget picks one from the app's id."],
       ["requires", "array", false, "Features and device names it can't work without. The gadget refuses the app if one is missing."],
       ["uses", "array", false, "Permissions, and device names it uses when they're there. A device in neither list can't be found (ERR_DENIED)."]

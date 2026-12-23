@@ -28,6 +28,7 @@ they read the boot, or lock the charm, which ends the Wi-Fi session.
 | `display` | Let the screen dim and sleep. Wake it with a button at the original brightness. |
 | `rotation` | Turn sideways, lay the charm flat, then lock orientation and turn again. The bench supplies sensor readings. |
 | `pomodoro` | Open the installed, paused Pomodoro, cancel a reset and keep the remaining time. Start it, leave, and come back to it from Home. Uses a few seconds of its time. |
+| `calculator` | Work out a sum, leave with a swipe that starts on a key, and find the result on coming back. Needs Calculator installed. Leaves it at 0. |
 | `activity` | Open Activity from Apps, see how busy each core is, then go back to Apps. |
 | `music` | Play a song from the microSD card, open the volume card, go Home while it plays, come back from the song shown there and pause it. Needs Music installed and a FAT32 card with songs, in folders or not. |
 | `clawdmeter` | Open Clawdmeter, see real limits or what to do without them, change to the other account and back. Needs Clawdmeter installed. |

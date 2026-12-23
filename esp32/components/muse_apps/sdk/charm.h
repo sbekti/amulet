@@ -51,6 +51,9 @@ static inline charm_action_t charm_action(int x, int y, int width, int primary)
 #define CHARM_ICON_FOLDER "\xEE\x8B\x87"
 #define CHARM_ICON_SHUFFLE "\xEE\x81\x83"
 #define CHARM_ICON_REPEAT "\xEE\x81\x80"
+#define CHARM_ICON_ADD "\xEE\x85\x85"
+#define CHARM_ICON_REMOVE "\xEE\x85\x9B"
+#define CHARM_ICON_BACKSPACE "\xEE\x85\x8A"
 
 /* Wear's round icon button: 48 dp, or 60 for the one main action. Set its icon as its label's text. */
 static inline charm_action_t charm_icon_action(int x, int y, int size, int primary)
