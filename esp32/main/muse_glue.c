@@ -801,11 +801,12 @@ static void keeper_task(void *arg) {
         }
         bool ble_settled = true;
 #if CONFIG_MUSE_CHARM_UI && CONFIG_BT_CTRL_MAIN_XTAL_PU_DURING_LIGHT_SLEEP
-        // Battery Saver's nap turns Bluetooth off too: it's most of what a nap
-        // draws. On again before Wi-Fi joins. Not under a Bluetooth update.
-        bool ble_nap = s_nap && muse_battery_saver() && config_setup_complete() && ota_owner() != OTA_OWNER_BLE;
-        muse_voice_phone_away(ble_nap);
-        ble_settled = ble_server_set_radio(!ble_nap);
+        // A nap turns Bluetooth off too: it's most of what a nap draws. On again
+        // before Wi-Fi joins. A Bluetooth update ends first.
+        bool ble_nap = s_nap && (muse_battery_saver() || !muse_settings_nap_keeps_ble()) && config_setup_complete();
+        bool ble_update = ble_nap && ota_owner() == OTA_OWNER_BLE;
+        muse_voice_phone_away(ble_nap && !ble_update);
+        ble_settled = ble_server_set_radio(!ble_nap || ble_update) && !ble_update;
 #endif
         if (pending & KEEP_WIFI) {
             backoff = RETRY_MIN_US;

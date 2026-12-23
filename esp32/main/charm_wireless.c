@@ -225,8 +225,8 @@ static struct conditions conditions(void)
 static bool conditions_kept(void)
 {
     struct conditions was = s_run.conditions, now = conditions();
-    bool phone = was.phone && !(was.saver && s_run.profile == WIFI_NAP);   /* Battery Saver's nap turns Bluetooth off */
-    return was.saver == now.saver && was.tailscale == now.tailscale && phone == now.phone;
+    bool ble_off = s_run.profile == WIFI_NAP && (was.saver || !muse_settings_nap_keeps_ble());
+    return was.saver == now.saver && was.tailscale == now.tailscale && (was.phone && !ble_off) == now.phone;
 }
 
 static bool idle_on_battery(void)

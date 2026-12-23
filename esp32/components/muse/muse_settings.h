@@ -157,6 +157,9 @@ bool muse_settings_battery_percent(void);   /* the number inside the top bar's b
 void muse_settings_set_battery_percent(bool on);
 bool muse_settings_battery_protect(void);   /* Battery Protection (muse_board_t.protect_battery); off by default */
 void muse_settings_set_battery_protect(bool on);
+bool muse_settings_ble_asleep(void);   /* Stay On While Asleep; off by default */
+void muse_settings_set_ble_asleep(bool on);
+bool muse_settings_nap_keeps_ble(void);   /* Bluetooth stays on in a nap (muse_wifi_nap), except in Battery Saver */
 #endif
 bool muse_settings_wifi_on(void);
 bool muse_settings_ble_on(void);

@@ -93,11 +93,12 @@ static void xEventGroupWaitBits(int a, int b, int c, int d, int e) {
 static void muse_clock_start_ntp(void) {}
 static void load_creds(void) {}
 static void reload_creds(uint32_t *g) { (void)g; }
-static bool setup_complete, saver, ble_update, radio = true;
+static bool setup_complete, saver, ble_kept, ble_update, radio = true;
 static int radio_waits, last_wait;   // calls until the phone's link has closed
 static bool config_setup_complete(void) { return setup_complete; }
 static bool muse_battery_saver(void) { return saver; }
 static void muse_voice_phone_away(bool away) { (void)away; }
+static bool muse_settings_nap_keeps_ble(void) { return ble_kept; }
 enum { OTA_OWNER_NONE, OTA_OWNER_WIFI, OTA_OWNER_BLE };
 static int ota_owner(void) { return ble_update ? OTA_OWNER_BLE : OTA_OWNER_NONE; }
 static bool ble_server_set_radio(bool on) {
@@ -310,8 +311,8 @@ int main(int argc, char **argv) {
         assert(save_saved(KEEP_SAVE, &next) && trusts == 1);
         break;
     }
-    case 15: // Battery Saver's nap turns Bluetooth off, looking again until the phone's link has closed.
-        setup_complete = saver = true; radio_waits = 2;
+    case 15: // A nap turns Bluetooth off, looking again until the phone's link has closed.
+        setup_complete = true; radio_waits = 2;
         ticks[0] = ticks[1] = (tick_t){ .on = true, .saved = true, .nap = true };
         nticks = 2; run();
         assert(radio && last_wait != portMAX_DELAY);
@@ -322,11 +323,12 @@ int main(int argc, char **argv) {
         at = 0; joins = 0; run();
         assert(radio && joins == 1);
         break;
-    case 16: // Bluetooth stays on in a normal nap, before setup and under a Bluetooth update.
+    case 16: // Bluetooth stays on where the owner wants it, but not in Battery Saver; and before setup and under a Bluetooth update.
         ticks[0] = (tick_t){ .on = true, .saved = true, .nap = true };
         nticks = 1;
-        setup_complete = true; run(); assert(radio);
-        at = 0; saver = ble_update = true; run(); assert(radio);
+        setup_complete = ble_kept = true; run(); assert(radio && last_wait == portMAX_DELAY);
+        at = 0; saver = true; run(); assert(!radio);
+        at = 0; ble_update = true; run(); assert(radio && last_wait != portMAX_DELAY);   // looks again: off once it ends
         at = 0; setup_complete = ble_update = false; run(); assert(radio);
         break;
     default: return 2;
@@ -389,7 +391,7 @@ int main(int argc, char **argv) {
             with self.subTest(case=case):
                 self.run_case(case)
 
-    def test_battery_savers_nap_turns_bluetooth_off(self):
+    def test_a_nap_turns_bluetooth_off(self):
         for case in (15, 16):
             with self.subTest(case=case):
                 self.run_case(case)

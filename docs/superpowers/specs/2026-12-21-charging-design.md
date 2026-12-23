@@ -112,9 +112,9 @@ any cell, so it is saved in NVS and applied at boot. Reset Preferences turns it 
   and half of it saved nothing measurable.
 - While on: Wi-Fi turns off 10 s after the screen, not 2 minutes. Until then it draws about 50 mA more, and rejoining as
   the screen wakes costs about as much as 15 s of that.
-- While on: Bluetooth turns off with Wi-Fi, and on again as the screen wakes. It is most of what a nap draws (7.1 mA
-  with it, about 3 without), because its clock is the main crystal. Meanwhile the phone can't reach the charm, and Keep
-  Unlocked Near iPhone stops. Only the controller stops: a full restart of the stack would need its 30 KB block of
+- Bluetooth turns off with Wi-Fi in every nap, and on again as the screen wakes. It is most of what a nap draws (8.2 mA
+  with it, 3.1 without), because its clock is the main crystal. Meanwhile the phone can't reach the charm. Stay On While
+  Asleep (Settings > Bluetooth, off by default) and Keep Unlocked Near iPhone keep it on, but not in Battery Saver. Only the controller stops: a full restart of the stack would need its 30 KB block of
   internal RAM again, and leave our NimBLE timers pointing at freed memory. A Bluetooth update keeps it on.
 - Talk from such a nap records until the Muse app is ready again, 8 s at most, and then goes live. Sent at once, it would
   only be saved for the phone, which doesn't answer it.

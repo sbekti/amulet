@@ -2602,6 +2602,13 @@ static void ask_forget_phones(lv_event_t *e)
     confirm_action("Forget Phones?", "You will need to pair again.", "Forget", on_ble_forget);
 }
 
+#if CONFIG_MUSE_CHARM_UI
+static void on_ble_asleep_sw(lv_event_t *e)
+{
+    muse_settings_set_ble_asleep(lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED));
+}
+#endif
+
 static void build_ble_page(lv_obj_t *tile)
 {
     lv_obj_t *list;
@@ -2611,6 +2618,8 @@ static void build_ble_page(lv_obj_t *tile)
     s_ble_status = info_row(list, "Phone");
     row(list, NULL, "Name", &s_ble_name, on_device_name, NULL);   /* a phone shows it once it connects again */
     show_device_name();
+    switch_row(list, "Stay On While Asleep", muse_settings_ble_asleep(), on_ble_asleep_sw);
+    note(list, "The Muse app can reach the charm while its screen is off. Uses more battery. Battery Saver turns it off anyway.");
 #else
     s_ble_status = note(list, "");
 #endif
@@ -4030,7 +4039,7 @@ static void build_pass_page(lv_obj_t *tile)
         muse_settings_ui_card_fit(s_pass_change, s_list_w, 0);
     }
     switch_row(list, "Keep Unlocked Near iPhone", muse_settings_keep_unlocked(), on_keep_unlocked_sw);
-    note(list, "Keep the Muse app open. After you unlock the charm, it stays unlocked for up to 4 hours. It locks 1 minute after your iPhone disconnects.");
+    note(list, "Keep the Muse app open. After you unlock the charm, it stays unlocked for up to 4 hours. It locks 1 minute after your iPhone disconnects. Bluetooth stays on while asleep, which uses more battery.");
 }
 
 static void tick_pass(void)

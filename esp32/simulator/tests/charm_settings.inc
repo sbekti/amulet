@@ -42,6 +42,8 @@ bool muse_settings_set_usage_server(const char *address) { strcpy(computer, addr
 static bool battery_percent = true, battery_protect, saver;
 bool muse_settings_battery_protect(void) { return battery_protect; }
 void muse_settings_set_battery_protect(bool on) { battery_protect = on; }
+bool muse_settings_ble_asleep(void) { return false; }
+void muse_settings_set_ble_asleep(bool on) { (void)on; }
 static bool protected;   /* what the charger was told */
 static esp_err_t fake_protect_battery(bool on) { protected = on; return ESP_OK; }
 bool muse_battery_saver(void) { return saver; }
