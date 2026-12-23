@@ -381,6 +381,8 @@ static void display_pause(bool pause)
     }
 }
 
+static esp_codec_dev_handle_t s_mic;
+
 /* The amp (GPIO46) on once the codecs are open and their output has settled, off before they close. */
 static void audio_power(bool on)
 {
@@ -388,6 +390,11 @@ static void audio_power(bool on)
         vTaskDelay(pdMS_TO_TICKS(AMP_SETTLE_MS));
     }
     gpio_set_level(BSP_POWER_AMP_IO, on);
+    if (!on) {
+        /* The ES7210's digital part in reset (RST_DIG, which keeps its settings) until the driver starts it again:
+         * after the driver's power-down alone it often went on drawing 5 mA. */
+        esp_codec_dev_write_reg(s_mic, 0x00, 0x42);
+    }
 }
 
 /*
@@ -453,7 +460,7 @@ static esp_err_t audio_init(esp_codec_dev_handle_t *spk, esp_codec_dev_handle_t 
     esp_codec_dev_cfg_t out_cfg = { .dev_type = ESP_CODEC_DEV_TYPE_OUT, .codec_if = dac, .data_if = data_if };
     esp_codec_dev_cfg_t in_cfg = { .dev_type = ESP_CODEC_DEV_TYPE_IN, .codec_if = adc, .data_if = data_if };
     *spk = esp_codec_dev_new(&out_cfg);
-    *mic = esp_codec_dev_new(&in_cfg);
+    *mic = s_mic = esp_codec_dev_new(&in_cfg);
     return *spk && *mic ? ESP_OK : ESP_FAIL;
 }
 
