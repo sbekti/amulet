@@ -76,12 +76,17 @@ __attribute__((constructor)) static void reserve_dma_pool(void) {
     if (!esp_psram_is_initialized()) {
         return;
     }
+#if CONFIG_MUSE_CHARM_UI && CONFIG_PM_POWER_DOWN_CPU_IN_LIGHT_SLEEP
+    enum { RETENTION = MALLOC_CAP_RETENTION };   // light sleep borrows room for the CPU's state (set_cpu_low)
+#else
+    enum { RETENTION = 0 };
+#endif
     static const uint32_t caps[] = {
-        0, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL, MALLOC_CAP_8BIT | MALLOC_CAP_32BIT,
+        0, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL, MALLOC_CAP_8BIT | MALLOC_CAP_32BIT | RETENTION,
     };
     // Carve from the regular heaps only: with DEFAULT in the mask, a chunk
     // can't come out of the reserve registered on an earlier pass.
-    const uint32_t src = MALLOC_CAP_DEFAULT | MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL;
+    const uint32_t src = MALLOC_CAP_DEFAULT | MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL | RETENTION;
     // Pieces of at least 1 KB: a smaller one may not make a working heap, so a
     // remainder under 1 KB stays in the regular heap.
     const size_t min_piece = 1024;

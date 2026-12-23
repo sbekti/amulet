@@ -93,3 +93,6 @@ CONFIG_LV_FONT_MONTSERRAT_48=n
 CONFIG_MUSE_MUSIC=y
 CONFIG_FATFS_API_ENCODING_UTF_8=y
 CONFIG_SD_ENABLE_SDIO_SUPPORT=n
+
+# The CPU off in light sleep. Bluetooth keeps the main crystal on there, and with it the CPU's clock: 2.7 mA.
+CONFIG_PM_POWER_DOWN_CPU_IN_LIGHT_SLEEP=y

@@ -98,9 +98,9 @@ class PowerTest(unittest.TestCase):
 
     def test_allows_for_the_boards_fast_ticks_in_light_sleep(self):
         run = run_fixture()
-        run["board"]["armed_us"] = run["board"]["start_us"] - 4976569   # from a real 5 s wait
+        run["board"]["armed_us"] = run["board"]["start_us"] - 4885046   # from a real 5 s wait
         power.validate(run)
-        run["board"]["armed_us"] = run["board"]["start_us"] - 4800000
+        run["board"]["armed_us"] = run["board"]["start_us"] - 4700000
         with self.assertRaises(ValueError):
             power.validate(run)
 

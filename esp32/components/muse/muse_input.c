@@ -1203,7 +1203,9 @@ static void set_cpu_low(bool low)
 
 void muse_input_power_init(void)
 {
-#if CONFIG_PM_ENABLE && CONFIG_PM_POWER_DOWN_CPU_IN_LIGHT_SLEEP
+    /* The charm doesn't hold the retention memory (18 KB): esp_pm_configure() in set_cpu_low() takes it while the charm
+     * rests and gives it back on waking. When there isn't enough, ESP-IDF leaves the CPU powered. */
+#if CONFIG_PM_ENABLE && CONFIG_PM_POWER_DOWN_CPU_IN_LIGHT_SLEEP && !CONFIG_MUSE_CHARM_UI
     esp_err_t err = esp_sleep_cpu_retention_init();
     if (err == ESP_OK) {
         err = esp_pm_lock_create(ESP_PM_NO_LIGHT_SLEEP, 0, "muse_awake", &s_awake);
