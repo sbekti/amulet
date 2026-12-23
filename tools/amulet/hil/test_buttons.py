@@ -10,7 +10,7 @@ def press(board, button):
 
 
 def page(board):
-    return board.ask(">page?", r"@page (\S+)").group(1)
+    return board.ask(">page?", r"@page (\S+)\r?\n").group(1)
 
 
 def test_settings(board):
@@ -33,6 +33,7 @@ def test_settings(board):
     until(lambda: board.screen() != "awake", 3, "the screen off")
     board.ask(">key=power", "key power pressed")
     until(lambda: board.screen() == "awake", 3, "the screen on")
+    board.idle()
 
 
 def test_apps(board):

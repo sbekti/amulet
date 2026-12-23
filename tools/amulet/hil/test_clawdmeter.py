@@ -15,4 +15,4 @@ def test_both_accounts(board):
     board.swipe("back" if first == "Claude" else "next")
     board.ui(text=first).wait()   # as it was: the app keeps the choice
     board.swipe("home")
-    assert board.ask(">page?", r"@page (\S+)").group(1) == "face"
+    assert board.ask(">page?", r"@page (\S+)\r?\n").group(1) == "face"

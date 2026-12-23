@@ -7,7 +7,7 @@ import sys
 
 from link import Link
 
-HEARTBEAT = r"hb t=(\d+)s .*?wifi=(\w+) ws=(\w+) raw=(\w+) ble=(\w+) .*?int=(\d+)K/(\d+)K min=(\d+)K dma=(\d+)K/(\d+)K psram=(\d+)K"
+HEARTBEAT = r"hb t=(\d+)s .*?wifi=(\w+) ws=(\w+) raw=(\w+) ble=(\w+) .*?int=(\d+)K/(\d+)K min=(\d+)K .*?dma=(\d+)K/(\d+)K psram=(\d+)K"
 TASK = r"@task (.+?) +prio +\d+ free +(\d+) of +(\d+) (internal|psram)"
 POOLS = ("internal", "dma", "psram")
 METRICS = ("free", "minimum", "largest")

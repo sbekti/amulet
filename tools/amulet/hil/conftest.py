@@ -20,7 +20,7 @@ from charm import Charm  # noqa: E402
 serial.protocol_handler_packages.append("benchurl")   # amulet hil's --port bench://
 
 HEARTBEAT = (r"hb t=\d+s .*?wifi=(\w+) ws=(\w+) raw=(\w+) .*?"
-             r"int=(\d+)K/(\d+)K min=(\d+)K dma=(\d+)K/(\d+)K")
+             r"int=(\d+)K/(\d+)K min=(\d+)K .*?dma=(\d+)K/(\d+)K")
 USER_SETTINGS = ("volume", "speaker", "mic_gain", "brightness", "sleep")
 
 
@@ -79,6 +79,7 @@ def board(dut):
     board = Board(dut)
     before = board.user_settings()
     board.ask(">wake", "@wake")
+    board.idle()   # a screen that was asleep refuses pages for a moment
     board.go("face")
     try:
         yield board
