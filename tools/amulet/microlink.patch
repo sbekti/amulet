@@ -123,10 +123,39 @@
      }
 --- a/src/ml_wg_mgr.c
 +++ b/src/ml_wg_mgr.c
-@@ -2498,5 +2498,6 @@
+@@ -2393,6 +2393,9 @@
+          * Inbound DISCO pings from any peer are still answered (don't break remote). */
+         bool peer_allowed = ml_config_peer_is_allowed(
+             ml->config_httpd, p->vpn_ip);
++        /* As in Tailscale, no heartbeats or probes to an idle peer: they keep Wi-Fi awake. Its traffic opens a
++         * WireGuard session, which lasts up to 3 minutes after the last. */
++        bool in_session = ml->wg_session_up_ip[i] == p->vpn_ip;
+ 
+         /* Check if direct path trust has expired (always runs, not throttled) */
+         if (p->has_direct_path && now > p->trust_until_ms) {
+@@ -2401,7 +2404,7 @@
+ 
+             /* Only do DERP fallback + re-probe for allowed peers.
+              * Non-allowed peers just get their state cleaned above. */
+-            if (peer_allowed) {
++            if (peer_allowed && in_session) {
+                 /* Re-initiate DERP handshake only if we have an active WG session. */
+                 if (ml->wg_netif && p->wg_peer_index >= 0) {
+                     struct netif *netif = (struct netif *)ml->wg_netif;
+@@ -2420,7 +2423,7 @@
+             }
+         }
+ 
+-        if (!peer_allowed) continue;
++        if (!peer_allowed || !in_session) continue;
+ 
+         /* Probe for direct path upgrade (every UPGRADE_INTERVAL when on DERP).
+          * Skip on cellular: direct paths impossible through carrier-grade NAT.
+@@ -2497,6 +2500,7 @@
+     if (wait_bits & ML_EVT_SHUTDOWN_REQUEST) {
          ESP_LOGI(TAG, "Shutdown requested before registration, exiting");
          ml_task_exit(ml, ML_TASK_BIT_WG_MGR);
 +        return;
      }
-
+ 
      ESP_LOGI(TAG, "Coord registered, initializing WireGuard...");
