@@ -806,7 +806,7 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_simulator.py
         CONFIG_MUSE_CHARM_TAILNET=1 CONFIG_MUSE_CHARM_WIRELESS_BENCH=1 CONFIG_MUSE_APP_VIEW=1 CONFIG_MUSE_APPS_NAV=1 CONFIG_MUSE_APPS_ONLINE=1
         CONFIG_MUSE_MUSIC=1)
     target_sources(amulet_settings PRIVATE "${MUSE_COMPONENT_DIR}/muse_status_bar.c"
-        "${MUSE_COMPONENT_DIR}/muse_quick_ui.c")
+        "${MUSE_COMPONENT_DIR}/muse_quick_ui.c" "${MUSE_COMPONENT_DIR}/muse_timing.c")
     # charm_settings.inc shows it on the battery and Tailscale pages only.
     set_source_files_properties("${MUSE_COMPONENT_DIR}/muse_status_bar.c" PROPERTIES
         COMPILE_DEFINITIONS muse_status_bar_create=real_status_bar_create)

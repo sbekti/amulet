@@ -44,6 +44,9 @@ bool muse_settings_battery_protect(void) { return battery_protect; }
 void muse_settings_set_battery_protect(bool on) { battery_protect = on; }
 bool muse_settings_ble_asleep(void) { return false; }
 void muse_settings_set_ble_asleep(bool on) { (void)on; }
+int muse_settings_nap_s(void) { return 60; }
+void muse_settings_set_nap_s(int seconds) { (void)seconds; }
+void muse_input_nap_now(const char *why) { (void)why; }
 static bool protected;   /* what the charger was told */
 static esp_err_t fake_protect_battery(bool on) { protected = on; return ESP_OK; }
 bool muse_battery_saver(void) { return saver; }

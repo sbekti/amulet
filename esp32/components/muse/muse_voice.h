@@ -97,6 +97,8 @@ void muse_voice_request_chirp(void);
 bool muse_voice_request_note(int hz, int ms, int volume);
 /* Settings > Sound > Tap Sound, for a tap or a button that did something. */
 void muse_voice_tap_sound(void);
+/* As a charger is connected. Not over music, as the tap's. */
+void muse_voice_charger_chime(void);
 #else
 static inline void muse_voice_tap_sound(void) {}
 #endif

@@ -422,6 +422,7 @@ static void command(esp_tls_t *tls, char *line)
             return;
         }
     }
+    if (!strcmp(line, ">nap")) s_hold_until_s = s_retrieve_until_s = 0;   /* now, whatever a tool asked for before */
     /* As the USB console runs it (serial_task in muse_input.c). */
     if (*line == '>' && !muse_input_console_line(line + 1)) muse_ble_command(line + 1, MUSE_LINE_WIRELESS);
 }

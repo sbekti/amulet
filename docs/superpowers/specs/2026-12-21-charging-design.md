@@ -110,7 +110,7 @@ any cell, so it is saved in NVS and applied at boot. Reset Preferences turns it 
 - While on: the screen times out after 10 s at most, and the always-on dim look is replaced by a dark screen. These are
   limits applied where the settings are read, so nothing is saved over. The brightness stays: the pages are mostly black,
   and half of it saved nothing measurable.
-- While on: Wi-Fi turns off 10 s after the screen, not 2 minutes. Until then it draws about 50 mA more, and rejoining as
+- While on: Wi-Fi turns off 10 s after the screen, not after a minute (Settings > Developer > Deep Sleep After). Until then it draws about 50 mA more, and rejoining as
   the screen wakes costs about as much as 15 s of that.
 - Bluetooth turns off with Wi-Fi in every nap, and on again as the screen wakes. It is most of what a nap draws (8.2 mA
   with it, 3.1 without), because its clock is the main crystal. Meanwhile the phone can't reach the charm. Stay On While

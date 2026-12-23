@@ -47,6 +47,7 @@
 #include "muse_motion.h"
 #include "muse_music.h"
 #include "muse_state.h"
+#include "muse_timing.h"
 #include "muse_wakeword_glue.h"
 #include "muse_wifi.h"
 #include "muse_wdt.h"
@@ -1490,6 +1491,7 @@ static const char *not_ready_reason(void)
 static volatile bool s_resting;
 #if CONFIG_MUSE_CHARM_UI
 static int s_codecs_idle;   /* idle chunks since the codecs were last used (save_codecs) */
+static bool s_codecs_closed;   /* Battery Saver turned them off (MUSE_TIMING_SAVER_CODECS) */
 #endif
 
 /*
@@ -1506,6 +1508,7 @@ static void set_resting(bool rest)
     s_resting = rest;
 #if CONFIG_MUSE_CHARM_UI
     s_codecs_idle = 0;
+    s_codecs_closed = false;
 #endif
     AT(rest ? "codecs off (rest)" : "codecs on (awake)");
     muse_audio_power(!rest);
@@ -3014,13 +3017,12 @@ static void claim_turn(void)
 #endif
 
 #if CONFIG_MUSE_CHARM_UI
-#define SAVER_CODECS_CHUNKS 150   /* Battery Saver: idle for 3 s with the screen on, the codecs go off */
-
 /* Before the mic or the speaker is used: on again if Battery Saver had them off, in about 0.2 s. A press is read as
  * held only after HOLD_MS, so its recording loses no more than one that wakes the screen. */
 static void use_codecs(void)
 {
-    bool closed = s_codecs_idle == SAVER_CODECS_CHUNKS;
+    bool closed = s_codecs_closed;
+    s_codecs_closed = false;
     s_codecs_idle = 0;
     if (closed) {
         muse_audio_power(true);
@@ -3035,10 +3037,11 @@ static bool save_codecs(void)
         use_codecs();
         return false;
     }
-    if (s_codecs_idle < SAVER_CODECS_CHUNKS) {
+    if (!s_codecs_closed && s_codecs_idle < muse_timing_s(MUSE_TIMING_SAVER_CODECS) * MUSE_AUDIO_RATE / MUSE_AUDIO_CHUNK) {
         s_codecs_idle++;
         return false;
     }
+    s_codecs_closed = true;
     muse_audio_close_until_used();   /* each time: a sound shorter than a chunk opens them unseen */
     return true;
 }
@@ -3663,6 +3666,16 @@ void muse_voice_tap_sound(void)
     /* Not over music: the speaker would leave its rate for half a second. */
     if (muse_settings_tap_sound() && !muse_music_playing()) {
         muse_voice_request_note(1047, 90, 45);   /* the Pomodoro chime's top note, short and soft */
+    }
+}
+#endif
+
+#if CONFIG_MUSE_APP_SPEAKER
+void muse_voice_charger_chime(void)
+{
+    if (!muse_music_playing()) {
+        muse_voice_request_note(784, 120, 60);
+        muse_voice_request_note(1175, 350, 60);
     }
 }
 #endif

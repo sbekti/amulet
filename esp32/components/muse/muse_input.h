@@ -113,6 +113,8 @@ bool muse_input_console_post(const char *line);
 /* From any task: the screen on now (and its idle timer reset), as a press
  * would, for something the user must see (a Live call's subtitles). */
 void muse_input_wake(const char *why);
+/* Screen off and the nap at once, on USB too (for 10 min). A press or a tap ends it. Any task. */
+void muse_input_nap_now(const char *why);
 #if CONFIG_MUSE_CHARM_UI
 /* Zero while something keeps the screen on or requests an ambient display. */
 int muse_input_idle_timeout_s(void);

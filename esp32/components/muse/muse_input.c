@@ -101,6 +101,7 @@
 #include "muse_settings_ui.h"   /* LVGL only; e-paper builds use FreeInk */
 #endif
 #include "muse_state.h"
+#include "muse_timing.h"
 #include "muse_ui.h"
 #if CONFIG_MUSE_BENCH_IMAGE
 #include "muse_ui_query.h"
@@ -316,8 +317,7 @@ static const char *TAG = "muse_input";
 #define NAP_WAIT_MS 10000      /* ... and Wi-Fi napping */
 #define POWER_MS 2000          /* refresh battery */
 #define REST_POWER_MS 10000    /* ... while paused */
-#define WIFI_NAP_MS (2 * 60 * 1000)   /* low power this long: Wi-Fi off until it ends */
-#define SAVER_NAP_MS 10000     /* ... with Battery Saver */
+#define WIFI_NAP_MS (2 * 60 * 1000)   /* low power this long: Wi-Fi off until it ends (the charm: muse_timing.h) */
 #define DOUBLE_TICKS 35        /* 350 ms: a second aux press within this toggles phone setup */
 
 #define GOODBYE_MS 1500        /* let the goodbye animation play */
@@ -510,6 +510,13 @@ static void set_asleep(bool asleep, const char *why)
             muse_wifi_apply();   /* the screen says reconnecting: don't sit out the backoff */
         }
     }
+}
+
+void muse_input_nap_now(const char *why)
+{
+    muse_state_set_as_if_battery(true);
+    set_asleep(true, why);
+    s_nap_now = true;
 }
 
 static void toggle_phone_setup(void)
@@ -1060,8 +1067,6 @@ static void watcher_buttons(unsigned ev)
 }
 #endif
 
-#define SAVER_SLEEP_S 10   /* Battery Saver's longest screen timeout */
-
 /* Return the active timeout only while idle can dim the panel or turn it off. */
 static int check_sleep(void)
 {
@@ -1089,7 +1094,8 @@ static int check_sleep(void)
 #endif
     int after = muse_settings_sleep_s();
 #if CONFIG_MUSE_CHARM_UI
-    if (muse_battery_saver() && (!after || after > SAVER_SLEEP_S)) after = SAVER_SLEEP_S;
+    int saver_after = muse_timing_s(MUSE_TIMING_SAVER_SCREEN);
+    if (muse_battery_saver() && (!after || after > saver_after)) after = saver_after;
 #endif
     float mode_t;
     muse_mode_t mode = muse_state_mode(&mode_t);
@@ -1356,7 +1362,7 @@ static bool update_wifi_nap(TickType_t now, bool paused)
     }
     uint32_t after = WIFI_NAP_MS;
 #if CONFIG_MUSE_CHARM_UI
-    if (muse_battery_saver()) after = SAVER_NAP_MS;
+    after = muse_timing_s(muse_battery_saver() ? MUSE_TIMING_SAVER_NAP : MUSE_TIMING_NAP) * 1000;
 #endif
     bool nap = paused && !muse_voice_notes_waiting()
                && (s_nap_now || (s_cpu_low && now - low_since >= pdMS_TO_TICKS(after)));
@@ -3178,11 +3184,32 @@ static bool console_command(char *line, bool whole)
         return true;
     }
     if (!strcmp(line, "nap")) {
-        muse_state_set_as_if_battery(true);
-        set_asleep(true, "serial");
-        s_nap_now = true;
+        muse_input_nap_now("console");
         return true;
     }
+#if CONFIG_MUSE_CHARM_UI
+    if (!strncmp(line, "timing", 6)) {
+        const char *rest = line + 6;
+        char name[16], json[128], extra;
+        int seconds;
+        if (!strcmp(rest, ".reset")) {
+            muse_timing_reset();
+        } else if (strcmp(rest, "?") &&
+                   (sscanf(rest, ".%15[a-z_]=%d%c", name, &seconds, &extra) != 2 || !muse_timing_test(name, seconds))) {
+            printf("@error timing?, timing.reset or timing.NAME=S, 1 to 3600 s\n");
+            fflush(stdout);
+            return true;
+        }
+        muse_timing_json(json, sizeof(json));
+        printf("@timing %s\n", json);
+        fflush(stdout);
+        return true;
+    }
+    if (!strcmp(line, "chime")) {
+        muse_voice_charger_chime();
+        return true;
+    }
+#endif
     /* Bench: the mic ring on or off without a capture (a test pattern for a
      * camera), and a rectangular panel's corner radius it follows. */
     if (!strcmp(line, "ring=1") || !strcmp(line, "ring=0")) {

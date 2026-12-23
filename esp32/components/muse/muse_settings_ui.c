@@ -59,6 +59,7 @@
 #include "muse_avatar.h"
 #endif
 #include "muse_state.h"
+#include "muse_timing.h"
 #include "muse_text.h"
 #include "muse_type.h"
 #include "muse_tz.h"
@@ -1290,6 +1291,9 @@ static lv_obj_t *s_update_note, *s_update_build, *s_progress;
 static lv_obj_t *s_custom_switch, *s_address_row, *s_address, *s_server_note, *s_reset_note;
 #endif
 #endif
+#if CONFIG_MUSE_CHARM_UI
+static lv_obj_t *s_nap_page;
+#endif
 static page_t s_network_page;
 static char s_network_ssid[MUSE_SSID_MAX + 1];
 
@@ -1299,7 +1303,7 @@ static lv_obj_t **const s_pages[] = { &s_wifi, &s_muse, &s_ble, &s_sound, &s_sle
                                  &s_facep, &s_proxy, &s_add, &s_saved_page, &s_network, &s_advanced,
 #if CONFIG_MUSE_CHARM_UI
                                  &s_date_time, &s_sync_from, &s_zones, &s_region, &s_picker, &s_system, &s_micp, &s_activity,
-                                 &s_charging,
+                                 &s_charging, &s_nap_page,
 #if CONFIG_MUSE_CHARM_OTA
                                  &s_update, &s_reset,
 #if CONFIG_MUSE_CHARM_TAILNET
@@ -4549,6 +4553,57 @@ static lv_obj_t *s_tests_img, *s_tests_img_lbl, *s_tests_img_note;
 static void build_dev_page(lv_obj_t *tile);
 static void build_tests_page(lv_obj_t *tile);
 static const page_t DEV = { &s_dev, build_dev_page, NULL };
+#if CONFIG_MUSE_CHARM_UI
+static const uint8_t NAP_S[] = { 30, 60, 120 };
+static const char *const NAP_NAMES[] = { "30 seconds", "1 minute", "2 minutes" };
+#define NAP_COUNT (int)(sizeof(NAP_S))
+static lv_obj_t *s_nap_value, *s_nap_note, *s_nap_checks[NAP_COUNT];
+
+static void tick_nap_page(void)
+{
+    for (int i = 0; i < NAP_COUNT; i++) {
+        set_check(s_nap_checks[i], NAP_S[i] == muse_settings_nap_s());
+    }
+}
+
+static void on_nap_choice(lv_event_t *e)
+{
+    muse_settings_set_nap_s((int)(intptr_t)lv_event_get_user_data(e));
+    tick_nap_page();
+}
+
+static void build_nap_page(lv_obj_t *tile)
+{
+    lv_obj_t *list;
+    s_nap_page = page(tile, "Deep Sleep After", true, &list);
+    for (int i = 0; i < NAP_COUNT; i++) {
+        choice_row(list, NAP_NAMES[i], &s_nap_checks[i], on_nap_choice, (void *)(intptr_t)NAP_S[i]);
+    }
+    note(list, "The time from the screen turning off until Wi-Fi and Bluetooth do. Battery Saver takes 10 seconds.");
+}
+
+static const page_t NAP = { &s_nap_page, build_nap_page, &DEV };
+
+static void on_nap_now(lv_event_t *e)
+{
+    (void)e;
+    muse_input_nap_now("Deep Sleep Now");
+}
+
+static void tick_nap(void)
+{
+    for (int i = 0; i < NAP_COUNT; i++) {
+        if (NAP_S[i] == muse_settings_nap_s()) set_text(s_nap_value, NAP_NAMES[i]);
+    }
+    int left = muse_timing_test_left_s();
+    lv_obj_set_hidden(s_nap_note, !left);
+    if (left) {
+        char text[64];
+        snprintf(text, sizeof(text), "Test timings are on for %d more min.", (left + 59) / 60);
+        set_text(s_nap_note, text);
+    }
+}
+#endif
 static const page_t TESTS = { &s_tests, build_tests_page, &DEV };
 
 /* The board's vibration actuator, where the haptics engine runs one
@@ -4672,6 +4727,12 @@ static void build_dev_page(lv_obj_t *tile)
     button(list, "Forget Computer", COLOR_DANGER, forget_computer, NULL);
 #endif
 #endif
+#if CONFIG_MUSE_CHARM_UI
+    row(list, NULL, "Deep Sleep After", &s_nap_value, on_nav, (void *)&NAP);
+    s_nap_note = note(list, "");
+    button(list, "Deep Sleep Now", COLOR_ACCENT, on_nap_now, NULL);
+    tick_nap();
+#endif
     s_dev_heap = dev_row(list, "Free Memory");
     s_dev_up = dev_row(list, "Uptime");
     /* Tests: only when the gadget has one (Vibration with an actuator, Ask
@@ -4699,6 +4760,9 @@ static void tick_dev(void)
     int64_t up = esp_timer_get_time() / 1000000;
     snprintf(buf, sizeof(buf), "%d h %02d min", (int)(up / 3600), (int)(up / 60 % 60));
     set_text(s_dev_up, buf);
+#if CONFIG_MUSE_CHARM_UI
+    tick_nap();
+#endif
 #if CONFIG_MUSE_CHARM_WIRELESS_BENCH
     wireless_note();
 #endif
@@ -6255,6 +6319,8 @@ void muse_settings_ui_tick(bool visible)
 #if CONFIG_MUSE_CHARM_UI
     } else if (s_current == s_charging) {
         tick_charging();
+    } else if (s_current == s_nap_page) {
+        tick_nap_page();
 #endif
     } else if (s_current == s_talk) {
         tick_talk();
@@ -6514,7 +6580,7 @@ const char *muse_settings_ui_page_name(void)
         { s_facep, "homescreen" }, { s_proxy, "proxy" },
 #if CONFIG_MUSE_CHARM_UI
         { s_date_time, "datetime" }, { s_sync_from, "syncfrom" }, { s_zones, "timezone" }, { s_region, "cities" }, { s_picker, "picker" }, { s_system, "system" }, { s_micp, "microphone" }, { s_activity, "activity" },
-        { s_charging, "charging" },
+        { s_charging, "charging" }, { s_nap_page, "deepsleep" },
 #if CONFIG_MUSE_CHARM_OTA
         { s_update, "update" }, { s_reset, "reset" },
 #endif
