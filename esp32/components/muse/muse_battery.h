@@ -98,7 +98,7 @@ void muse_battery_read(muse_battery_t *out);
  * false without CONFIG_PM_PROFILING or a second core. */
 bool muse_battery_cpu_us(int64_t *at_us, int64_t busy_us[2]);
 
-#if CONFIG_MUSE_CHARM_WIRELESS_BENCH
+#if CONFIG_MUSE_CHARM_OTA
 typedef struct {
     int64_t at_us, off_us, rest_us, slept_us;
     uint32_t sleeps;

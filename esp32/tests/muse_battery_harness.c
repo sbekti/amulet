@@ -314,7 +314,7 @@ int main(void)
                 return 2;
             }
             puts(cap ? json : "");
-#if CONFIG_MUSE_CHARM_WIRELESS_BENCH
+#if CONFIG_MUSE_CHARM_OTA
         } else if (!strcmp(line, "counters")) {
             muse_battery_counters_t c = muse_battery_counters();
             printf("[%lld,%lld,%lld,%lld,%lu]\n", (long long)c.at_us, (long long)c.off_us,

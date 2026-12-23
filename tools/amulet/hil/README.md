@@ -39,10 +39,10 @@ they read the boot, or lock the charm, which ends the Wi-Fi session.
 
 ## Release candidate
 
-Run `amulet test-ui --release` and `amulet hil --release`. Use a paired bench
-charm with Wi-Fi, automatic sleep and Pomodoro installed. Check skips as well
-as failures in `~/.cache/amulet/hil/report.xml`. Bench automation is disabled
-in the public build.
+Run `amulet test-ui --release` and `amulet hil --release`. Use a charm with
+Developer on, Wi-Fi, automatic sleep and Pomodoro installed. Check skips as well
+as failures in `~/.cache/amulet/hil/report.xml`. The published image is the same
+build with a plain version.
 
 On the actual glass, review changed screens for clipping, readability and
 accidental taps. For changed app behavior, use the affected app on a test

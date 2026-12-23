@@ -74,7 +74,7 @@ const muse_board_desc_t muse_board_desc BOARD_DESC_SECTION = {
     .flags = FLAG_GADGET | FLAG_BLE_SMP | FLAG_MODEL
 #if CONFIG_MUSE_CHARM_OTA
              | MUSE_BOARD_DESC_F_WATCH
-#if CONFIG_MUSE_BENCH_IMAGE
+#if MUSE_DEVELOPMENT_VERSION
              | MUSE_BOARD_DESC_F_BENCH
 #endif
 #endif

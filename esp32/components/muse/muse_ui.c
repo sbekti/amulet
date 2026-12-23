@@ -5058,7 +5058,7 @@ static bool send_snapshot(const lv_draw_buf_t *buf, bool (*write_line)(const voi
 }
 #endif
 
-#if CONFIG_MUSE_CHARM_WIRELESS_BENCH
+#if CONFIG_MUSE_CHARM_OTA
 /* Only LVGL creates and destroys the buffer. The TLS task borrows it read-only. */
 enum { SHOT_IDLE, SHOT_REQUESTED, SHOT_READY, SHOT_RELEASE };
 static atomic_int s_shot_state;
@@ -5453,7 +5453,7 @@ static void frame_tick_body(void)
     muse_latest_reply_tick();
 #endif
     update_control_hints(muse_state_mode(NULL));
-#if CONFIG_MUSE_CHARM_WIRELESS_BENCH
+#if CONFIG_MUSE_CHARM_OTA
     wireless_snapshot_tick();
 #endif
     if (s_snapshot) {

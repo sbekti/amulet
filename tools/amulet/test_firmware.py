@@ -10,7 +10,7 @@ import unittest
 from unittest.mock import Mock, patch
 from http.server import ThreadingHTTPServer
 
-from firmware import ASSET, ESP, check_tag, check_tailnet, sizes, validate
+from firmware import ASSET, ESP, check_tag, check_tailnet, sizes, validate, version
 from serve import FirmwareHandler, install
 
 
@@ -22,7 +22,7 @@ class FirmwareTest(unittest.TestCase):
             cli.parent.mkdir(parents=True)
             shutil.copy(Path(__file__).with_name("amulet"), cli)
             subprocess.run([cli, "protect", "ota_1"], check=True, capture_output=True)
-            for args in (["flash"], ["ota", "--release"], ["--wifi", "ota"]):
+            for args in (["flash"], ["ota"], ["--wifi", "ota"]):
                 result = subprocess.run([cli, *args], capture_output=True, text=True)
                 self.assertEqual(result.returncode, 1)
                 self.assertIn("preserve ota_1", result.stderr)
@@ -48,9 +48,8 @@ class FirmwareTest(unittest.TestCase):
                 self.assertNotIn("installing", result.stdout, args)
 
     def test_sizes_use_the_matching_image_and_reserve_its_signature(self):
-        with tempfile.TemporaryDirectory() as tmp, patch("firmware.ESP", Path(tmp)):
-            target = Path(tmp) / "build-amulet-bench"
-            target.mkdir()
+        with tempfile.TemporaryDirectory() as tmp, patch("firmware.TARGET", Path(tmp)):
+            target = Path(tmp)
             elf = target / "muse-gadget.elf"
             elf.write_bytes(b"probe")
             image = bytearray(65536)
@@ -60,13 +59,13 @@ class FirmwareTest(unittest.TestCase):
                 f".{s} 16 0\n" for s in ("flash.text", "flash.rodata", "iram0.text", "iram0.vectors",
                                         "dram0.data", "dram0.bss", "ext_ram.bss"))
             with patch("firmware.subprocess.check_output", return_value=sections):
-                report = sizes("bench")
+                report = sizes()
             self.assertEqual(report["xip_reserved_bytes"], 131072)
             self.assertEqual(report["signed_bytes"], len(image) + 4096)
             self.assertEqual(report["slot_free_bytes"], 4194304 - len(image) - 4096)
             elf.write_bytes(b"new build")
             with self.assertRaises(SystemExit):
-                sizes("bench")
+                sizes()
 
     def test_tailnet_rejects_debug_logging_and_insecure_configuration(self):
         required = {"CONFIG_ML_CTRL_TLS=y", "CONFIG_ML_CTRL_TLS_VERIFY_CERT=y",
@@ -126,6 +125,15 @@ int main(void) {
 }
 """)
             subprocess.run([binary], check=True)
+
+    def test_only_the_clean_tagged_commit_is_a_release(self):
+        base = (ESP / "version.txt").read_text().strip()
+        for status, tags, expected in [("", "v" + base, base), ("", "", base + "+g01234567"),
+                                       ("", "v0.0.1", base + "+g01234567"),
+                                       (" M file", "v" + base, base + "+g01234567.dirty")]:
+            replies = {"status": status, "tag": tags, "rev-parse": "0123456789abcdef"}
+            with self.subTest(status=status, tags=tags), patch("firmware.git", lambda *args: replies[args[0]]):
+                self.assertEqual(version(), expected)
 
     def test_release_tag(self):
         check_tag("v1.10.0", "1.10.0", ["v1.9.9", "other"])

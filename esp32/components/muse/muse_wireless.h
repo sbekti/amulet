@@ -4,7 +4,7 @@
 #include <stddef.h>
 #include "sdkconfig.h"
 
-#if CONFIG_MUSE_CHARM_WIRELESS_BENCH
+#if CONFIG_MUSE_CHARM_OTA
 void muse_wireless_init(void);
 void muse_wireless_pair(void);
 void muse_wireless_forget(void);

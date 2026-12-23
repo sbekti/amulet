@@ -15,6 +15,7 @@ import urllib.request
 
 ROOT = Path(__file__).resolve().parents[2]
 ESP = ROOT / "esp32"
+TARGET = ESP / "build-amulet"
 ASSET = "amulet-s3-216.bin"
 SLOT, SIGNATURE = 4 * 1024**2, 4096
 ROOM = 512 * 1024   # left free in the slot, for the versions to come
@@ -30,12 +31,13 @@ def git(*args):
     return subprocess.check_output(["git", *args], cwd=ROOT, text=True).strip()
 
 
-def version(profile):
+def version():
+    """x.y.z on the commit with that tag, x.y.z+g<commit> anywhere else."""
     base = (ESP / "version.txt").read_text().strip()
     check(re.fullmatch(VERSION, base) and base != "999.0.0", "Invalid version.txt")
     check(max(map(int, base.split("."))) < 2**32, "Version component too large")
-    if profile == "bench":
-        dirty = ".dirty" if git("status", "--porcelain", "--untracked-files=no") else ""
+    dirty = ".dirty" if git("status", "--porcelain", "--untracked-files=no") else ""
+    if dirty or "v" + base not in git("tag", "--points-at", "HEAD").split():
         base += "+g" + git("rev-parse", "HEAD")[:8] + dirty
     check(len(base) <= 31, "Firmware version too long")
     return base
@@ -62,10 +64,9 @@ def validate(image, expected):
     check(not re.search(rb"mgst_[A-Za-z0-9_-]{43}", image), "Embedded SDK token")
 
 
-def sizes(profile):
-    target = ESP / ("build-amulet-" + profile)
-    elf = target / "muse-gadget.elf"
-    image = (target / "muse-gadget.bin").read_bytes()
+def sizes():
+    elf = TARGET / "muse-gadget.elf"
+    image = (TARGET / "muse-gadget.bin").read_bytes()
     check(image[176:208] == hashlib.sha256(elf.read_bytes()).digest(), "Image and ELF differ")
     sections = subprocess.check_output(["size", "-A", elf], text=True)
     sizes = {name: int(n) for name, n in re.findall(r"^(\.\S+)\s+(\d+)", sections, re.M)}
@@ -73,7 +74,7 @@ def sizes(profile):
     page = 64 * 1024
     mapped = (sizes[".ext_ram.dummy"] + page - 1) // page * page
     signed = len(image) + SIGNATURE
-    return dict(profile=profile, signed_bytes=signed, slot_free_bytes=SLOT - signed, xip_reserved_bytes=mapped,
+    return dict(signed_bytes=signed, slot_free_bytes=SLOT - signed, xip_reserved_bytes=mapped,
                 sections_bytes={name: sizes[name] for name in (
                     ".flash.text", ".flash.rodata", ".iram0.text", ".iram0.vectors",
                     ".dram0.data", ".dram0.bss", ".ext_ram.bss")})
@@ -122,22 +123,18 @@ def check_tailnet(flags):
           "Debug logging can expose the Tailscale sign-in URL")
 
 
-def build(profile):
-    bench = profile == "bench"
-    target = ESP / ("build-amulet-" + profile)
+def build():
     overlays = ["sdkconfig.defaults", "devices/sdkconfig.muse", "devices/sdkconfig.muse-waveshare-s3-216",
-                "devices/sdkconfig.muse-apps"]
-    if bench:
-        overlays.append("devices/sdkconfig.muse-bench")
-    overlays.extend(["devices/sdkconfig.amulet", "devices/sdkconfig.amulet-ota", "devices/sdkconfig.amulet-tailnet"])
-    expected = version(profile)
-    config = target / "sdkconfig"
+                "devices/sdkconfig.muse-apps", "devices/sdkconfig.amulet", "devices/sdkconfig.amulet-ota",
+                "devices/sdkconfig.amulet-tailnet"]
+    expected = version()
+    config = TARGET / "sdkconfig"
     # A cached sdkconfig overrides every overlay, so regenerate it when an overlay or a Kconfig file changed; keeping
     # it otherwise keeps builds incremental.
     inputs = [ESP / o for o in overlays] + [*ESP.glob("components/*/Kconfig*"), *ESP.glob("main/Kconfig*")]
     if config.exists() and any(p.stat().st_mtime > config.stat().st_mtime for p in inputs):
         config.unlink()
-    subprocess.run(["idf.py", "-B", target, f"-DEXTRA_COMPONENT_DIRS={microlink(target)}", "-DIDF_TARGET=esp32s3",
+    subprocess.run(["idf.py", "-B", TARGET, f"-DEXTRA_COMPONENT_DIRS={microlink(TARGET)}", "-DIDF_TARGET=esp32s3",
                     f"-DSDKCONFIG={config}",
                     "-DSDKCONFIG_DEFAULTS=" + ";".join(overlays), f"-DPROJECT_VER={expected}", "build"],
                    cwd=ESP, check=True)
@@ -145,28 +142,26 @@ def build(profile):
     check_tailnet(flags)
     for name in ("MUSE_CHARM_OTA", "MUSE_CHARM_TAILNET", "MBEDTLS_HAVE_TIME_DATE", "SECURE_SIGNED_ON_UPDATE_NO_SECURE_BOOT"):
         check(f"CONFIG_{name}=y" in flags, f"Missing {name}")
-    for name in ("MUSE_BENCH_IMAGE", "MUSE_GADGET_AUTOMATION", "MUSE_GADGET_TEST_BUILD", "MUSE_PAIR_CONFIRM_CONSOLE",
-                 "MUSE_CHARM_WIRELESS_BENCH"):
-        check((f"CONFIG_{name}=y" in flags) == bench, f"Unexpected {name}")
+    # These skip the owner's proof over Bluetooth and the press that confirms a setup.
+    for name in ("MUSE_GADGET_AUTOMATION", "MUSE_GADGET_TEST_BUILD", "MUSE_PAIR_CONFIRM_CONSOLE"):
+        check(f"CONFIG_{name}=y" not in flags, f"Unexpected {name}")
     check('CONFIG_GADGET_SDK_TOKEN=""' in flags and "CONFIG_HOMEHUB_DEV_BUILD=y" not in flags
           and "CONFIG_SECURE_BOOT_BUILD_SIGNED_BINARIES=y" not in flags, "Unsafe build profile")
-    data = (target / "muse-gadget.bin").read_bytes()
+    data = (TARGET / "muse-gadget.bin").read_bytes()
     validate(data, expected)
     free = SLOT - len(data) - SIGNATURE
     check(free >= ROOM, f"Only {free} bytes of the app slot would stay free, under {ROOM}")
-    print(f"Checked {profile} {expected}: {len(data)} bytes before signing, {free} free")
+    print(f"Checked {expected}: {len(data)} bytes before signing, {free} free")
 
 
 if __name__ == "__main__":
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("profile", choices=("bench", "release", "check-tag"))
-    parser.add_argument("--size", action="store_true")
-    args = parser.parse_args()
-    profile = args.profile
-    if args.size:
-        print(json.dumps(sizes(profile)))
-    elif profile == "check-tag":
-        check_tag(os.environ["GITHUB_REF_NAME"], version("release"), sys.stdin)
+    parser.add_argument("command", nargs="?", choices=("build", "size", "check-tag"), default="build")
+    command = parser.parse_args().command
+    if command == "size":
+        print(json.dumps(sizes()))
+    elif command == "check-tag":
+        check_tag(os.environ["GITHUB_REF_NAME"], version(), sys.stdin)
     else:
-        build(profile)
+        build()

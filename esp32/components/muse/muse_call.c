@@ -1872,7 +1872,7 @@ const char *muse_call_step_name(muse_call_phase_t phase, bool app_ready)
     }
 }
 
-#if CONFIG_MUSE_BENCH_IMAGE
+#if CONFIG_MUSE_BENCH_IMAGE && !CONFIG_MUSE_CHARM_OTA
 #define MUSE_CALL_BENCH_IMAGE true
 #else
 #define MUSE_CALL_BENCH_IMAGE false

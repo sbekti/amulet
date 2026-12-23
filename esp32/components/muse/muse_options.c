@@ -54,36 +54,8 @@ static uint32_t question_key(const muse_options_t *q)
     return h ? h : 1;
 }
 
-#if CONFIG_MUSE_BENCH_IMAGE
-/* options.demo: a sample question, to see the picker on the bench (never answered: its choice goes
- * nowhere); options.demo=0 takes it away. */
-static bool options_demo(const char *line)
-{
-    if (!strcmp(line, "options.demo=0")) {
-        muse_options_clear();
-        return true;
-    }
-    if (strcmp(line, "options.demo")) return false;
-    muse_options_t *q = heap_caps_calloc(1, sizeof(*q), MUSE_BIG_CAPS);   /* the USB task's stack is small */
-    if (!q) return true;
-    static const char *const LABELS[] = { "Tomorrow morning", "This afternoon", "Next week" };
-    strlcpy(q->widget_id, "bench-demo", sizeof(q->widget_id));
-    strlcpy(q->message_id, "bench-demo", sizeof(q->message_id));
-    strlcpy(q->question, "When should I remind you?", sizeof(q->question));
-    for (int i = 0; i < 3; i++) strlcpy(q->labels[i], LABELS[i], sizeof(q->labels[i]));
-    q->count = 3;
-    q->selected = -1;
-    muse_options_publish(q);
-    free(q);
-    return true;
-}
-#endif
-
 bool muse_options_console(const char *line)
 {
-#if CONFIG_MUSE_BENCH_IMAGE
-    if (options_demo(line)) return true;
-#endif
     bool select = !strncmp(line, "options.select=", 15);
     if (strcmp(line, "options") && !select) return false;
     bool accepted = false;

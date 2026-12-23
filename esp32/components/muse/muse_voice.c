@@ -398,11 +398,7 @@ static atomic_uchar s_note_head, s_note_tail;   /* serialized producers, one voi
 static portMUX_TYPE s_note_lock = portMUX_INITIALIZER_UNLOCKED;
 #endif
 static volatile bool s_loopback;
-#if CONFIG_MUSE_CHARM_OTA && !CONFIG_MUSE_BENCH_IMAGE
-static const bool s_mp3test = false;
-#else
 static volatile bool s_mp3test;
-#endif
 static atomic_int s_call_view;
 static atomic_bool s_ptt_call;
 static atomic_bool s_shutdown;
@@ -3178,7 +3174,6 @@ static void voice_task(void *arg)
                 muse_wakeword_set_playback(false);
                 pre_reset();
             }
-#if !CONFIG_MUSE_CHARM_OTA || CONFIG_MUSE_BENCH_IMAGE
             if (s_mp3test) {
                 s_mp3test = false;
                 muse_wakeword_set_playback(true);
@@ -3191,7 +3186,6 @@ static void voice_task(void *arg)
                 muse_wakeword_set_playback(false);
                 pre_reset();
             }
-#endif
             if (s_loopback) {
                 s_loopback = false;
                 muse_wakeword_set_playback(true);
@@ -3686,13 +3680,11 @@ void muse_voice_request_loopback(void)
     muse_state_nudge();
 }
 
-#if !CONFIG_MUSE_CHARM_OTA || CONFIG_MUSE_BENCH_IMAGE
 void muse_voice_request_mp3test(void)
 {
     s_mp3test = true;
     muse_state_nudge();
 }
-#endif
 
 bool muse_voice_resting(void)
 {

@@ -13,6 +13,7 @@ from charm import until
 CODE = "1234"
 WRONG = "9999"
 FREE_TRIES = 5        # MUSE_PASS_FREE_TRIES: wrong codes in a row before the first wait
+FIRST_WAIT_S = 30     # WAITS_S in muse_passcode_core.c: the first wait after them
 WRONG_DOTS_S = 0.6    # T_DOTS_MS: the keypad takes no keys while a wrong code's red dots show
 SLEEP_MARGIN_S = 15
 
@@ -41,6 +42,10 @@ def no_passcode(board):
     if not pass_state(board).startswith("off"):
         pytest.skip("the board has a passcode: these tests would erase it")
     yield board
+    if pass_state(board).startswith("on locked"):   # no command unlocks: wait out wrong codes, then type the right one
+        until(lambda: "wait=0" in pass_state(board), FIRST_WAIT_S + 5, "the wait after wrong codes", every=2)
+        open_keypad(board)
+        enter(board, CODE)
     board.ask(">pass clear", "@pass off")
 
 

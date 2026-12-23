@@ -2,9 +2,9 @@
 # amulet: build, test and simulate amulet in the development container
 # (.devcontainer/Dockerfile), and flash and drive the board on the bench host.
 #
-#   amulet build [--release]           the signed app (firmware.py bench or release profile)
-#   amulet flash [--release]           build, then install it over USB into the other app slot (bench/flash.py)
-#   amulet ota [--release]             build, then serve it to the charm's Software Update over HTTP
+#   amulet build                       the signed app (firmware.py)
+#   amulet flash                       build, then install it over USB into the other app slot (bench/flash.py)
+#   amulet ota                         build, then serve it to the charm's Software Update over HTTP
 #   amulet protect [ota_0|ota_1|off]   report or set a worktree lock on flash and OTA
 #   amulet test PATTERN                esp32 host tests matching PATTERN (test_*.py: all, ~1 h)
 #   amulet test-ui SCREEN...|--release  compare named screens or all release screens
@@ -26,10 +26,10 @@
 #   amulet log [SECS]                  the board's log for SECS (10); over Wi-Fi, what came before it first
 #   amulet console LINE                send one console line, print the reply
 #   amulet [--wifi] mem [--json] [--compare BASELINE]   heap and stack headroom
-#   amulet size [--release]            image, XIP and ELF sizes of the last build
+#   amulet size                        image, XIP and ELF sizes of the last build
 #   amulet fps [--daily|--full]        installed apps only unless --full is specified
-#   amulet tap CONTROL | press X,Y[,X2,Y2,MS] | key NAME[,MS]   inject input (bench builds)
-#   amulet shot OUT.png                the panel as it is (bench builds)
+#   amulet tap CONTROL | press X,Y[,X2,Y2,MS] | key NAME[,MS]   inject input
+#   amulet shot OUT.png                the panel as it is
 #   amulet heap                        the next heartbeat: internal, DMA and PSRAM free
 #   amulet hil FEATURE...             test only the named features (hil lists them)
 #   amulet hil --release              run every hardware journey, including restart
@@ -83,17 +83,13 @@ run() {
 }
 
 key=${AMULET_SIGNING_KEY_FILE:-$HOME/.config/amulet/signing.pem}
-profile=bench
-profile() {
-    case $# in 0) ;; 1) [ "$1" = --release ] || usage; profile=release ;; *) usage ;; esac
-}
 
-# The signed app of the chosen profile: built without device credentials, signed in a
+# The signed app: built without device credentials, signed in a
 # container with no network, as the release workflow does.
 build() {
-    local b=$root/esp32/build-amulet-$profile
+    local b=$root/esp32/build-amulet
     [[ -r $key ]] || { echo "Missing $key" >&2; exit 1; }
-    run python ../tools/amulet/firmware.py "$profile" >&2
+    run python ../tools/amulet/firmware.py >&2
     docker run --rm --network none -u "$(id -u):$(id -g)" -e HOME=/tmp \
         -v "$key:/signing.pem:ro" -v "$root/tools/amulet/sign.sh:/sign.sh:ro" \
         -v "$b:/build" "$image" bash /sign.sh /signing.pem /build/muse-gadget.bin /build/amulet-s3-216.bin >&2
@@ -194,12 +190,10 @@ pair | connect | devices | disconnect | forget | tailnet)
     exec python3 "$root/tools/amulet/bench/wireless.py" "$cmd" "$@" ;;
 power) exec python3 "$root/tools/amulet/bench/power.py" "$bench_host" "$bench_repo" "$@" ;;
 usage) exec python3 "$root/tools/amulet/usage/usage.py" "$@" ;;
-build) profile "$@"; build ;;
-size)
-    profile "$@"
-    exec python3 "$root/tools/amulet/firmware.py" --size "$profile" ;;
+build) [ $# -eq 0 ] || usage; build ;;
+size) [ $# -eq 0 ] || usage; exec python3 "$root/tools/amulet/firmware.py" size ;;
 flash)
-    profile "$@"
+    [ $# -eq 0 ] || usage
     image=$(build)
     sync_tools
     rsync -a -e "ssh ${ssh_opts[*]}" "$image" "$bench_host:.cache/amulet/amulet-s3-216.bin"
@@ -208,11 +202,7 @@ flash)
     link   # the bench server again, for whatever comes next
     ;;
 ota)
-    profile "$@"
-    if [[ $transport == wifi && $profile == release ]]; then
-        echo "Use amulet ota --release and the charm UI. Release images have no debug link." >&2
-        exit 2
-    fi
+    [ $# -eq 0 ] || usage
     image_path=$(build)
     exec python3 "$root/tools/amulet/serve.py" "$image_path" "$transport"
     ;;

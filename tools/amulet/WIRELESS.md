@@ -1,7 +1,7 @@
 # Wireless bench
 
 Use a trusted computer and network. The paired computer can read the screen and logs and operate the UI.
-Only the signed bench profile contains this service. A locked charm refuses debugging.
+Every build contains this service, off until its owner turns on Developer and pairs a computer. A locked charm refuses debugging.
 
 1. Use the [custom server update procedure](OTA.md) for the first bench install. Enable Developer
    and connect the charm to Wi-Fi. The computer connects to the charm on TCP 4556. No update server
@@ -78,7 +78,7 @@ These need the cable:
 `amulet devices` prints JSON with the running image, trial and battery state, available internal RAM
 and PSRAM, minimum free debug task stack (bytes), and dropped or truncated output count since boot.
 
-For a battery-powered development session on a supporting bench build, use
+For a battery-powered development session, use
 `amulet --wifi console '>wifi.hold=1'` while connected. It defers Wi-Fi nap for up to 15 minutes
 without keeping the screen on. Check the remaining time with `amulet --wifi doctor`.
 Repeat to renew or send `>wifi.hold=0` to release early. Normal nap may resume immediately.
@@ -95,11 +95,11 @@ Never attach USB to the charm while the PPK2 lead is connected. Follow the [fixt
 
 After pairing, set Developer → Custom Update Server to the computer's reachable base URL
 (`http://HOST:8080`), stop the initial HTTP server and leave the bridge running. With approval to install,
-`tools/amulet/amulet --wifi ota` builds, signs and serves one bench image. The charm checks the offer
+`tools/amulet/amulet --wifi ota` builds, signs and serves one image. The charm checks the offer
 against the requested ELF SHA and uses the normal [update safeguards](OTA.md). Success requires that
 same firmware to report a confirmed boot. If the connection drops, the tool retries status reads only.
-Check `amulet --wifi doctor` after any timeout. Keep power stable throughout installation. Use the charm UI
-with `amulet ota --release` to return to a release after revoking the pairing.
+Check `amulet --wifi doctor` after any timeout. Keep power stable throughout installation. To return to
+a published release, turn off Custom Update Server and use Software Update.
 
 ## Timed battery measurements
 

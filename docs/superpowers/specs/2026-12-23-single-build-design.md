@@ -28,18 +28,20 @@ Not goals: approving each USB computer, new debugging features, changes to other
 
 ## The gate
 
-One function answers whether a debug command may run: Developer is on and the charm isn't locked. The USB console and the wireless
-console both ask it, for each command, before anything is dispatched. That includes the single characters (`p`, `d`, `u` and so on).
+A debug command runs when Developer is on and the charm isn't locked. The wireless service already works that way: it runs only with
+Developer on and ends as the charm locks. The USB console gets one function (`muse_usb_gate.h`), asked for each line before anything
+is dispatched, and for the single characters (`p`, `d`, `u` and so on).
 
 | Commands | USB | Wi-Fi |
 |---|---|---|
 | `status`, `version` | Always | When allowed |
-| Setup, accounts and networks: today's `cable_only` list | Until the charm is set up, then when allowed | Never |
+| Setup, accounts and networks: the `cable_only` list | When allowed | Never |
 | The keypad: `wake`, `wake?`, `ui.idle`, `pass`, opening it, and `tap=pass.0` to `tap=pass.9` | Developer on, also while locked | When allowed |
 | Everything else | When allowed | When allowed |
 
-The passcode's device tests need the third row. It never reaches Forgot Passcode, which can reset the charm, so `press=` and
-`tap=pass.reset` stay refused while locked. `pass clear` goes: the tests unlock with their own code and remove it in Settings.
+A charm that isn't set up has no owner yet, and takes every command over USB.
+The passcode's device tests need the third row. It never reaches Forgot Passcode, which can reset the charm, so `press=` is
+refused once the keypad is up, and `tap=pass.reset` always. `pass clear`, the SDK's, is refused while locked too.
 1.4.0 takes the setup commands over USB at any time, locked too. This closes that. SAFE mode and the Recovery Menu keep their own consoles and don't depend on the gate.
 
 ## The build
@@ -58,7 +60,7 @@ The passcode's device tests need the third row. It never reaches Forgot Passcode
   without proof of the owner and skip physical confirmation. `firmware.py` refuses an image that has them.
 - `MUSE_CHARM_WIRELESS_BENCH`: wireless debugging is part of `MUSE_CHARM_OTA`, with what the option selected or guarded: TLS-PSK, the linker
   wrappers in `main/CMakeLists.txt` and the heap report in `>tasks`.
-- The three refusals of Factory Reset, `>ui.hang`, `>pass clear`, `>pair.demo`, `>options.demo`, and the run-time statistics, which nothing in Amulet reads.
+- The three refusals of Factory Reset, `>ui.hang`, `>pair.demo`, `>options.demo`, and the run-time statistics, which nothing in Amulet reads.
 - `--release` in `build`, `flash`, `ota` and `size`, `build-amulet-release`, and the text about two profiles.
 
 The SDK's own code stays, even where Amulet doesn't use it, so its updates still merge.
@@ -76,9 +78,6 @@ sleep current.
 
 ## Steps
 
-Each is its own commit, approved before and after.
-
-1. Take the Bluetooth and pairing relaxations out of the bench build, and fix the tests that relied on them.
-2. Add the gate for USB and Wi-Fi, with host tests for every row of the table: not set up, Developer off, on, and locked.
-3. Merge the builds and delete what is listed under Removed. Test updating from 1.4.0 and back. Measure the limits.
-4. Correct the guides, run every test on the charm, and release 1.5.0.
+1. Merge the builds behind the gate and delete what is listed under Removed. Host tests cover every row of the table.
+2. Test updating from 1.4.0 and back, measure the limits, and run every test on the charm.
+3. Release 1.5.0.

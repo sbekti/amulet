@@ -4,7 +4,7 @@
 #include <stdint.h>
 #include <string.h>
 
-/* Charm releases use x.y.z. Only the private bench build adds +g<sha>[.dirty]. */
+/* Charm releases use x.y.z. A development build adds +g<sha>[.dirty]. */
 static inline bool charm_version(const char *s, bool bench, uint32_t parts[3])
 {
     for (int i = 0; i < 3; i++) {

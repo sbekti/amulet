@@ -31,13 +31,13 @@ same without the cable, except `flash` and `backup`.
 
 | Command | What it does |
 |---|---|
-| `build [--release]` | Builds and signs the app (`firmware.py` bench or release profile) without device credentials |
-| `flash [--release]` | Builds, then installs over USB into the slot the charm isn't running, and waits for the boot (14 s for a small change) |
-| `ota [--release]` | Builds, then serves the image on port 8080 for the charm's Software Update (production path; see `tools/amulet/OTA.md`) |
+| `build` | Builds and signs the app (`firmware.py`) without device credentials |
+| `flash` | Builds, then installs over USB into the slot the charm isn't running, and waits for the boot (14 s for a small change) |
+| `ota` | Builds, then serves the image on port 8080 for the charm's Software Update (see `tools/amulet/OTA.md`) |
 | `console LINE` | Sends one console line and prints the reply |
 | `log [SECS]`, `heap` | The board's log for a while; the next heartbeat |
-| `shot OUT.png` | The screen as LVGL drew it (bench builds) |
-| `tap`, `press`, `key` | Input through the bench console (bench builds) |
+| `shot OUT.png` | The screen as LVGL drew it |
+| `tap`, `press`, `key` | Input through the console |
 | `hil FEATURE...` | Run only the changed features. `hil` lists them without contacting the charm. Reserve `hil --release` for a release candidate. |
 | `fps [--daily\|--full]` | Measure frame rates with installed apps. Only `--full` installs temporary workloads. |
 | `mem [--json]` | Memory pools and task stack headroom |
@@ -51,14 +51,14 @@ same without the cable, except `flash` and `backup`.
 | `usage install\|status\|hooks\|uninstall` | The service on this computer that gives Clawdmeter its numbers (`tools/amulet/usage/README.md`) |
 | `backup` | The whole flash, kept privately on both machines |
 
-Profiles: bench builds (`build-amulet-bench`) have the bench console, automation and USB commands; release builds
-(`build-amulet-release`) don't. Both are signed with `~/.config/amulet/signing.pem`. Install only the signed
-`amulet-s3-216.bin`, never the unsigned app that `flash_args` lists.
+There is one build (`esp32/build-amulet`), with the debugging tools in it. The version is `x.y.z` on the commit tagged `vx.y.z` and
+`x.y.z+gCOMMIT` anywhere else; nothing else differs. The charm takes commands only with **Developer** on (Settings) and its passcode
+unlocked, over USB as over Wi-Fi. `>status` and `>version` always work over USB. It is signed with `~/.config/amulet/signing.pem`.
+Install only the signed `amulet-s3-216.bin`, never the unsigned app that `flash_args` lists.
 
 `amulet flash` writes the other app slot and selects it as confirmed (as `otatool.py` and a finished update would), so the running version
 remains in flash and NVS and user data stay. Only OTA records the identity required by Previous Version. USB rewrites only the 4 KB sectors that changed since the
-last image written there. Builds are incremental unless an overlay or Kconfig file changed. Building bench and
-release in turn rewrites `esp32/managed_components/` and makes the next build of the other profile a full one.
+last image written there. Builds are incremental unless an overlay or Kconfig file changed.
 
 ## Console words
 
@@ -74,21 +74,19 @@ Lines starting with `>` are commands (`esp32/components/muse/muse_input.c`); a s
 - `>restart`: a planned restart. The port survives it.
 - `>page=face|settings|settings/PAGE`, `>page?`: go to a page (wifi, bluetooth, muse, sound, display, battery,
   about, passcode, datetime, developer, activity); what shows now.
-- `>ui?text=TEXT`, `>ui?name=NAME`, `>ui?` (bench builds): `@ui {"w","h","items":[...]}`, each visible label, key or
+- `>ui?text=TEXT`, `>ui?name=NAME`, `>ui?`: `@ui {"w","h","items":[...]}`, each visible label, key or
   named widget, topmost first, with its box and the tapped widget's name, role, `checked` and `enabled`
   (`esp32/components/muse/muse_ui_query.h`).
 - `>ui.tap=text=TEXT` or `>ui.tap=name=NAME`: a finger's tap on the first match.
 - `>ui.idle[=MS]`: answers `@ui.idle {"ms":N}` once no slide or scroll runs and nothing touches the screen, or
   `{"timeout":true,...}` with what kept it busy.
-- `>ui.hang`: stops the UI task for good. The watchdog restarts the charm after 15 s. Two crashes within 10 minutes
-  end in SAFE mode.
 - `>press=X,Y[,X2,Y2,MS]`: a raw touch, for gestures. Prefer the words above for anything on the screen.
 - `>tap=set.*`, `>tap=home.*`, `>tap=pass.N`, `>tap=pass.swipe.*`: the SDK's named controls.
 - `>key=aux`: left, Back. `>key=power`: middle, Home (on Home, the screen off). `>key=talk[,MS]`: right, held for MS (400):
   on Home it starts a voice turn, elsewhere from 500 ms.
 - `>app.status|list|stop|launcher`, `>app.run=ID`, `>app.press=talk|second,down|up`, `>app.logs`: apps.
 - `>motion`, `>motion.accel=X,Y,Z` (3 s, the screen's upright frame), `>ambient`, `>pass`, `>pass lock`,
-  `>pass clear`, `>fps`, `>pair.demo=CODE|0`, `>options.demo[=0]`.
+  `>pass clear`, `>fps`. A locked charm takes only what opens and types on the keypad.
 - The heartbeat `hb t=…` comes every 5 s (60 s while unpaired) with link state and memory.
 
 Names identify icon-only controls: `quick.wifi`, `quick.bluetooth`, `quick.speaker`, `quick.brightness`,

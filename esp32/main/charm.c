@@ -103,9 +103,6 @@ enum { RESET_PREFS = 1, RESET_ALL = 2 };
 bool charm_request_reset(charm_action_t action)
 {
     if (charm_trial() || (action != CHARM_RESET_PREFS && action != CHARM_ERASE)) return false;
-#if CONFIG_MUSE_BENCH_IMAGE
-    if (action == CHARM_ERASE) return false;
-#endif
     nvs_handle_t h;
     if (nvs_open("owner_data", NVS_READWRITE, &h) != ESP_OK) return false;
     bool ok = nvs_set_u8(h, "watch_reset", action == CHARM_ERASE ? RESET_ALL : RESET_PREFS) == ESP_OK &&
@@ -126,9 +123,6 @@ static bool resume_reset(void)
     nvs_close(h);
     if (err == ESP_ERR_NVS_NOT_FOUND) return true;
     if (err != ESP_OK || (reset != RESET_PREFS && reset != RESET_ALL) || charm_trial()) return false;
-#if CONFIG_MUSE_BENCH_IMAGE
-    if (reset == RESET_ALL) return false;
-#endif
     if (!owner_data_charm_reset(reset == RESET_ALL) || nvs_open("owner_data", NVS_READWRITE, &h) != ESP_OK)
         return false;
     bool ok = nvs_erase_key(h, "watch_reset") == ESP_OK && nvs_commit(h) == ESP_OK;
@@ -236,7 +230,7 @@ static bool start(charm_action_t action, const uint8_t *expected_sha)
 {
     portENTER_CRITICAL(&s_lock);
     if (s_busy || (action == CHARM_INSTALL && s_status.phase != CHARM_AVAILABLE) ||
-        (expected_sha && (!s_status.bench || memcmp(expected_sha, s_sha, sizeof(s_sha))))) {
+        (expected_sha && memcmp(expected_sha, s_sha, sizeof(s_sha)))) {
         portEXIT_CRITICAL(&s_lock);
         return false;
     }
@@ -274,7 +268,7 @@ bool charm_start(charm_action_t action)
     return start(action, NULL);
 }
 
-#if CONFIG_MUSE_CHARM_WIRELESS_BENCH
+#if CONFIG_MUSE_CHARM_OTA
 bool charm_install_bench(const uint8_t sha[32])
 {
     return charm_server_enabled() && start(CHARM_INSTALL, sha);

@@ -92,11 +92,11 @@ To try apps before publishing them, run `tools/amulet/amulet apps --serve` and t
 
 ## Local development
 
-Run `tools/amulet/amulet ota` with Docker and the matching key at `~/.config/amulet/signing.pem`. `amulet build` only builds and signs; `amulet flash` also installs over USB into the slot the charm isn't running. The image is `esp32/build-amulet-bench/amulet-s3-216.bin`, and `amulet ota` serves only that file on port 8080. Use a trusted LAN. Bench images enable automation and USB commands.
+Run `tools/amulet/amulet ota` with Docker and the matching key at `~/.config/amulet/signing.pem`. `amulet build` only builds and signs; `amulet flash` also installs over USB into the slot the charm isn't running. The image is `esp32/build-amulet/amulet-s3-216.bin`, and `amulet ota` serves only that file on port 8080. Use a trusted LAN. The build is the released one but for its version, `x.y.z+gCOMMIT`.
 
 Tap the firmware version five times in **System → About** to reveal **Settings → Developer**. Turn on **Custom Update Server** and enter the printed base URL, including the scheme and port. The charm adds the filename. Other servers can use HTTP or trusted HTTPS and must return the binary with a Content-Length. Use HTTP only for development. The signature check still applies.
 
-Turn off the custom server or Developer to use GitHub again. A bench build can return to an official version even when its version number is lower. An official build only offers newer official versions on GitHub.
+Turn off the custom server or Developer to use GitHub again. A development version can return to an official one even when its number is lower. An official version only offers newer official versions on GitHub.
 
 If the charm cannot connect, check that its Wi-Fi network can reach the computer on TCP port 8080. A phone or computer on another subnet may have different access. A successful check appears as a GET in the server terminal.
 
@@ -119,4 +119,4 @@ To enter recovery, hold the right button while powering on, then release it. Lef
 
 ### Reset options
 
-**Reset Preferences** returns settings to their defaults. It keeps accounts, Wi-Fi networks, apps, files, calibration and the passcode. **Factory Reset** requires official firmware and a three-second hold of the right button in recovery, or of **Hold to Erase** in Settings. It erases user data, the SDK token and the previous version. Keep power connected until the charm restarts. Provision the token again before pairing.
+**Reset Preferences** returns settings to their defaults. It keeps accounts, Wi-Fi networks, apps, files, calibration and the passcode. **Factory Reset** requires a three-second hold of the right button in recovery, or of **Hold to Erase** in Settings. It erases user data, the SDK token and the previous version. Keep power connected until the charm restarts. Provision the token again before pairing.

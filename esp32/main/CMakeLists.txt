@@ -169,10 +169,7 @@ else()
 endif()
 
 if(CONFIG_MUSE_CHARM_OTA)
-    list(APPEND GADGET_SRCS "charm.c" "recovery.c")
-endif()
-if(CONFIG_MUSE_CHARM_WIRELESS_BENCH)
-    list(APPEND GADGET_SRCS "charm_wireless.c" "charm_pair.c")
+    list(APPEND GADGET_SRCS "charm.c" "recovery.c" "charm_wireless.c" "charm_pair.c")
 endif()
 if(CONFIG_MUSE_CHARM_TAILNET)
     list(APPEND GADGET_SRCS "charm_tailnet.c")
@@ -258,7 +255,7 @@ idf_component_register(
     REQUIRES ${GADGET_REQUIRES}
 )
 
-if(CONFIG_MUSE_CHARM_WIRELESS_BENCH)
+if(CONFIG_MUSE_CHARM_OTA)
     target_link_libraries(${COMPONENT_LIB} PRIVATE idf::protocomm)   # charm_pair.c's SRP
     target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=printf" "-Wl,--wrap=puts")   # charm_wireless.c
 endif()

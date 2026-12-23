@@ -716,14 +716,6 @@ void muse_ble_compare_answer(uint32_t passkey, bool same)
     }
 }
 
-#if CONFIG_MUSE_BENCH_IMAGE
-void muse_ble_compare_demo(uint32_t passkey)
-{
-    set_passkey(passkey, passkey != 0);
-    muse_state_poke();
-}
-#endif
-
 /*
  * Link's connection is shared with the Muse app, which doesn't pair, so this
  * asks for security only in the setup window (ask_to_pair). Otherwise a phone

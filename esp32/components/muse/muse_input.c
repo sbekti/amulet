@@ -109,6 +109,7 @@
 #if CONFIG_MUSE_LATEST_REPLY
 #include "muse_latest_reply.h"
 #endif
+#include "muse_usb_gate.h"
 #include "muse_voice.h"
 #include "muse_wakeword_glue.h"
 #include "muse_wifi.h"
@@ -182,7 +183,7 @@ static portMUX_TYPE s_bench_mux = portMUX_INITIALIZER_UNLOCKED;
  * run here on the input task: never on the NimBLE host, which must not wait
  * on the UI. The Wi-Fi bench also posts UI selectors here. */
 #define CONSOLE_POST_LINES 4
-#if CONFIG_MUSE_CHARM_WIRELESS_BENCH
+#if CONFIG_MUSE_CHARM_OTA
 #define CONSOLE_POST_LEN 64   /* 47-byte LVGL argument plus the command */
 #else
 #define CONSOLE_POST_LEN 48
@@ -1366,7 +1367,7 @@ static bool update_wifi_nap(TickType_t now, bool paused)
 #endif
     bool nap = paused && !muse_voice_notes_waiting()
                && (s_nap_now || (s_cpu_low && now - low_since >= pdMS_TO_TICKS(after)));
-#if CONFIG_MUSE_CHARM_WIRELESS_BENCH
+#if CONFIG_MUSE_CHARM_OTA
     if (paused && !muse_voice_notes_waiting()) nap = muse_wireless_nap(nap);
 #endif
 #if CONFIG_PM_ENABLE && CONFIG_MUSE_CHARM_UI
@@ -2429,14 +2430,7 @@ static void ui_idle(const char *ms)
     fflush(stdout);
 }
 
-/* ui.hang, on the LVGL task: a deadlocked UI, for the watchdog to restart (muse_wdt.h). */
-static void ui_hang(const char *arg)
-{
-    (void)arg;
-    vTaskSuspend(NULL);
-}
-
-/* ui?, ui.tap=, ui.idle and ui.hang share the one LVGL-task slot with tap=; a caller retries on @ui.busy. */
+/* ui?, ui.tap= and ui.idle share the one LVGL-task slot with tap=; a caller retries on @ui.busy. */
 static void ui_post(void (*fn)(const char *), const char *arg)
 {
     if (!muse_ui_run_in_lvgl(fn, arg)) {
@@ -2665,12 +2659,6 @@ static bool console_command(char *line, bool whole)
         muse_ui_run_in_lvgl(print_page, "");   /* @page face|settings|settings/<page>|status|menu */
         return true;
     }
-    if (!strncmp(line, "pair.demo=", 10)) {
-        muse_ble_compare_demo(strtoul(line + 10, NULL, 10));
-        printf("@pair.demo ok\n");
-        fflush(stdout);
-        return true;
-    }
     if (!strncmp(line, "ui?", 3)) {
         ui_post(muse_ui_query_print, line + 3);   /* @ui {"w","h","items":[...]}: muse_ui_query.h */
         return true;
@@ -2687,10 +2675,6 @@ static bool console_command(char *line, bool whole)
     }
     if (!strncmp(line, "ui.idle", 7)) {
         ui_post(ui_idle, line[7] == '=' ? line + 8 : "3000");
-        return true;
-    }
-    if (!strcmp(line, "ui.hang")) {
-        ui_post(ui_hang, "");
         return true;
     }
 #endif
@@ -3187,7 +3171,7 @@ static bool console_command(char *line, bool whole)
         muse_input_nap_now("console");
         return true;
     }
-#if CONFIG_MUSE_CHARM_UI && CONFIG_MUSE_BENCH_IMAGE
+#if CONFIG_MUSE_CHARM_UI
     if (!strncmp(line, "timing", 6)) {
         const char *rest = line + 6;
         char name[16], json[128], extra;
@@ -3340,7 +3324,7 @@ static bool console_command(char *line, bool whole)
     if (!strcmp(line, "tasks")) {
         /* Bench: each task's stack low-water mark (bytes never used) and where
          * the stack is, to size stacks from measurements (internal RAM). */
-#if CONFIG_MUSE_CHARM_WIRELESS_BENCH
+#if CONFIG_MUSE_CHARM_OTA
         const unsigned caps[] = {MALLOC_CAP_INTERNAL, MALLOC_CAP_DMA, MALLOC_CAP_SPIRAM};
         const char *names[] = {"internal", "dma", "psram"};
         for (unsigned i = 0; i < 3; i++) {
@@ -3624,6 +3608,17 @@ static bool console_command(char *line, bool whole)
  * "wake.on" and "wake.off" toggle listening, and "chat=" sends a typed message
  * to Muse (see chat_line and tools/muse/chat.py).
  */
+static bool usb_allows(const char *line)
+{
+#if CONFIG_MUSE_CHARM_OTA
+    bool set_up = muse_link_set_up_or_unreadable() || muse_settings_token_set_or_unreadable();
+    return muse_usb_allows(line, set_up, muse_settings_developer(), muse_passcode_locked(), muse_passcode_ui_covering());
+#else
+    (void)line;
+    return true;
+#endif
+}
+
 static void serial_task(void *arg)
 {
     if (muse_console_install(SERIAL_RX) != ESP_OK) {
@@ -3639,10 +3634,11 @@ static void serial_task(void *arg)
             continue;
         }
 #endif
+        if (c != '>' && !usb_allows("")) {
+            continue;
+        }
         if (c == 'm') {
-#if !CONFIG_MUSE_CHARM_OTA || CONFIG_MUSE_BENCH_IMAGE
             muse_voice_request_mp3test();
-#endif
         } else if (c == 'a' || c == 's') {
             muse_state_poke();
             link_user("key");   /* the bench's key, a user's for link modes */
@@ -3658,7 +3654,10 @@ static void serial_task(void *arg)
             char *line = heap_caps_malloc(SERIAL_LINE, MUSE_BIG_CAPS);
             char none[1];   /* no room: the line is read and dropped */
             bool whole = read_line(line ? line : none, line ? SERIAL_LINE : sizeof(none));
-            if (line && whole && muse_local_press_console(line)) {
+            if (line && !usb_allows(line)) {
+                printf("@error turn on Developer and unlock the charm\n");
+                fflush(stdout);
+            } else if (line && whole && muse_local_press_console(line)) {
                 /* update.arm: the wired console's own word, an update with no press (never the Nordic UART's) */
             } else if (line && !console_command(line, whole)) {
                 muse_ble_command(line, MUSE_LINE_WIRED);   /* the physical console port's (the only wired origin) */

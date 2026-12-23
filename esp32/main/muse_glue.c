@@ -76,7 +76,7 @@
 #if CONFIG_MUSE_CHARM_TAILNET
 #include "muse_tailnet.h"
 #endif
-#if CONFIG_MUSE_CHARM_WIRELESS_BENCH
+#if CONFIG_MUSE_CHARM_OTA
 #include "muse_wireless.h"
 #endif
 #include "muse_ui.h"
@@ -959,7 +959,7 @@ static void boot_task(void *arg) {
     // in muse_app_run(), so builds without apps keep muse_app.c as it was.
     board_capabilities_init();
 #endif
-#if CONFIG_MUSE_CHARM_WIRELESS_BENCH
+#if CONFIG_MUSE_CHARM_OTA
     muse_wireless_init();   // after audio has allocated its DMA buffers
 #endif
 #if CONFIG_MUSE_CHARM_TAILNET

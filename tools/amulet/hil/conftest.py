@@ -1,6 +1,6 @@
 """The board under test, for amulet hil.
 
-The tests drive the bench console of a bench build: '>word' lines and single-key
+The tests drive the charm's console, with Developer on: '>word' lines and single-key
 hooks, as esp32/components/muse/muse_input.c reads them. pytest-embedded reads
 the bench server's socket (amulet hil); Board wraps its Dut with the board's words.
 """

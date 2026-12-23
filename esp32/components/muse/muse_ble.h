@@ -78,10 +78,6 @@ void muse_ble_forget_all(void);
 /* The user's answer to status.compare: the phone shows passkey too, or not. Nothing unless passkey is still the one
  * being asked about. Any task but NimBLE's host. */
 void muse_ble_compare_answer(uint32_t passkey, bool same);
-#if CONFIG_MUSE_BENCH_IMAGE
-/* Bench (pair.demo=CODE): that question with no phone asking, to see it; 0 ends it. */
-void muse_ble_compare_demo(uint32_t passkey);
-#endif
 /* Runs one CMD line ("key=value", no newline) as if written over BLE; the
  * serial console uses it for USB setup. origin says where the line came from
  * (muse_line_origin.h): Wi-Fi and account writes from a wireless origin go

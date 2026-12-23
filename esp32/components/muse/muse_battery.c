@@ -268,7 +268,7 @@ bool muse_battery_cpu_us(int64_t *at_us, int64_t busy_us[2])
 #endif
 }
 
-#if CONFIG_MUSE_CHARM_WIRELESS_BENCH
+#if CONFIG_MUSE_CHARM_OTA
 muse_battery_counters_t muse_battery_counters(void)
 {
     xSemaphoreTake(s_lock, portMAX_DELAY);

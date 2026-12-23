@@ -672,10 +672,11 @@ menu "Muse"
             overlay turns it on.
 
     config MUSE_CHARM_OTA
-        bool "Charm software updates and recovery"
+        bool "Charm software updates, recovery and wireless debugging"
         depends on MUSE_BOARD_WAVESHARE_S3_216 && MUSE_BOOTGUARD
         depends on MUSE_CHARM_UI && HOMEHUB_OTA_ENABLED && BOOTLOADER_APP_ROLLBACK_ENABLE
         depends on SECURE_SIGNED_ON_UPDATE_NO_SECURE_BOOT && MUSE_GADGET_BLE_SMP
+        select ESP_TLS_PSK_VERIFICATION
         default n
 
     config MUSE_ENTERPRISE_WIFI
@@ -699,12 +700,6 @@ menu "Muse"
             About 120 KB of flash and as much PSRAM, and 2.4 KB of internal
             RAM while off. Needs the MicroLink component, which
             tools/amulet/firmware.py fetches.
-
-    config MUSE_CHARM_WIRELESS_BENCH
-        bool "Amulet wireless debugging"
-        depends on MUSE_CHARM_OTA && MUSE_BENCH_IMAGE
-        default y
-        select ESP_TLS_PSK_VERIFICATION
 
     choice MUSE_UI_LANGUAGE
         prompt "Language of the screen's own text"

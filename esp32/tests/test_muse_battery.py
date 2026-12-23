@@ -269,7 +269,7 @@ class BatteryTest(HarnessCase):
         self.assertEqual(self.run_harness(START, "cpu", binary=binary)[0][0], 0)
 
     def test_wireless_window_preserves_the_running_meter(self) -> None:
-        binary = build_harness(Path(self.tmp.name) / "wireless", "CONFIG_MUSE_CHARM_WIRELESS_BENCH=1")
+        binary = build_harness(Path(self.tmp.name) / "wireless", "CONFIG_MUSE_CHARM_OTA=1")
         start, end, meter = self.run_harness(*self.MEASURE, "counters", "w 500000", "t 111000000",
                                              "counters", "r", binary=binary)
         self.assertEqual(start, [110 * S, 90 * S, 80 * S, 60 * S, 400])

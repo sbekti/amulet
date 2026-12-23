@@ -517,9 +517,7 @@ void muse_settings_set_developer(bool on)
         save_u8(MUSE_SETTINGS_KEY_DEVELOPER, 1);
     } else {
 #if CONFIG_MUSE_CHARM_OTA
-#if CONFIG_MUSE_CHARM_WIRELESS_BENCH
         muse_wireless_forget();
-#endif
         s_custom = false;
         charm_forget_offer();
         erase_key("ota_custom");
@@ -1059,7 +1057,7 @@ void muse_settings_forget_owner(void)
         });
     }
     s.developer = false;
-#if CONFIG_MUSE_CHARM_WIRELESS_BENCH
+#if CONFIG_MUSE_CHARM_OTA
     muse_wireless_forget();
 #endif
     ESP_LOGI(TAG, "owner change: Muse server, VM, device token and Developer mode back to their defaults");

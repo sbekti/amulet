@@ -4679,7 +4679,7 @@ static void custom_server(lv_event_t *e)
 }
 #endif
 
-#if CONFIG_MUSE_CHARM_WIRELESS_BENCH
+#if CONFIG_MUSE_CHARM_OTA
 static lv_obj_t *s_wireless_note, *s_wireless_pin;
 
 static void pair_computer(lv_event_t *e)
@@ -4718,14 +4718,12 @@ static void build_dev_page(lv_obj_t *tile)
     lv_obj_set_hidden(s_address_row, !charm_server_enabled());
     s_server_note = note(list, "Enter the base URL without the filename.");
     lv_obj_set_hidden(s_server_note, !charm_server_enabled());
-#if CONFIG_MUSE_CHARM_WIRELESS_BENCH
     button(list, "Wireless Debugging", COLOR_ACCENT, pair_computer, NULL);
     s_wireless_pin = info_row(list, "PIN");
     muse_charm_text(s_wireless_pin, MUSE_CHARM_TITLE);
     s_wireless_note = note(list, "");
     wireless_note();
     button(list, "Forget Computer", COLOR_DANGER, forget_computer, NULL);
-#endif
 #endif
 #if CONFIG_MUSE_CHARM_UI
     row(list, NULL, "Deep Sleep After", &s_nap_value, on_nav, (void *)&NAP);
@@ -4747,9 +4745,7 @@ static void build_dev_page(lv_obj_t *tile)
         button(list, "Test Tone", COLOR_ACCENT, on_dev_tone, NULL);
     }
     button(list, "Restart", COLOR_DANGER, on_restart_row, NULL);
-#if !CONFIG_MUSE_CHARM_OTA || CONFIG_MUSE_BENCH_IMAGE
     note(list, "USB console enabled. Connect only to a trusted computer.");
-#endif
 }
 
 static void tick_dev(void)
@@ -4763,7 +4759,7 @@ static void tick_dev(void)
 #if CONFIG_MUSE_CHARM_UI
     tick_nap();
 #endif
-#if CONFIG_MUSE_CHARM_WIRELESS_BENCH
+#if CONFIG_MUSE_CHARM_OTA
     wireless_note();
 #endif
 }
@@ -5718,7 +5714,6 @@ static void confirm_preferences(lv_event_t *e)
                        "Reset", reset_preferences);
 }
 
-#if !CONFIG_MUSE_BENCH_IMAGE
 static void hold_erase(lv_event_t *e)
 {
     static uint32_t start;
@@ -5749,15 +5744,11 @@ static void hold_erase(lv_event_t *e)
     default: break;
     }
 }
-#endif
 
 static void confirm_erase(lv_event_t *e)
 {
     (void)e;
     if (charm_busy()) return;
-#if CONFIG_MUSE_BENCH_IMAGE
-    set_text(s_reset_note, "Switch to official firmware to erase this charm.");
-#else
     lv_obj_t *list, *label;
     s_confirm_parent = s_current;
     s_confirm = page(s_tile, "Erase This Charm?", true, &list);
@@ -5766,7 +5757,6 @@ static void confirm_erase(lv_event_t *e)
     lv_obj_t *hold = button(list, "Hold to Erase (3 s)", COLOR_DANGER, NULL, &label);
     lv_obj_add_event_cb(hold, hold_erase, LV_EVENT_ALL, label);
     show(s_confirm);
-#endif
 }
 
 static void build_reset(lv_obj_t *tile)
