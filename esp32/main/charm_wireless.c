@@ -90,7 +90,7 @@ bool muse_wireless_nap(bool normal)
     enum profile profile = s_profile;
     if (!s_enabled || profile == IDLE) return normal;
     if (profile == DEBUGGING) {
-        return normal && (!s_connected || !hold_seconds()) && esp_timer_get_time() / 1000000 >= s_retrieve_until_s;
+        return normal && !hold_seconds() && esp_timer_get_time() / 1000000 >= s_retrieve_until_s;
     }
     return profile == WIFI_NAP;
 }
@@ -225,7 +225,8 @@ static struct conditions conditions(void)
 static bool conditions_kept(void)
 {
     struct conditions was = s_run.conditions, now = conditions();
-    return was.saver == now.saver && was.tailscale == now.tailscale && was.phone == now.phone;
+    bool phone = was.phone && !(was.saver && s_run.profile == WIFI_NAP);   /* Battery Saver's nap turns Bluetooth off */
+    return was.saver == now.saver && was.tailscale == now.tailscale && phone == now.phone;
 }
 
 static bool idle_on_battery(void)
@@ -590,7 +591,6 @@ static void serve_computer(int fd, unsigned generation, const uint8_t *key, uint
         xSemaphoreGive(s_lock);
         if (s_connected) session(tls, vpn);
         s_connected = false;
-        s_hold_until_s = 0;
         s_generation++;
     }
     if (tls) esp_tls_server_session_delete(tls);
