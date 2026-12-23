@@ -392,12 +392,13 @@ static void command(esp_tls_t *tls, char *line)
         printf("@bench {\"version\":\"%s\",\"sha\":\"%s\",\"trial\":%s,\"usb\":%s,"
                           "\"slot\":\"%s\",\"update_slot\":\"%s\",\"wifi_hold_s\":%u,"
                           "\"wake_in_s\":%d,\"saver\":%s,"
-                          "\"battery_pct\":%d,\"battery_mv\":%d,\"asleep\":%s,\"uptime_us\":%lld,"
+                          "\"battery_pct\":%d,\"battery_mv\":%d,\"charging\":%s,\"charge_done\":%s,\"charge_hot\":%s,\"asleep\":%s,\"uptime_us\":%lld,"
                           "\"internal_free\":%u,\"psram_free\":%u,\"stack_free_min\":%u,\"dropped\":%u}\n",
                           app->version, sha, bench_confirmed() ? "false" : "true", p.usb ? "true" : "false",
                           running ? running->label : "", target ? target->label : "", hold_seconds(),
                           muse_keep_wake_in_s(), muse_battery_saver() ? "true" : "false",
-                          p.battery_pct, p.battery_mv, muse_state_asleep() ? "true" : "false", esp_timer_get_time(),
+                          p.battery_pct, p.battery_mv, p.charging ? "true" : "false",
+                          p.charge_done ? "true" : "false", p.charge_hot ? "true" : "false", muse_state_asleep() ? "true" : "false", esp_timer_get_time(),
                           (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
                           (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT),
                           (unsigned)uxTaskGetStackHighWaterMark(NULL), (unsigned)s_dropped);
