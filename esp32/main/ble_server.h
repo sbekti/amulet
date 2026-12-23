@@ -107,6 +107,13 @@ bool ble_server_own_address(uint8_t addr[6]);
 // so ble_server_start() can bring it back (ble_server_full_shutdown()
 // releases that too, for good).
 bool ble_server_power_off(void);
+#if CONFIG_BT_CTRL_MAIN_XTAL_PU_DURING_LIGHT_SLEEP
+// Radio off: the link closed, nothing advertised, and the controller stopped,
+// so light sleep can turn the main crystal off. The host, the GATT table and
+// the stack's memory stay. True once it's so; off takes a few calls, a second
+// apart, while the link closes. One task only.
+bool ble_server_set_radio(bool on);
+#endif
 #if CONFIG_HOMEHUB_BLE_PERSISTENT
 // Advertising interval after setup (20-10240 ms); applies at once.
 void ble_server_set_companion_interval_ms(int interval_ms);

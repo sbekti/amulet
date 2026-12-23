@@ -958,6 +958,7 @@ static char s_device_name[] = "MuseGadget-A7F5B4";
 static bool s_started = true, s_shutting_down, s_synced, s_advertising_enabled, s_advertising_active;
 static bool s_adv_turn, s_companion_advertising, s_adv_link, setup_done, companion_wants = true;
 static bool s_quiet;   /* ble_server_set_quiet: a Wi-Fi video stream wants the radio */
+static bool s_radio_off;
 static bool s_gatt_failed;   /* A table that didn't register holds advertising */
 uint8_t ble_hs_hci_get_hci_version(void) { return 0x09; }   /* on_sync logs the controller's LL version */
 static void muse_boot_mark(const char *name) { (void)name; }   /* boot milestones (muse_restart.h) */

@@ -39,6 +39,8 @@ class MuseWifiKeeper(unittest.TestCase):
         constants = glue[glue.index("#define CONNECT_TIMEOUT_MS"):glue.index("_Static_assert")]
         code = r'''
 #define CONFIG_HOMEHUB_WIFI_SSID ""
+#define CONFIG_MUSE_CHARM_UI 1
+#define CONFIG_BT_CTRL_MAIN_XTAL_PU_DURING_LIGHT_SLEEP 1
 #define WIFI_OVERRIDE (CONFIG_HOMEHUB_WIFI_SSID[0] != '\0')
 #include <assert.h>
 #include <stdbool.h>
@@ -88,9 +90,20 @@ static unsigned nticks, at;
 static void xEventGroupWaitBits(int a, int b, int c, int d, int e) {
     (void)a; (void)b; (void)c; (void)d; (void)e;
 }
+static void muse_clock_start_ntp(void) {}
 static void load_creds(void) {}
 static void reload_creds(uint32_t *g) { (void)g; }
-static bool config_setup_complete(void) { return false; }
+static bool setup_complete, saver, ble_update, radio = true;
+static int radio_waits, last_wait;   // calls until the phone's link has closed
+static bool config_setup_complete(void) { return setup_complete; }
+static bool muse_battery_saver(void) { return saver; }
+enum { OTA_OWNER_NONE, OTA_OWNER_WIFI, OTA_OWNER_BLE };
+static int ota_owner(void) { return ble_update ? OTA_OWNER_BLE : OTA_OWNER_NONE; }
+static bool ble_server_set_radio(bool on) {
+    if (!on && radio_waits > 0) { radio_waits--; return false; }
+    radio = on;
+    return true;
+}
 static bool config_is_provisioned(void) { return true; }
 static bool muse_settings_ble_on(void) { return false; }
 static void muse_settings_set_ble_on(bool b) { (void)b; }
@@ -116,6 +129,7 @@ static int64_t esp_timer_get_time(void) { return (at + 10LL) * 1000000; }
 static app_wifi_join_t app_wifi_join_saved(int timeout, bool first) {
     (void)timeout; (void)first;
     if (gate_busy) return APP_WIFI_BUSY;
+    assert(radio);   // Bluetooth is back before Wi-Fi
     joins++;
     // join_saved_networks cancels wifi_mgr's reconnects before scanning.
     wifi_mgr_disconnect();
@@ -172,7 +186,7 @@ static void apply_tick(void) {
     s_keep_connected = t->timer || t->connected;
 }
 static void xTaskNotifyWait(int a, unsigned b, uint32_t *pending, int wait) {
-    (void)a; (void)b; (void)wait;
+    (void)a; (void)b; last_wait = wait;
     // A scheduled callback runs after the keeper has observed this tick.
     if (timer_pending) {
         timer_pending = false;
@@ -294,6 +308,25 @@ int main(int argc, char **argv) {
         assert(save_saved(KEEP_SAVE, &next) && trusts == 1);
         break;
     }
+    case 15: // Battery Saver's nap turns Bluetooth off, looking again until the phone's link has closed.
+        setup_complete = saver = true; radio_waits = 2;
+        ticks[0] = ticks[1] = (tick_t){ .on = true, .saved = true, .nap = true };
+        nticks = 2; run();
+        assert(radio && last_wait != portMAX_DELAY);
+        ticks[0] = (tick_t){ .on = true, .saved = true, .nap = true };
+        at = 0; nticks = 1; run();
+        assert(!radio && last_wait == portMAX_DELAY);
+        ticks[0] = (tick_t){ .on = true, .saved = true };
+        at = 0; joins = 0; run();
+        assert(radio && joins == 1);
+        break;
+    case 16: // Bluetooth stays on in a normal nap, before setup and under a Bluetooth update.
+        ticks[0] = (tick_t){ .on = true, .saved = true, .nap = true };
+        nticks = 1;
+        setup_complete = true; run(); assert(radio);
+        at = 0; saver = ble_update = true; run(); assert(radio);
+        at = 0; setup_complete = ble_update = false; run(); assert(radio);
+        break;
     default: return 2;
     }
     return 0;
@@ -351,6 +384,11 @@ int main(int argc, char **argv) {
 
     def test_wifi_changes_from_before_a_reset_are_dropped(self):
         for case in (12, 13, 14):
+            with self.subTest(case=case):
+                self.run_case(case)
+
+    def test_battery_savers_nap_turns_bluetooth_off(self):
+        for case in (15, 16):
             with self.subTest(case=case):
                 self.run_case(case)
 

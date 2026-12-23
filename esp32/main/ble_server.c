@@ -30,6 +30,7 @@
 
 #include "esp_timer.h"
 #include "esp_attr.h"
+#include "esp_sleep.h"
 #include "esp_log.h"
 #include "esp_err.h"
 #include "sdkconfig.h"
@@ -162,6 +163,7 @@ static ble_companion_t s_companions[MAX_COMPANIONS];
 static int s_ncompanions = 0;
 static bool s_companion_advertising = false;
 static volatile bool s_quiet = false;     // ble_server_set_quiet
+static volatile bool s_radio_off;         // ble_server_set_radio
 // While Link's own advertising and a companion's UUID are both wanted, the
 // payload alternates between them every ADV_TURN_MS (legacy advertising fits
 // one 128-bit UUID).
@@ -1281,6 +1283,7 @@ static void start_advertising(void) {
         return;
     }
     if (s_quiet) return;   // a Wi-Fi video stream wants the radio (ble_server_set_quiet)
+    if (s_radio_off) return;
     if (s_bench_silent) return;   // bench: a stack that stopped advertising (ble_server_bench_silence)
     if (s_bench_pause_until_us && !s_bench_pause_only) return;   // bench: off the phone (ble_server_bench_pause)
     if (s_stall_quiet && !s_safe_identity) return;   // a stalled Muse protocol isn't advertised
@@ -1740,6 +1743,58 @@ void ble_server_set_quiet(bool quiet) {
     }
 }
 
+#if CONFIG_BT_CTRL_MAIN_XTAL_PU_DURING_LIGHT_SLEEP
+bool ble_server_set_radio(bool on) {
+    static bool stopped;   // the controller
+    if (!s_started || s_shutting_down) return true;
+    if (on) {
+        if (!s_radio_off) return true;
+        if (stopped) {
+            esp_sleep_pd_config(ESP_PD_DOMAIN_XTAL, ESP_PD_OPTION_ON);
+            esp_err_t err = esp_bt_controller_enable(ESP_BT_MODE_BLE);
+            if (err != ESP_OK) {
+                esp_sleep_pd_config(ESP_PD_DOMAIN_XTAL, ESP_PD_OPTION_OFF);
+                ESP_LOGE(TAG, "radio on: %s", esp_err_to_name(err));
+                return false;
+            }
+            stopped = false;
+            s_radio_off = false;
+            ble_hs_sched_reset(BLE_HS_ECONTROLLER);   // the host sets it up again: on_sync advertises
+        } else {
+            s_radio_off = false;
+            if (s_synced) start_advertising();
+        }
+        ESP_LOGI(TAG, "radio on");
+        return true;
+    }
+    if (stopped) return true;
+    if (!s_synced) return false;
+    if (!s_radio_off) {
+        s_radio_off = true;
+        ble_gap_adv_stop();
+        s_advertising_active = false;
+        ble_server_disconnect_client();
+        return false;   // a phone may be connecting right now: the next call looks
+    }
+    if (s_conn_handle != BLE_HS_CONN_HANDLE_NONE) {
+        ble_server_disconnect_client();
+        return false;
+    }
+    s_synced = false;   // no host command from here on
+    esp_err_t err = esp_bt_controller_disable();
+    if (err != ESP_OK) {
+        s_synced = true;
+        ESP_LOGE(TAG, "radio off: %s", esp_err_to_name(err));
+        return false;
+    }
+    // The controller holds the crystal until its memory is freed. Lent back above.
+    esp_sleep_pd_config(ESP_PD_DOMAIN_XTAL, ESP_PD_OPTION_OFF);
+    stopped = true;
+    ESP_LOGI(TAG, "radio off");
+    return true;
+}
+#endif
+
 void ble_server_begin_advertising(void) {
     if (!s_started || s_shutting_down) return;
     s_advertising_enabled = true;
@@ -2173,6 +2228,7 @@ void ble_server_bench_pause(uint32_t secs, const uint8_t *only_addr) {
 bool ble_server_reachable_now(void) {
     if (!s_started || s_shutting_down) return true;   // shut down on purpose (Link builds after setup)
     if (s_quiet) return true;                         // paused on purpose (Wi-Fi video)
+    if (s_radio_off) return true;                     // off on purpose (ble_server_set_radio)
     if (s_bench_pause_until_us) return true;          // paused on purpose (>ble.pause, at most 600 s)
     return s_synced && (s_advertising_active || s_conn_handle != BLE_HS_CONN_HANDLE_NONE);
 }

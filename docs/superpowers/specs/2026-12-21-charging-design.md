@@ -108,7 +108,11 @@ any cell, so it is saved in NVS and applied at boot. Reset Preferences turns it 
   replaced by a dark screen. Halving keeps the brightness slider useful, where a cap would not. These are limits applied
   where the settings are read, so nothing is saved over.
 - While on: Wi-Fi turns off 10 s after the screen, not 2 minutes. Until then it draws about 50 mA more, and rejoining as
-  the screen wakes costs about as much as 15 s of that. Bluetooth keeps the phone connected.
+  the screen wakes costs about as much as 15 s of that.
+- While on: Bluetooth turns off with Wi-Fi, and on again as the screen wakes. It is most of what a nap draws (7.1 mA
+  with it, about 3 without), because its clock is the main crystal. Meanwhile the phone can't reach the charm, and Keep
+  Unlocked Near iPhone stops. Only the controller stops: a full restart of the stack would need its 30 KB block of
+  internal RAM again, and leave our NimBLE timers pointing at freed memory. A Bluetooth update keeps it on.
 - Not kept across a restart. At or below 15% it comes back on by itself.
 
 ## Alert

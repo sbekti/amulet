@@ -33,7 +33,7 @@ ROOT = Path(__file__).resolve().parents[1]
 LEAKS = "0" if sys.platform == "darwin" else "1"   # Apple's ASan aborts with LeakSanitizer on
 # Every ESP-IDF, FreeRTOS and NimBLE header ble_server.c includes is empty here; the harness supplies the API.
 IDF_HEADERS = (
-    "esp_timer.h", "esp_attr.h", "esp_log.h", "esp_err.h", "sdkconfig.h", "esp_bt.h", "esp_app_desc.h",
+    "esp_timer.h", "esp_attr.h", "esp_sleep.h", "esp_log.h", "esp_err.h", "sdkconfig.h", "esp_bt.h", "esp_app_desc.h",
     "mbedtls/platform_util.h", "freertos/FreeRTOS.h", "freertos/task.h", "freertos/semphr.h",
     "nimble/nimble_port.h", "nimble/nimble_port_freertos.h", "host/ble_hs.h", "host/ble_store.h", "nvs.h",
     "host/util/util.h", "host/ble_uuid.h", "host/ble_gap.h", "host/ble_gatt.h", "services/gap/ble_svc_gap.h",
@@ -107,6 +107,9 @@ class BleServerTest(unittest.TestCase):
 
     def test_no_setup_on_a_setup_marker_that_cant_be_read(self) -> None:
         self.scenario("unknown_marker")
+
+    def test_radio_off_closes_the_link_and_comes_back(self) -> None:
+        self.scenario("radio")
 
 
 if __name__ == "__main__":

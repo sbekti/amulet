@@ -39,6 +39,7 @@
 #include "cJSON.h"
 
 #define CONFIG_MUSE_GADGET_BLE_AUDIO 1   /* a Muse Gadget: SAFE's identity is only there (app.c) */
+#define CONFIG_BT_CTRL_MAIN_XTAL_PU_DURING_LIGHT_SLEEP 1
 
 /* ---- ESP-IDF ---- */
 typedef int esp_err_t;
@@ -73,6 +74,11 @@ typedef struct { char version[32]; } esp_app_desc_t;
 const esp_app_desc_t *esp_app_get_description(void);
 typedef enum { ESP_BT_MODE_BLE = 1 } esp_bt_mode_t;
 esp_err_t esp_bt_mem_release(esp_bt_mode_t mode);
+esp_err_t esp_bt_controller_enable(esp_bt_mode_t mode);
+esp_err_t esp_bt_controller_disable(void);
+typedef enum { ESP_PD_DOMAIN_XTAL } esp_sleep_pd_domain_t;
+typedef enum { ESP_PD_OPTION_OFF, ESP_PD_OPTION_ON } esp_sleep_pd_option_t;
+esp_err_t esp_sleep_pd_config(esp_sleep_pd_domain_t domain, esp_sleep_pd_option_t option);
 void esp_restart(void);
 void mbedtls_platform_zeroize(void *buf, size_t len);
 
@@ -105,6 +111,7 @@ BaseType_t xSemaphoreGive(SemaphoreHandle_t sem);
 #define BLE_HS_EINVAL 3
 #define BLE_HS_ENOENT 5
 #define BLE_HS_ENOTCONN 7
+#define BLE_HS_ECONTROLLER 12
 #define BLE_HS_ETIMEOUT 13
 #define BLE_HS_ENOADDR 23
 #define BLE_ERR_REM_USER_CONN_TERM 0x13
@@ -228,6 +235,7 @@ struct ble_hs_cfg {
     void (*reset_cb)(int reason);
 };
 extern struct ble_hs_cfg ble_hs_cfg;
+void ble_hs_sched_reset(int reason);
 void ble_svc_gap_init(void);
 void ble_svc_gatt_init(void);
 int ble_svc_gap_device_name_set(const char *name);
@@ -322,6 +330,29 @@ const esp_app_desc_t *esp_app_get_description(void) {
 }
 
 esp_err_t esp_bt_mem_release(esp_bt_mode_t mode) { return ESP_OK; }
+
+static bool h_controller_on = true, h_enable_fails;
+static int h_crystal_holds = 1;   /* the controller's, from its init */
+static int h_host_resets;
+
+esp_err_t esp_bt_controller_enable(esp_bt_mode_t mode) {
+    if (h_enable_fails || h_controller_on) return ESP_FAIL;
+    h_controller_on = true;
+    return ESP_OK;
+}
+
+esp_err_t esp_bt_controller_disable(void) {
+    if (!h_controller_on) return ESP_FAIL;
+    h_controller_on = false;
+    return ESP_OK;
+}
+
+esp_err_t esp_sleep_pd_config(esp_sleep_pd_domain_t domain, esp_sleep_pd_option_t option) {
+    h_crystal_holds += option == ESP_PD_OPTION_ON ? 1 : -1;
+    return ESP_OK;
+}
+
+void ble_hs_sched_reset(int reason) { h_host_resets++; }
 
 void esp_restart(void) {
     fprintf(stderr, "esp_restart\n");
@@ -1387,6 +1418,37 @@ static void scenario_unknown_marker(void) {
     CHECK(s_adv_link, "Link setup not advertised once the marker reads unset");
 }
 
+/* Radio off: the phone's link closes first, then the controller stops and lets go of the crystal. Nothing advertises
+ * until it's on again, and a controller that won't start is tried again. */
+static void scenario_radio(void) {
+    h_setup = CONFIG_SETUP_DONE;
+    h_boot(false);
+    ble_server_set_companion_advertising(true);
+    h_connect();
+    int advs = h_nadvs;
+    CHECK(!ble_server_set_radio(false) && h_terminated == 1, "the link wasn't closed");
+    CHECK(!ble_server_set_radio(false) && h_controller_on, "the controller stopped under a link");
+    h_disconnect();
+    CHECK(ble_server_set_radio(false) && !h_controller_on && h_crystal_holds == 0, "the radio is still on");
+    CHECK(ble_server_set_radio(false) && h_crystal_holds == 0, "off twice let go of the crystal twice");
+    ble_server_refresh_advertising();
+    ble_server_adv_fast("test");
+    CHECK(h_nadvs == advs, "advertised with the radio off");
+    CHECK(ble_server_reachable_now(), "off on purpose counted as unreachable");
+
+    h_enable_fails = true;
+    CHECK(!ble_server_set_radio(true) && h_crystal_holds == 0 && !h_host_resets, "a failed start counted");
+    h_enable_fails = false;
+    CHECK(ble_server_set_radio(true) && h_controller_on && h_crystal_holds == 1, "the radio didn't come back");
+    CHECK(h_host_resets == 1 && h_nadvs == advs, "the host wasn't set up again");
+    ble_hs_cfg.reset_cb(BLE_HS_ECONTROLLER);
+    ble_hs_cfg.sync_cb();
+    CHECK(h_nadvs == advs + 1, "not advertising once back");
+
+    CHECK(!ble_server_set_radio(false), "off on the first call");   /* called off before the controller stopped */
+    CHECK(ble_server_set_radio(true) && h_host_resets == 1 && h_nadvs == advs + 2, "not advertising once called off");
+}
+
 int main(int argc, char **argv) {
     static const struct {
         const char *name;
@@ -1405,6 +1467,7 @@ int main(int argc, char **argv) {
         { "safe_link_write", scenario_safe_link_write },
         { "provision_auth", scenario_provision_auth },
         { "unknown_marker", scenario_unknown_marker },
+        { "radio", scenario_radio },
     };
     h_verbose = getenv("BLE_SERVER_HARNESS_LOG") != NULL;
     for (size_t i = 0; argc == 2 && i < sizeof(scenarios) / sizeof(scenarios[0]); i++) {

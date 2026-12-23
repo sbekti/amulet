@@ -66,9 +66,11 @@
 #include "wifi_enterprise.h"
 #include "wifi_known.h"
 #include "network_proxy_tls.h"
+#include "ota.h"
 #include "wifi_mgr.h"
 
 #include "muse_ble.h"
+#include "muse_battery.h"
 #include "muse_board.h"
 #include "muse_input.h"
 #if CONFIG_MUSE_CHARM_TAILNET
@@ -790,6 +792,13 @@ static void keeper_task(void *arg) {
         if (pending & KEEP_BLE) {
             app_ble_companion_set(muse_settings_ble_on());
         }
+        bool ble_settled = true;
+#if CONFIG_MUSE_CHARM_UI && CONFIG_BT_CTRL_MAIN_XTAL_PU_DURING_LIGHT_SLEEP
+        // Battery Saver's nap turns Bluetooth off too: it's most of what a nap
+        // draws. On again before Wi-Fi joins. Not under a Bluetooth update.
+        bool ble_nap = s_nap && muse_battery_saver() && config_setup_complete() && ota_owner() != OTA_OWNER_BLE;
+        ble_settled = ble_server_set_radio(!ble_nap);
+#endif
         if (pending & KEEP_WIFI) {
             backoff = RETRY_MIN_US;
             // Muse starting up, or the screen waking, just after a look found
@@ -891,8 +900,8 @@ static void keeper_task(void *arg) {
         }
 
         pending = 0;
-        // Napped, there's nothing to check until the nap ends (KEEP_WIFI).
-        xTaskNotifyWait(0, UINT32_MAX, &pending, napped && !retry ? portMAX_DELAY : pdMS_TO_TICKS(1000));
+        // Napped and settled, there's nothing to check until the nap ends (KEEP_WIFI).
+        xTaskNotifyWait(0, UINT32_MAX, &pending, napped && !retry && ble_settled ? portMAX_DELAY : pdMS_TO_TICKS(1000));
         pending |= retry;
         retry = 0;
         stack_monitor_poll(&stack);
