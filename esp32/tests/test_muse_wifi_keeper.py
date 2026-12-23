@@ -97,6 +97,7 @@ static bool setup_complete, saver, ble_update, radio = true;
 static int radio_waits, last_wait;   // calls until the phone's link has closed
 static bool config_setup_complete(void) { return setup_complete; }
 static bool muse_battery_saver(void) { return saver; }
+static void muse_voice_phone_away(bool away) { (void)away; }
 enum { OTA_OWNER_NONE, OTA_OWNER_WIFI, OTA_OWNER_BLE };
 static int ota_owner(void) { return ble_update ? OTA_OWNER_BLE : OTA_OWNER_NONE; }
 static bool ble_server_set_radio(bool on) {

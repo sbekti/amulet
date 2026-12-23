@@ -297,6 +297,18 @@ bool mg_voice_client_reports_state(void)
     return r;
 }
 
+bool mg_voice_client_ready(void)
+{
+    if (!mg_active()) {
+        return false;
+    }
+    mg_lock();
+    const mg_proto_t *p = mg_proto_get();
+    bool r = mg_proto_ready(p) && mg_proto_ptt_enabled(p) && mg_proto_output_ok(p);
+    mg_unlock();
+    return r;
+}
+
 bool mg_voice_client_linked(void)
 {
     if (!mg_active()) {

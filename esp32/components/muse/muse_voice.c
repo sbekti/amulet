@@ -2738,7 +2738,85 @@ static bool call_talk_held(bool held)
     return held;
 }
 
-static void mg_turn(mg_route_t route, bool from_client, bool barge_in, bool wake)
+/*
+ * A nap turns Bluetooth off, and the phone takes a second or more to come back. A press before that would be saved as a
+ * clip for it, not answered as a live turn.
+ */
+#define PHONE_BACK_S 8
+#define PHONE_BACK_FRAMES (MUSE_AUDIO_RATE * PHONE_BACK_S)
+static _Atomic int64_t s_phone_back_by;   /* 0: not expected; INT64_MAX: for as long as the nap lasts */
+
+void muse_voice_phone_away(bool away)
+{
+    if (away && mg_voice_client_linked()) {
+        atomic_store(&s_phone_back_by, INT64_MAX);
+    } else if (!away && atomic_load(&s_phone_back_by) == INT64_MAX) {
+        atomic_store(&s_phone_back_by, esp_timer_get_time() + PHONE_BACK_S * 1000000LL);
+    }
+}
+
+/* What a press said before its turn (record_until_phone). ended: its release and post-roll are in it too. */
+typedef struct {
+    int16_t *pcm;
+    size_t frames;
+    bool ended;
+} early_t;
+
+/* Records until the phone can take the turn, or it's given up on. A new press ends the wait: its own turn is next. */
+static early_t record_until_phone(void)
+{
+    early_t e = { .pcm = heap_caps_malloc(PHONE_BACK_FRAMES * sizeof(*e.pcm), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) };
+    if (!e.pcm) {
+        return e;
+    }
+    int64_t by = s_press_at_us + PHONE_BACK_S * 1000000LL;
+    int64_t back_by = atomic_load(&s_phone_back_by);
+    if (back_by < by) {
+        by = back_by;
+    }
+    muse_state_set_own_turn(true);
+    set_mode(MUSE_MODE_LISTENING);
+    muse_state_set_caption("%s", "");
+    size_t stop_at = PHONE_BACK_FRAMES;
+    bool released = false, ready = false;
+    while (!atomic_load(&s_shutdown) && esp_timer_get_time() < by) {
+        if (!released && got_event(MUSE_PTT_UP)) {
+            released = true;
+            stop_at = e.frames + BLE_POSTROLL_FRAMES < PHONE_BACK_FRAMES ? e.frames + BLE_POSTROLL_FRAMES
+                                                                         : PHONE_BACK_FRAMES;
+        }
+        if (released && postroll_cut_by_press()) {
+            break;
+        }
+        bool recording = e.frames + MUSE_AUDIO_CHUNK <= stop_at;
+        ready = mg_voice_client_ready();
+        if (ready && !(released && recording)) {
+            break;
+        }
+        muse_mic_ring_set(recording);
+        if (!recording) {
+            muse_state_set_level(0);
+            muse_state_set_caption(CAPTION_CONNECTING);
+        }
+        if (!recording || muse_audio_read(e.pcm + e.frames, MUSE_AUDIO_CHUNK) != ESP_OK) {
+            vTaskDelay(pdMS_TO_TICKS(20));
+            continue;
+        }
+        muse_state_set_level(muse_audio_level(e.pcm + e.frames, MUSE_AUDIO_CHUNK));
+        e.frames += MUSE_AUDIO_CHUNK;
+    }
+    muse_mic_ring_set(false);
+    e.ended = released;
+    if (ready) {
+        atomic_store(&s_phone_back_by, 0);
+    }
+    ESP_LOGI(TAG, "phone %s %d ms after the press, %u ms recorded", ready ? "ready" : "not ready",
+             (int)((esp_timer_get_time() - s_press_at_us) / 1000), (unsigned)(e.frames * 1000 / MUSE_AUDIO_RATE));
+    return e;
+}
+
+/* early: goes after the pre-roll (NULL: nothing). */
+static void mg_turn(mg_route_t route, bool from_client, bool barge_in, bool wake, const early_t *early)
 {
     (void)wake;   /* a waking press passed the hold threshold too */
     bool ble = route == MG_ROUTE_BLE || route == MG_ROUTE_HELD;   /* a held live turn is a BLE turn */
@@ -2777,6 +2855,12 @@ static void mg_turn(mg_route_t route, bool from_client, bool barge_in, bool wake
     }
     size_t held = 0;
     size_t stop_at = from_client ? SIZE_MAX : MAX_FRAMES;
+    if (early) {
+        held = early->frames;
+        if ((held && !mg_voice_audio(early->pcm, held)) || early->ended) {
+            stop_at = 0;   /* the mic stays off */
+        }
+    }
     bool released = false;
     int misses = 0;   /* reads in a row with the mic not open yet */
     while (held + MUSE_AUDIO_CHUNK <= stop_at) {
@@ -3004,7 +3088,7 @@ static void voice_task(void *arg)
                 set_resting(false);
                 use_codecs();
                 AT("client capture");
-                mg_turn(MG_ROUTE_BLE, true, false, false);
+                mg_turn(MG_ROUTE_BLE, true, false, false, NULL);
                 pre_reset();
                 continue;
             }
@@ -3323,7 +3407,21 @@ static void voice_task(void *arg)
              * ring on again as it starts capturing. */
             muse_mic_ring_set(false);
         }
+#if CONFIG_MUSE_GADGET_BLE_AUDIO
+        early_t early = { 0 };
+        if ((route == MG_ROUTE_QUEUE || route == MG_ROUTE_HELD) &&
+            esp_timer_get_time() < atomic_load(&s_phone_back_by)) {
+            early = record_until_phone();
+            mg_route_t now = mg_voice_route(false);
+            if (now != MG_ROUTE_WIFI && now != MG_ROUTE_NONE) {
+                route = now;
+            }
+        }
+#endif
         if (atomic_load(&s_shutdown)) {
+#if CONFIG_MUSE_GADGET_BLE_AUDIO
+            free(early.pcm);
+#endif
             pending_down = false;
             muse_mic_ring_set(false);
             muse_input_clear_call_pending(s_press_mark);
@@ -3360,7 +3458,8 @@ static void voice_task(void *arg)
         }
         if (route == MG_ROUTE_BLE || route == MG_ROUTE_QUEUE || route == MG_ROUTE_HELD) {
             AT("talk turn (BLE, held or queue)");
-            mg_turn(route, false, pending_down, wake);
+            mg_turn(route, false, pending_down, wake, &early);
+            free(early.pcm);
             pending_down = false;
             pre_reset();
             continue;

@@ -147,6 +147,9 @@ bool mg_voice_client_reports_state(void);
  * push-to-talk is on. */
 bool mg_voice_client_linked(void);
 
+/* A press would go live to the client now: proven, ready, push-to-talk on. */
+bool mg_voice_client_ready(void);
+
 /*
  * Logs a face (or LED ring) change of a musegadgets turn as
  * "mg.face: <what>", which the Nordic UART mirror carries to the client.

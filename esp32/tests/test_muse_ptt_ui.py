@@ -693,6 +693,12 @@ class StopWatchPTT(unittest.TestCase):
                 self.run_case('voice', scenario, ble=1)
                 self.run_case('voice', scenario, realtime=0, ble=1)
 
+    def test_a_press_waits_for_the_phone_after_a_nap(self):
+        for scenario in (97, 98, 99, 100, 101):
+            with self.subTest(scenario=scenario):
+                self.run_case('voice', scenario, ble=1)
+                self.run_case('voice', scenario, realtime=0, ble=1)
+
     def test_release_post_roll_to_the_phone(self):
         # A release keeps capturing ~200 ms, then
         # the last frame, then stop_mic; the ring is up through the post-roll

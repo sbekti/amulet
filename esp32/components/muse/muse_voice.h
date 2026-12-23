@@ -113,6 +113,13 @@ void muse_voice_request_mp3test(void);
  */
 void muse_voice_assistant_state(uint8_t state);
 
+/* A nap turns Bluetooth off (away), then on again: a press meanwhile waits for the phone that was connected. */
+#if CONFIG_MUSE_GADGET_BLE_AUDIO
+void muse_voice_phone_away(bool away);
+#else
+static inline void muse_voice_phone_away(bool away) { (void)away; }
+#endif
+
 /* Asleep with nothing to play: codecs off, Wi-Fi dozing. */
 bool muse_voice_resting(void);
 

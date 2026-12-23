@@ -701,12 +701,12 @@ int mg_ble_reply_stats(bool json, char *out, size_t n) { return snprintf(out, n,
  */
 #include "mg_route.h"
 static mg_policy_t route_policy = MG_POLICY_AUTO;
-static bool client_ready, client_linked, queue_on;   /* client_linked: its BLE link up, not ready */
+static bool client_ready, client_linked, queue_on, held_on;   /* client_linked: its BLE link up, not ready */
 static int mg_begins, mg_ends, mg_frames, gestures_down, gestures_up;
 static mg_route_t mg_route_seen = MG_ROUTE_NONE, mg_begun = MG_ROUTE_NONE;
 mg_route_t mg_voice_route(bool wifi_ready) {
     mg_route_inputs_t in = { .wifi_ready = wifi_ready, .client_connected = client_ready || client_linked,
-                             .client_ready = client_ready,
+                             .client_ready = client_ready, .held_ok = client_linked && held_on,
                              .ptt_enabled = client_ready, .queue_available = queue_on, .queue_enabled = queue_on };
     return mg_route_seen = mg_route_decide(route_policy, &in);
 }
@@ -801,7 +801,17 @@ bool muse_subs_band_holds(void) { return false; }
 void muse_subs_talk_press(void) {}
 void muse_subs_talk_pause(bool on) { (void)on; }
 bool mg_voice_client_reports_state(void) { return true; }
-bool mg_voice_client_linked(void) { return client_ready || client_linked; }
+static int64_t phone_gone_us = INT64_MAX;   /* when its link drops */
+static int64_t phone_back_us = INT64_MAX;   /* when a phone gone for a nap links again; its app is ready 1 s later */
+bool mg_voice_client_linked(void) {
+    client_linked |= clock_us >= phone_back_us;
+    if (clock_us >= phone_gone_us) client_linked = false;
+    return client_ready || client_linked;
+}
+bool mg_voice_client_ready(void) {
+    client_ready |= mg_voice_client_linked() && phone_back_us != INT64_MAX && clock_us >= phone_back_us + 1000000;
+    return client_ready;
+}
 static bool set_up = true;   /* a device token stored */
 bool muse_link_token_stored(void) { return set_up; }
 void mg_voice_face(const char *what) { (void)what; }
@@ -1482,7 +1492,7 @@ int main(int argc,char **argv) {
         reply_on = true;
         mg_audio_fail_at = 120;   /* the call ends */
         down_at_frame = 50; down_up_after = 30;
-        mg_turn(MG_ROUTE_BLE, true, false, false);
+        mg_turn(MG_ROUTE_BLE, true, false, false, NULL);
         assert(claims == 1 && !turn_heard_silence && gestures_down == 0);
         assert(open_frames[0] && open_frames[2] && open_frames[4]);
         assert(!open_frames[1] == !speaker_off && !open_frames[3] == !speaker_off);
@@ -1498,7 +1508,7 @@ int main(int argc,char **argv) {
         fail_until_frame = scenario == 44 ? 30 : 100000;
         terminate_after = scenario == 44 ? 60 : 200;
         terminate_task = true;
-        if (!setjmp(finish)) mg_turn(MG_ROUTE_BLE, true, false, false);
+        if (!setjmp(finish)) mg_turn(MG_ROUTE_BLE, true, false, false, NULL);
         if (scenario == 44) assert(mg_frames > 0);
         else assert(mg_frames == 0 && frame == MIC_OPEN_GRACE_READS);
         return 0;
@@ -1982,6 +1992,32 @@ int main(int argc,char **argv) {
         assert(pre2 >= (gap_reads - 1) * MUSE_AUDIO_CHUNK);
         printf("73: turn 1 post-roll %d ms, cut; %d reads to turn 2, its pre-roll %d ms; DUEDUE\n",
                post1 * 1000 / MUSE_AUDIO_RATE, gap_reads, pre2 * 1000 / MUSE_AUDIO_RATE);
+        return 0;
+    }
+    if (scenario>=97 && scenario<=101) {
+        /* A waking press while the phone is on its way back from a nap: its app ready during the hold (97), after the
+         * release (98), not at all (99), after a second press (100), or never, its link back at the press and
+         * dropped during it (101). Live with every frame said and none after the
+         * release's post-roll, or saved for the phone. */
+        queue_on = client_ready = true; ready = false;
+        clock_us = 1000000;
+        muse_voice_phone_away(true);
+        client_ready = false;
+        frame = 0; terminate_after = 1000; terminate_task = true;
+        post(MUSE_PTT_DOWN, true); up_at_frame = 60;
+        if (scenario == 100) { down_at_frame = 65; down_up_after = 60; }
+        if (scenario == 101) { client_linked = held_on = true; phone_gone_us = clock_us + 600000; }
+        phone_back_us = scenario == 97 ? clock_us + 100000 : scenario == 99 || scenario == 101 ? INT64_MAX : clock_us + 1500000;
+        if (!setjmp(finish)) voice_task(NULL);
+        int turns = scenario == 100 ? 2 : 1;
+        mg_route_t last = scenario == 99 || scenario == 101 ? MG_ROUTE_QUEUE : MG_ROUTE_BLE;
+        int first = mg_turn_frames[0];
+        if (mg_begun != last || mg_begins != turns || strcmp(mg_order, scenario == 100 ? "DUEDUE" : "DUE"))
+            fprintf(stderr, "%d: route %d order '%s' frames %d\n", scenario, mg_begun, mg_order, first);
+        assert(mg_begun == last && mg_begins == turns && !strcmp(mg_order, scenario == 100 ? "DUEDUE" : "DUE"));
+        assert(first >= 60 * MUSE_AUDIO_CHUNK && first <= 61 * MUSE_AUDIO_CHUNK + BLE_POSTROLL_FRAMES);
+        assert(scenario != 100 || mg_turn_frames[1] - first >= 55 * MUSE_AUDIO_CHUNK);
+        assert(!muse_mic_ring_on() && (scenario != 99 || claim_us <= 1000000 + PHONE_BACK_S * 1000000LL + 40000));
         return 0;
     }
     if (scenario>=60 && scenario<=66) {

@@ -85,6 +85,7 @@
 #include "muse_link.h"
 #include "muse_mem.h"
 #include "muse_settings.h"
+#include "muse_voice.h"
 #include "muse_state.h"
 #if CONFIG_MUSE_REALTIME_VOICE
 #include "muse_voice_call.h"
@@ -803,6 +804,7 @@ static void keeper_task(void *arg) {
         // Battery Saver's nap turns Bluetooth off too: it's most of what a nap
         // draws. On again before Wi-Fi joins. Not under a Bluetooth update.
         bool ble_nap = s_nap && muse_battery_saver() && config_setup_complete() && ota_owner() != OTA_OWNER_BLE;
+        muse_voice_phone_away(ble_nap);
         ble_settled = ble_server_set_radio(!ble_nap);
 #endif
         if (pending & KEEP_WIFI) {
