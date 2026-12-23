@@ -67,7 +67,8 @@ Lines starting with `>` are commands (`esp32/components/muse/muse_input.c`); a s
 - `>status`: one `@status {...}` line: Wi-Fi, link, volume, speaker, mic gain, brightness, sleep.
 - `>volume=N`, `>speaker=0|1`, `>mic_gain=N`, `>brightness=N`, `>sleep=S`: set or restore a user setting.
 - `>wake`, `>wake?`: the screen on; `screen awake|asleep|dark`.
-- `>nap`: deep sleep now (screen, Wi-Fi and Bluetooth off), as on battery. `>timing?`, `>timing.NAME=S`, `>timing.reset`: test values
+- `>nap`: deep sleep now, as on battery: the screen and Wi-Fi off, and Bluetooth unless a setting keeps it on. A voice note that waits
+  to be sent holds it off. `>timing?`, `>timing.NAME=S`, `>timing.reset`: test values
   for `nap`, `saver_nap`, `saver_screen` and `saver_codecs` (`esp32/components/muse/muse_timing.h`), gone after 15 minutes or a restart.
 - `>chime`: the charger's chime.
 - `>restart`: a planned restart. The port survives it.

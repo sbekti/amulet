@@ -71,6 +71,8 @@ typedef struct {
  * for the rest of the boot behind a power lock that set_cpu_low() lets go of
  * only while resting. If the memory isn't there it logs once and light sleep
  * keeps the CPU powered, as without the option. Call once, early in boot.
+ * The charm takes the memory only for a nap, once Wi-Fi has left, and gives it
+ * back before Wi-Fi rejoins.
  */
 void muse_input_power_init(void);
 

@@ -295,6 +295,7 @@ static void persist(bool flash);
  * and keeps it, so it's out of the free figure awake and resting alike and
  * resting shows no dip of its own: this is the headroom Wi-Fi, BLE and the
  * tunnel had while the board rested, beside "min", the lowest at any time.
+ * The charm takes it only for a nap (hold_nap_memory), which does show as a dip.
  */
 static void note_rest_heap(void)
 {
@@ -730,7 +731,8 @@ static const char *reset_name(esp_reset_reason_t r)
 /* With s_lock held. Never longer than cap - 1, and valid JSON even when cut
  * short (from cap 3, "{}"): the head first, the lock list last. The saved
  * record leaves out the retention-capable RAM, which says nothing after the
- * fact that cpu_pd doesn't: the retention memory is taken at boot or never. */
+ * fact that cpu_pd doesn't: whether the memory was had, at boot or, on the
+ * charm, for the last nap. */
 static int json(char *buf, size_t cap, bool saved)
 {
     char a[16], b[16], c[16], d[16];

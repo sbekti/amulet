@@ -82,7 +82,7 @@ For a battery-powered development session on a supporting bench build, use
 `amulet --wifi console '>wifi.hold=1'` while connected. It defers Wi-Fi nap for up to 15 minutes
 without keeping the screen on. Check the remaining time with `amulet --wifi doctor`.
 Repeat to renew or send `>wifi.hold=0` to release early. Normal nap may resume immediately.
-The hold clears when the charm detects session loss. It never survives a reboot. An accepted
+The hold survives a lost session, but not a reboot. An accepted
 timed measurement closes the session and uses its own Wi-Fi policy. Keep the hold off when
 observing normal idle behavior.
 
@@ -114,7 +114,8 @@ whole seconds to the next background countdown. A value of -1 means none, 0 mean
 waiting for the clock. The charm refuses runs that overlap a countdown, including the 20 s
 of measurement guards. Stopwatches can keep running. The result records Battery Saver, Tailscale,
 the phone's Bluetooth connection and the Wi-Fi signal (`rssi`) at arming. It is invalid if any of
-the first three differs at either board sample. `compare` needs the same Battery Saver state and
+the first three differs at either board sample. A `wifi-nap` run expects the phone to disconnect, unless Stay On While
+Asleep or Keep Unlocked Near iPhone keeps Bluetooth on outside Battery Saver: its saving is then Wi-Fi's and Bluetooth's. `compare` needs the same Battery Saver state and
 phone connection in all three runs.
 Stop playback before arming. Even with the screen off, active audio prevents the charm from resting.
 
@@ -122,7 +123,7 @@ For battery work connect to a LAN address, not through Tailscale. Allow TCP 4556
 paired computer. Use a DHCP reservation if possible. A change of network or DHCP address
 can require `amulet disconnect` followed by `amulet connect NEW_HOST`. Verify the link with
 `amulet --wifi doctor`. During normal battery idle the charm can disconnect Wi-Fi after
-two minutes in low power. Wake it with the physical button to restore the link. A sleeping
+a minute in low power (Settings > Developer > Deep Sleep After). Wake it with a tap or a button to restore the link. A sleeping
 radio cannot receive a remote wake. Timed runs request a 90-second reconnect window.
 
 Before starting the owner, use `amulet setup` to sync the bench tools. Follow the Amulet battery-header

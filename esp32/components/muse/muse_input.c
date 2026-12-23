@@ -3187,7 +3187,7 @@ static bool console_command(char *line, bool whole)
         muse_input_nap_now("console");
         return true;
     }
-#if CONFIG_MUSE_CHARM_UI
+#if CONFIG_MUSE_CHARM_UI && CONFIG_MUSE_BENCH_IMAGE
     if (!strncmp(line, "timing", 6)) {
         const char *rest = line + 6;
         char name[16], json[128], extra;
@@ -3617,7 +3617,7 @@ static bool console_command(char *line, bool whole)
  * the BLE CMD characteristic, or one of the console's own: "status" prints
  * the device's state, "power" the battery meter (muse_battery.h) and
  * "power.reset" starts it over, "nap" sleeps and leaves Wi-Fi at once (as
- * two minutes asleep on battery would; 'w' rejoins), "pair.confirm" confirms
+ * a while asleep on battery would; 'w' rejoins), "pair.confirm" confirms
  * a pending Muse Link setup as the talk button would (answering
  * "@pair.confirm confirmed" or "none"; "@pair.pending" says one is waiting),
  * "face=" shows a face (see set_face), "wake" prints the wake word state,

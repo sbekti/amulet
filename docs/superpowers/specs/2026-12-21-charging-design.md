@@ -110,14 +110,15 @@ any cell, so it is saved in NVS and applied at boot. Reset Preferences turns it 
 - While on: the screen times out after 10 s at most, and the always-on dim look is replaced by a dark screen. These are
   limits applied where the settings are read, so nothing is saved over. The brightness stays: the pages are mostly black,
   and half of it saved nothing measurable.
-- While on: Wi-Fi turns off 10 s after the screen, not after a minute (Settings > Developer > Deep Sleep After). Until then it draws about 50 mA more, and rejoining as
-  the screen wakes costs about as much as 15 s of that.
+- While on: Wi-Fi turns off 10 s after the screen, not after a minute (Settings > Developer > Deep Sleep After). Until then
+  it draws about 50 mA more, and rejoining as the screen wakes costs about as much as 15 s of that.
 - Bluetooth turns off with Wi-Fi in every nap, and on again as the screen wakes. It is most of what a nap draws (8.2 mA
   with it, 3.1 without), because its clock is the main crystal. Meanwhile the phone can't reach the charm. Stay On While
-  Asleep (Settings > Bluetooth, off by default) and Keep Unlocked Near iPhone keep it on, but not in Battery Saver. Only the controller stops: a full restart of the stack would need its 30 KB block of
-  internal RAM again, and leave our NimBLE timers pointing at freed memory. A Bluetooth update keeps it on.
-- Talk from such a nap records until the Muse app is ready again, 8 s at most, and then goes live. Sent at once, it would
-  only be saved for the phone, which doesn't answer it.
+  Asleep (Settings > Bluetooth, off by default) and Keep Unlocked Near iPhone keep it on, but not in Battery Saver. Only
+  the controller stops: a full restart of the stack would need its 30 KB block of internal RAM again, and leave our NimBLE
+  timers pointing at freed memory. A Bluetooth update keeps it on.
+- Talk from such a nap records until the Muse app is ready again, 8 s at most, and then goes live. Later than that it
+  is saved for the phone, which got no answer in the one test of it.
 - While on: the microphone's and speaker's chips turn off after 3 s without use, which saves 53 mA with the screen on. They
   take 0.2 s to come back, less than the 0.25 s that tells a held Talk from a tap. A tap sound starts that much later.
 - Not kept across a restart. At or below 15% it comes back on by itself.

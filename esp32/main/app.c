@@ -7717,7 +7717,8 @@ void app_run(void) {
         size_t min_int = heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL);
         // What's left of the RAM light sleep's CPU retention memory comes
         // from (not the reserved DMA pool), after muse_input_power_init()
-        // took it at boot for good, and whether it got it (cpu_pd).
+        // took it at boot for good (on the charm: for a nap), and whether it
+        // got it (cpu_pd).
         char retention[48] = "";
 #if CONFIG_MUSE_ENABLED && CONFIG_PM_POWER_DOWN_CPU_IN_LIGHT_SLEEP
         snprintf(retention, sizeof(retention), " ret=%uK/%uK cpu_pd=%s",
