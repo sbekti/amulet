@@ -74,7 +74,7 @@ typedef struct {
  */
 void muse_input_power_init(void);
 
-/* Whether the CPU powers down in light sleep (muse_input_power_init() got its memory). */
+/* Whether the CPU powers down in light sleep: muse_input_power_init() got its memory, or on the charm the last nap. */
 bool muse_input_cpu_pd(void);
 /* The display is stopped and the CPU may drop to the crystal and light-sleep (on battery, dark, resting). */
 bool muse_input_cpu_low(void);

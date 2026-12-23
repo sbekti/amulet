@@ -90,6 +90,8 @@ void muse_wifi_keep_awake(bool on);
 /* Leaves Wi-Fi, dropping Link's session and Muse's, until called with false,
  * which rejoins at once. */
 void muse_wifi_nap(bool nap);
+/* Whether Wi-Fi has gone, for a nap or by its switch, with no join under way. */
+bool muse_wifi_left(void);
 
 esp_err_t muse_wifi_scan(void);
 bool muse_wifi_scanning(void);

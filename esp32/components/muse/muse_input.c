@@ -373,9 +373,9 @@ static volatile bool s_power_off_requested;
 static volatile bool s_restart_requested;
 static volatile bool s_power_off_armed;   /* the console's power.off=N: at s_power_off_at */
 static volatile TickType_t s_power_off_at;
-static bool s_cpu_pd;       /* muse_input_power_init() holds the CPU's retention memory */
+static bool s_cpu_pd;       /* muse_input_power_init() holds the CPU's retention memory, or the charm's last nap did */
 #if CONFIG_PM_ENABLE
-static esp_pm_lock_handle_t s_awake;   /* with s_cpu_pd: held whenever !s_cpu_low */
+static esp_pm_lock_handle_t s_awake;   /* with s_cpu_pd, and on the charm: held whenever !s_cpu_low */
 static bool s_awake_held;
 #endif
 static volatile bool s_nap_now;   /* ">nap": asleep, as if on battery, nap without waiting WIFI_NAP_MS */
@@ -1171,18 +1171,61 @@ int muse_input_idle_timeout_s(void)
 }
 #endif
 
-#if CONFIG_MUSE_CHARM_UI
-#define IDLE_MHZ 80   /* awake with nothing to run: 3 mA less, and drawing still gets the full clock */
-#else
-#define IDLE_MHZ CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ
-#endif
+#if CONFIG_PM_ENABLE && CONFIG_MUSE_CHARM_UI
+static bool s_nap_memory;   /* held now (hold_nap_memory) */
 
+/* Awake, the lock keeps the chip out of light sleep, and its clock at 80 MHz with nothing to run: 3 mA less, and drawing
+ * still gets the full clock. A lock, since each esp_pm_configure() takes or frees the CPU's retention memory. */
+static void set_cpu_low(bool low)
+{
+    if (low == !s_awake_held) {
+        return;
+    }
+    if (low) {
+        esp_pm_lock_release(s_awake);
+    } else {
+        esp_pm_lock_acquire(s_awake);
+    }
+    s_awake_held = !low;
+}
+
+/* The CPU turns off in light sleep, 2.6 mA less, only while 17 KB of internal RAM hold its state. Held only while Wi-Fi
+ * is away: with the screen off, its connections and its rejoin need the room. The chip can't be in light sleep while
+ * this task runs. */
+static void hold_nap_memory(bool hold)
+{
+    if (hold == s_nap_memory) {
+        return;
+    }
+    if (hold) {
+        s_cpu_pd = esp_sleep_cpu_retention_init() == ESP_OK;   /* without it the CPU stays powered; tried again */
+        muse_battery_note_cpu_pd(s_cpu_pd);
+        s_nap_memory = s_cpu_pd;
+    } else {
+        esp_sleep_cpu_retention_deinit();
+        s_nap_memory = false;
+    }
+}
+
+void muse_input_power_init(void)
+{
+    const esp_pm_config_t pm = {
+        .max_freq_mhz = CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ,
+        .min_freq_mhz = CONFIG_XTAL_FREQ,
+        .light_sleep_enable = true,
+    };
+    ESP_ERROR_CHECK(esp_pm_lock_create(ESP_PM_APB_FREQ_MAX, 0, "muse_awake", &s_awake));
+    set_cpu_low(false);
+    ESP_ERROR_CHECK(esp_pm_configure(&pm));
+    esp_sleep_cpu_retention_deinit();   /* esp_pm_configure() took it */
+}
+#else
 static void set_cpu_low(bool low)
 {
 #if CONFIG_PM_ENABLE
     esp_pm_config_t pm = {
         .max_freq_mhz = CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ,
-        .min_freq_mhz = low ? CONFIG_XTAL_FREQ : IDLE_MHZ,
+        .min_freq_mhz = low ? CONFIG_XTAL_FREQ : CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ,
         .light_sleep_enable = low,
     };
     if (s_cpu_pd) {
@@ -1210,9 +1253,7 @@ static void set_cpu_low(bool low)
 
 void muse_input_power_init(void)
 {
-    /* The charm doesn't hold the retention memory (18 KB): esp_pm_configure() in set_cpu_low() takes it while the charm
-     * rests and gives it back on waking. When there isn't enough, ESP-IDF leaves the CPU powered. */
-#if CONFIG_PM_ENABLE && CONFIG_PM_POWER_DOWN_CPU_IN_LIGHT_SLEEP && !CONFIG_MUSE_CHARM_UI
+#if CONFIG_PM_ENABLE && CONFIG_PM_POWER_DOWN_CPU_IN_LIGHT_SLEEP
     esp_err_t err = esp_sleep_cpu_retention_init();
     if (err == ESP_OK) {
         err = esp_pm_lock_create(ESP_PM_NO_LIGHT_SLEEP, 0, "muse_awake", &s_awake);
@@ -1245,6 +1286,7 @@ void muse_input_power_init(void)
 #endif
     muse_battery_note_cpu_pd(s_cpu_pd);
 }
+#endif
 
 bool muse_input_cpu_low(void)
 {
@@ -1320,6 +1362,9 @@ static bool update_wifi_nap(TickType_t now, bool paused)
                && (s_nap_now || (s_cpu_low && now - low_since >= pdMS_TO_TICKS(after)));
 #if CONFIG_MUSE_CHARM_WIRELESS_BENCH
     if (paused && !muse_voice_notes_waiting()) nap = muse_wireless_nap(nap);
+#endif
+#if CONFIG_PM_ENABLE && CONFIG_MUSE_CHARM_UI
+    hold_nap_memory(nap && s_cpu_low && muse_wifi_left());   /* given back before Wi-Fi is told to rejoin */
 #endif
     if (nap != napping) {
         napping = nap;

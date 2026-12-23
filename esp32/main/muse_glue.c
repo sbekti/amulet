@@ -145,6 +145,7 @@ static uint32_t s_creds_gen;
 static volatile bool s_linked;
 static volatile bool s_joining;
 static volatile bool s_nap;     // Muse's screen off a while: stay off Wi-Fi
+static volatile bool s_left;    // the keeper left Wi-Fi, for a nap or its switch: no join runs or starts by itself
 static char s_fail[40];
 
 // The saved networks, most recently joined first; Wi-Fi passwords stay in NVS.
@@ -298,6 +299,10 @@ static void op_wifi_apply(void) {
 static void op_wifi_nap(bool nap) {
     s_nap = nap;
     keeper_kick(KEEP_WIFI);   // waking rejoins without the backoff
+}
+
+static bool op_wifi_left(void) {
+    return s_left && !wifi_mgr_is_connected();
 }
 
 static void op_wifi_get(char *ssid, char *pass) {
@@ -603,6 +608,7 @@ static const muse_link_ops_t s_ops = {
 #endif
     .power_save = noise_ctrl_set_power_save,
     .wifi_nap = op_wifi_nap,
+    .wifi_left = op_wifi_left,
     .ble_quiet = ble_server_set_quiet,
     .wifi_saved = op_wifi_saved,
     .wifi_forget = op_wifi_forget,
@@ -899,6 +905,7 @@ static void keeper_task(void *arg) {
             s_linked = config_is_provisioned();
         }
 
+        s_left = napped || wifi_stopped;
         pending = 0;
         // Napped and settled, there's nothing to check until the nap ends (KEEP_WIFI).
         xTaskNotifyWait(0, UINT32_MAX, &pending, napped && !retry && ble_settled ? portMAX_DELAY : pdMS_TO_TICKS(1000));

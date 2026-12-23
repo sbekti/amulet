@@ -154,6 +154,7 @@ bool muse_link_confirm_dismiss(void) { return false; }
 void muse_touch_poll(void) {}
 bool muse_voice_notes_waiting(void) { return false; }
 void muse_wifi_nap(bool nap) { (void)nap; }
+bool muse_wifi_left(void) { return false; }
 /* An aux board with a poll: no key of its own down (the bench's are the only presses). */
 static unsigned no_keys(void) { return 0; }
 static const muse_board_t aux_board={.touch=true,.talk_button="yellow",.aux_button="blue",.power_off=board_off,

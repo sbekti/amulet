@@ -472,6 +472,11 @@ void muse_wifi_keep_awake(bool on)
              esp_err_to_name(err));
 }
 
+bool muse_wifi_left(void)
+{
+    return s_ops && s_ops->wifi_left && s_ops->wifi_left();
+}
+
 void muse_wifi_nap(bool nap)
 {
     if (s_ops && s_ops->wifi_nap) {

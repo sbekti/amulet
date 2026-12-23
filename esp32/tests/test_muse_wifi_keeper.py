@@ -76,7 +76,7 @@ static uint32_t s_creds_gen;
 static bool s_keep_connected, s_inited = true;
 static atomic_bool s_sta_idle;
 static bool wifi_on, connected, timer_pending, gate_busy;
-static bool s_away, s_nap, s_chosen, s_joining, s_linked, s_editing;
+static bool s_away, s_nap, s_left, s_chosen, s_joining, s_linked, s_editing;
 static char s_ssid[33];
 static TimerHandle_t s_reconnect_timer = (void *)1;
 static int disconnects, connects, joins;
@@ -243,6 +243,7 @@ int main(int argc, char **argv) {
         ticks[2] = (tick_t){ .on = true, .saved = true };
         nticks = 3; run();
         assert(disconnects == 2 && connects == 0 && joins == 1 && connected);
+        assert(!s_left);
         break;
     case 7: // OFF retries cancellation once the setup operation releases the gate.
         ticks[0] = (tick_t){ .on = true, .saved = true, .busy = true };
@@ -315,7 +316,7 @@ int main(int argc, char **argv) {
         assert(radio && last_wait != portMAX_DELAY);
         ticks[0] = (tick_t){ .on = true, .saved = true, .nap = true };
         at = 0; nticks = 1; run();
-        assert(!radio && last_wait == portMAX_DELAY);
+        assert(!radio && last_wait == portMAX_DELAY && s_left);
         ticks[0] = (tick_t){ .on = true, .saved = true };
         at = 0; joins = 0; run();
         assert(radio && joins == 1);

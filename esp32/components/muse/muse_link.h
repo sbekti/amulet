@@ -125,6 +125,7 @@ typedef struct {
 #endif
     void (*power_save)(bool on);                  /* screen off: the session polls less */
     void (*wifi_nap)(bool nap);                   /* screen off a while: leave Wi-Fi until false */
+    bool (*wifi_left)(void);                      /* left, for that or its switch: no join under way */
     void (*ble_quiet)(bool quiet);                /* a Wi-Fi video stream: no BLE advertising until false */
     int (*wifi_saved)(muse_wifi_saved_t *out, int max);   /* most recently joined first */
     int (*wifi_proxy_get)(const char *ssid, network_proxy_config_t *out);
