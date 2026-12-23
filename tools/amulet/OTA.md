@@ -18,6 +18,19 @@ Bluetooth and the charm's Software Update remain independent.
 Check the running image and both slots before `amulet protect off`. An ordinary update
 overwrites the inactive slot. Keep the lock set while the fallback is inactive.
 
+## Amulet 1.3.0
+
+This release gives the three buttons one meaning on every screen: left goes back, middle goes Home, and right is the
+app's own or, held, Muse. Music gains folders, titles, covers, shuffle, repeat, resume and a visualizer. Clawdmeter shows
+your Claude and Codex limits from [a service on your computer](usage/README.md). A charm whose screen stops responding
+restarts by itself, and says so.
+
+Tailscale is in this version, off until you turn it on in Settings. It uses MicroLink, an independent beta client that
+Tailscale doesn't make or support.
+
+Pairing, settings and installed apps stay. The current Music and Clawdmeter need this version, so before going back to an
+older one, know that they won't open there.
+
 ## Amulet 1.2.0
 
 This release joins WPA2- and WPA3-Enterprise networks that use PEAP-MSCHAPv2, a username and password. The charm shows

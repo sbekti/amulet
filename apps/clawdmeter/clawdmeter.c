@@ -9,7 +9,7 @@
 #define APP_ID "clawdmeter"
 #endif
 #define MANIFEST(json) GADGET_MANIFEST(json)   /* with APP_ID in place */
-MANIFEST("{\"api\":\"1.7\",\"name\":\"" APP_ID "\",\"title\":\"Clawdmeter\",\"icon\":\"chart\",\"color\":\"orange\","
+MANIFEST("{\"api\":\"1.9\",\"name\":\"" APP_ID "\",\"title\":\"Clawdmeter\",\"icon\":\"chart\",\"color\":\"orange\","
          "\"description\":\"See your Claude and Codex usage limits.\","
          "\"requires\":[\"usage\"],\"uses\":[\"battery\",\"speaker\"]}");
 
