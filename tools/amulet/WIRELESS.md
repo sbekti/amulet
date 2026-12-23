@@ -137,6 +137,16 @@ tools/amulet/amulet power run wifi-on  --control-dir "$CONTROL" > after.json
 tools/amulet/amulet power compare before.json nap.json after.json
 ```
 
+To watch the current live, start the owner with `--live "$RUN/live.jsonl"`, then run this and open
+<http://127.0.0.1:4560> in a browser on the bench host:
+
+```sh
+tools/amulet/amulet power chart "$RUN/live.jsonl"
+```
+
+The chart shows all the time since the owner started, with each timed run marked and listed. It only reads
+that file, so stopping it can't affect the charm. Stop it with `systemctl --user stop amulet-chart` there.
+
 Use `idle` for normal nap policy. `wifi-on` keeps the station connected. `wifi-nap` requests the existing
 disconnect as soon as the input task allows it. All three close TLS after acknowledging a unique run ID.
 Once the bridge sees the matching acknowledgment it pauses TCP retries for the sample duration

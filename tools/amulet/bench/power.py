@@ -12,6 +12,7 @@ import time
 from link import wireless_query as query
 
 PROFILES = ("idle", "wifi-on", "wifi-nap")
+CHART_URL = "http://127.0.0.1:4560"  # chart.py on the bench host
 LOSS = ("decoded_missing_frame_count", "total_invalid_samples", "late_unassigned_sample_count", "read_errors")
 
 
@@ -143,6 +144,19 @@ def measure(args):
                         capture=after["last_record"]))
 
 
+def chart(args):
+    # A user service outlives this SSH connection. It only reads the trace.
+    script = f"""
+        test -f {shlex.quote(args.live)} || {{ echo "No live trace at {shlex.quote(args.live)}" >&2; exit 1; }}
+        systemctl --user stop amulet-chart 2>/dev/null
+        systemd-run --user --quiet --collect --unit=amulet-chart \
+            python3 "$HOME"/{shlex.quote(args.repo)}/tools/amulet/bench/chart.py {shlex.quote(args.live)} &&
+        curl -fs -o /dev/null --retry 5 --retry-connrefused --retry-delay 1 {CHART_URL}"""
+    if subprocess.run(["ssh", "-o", "BatchMode=yes", args.host, script], timeout=30).returncode:
+        raise ValueError("The chart did not start")
+    return dict(url=CHART_URL, on=args.host, stop="systemctl --user stop amulet-chart")
+
+
 def compare(a, b, c):
     for run in (a, b, c):
         validate(run)
@@ -173,9 +187,11 @@ def main():
     run.add_argument("--control-dir", required=True, help="absolute path on the bench host")
     for command in (check, run):
         command.add_argument("--seconds", type=int, default=60)
+    sub.add_parser("chart", help="show an owner's live trace in a browser on the bench host").add_argument(
+        "live", help="absolute path on the bench host, from hold --live")
     sub.add_parser("compare").add_argument("files", nargs=3, type=Path, metavar="JSON")
     args = parser.parse_args(sys.argv[3:])
-    if args.command != "compare" and not 10 <= args.seconds <= 3600:
+    if args.command in ("check", "run") and not 10 <= args.seconds <= 3600:
         parser.error("Use 10..3600 seconds")
     if args.command == "check":
         result = check_board(args.seconds)
@@ -183,9 +199,9 @@ def main():
         result = compare(*(json.loads(path.read_text()) for path in args.files))
     else:
         args.host, args.repo = sys.argv[1:3]
-        if not Path(args.control_dir).is_absolute():
-            parser.error("Use an absolute control directory")
-        result = measure(args)
+        if not Path(args.live if args.command == "chart" else args.control_dir).is_absolute():
+            parser.error("Use an absolute path")
+        result = chart(args) if args.command == "chart" else measure(args)
     print(json.dumps(result, indent=2, allow_nan=False))
     if args.command == "check" and not result["board_ready"]:
         sys.exit(1)

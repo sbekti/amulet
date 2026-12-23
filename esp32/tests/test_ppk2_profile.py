@@ -26,7 +26,7 @@ from tools.power.ppk2_backend import PPK2Backend, port_descriptions, validate_vo
 from tools.power.ppk2_control import ControlServer, dispatch, send_command
 from tools.power.ppk2_profile import build_parser, interactive_command
 from tools.power.ppk2_session import PPK2Session, SafetyAcknowledgment, USBReconnectRequired
-from tools.power.ppk2_stats import BudgetExceeded, CurrentStats, JSONLWriter, RawWriter
+from tools.power.ppk2_stats import BudgetExceeded, CurrentStats, JSONLWriter, LiveTrace, RawWriter
 
 
 ACK = SafetyAcknowledgment(True, True, True, True)
@@ -306,6 +306,49 @@ class SessionTest(unittest.TestCase):
         self.assertFalse(s.closed)
         self.assertFalse(s.__exit__(ValueError, ValueError("runner fault"), None))
         self.assertFalse(s.closed)
+
+    def live_session(self, **kwargs):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        path = Path(directory.name) / "live.jsonl"
+        live = LiveTrace(path, **kwargs)
+        return self.make(live=live).start(background=False), lambda: [json.loads(x) for x in path.read_text().splitlines()]
+
+    def test_live_trace_covers_time_outside_labels_and_matches_a_label(self):
+        session, read = self.live_session()
+
+        def feed(*chunk):
+            self.backend.chunks.append(list(chunk))
+            session.pump()
+            self.clock.advance(0.03)
+
+        feed(1, 3)
+        session.begin("run")
+        for value in range(10, 20):
+            feed(value, value + 100, math.nan)
+        end = session.end()
+        feed(5)
+        session.finish(usb_reconnected=True)
+        start, *points, finish = read()
+        self.assertEqual((start["event"], start["voltage_mv"], finish), ("start", 3872, {"event": "finish"}))
+        self.assertEqual([points[0]["label"], points[0]["mean"], points[-1]["label"], points[-1]["mean"]], [None, 2, None, 5])
+        run = [p for p in points if p["label"] == "run"]
+        self.assertGreater(len(run), 1)
+        self.assertEqual(sum(p["n"] for p in run), end["sample_count"])
+        self.assertAlmostEqual(sum(p["mean"] * p["n"] for p in run) / end["sample_count"], end["mean_uA"], places=2)
+        self.assertEqual((min(p["min"] for p in run), max(p["max"] for p in run)), (end["min_uA"], end["max_uA"]))
+        self.assertEqual(points[-1]["lost"], 10)
+
+    def test_live_trace_failure_never_faults_the_capture(self):
+        session, _ = self.live_session(max_bytes=4096)
+        for _ in range(100):
+            self.backend.chunks.append([1.0])
+            session.pump()
+            self.clock.advance(0.1)
+        status = session.status()
+        self.assertIn("BudgetExceeded", status["live_error"])
+        self.assertIsNone(status["fault"])
+        self.assertEqual(status["total_valid_samples"], 100)
 
     def test_empty_samples_and_fixed_windows_and_sample_axis(self):
         s = self.make().start(background=False)

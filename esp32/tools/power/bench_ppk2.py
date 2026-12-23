@@ -30,11 +30,11 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     from power.ppk2_backend import API_VERSION, PPK2Backend, SAMPLE_RATE_HZ
     from power.ppk2_session import PPK2Session, SafetyAcknowledgment
-    from power.ppk2_stats import JSONLWriter, RawWriter
+    from power.ppk2_stats import JSONLWriter, LiveTrace, RawWriter
 else:
     from .ppk2_backend import API_VERSION, PPK2Backend, SAMPLE_RATE_HZ
     from .ppk2_session import PPK2Session, SafetyAcknowledgment
-    from .ppk2_stats import JSONLWriter, RawWriter
+    from .ppk2_stats import JSONLWriter, LiveTrace, RawWriter
 
 
 def benchmark(seconds=5, raw=True):
@@ -82,7 +82,8 @@ def benchmark(seconds=5, raw=True):
         raw_output = RawWriter(Path(directory) / "raw.bin") if raw else None
         session = PPK2Session(port="synthetic-memory-only", voltage_mv=3872,
                               acknowledgment=SafetyAcknowledgment(True, True, True, True),
-                              backend_factory=SyntheticBackend, writer=output, raw_writer=raw_output)
+                              backend_factory=SyntheticBackend, writer=output, raw_writer=raw_output,
+                              live=LiveTrace(Path(directory) / "live.jsonl"))
         session.start(background=False)
         session.begin("synthetic")
         chunks = int(seconds * SAMPLE_RATE_HZ / 10000)

@@ -61,7 +61,7 @@ syncing the tools deletes anything else in it.
   --port "$PPK_PORT" --voltage-mv 3700 \
   --ack-battery-header-only --ack-battery-isolated --ack-source-wiring \
   --ack-no-charging-backfeed --receiver-max-bytes 16777216 \
-  --output "$RUN/ppk.jsonl" --control-dir "$RUN/control"
+  --output "$RUN/ppk.jsonl" --live "$RUN/live.jsonl" --control-dir "$RUN/control"
 ```
 
 Check READY and run the same transport preflight below with DUT USB absent.
@@ -187,6 +187,11 @@ tools/power/.venv/bin/python tools/power/ppk2_profile.py hold \
   --ack-usb-connected-before-start \
   --output "$RUN/ppk.jsonl" --control-dir "$RUN/control"
 ```
+
+`--live "$RUN/live.jsonl"` also writes one short line per 0.1 s, with or without
+a label: samples, mean, lowest and highest µA, the label and the samples lost so
+far. It feeds a chart (`tools/amulet/bench/chart.py`). An error or its 128 MiB
+limit (over a day) ends that file only and shows as `live_error` in `status`.
 
 `record` takes the same arguments as `hold`, and either can keep a
 per-sample file with `--raw "$RUN/samples.bin"`. Neither finishes on a

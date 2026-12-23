@@ -74,6 +74,65 @@ class RawWriter:
         self.file.close()
 
 
+class LiveTrace:
+    """One short line per 0.1 s for a chart, with or without a label.
+
+    Best effort: a write error ends the trace and never faults the capture.
+    A label's samples never share a line with samples outside it, so a chart's
+    average over a label matches that label's end record.
+    """
+    WINDOW_S = 0.1
+
+    def __init__(self, path, max_bytes=128 * 1024 * 1024):
+        self.writer = JSONLWriter(path, max_bytes)
+        self.error = None
+        self.fault = None
+        self.count = 0
+
+    def _write(self, record):
+        if self.error is None:
+            try:
+                self.writer.write(record)
+            except Exception as exc:
+                self.error = f"{type(exc).__name__}: {exc}"[:512]
+
+    def _flush(self):
+        if self.count:
+            self._write({"t": round(self.start, 4), "n": self.count, "mean": round(self.total / self.count, 3),
+                         "min": round(self.minimum, 3), "max": round(self.maximum, 3),
+                         "label": self.label, "lost": self.lost})
+            self.count = 0
+
+    def add(self, t, samples, label, lost):
+        """samples: finite uA values that arrived at t. lost: samples lost since the start."""
+        if not samples:
+            return
+        if self.count and (label != self.label or t >= self.end):
+            self._flush()
+        if not self.count:
+            self.start, self.label = t, label
+            self.end = (math.floor(t / self.WINDOW_S) + 1) * self.WINDOW_S
+            self.total, self.minimum, self.maximum = 0.0, math.inf, -math.inf
+        self.count += len(samples)
+        self.total += math.fsum(samples)
+        self.minimum = min(self.minimum, min(samples))
+        self.maximum = max(self.maximum, max(samples))
+        self.lost = lost
+
+    def event(self, name, **fields):
+        self._flush()
+        self._write({"event": name, **fields})
+
+    def report_fault(self, message):
+        if self.fault is None:
+            self.fault = message
+            self.event("fault", message=message)
+
+    def close(self):
+        self._flush()
+        self.writer.close()
+
+
 class CurrentStats:
     """Exact count/mean/extrema/integrals, bounded uniform percentile reservoir.
 

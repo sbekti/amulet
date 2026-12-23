@@ -52,7 +52,7 @@ class SafetyAcknowledgment:
 
 class PPK2Session:
     def __init__(self, *, port, voltage_mv, acknowledgment, writer=None,
-                 raw_writer=None, window_s=0.1, reservoir_capacity=4096,
+                 raw_writer=None, live=None, window_s=0.1, reservoir_capacity=4096,
                  stale_timeout_s=2.0, first_sample_timeout_s=2.0,
                  dut_voltage_mv=None, receiver_max_bytes=DEFAULT_QUEUE_BYTES,
                  backend_factory=PPK2Backend,
@@ -83,6 +83,7 @@ class PPK2Session:
         self.voltage_mv = voltage_mv
         self.writer = writer
         self.raw_writer = raw_writer
+        self.live = live
         self.window_s = window_s
         self.capacity = reservoir_capacity
         self.stale_timeout_s = stale_timeout_s
@@ -211,6 +212,9 @@ class PPK2Session:
                 })
                 if self.fault:
                     raise RuntimeError(self.fault)
+                if self.live is not None:
+                    self.live.event("start", voltage_mv=self.voltage_mv, sample_rate_hz=SAMPLE_RATE_HZ,
+                                    unix_s=time.time() - (self.clock() - self.origin))
                 if background:
                     self._thread = threading.Thread(target=self._run, name="ppk2-owner-drain", daemon=False)
                     self._thread.start()
@@ -413,6 +417,10 @@ class PPK2Session:
             first_index = self.total_samples
             self.total_invalid_samples += len(samples) - len(valid)
             self.total_samples += len(valid)
+            label = record["label"] if record is not None and arrival >= record["start"] else None
+            lost = self.decoded_missing + self.total_invalid_samples
+        if self.live is not None:
+            self.live.add(arrival - self.origin, valid, label, lost)
         if self.raw_writer is not None:
             self.raw_writer.write(first_index, valid)
         with self._lock:
@@ -480,6 +488,8 @@ class PPK2Session:
             empty_before = self.empty_reads
             self.pump()
             if self.fault:
+                if self.live is not None:
+                    self.live.report_fault(self.fault)
                 self._stop.wait(0.02)
             elif self.empty_reads != empty_before:
                 wait = getattr(self.backend, "wait_for_data", None)
@@ -564,6 +574,7 @@ class PPK2Session:
                 "first_finite_sample_host_offset_s": self.first_finite_sample_host_s,
                 "transport_ready": self.transport_ready and self.started and not self.closed and self.fault is None,
                 "fault": self.fault, "last_record": self.last_record,
+                "live_error": None if self.live is None else self.live.error,
                 "raw_truncated": bool(self.raw_writer and self.raw_writer.truncated),
                 "battery_header_only": self.battery_header_only,
                 "power_off_confirmed": self.confirmed and self.battery_header_only,
@@ -606,7 +617,7 @@ class PPK2Session:
         return True
 
     def _close_writers(self):
-        for writer in (self.raw_writer, self.writer):
+        for writer in (self.raw_writer, self.live, self.writer):
             if writer is not None:
                 try:
                     writer.close()
@@ -644,5 +655,7 @@ class PPK2Session:
             self._emit({"type": "finish", "usb_reconnected_confirmed": not self.battery_header_only,
                         "power_off_confirmed": self.battery_header_only,
                         "fault": self.fault, "cleanup_errors": self.cleanup_errors})
+            if self.live is not None:
+                self.live.event("finish")
             self._close_writers()
             return self.status()

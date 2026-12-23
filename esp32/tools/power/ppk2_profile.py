@@ -26,12 +26,12 @@ if __package__ in (None, ""):
     from power.ppk2_backend import port_descriptions, validate_voltage
     from power.ppk2_control import ControlServer, dispatch, send_command
     from power.ppk2_session import PPK2Session, SafetyAcknowledgment
-    from power.ppk2_stats import JSONLWriter, RawWriter
+    from power.ppk2_stats import JSONLWriter, LiveTrace, RawWriter
 else:
     from .ppk2_backend import port_descriptions, validate_voltage
     from .ppk2_control import ControlServer, dispatch, send_command
     from .ppk2_session import PPK2Session, SafetyAcknowledgment
-    from .ppk2_stats import JSONLWriter, RawWriter
+    from .ppk2_stats import JSONLWriter, LiveTrace, RawWriter
 
 
 def build_parser():
@@ -45,6 +45,7 @@ def build_parser():
         owner.add_argument("--output", type=Path, required=True, help="new aggregate JSONL (never overwrite)")
         owner.add_argument("--control-dir", type=Path, help="new private FIFO directory; default OUTPUT.control")
         owner.add_argument("--raw", type=Path, help="optional new little-endian <Qf raw file")
+        owner.add_argument("--live", type=Path, help="optional new file for a live chart: a line every 0.1 s, labelled or not")
         owner.add_argument("--max-output-bytes", type=int, default=256 * 1024 * 1024)
         owner.add_argument("--max-raw-bytes", type=int, default=64 * 1024 * 1024)
         owner.add_argument("--window-s", type=float, default=0.1)
@@ -131,7 +132,7 @@ def run_owner(args, *, isolated=False):
         raise ValueError("isolated CLI GIL quantum must be 0.0001..0.005 seconds")
     acknowledgment = _acknowledgment(args)  # ALL checks before opening serial
     control_dir = args.control_dir or Path(str(args.output) + ".control")
-    writer = raw = server = session = selector = None
+    writer = raw = live = server = session = selector = None
     wake_read = wake_write = None
     previous = {}
     pending_signal = [None]
@@ -155,6 +156,8 @@ def run_owner(args, *, isolated=False):
         writer = JSONLWriter(args.output, args.max_output_bytes)
         if args.raw:
             raw = RawWriter(args.raw, args.max_raw_bytes)
+        if args.live:
+            live = LiveTrace(args.live)
         server = ControlServer(control_dir)
         wake_read, wake_write = socket.socketpair()
         wake_read.setblocking(False)
@@ -168,7 +171,7 @@ def run_owner(args, *, isolated=False):
             previous[sig] = signal.signal(sig, on_signal)
         session = PPK2Session(
             port=args.port, voltage_mv=args.voltage_mv, acknowledgment=acknowledgment,
-            writer=writer, raw_writer=raw, window_s=args.window_s,
+            writer=writer, raw_writer=raw, live=live, window_s=args.window_s,
             reservoir_capacity=args.reservoir_capacity, dut_voltage_mv=args.dut_voltage_mv,
             receiver_max_bytes=args.receiver_max_bytes,
         )
@@ -203,7 +206,7 @@ def run_owner(args, *, isolated=False):
                     wake.close()
             if server is not None:
                 server.close()
-            for output in (raw, writer):
+            for output in (raw, live, writer):
                 if output is not None:
                     output.close()
             raise

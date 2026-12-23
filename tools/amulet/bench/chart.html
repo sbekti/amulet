@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Charm current: {{recording}}</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f6f6f6; --surface: #ffffff; --text: #191919; --muted: #666666; --grid: #e6e6e6;
+  --run: rgba(0, 0, 0, .05); --series: #257de0; --band: rgba(37, 125, 224, .22);
+  --good: #0aac23; --critical: #dc3c3d;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #101010; --surface: #191919; --text: #efefef; --muted: #9c9c9c; --grid: #303030;
+    --run: rgba(255, 255, 255, .07); --series: #338ced; --band: rgba(51, 140, 237, .28);
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0 auto; max-width: 1400px; padding: 20px 24px; background: var(--page); color: var(--text);
+  font: 15px/1.45 system-ui, sans-serif; }
+header, .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+h1 { font-size: 20px; margin: 0; }
+h2 { font-size: 16px; margin: 24px 0 8px; }
+.muted { color: var(--muted); }
+#state { display: flex; align-items: center; gap: 8px; margin-left: auto; font-weight: 600; }
+#state::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
+#state.good::before { background: var(--good); }
+#state.critical::before { background: var(--critical); border-radius: 2px; }
+#warnings { margin: 12px 0 0; padding: 0; list-style: none; }
+#warnings li { padding: 8px 12px; margin-top: 6px; background: var(--surface); border-left: 4px solid var(--critical); }
+#tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 16px 0; }
+#tiles div { background: var(--surface); border-radius: 8px; padding: 12px 14px; }
+#tiles dt { color: var(--muted); font-size: 13px; }
+#tiles dd { margin: 2px 0 0; font-size: 24px; font-weight: 600; white-space: nowrap; }
+fieldset { display: flex; gap: 4px; border: 0; margin: 0; padding: 0; align-items: center; }
+legend { float: left; margin-right: 8px; color: var(--muted); }
+button { font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--grid); border-radius: 6px;
+  padding: 4px 12px; cursor: pointer; }
+button[aria-pressed=true] { border-color: var(--text); font-weight: 600; }
+:focus-visible { outline: 2px solid var(--series); outline-offset: 2px; }
+figure { position: relative; margin: 12px 0 0; padding: 14px; background: var(--surface); border-radius: 8px; }
+figcaption { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-bottom: 8px; }
+.key::before { content: ""; display: inline-block; width: 16px; height: 2px; margin-right: 6px; vertical-align: middle;
+  background: var(--series); }
+.key.range::before { height: 10px; background: var(--band); }
+canvas { display: block; width: 100%; height: 420px; }
+#tip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--grid);
+  border-radius: 6px; padding: 8px 10px; font-size: 13px; white-space: nowrap; box-shadow: 0 2px 10px rgba(0, 0, 0, .18); }
+#tip b { font-size: 15px; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; background: var(--surface); border-radius: 8px; }
+th, td { padding: 8px 12px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+th { color: var(--muted); font-weight: 500; font-size: 13px; }
+th:first-child, td:first-child { text-align: left; }
+tr + tr td { border-top: 1px solid var(--grid); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Charm current</h1><span class="muted" id="about">{{recording}}</span>
+  <span id="state" role="status">Waiting for data</span>
+</header>
+<ul id="warnings"></ul>
+<div class="controls" style="margin-top:16px">
+  <fieldset id="ranges"><legend>Show</legend>
+    <button data-seconds="60" aria-pressed="true">1 min</button>
+    <button data-seconds="300" aria-pressed="false">5 min</button>
+    <button data-seconds="1800" aria-pressed="false">30 min</button>
+    <button data-seconds="Infinity" aria-pressed="false">All</button>
+  </fieldset>
+  <fieldset id="scales"><legend>Scale</legend>
+    <button data-scale="log" aria-pressed="true">Log</button>
+    <button data-scale="linear" aria-pressed="false">Linear</button>
+  </fieldset>
+  <span class="muted" id="showing"></span>
+</div>
+<dl id="tiles">
+  <div><dt>Now</dt><dd id="now">–</dd></div>
+  <div><dt>Average shown</dt><dd id="average">–</dd></div>
+  <div><dt>Highest shown</dt><dd id="highest">–</dd></div>
+  <div><dt>Charge used</dt><dd id="used">–</dd></div>
+  <div><dt>400 mAh battery lasts</dt><dd id="life400">–</dd></div>
+  <div><dt>900 mAh battery lasts</dt><dd id="life900">–</dd></div>
+</dl>
+<figure>
+  <figcaption><span class="key">Average</span><span class="key range">Lowest to highest</span></figcaption>
+  <canvas id="plot" tabindex="0" role="img" aria-label="Current over time. Use the arrow keys to read values."></canvas>
+  <div id="tip" role="status" hidden></div>
+</figure>
+<p class="muted">Battery life assumes a full battery and the average shown.</p>
+<section id="runs" hidden>
+  <h2>Runs</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>Run</th><th>Started</th><th>Length</th><th>Average</th><th>Highest</th><th>Charge used</th><th>Samples received</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table></div>
+</section>
+<script>
+"use strict";
+const LIMIT_UA = 600e3;    // Nordic's source mode limit
+const CAUTION_UA = 500e3;
+const GAP_S = 0.5;         // a longer silence breaks the line
+const $ = id => document.getElementById(id);
+const recording = $("about").textContent;
+
+// One entry per line of the trace. charge and count are running totals.
+const time = [], mean = [], low = [], high = [], charge = [0], count = [0];
+const runs = [];
+let meta = null, ended = null, lost = 0, peak = 0, heard = 0, offset = 0;
+let seconds = 60, scale = "log", selected = null, pointer = null, layout = null;
+
+function take(line) {
+  if (line.event === "start") meta = line;
+  else if (line.event) ended = line;
+  else {
+    const i = time.length, open = runs.at(-1);
+    if (line.label !== null && !(open && open.to === i && open.label === line.label))
+      runs.push({ label: line.label, from: i, to: i });
+    if (line.label !== null) runs.at(-1).to = i + 1;
+    time.push(line.t); mean.push(line.mean); low.push(line.min); high.push(line.max);
+    charge.push(charge[i] + line.mean * line.n / meta.sample_rate_hz);   // µC
+    count.push(count[i] + line.n);
+    lost = line.lost;
+    peak = Math.max(peak, line.max);
+    heard = performance.now();
+  }
+}
+
+async function poll() {
+  try {
+    for (;;) {
+      const response = await fetch(`/live?from=${offset}`);
+      if (!response.ok) throw new Error(response.statusText);
+      const data = await response.arrayBuffer();
+      if (!data.byteLength) break;
+      offset += data.byteLength;
+      for (const line of new TextDecoder().decode(data).split("\n")) if (line) take(JSON.parse(line));
+    }
+    show();
+  } catch (error) {
+    state("critical", "Chart server stopped");
+  }
+  setTimeout(poll, 250);
+}
+
+const lengthOf = i => (count[i + 1] - count[i]) / meta.sample_rate_hz;
+const endOf = i => time[i] + lengthOf(i);
+
+function firstAt(t) {       // the first entry at or after t
+  let a = 0, b = time.length;
+  while (a < b) { const m = (a + b) >> 1; if (time[m] < t) a = m + 1; else b = m; }
+  return a;
+}
+
+function summary(from, to) {
+  let highest = -Infinity;
+  for (let i = from; i < to; i++) highest = Math.max(highest, high[i]);
+  const samples = count[to] - count[from], uC = charge[to] - charge[from];
+  const span = (to < time.length && time[to] - time[to - 1] < GAP_S ? time[to] : endOf(to - 1)) - time[from];
+  return { average: uC / (samples / meta.sample_rate_hz), highest, mAh: uC / 3.6e6, span,
+           received: samples / meta.sample_rate_hz / span };
+}
+
+const digits = (value, n) => value.toLocaleString("en", { maximumSignificantDigits: n });
+const current = uA => Math.abs(uA) < 1000 ? `${digits(uA, 3)} µA` : `${digits(uA / 1000, 3)} mA`;
+const amount = mAh => mAh < 0.1 ? `${digits(mAh * 1000, 3)} µAh` : `${digits(mAh, 3)} mAh`;
+const clock = t => new Date((meta.unix_s + t) * 1000).toLocaleTimeString([], { hour12: false });
+function duration(s) {
+  if (s < 59.5) return `${digits(s, 2)} s`;
+  const m = Math.round(s / 60);
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
+}
+function life(mAh, uA) {
+  if (!(uA > 0)) return "–";
+  const hours = mAh * 1000 / uA;
+  return hours >= 48 ? `${digits(hours / 24, 2)} days` : hours >= 10 ? `${Math.round(hours)} hours` : `${digits(hours, 2)} hours`;
+}
+
+function state(kind, text) { $("state").className = kind; if ($("state").textContent !== text) $("state").textContent = text; }
+
+function view() {
+  if (selected) return { from: selected.from, to: selected.to, start: time[selected.from], end: endOf(selected.to - 1) };
+  const end = endOf(time.length - 1), start = Math.max(time[0], end - seconds);
+  return { from: firstAt(start), to: time.length, start, end };
+}
+
+function show() {
+  const warnings = [];
+  const quiet = (performance.now() - heard) / 1000;
+  if (ended?.event === "finish") state("", "Finished");
+  else if (ended) {
+    state("critical", "Recording stopped");
+    warnings.push(`${ended.message}. The charm may still have power. Check the owner's status.`);
+  } else if (time.length && quiet > 2) {
+    state("critical", `No new data for ${Math.floor(quiet)} s`);
+    warnings.push("The recording has gone quiet. The charm may still have power. Check the owner's status.");
+  } else if (time.length) state("good", "Live");
+  if (lost) warnings.push(`${lost.toLocaleString("en")} samples were lost or unreadable.`);
+  if (peak >= CAUTION_UA) warnings.push(`Current reached ${current(peak)}. The PPK2's limit is ${current(LIMIT_UA)}.`);
+  if ($("warnings").textContent !== warnings.join(""))
+    $("warnings").replaceChildren(...warnings.map(text => Object.assign(document.createElement("li"), { textContent: text })));
+  if (!time.length) return;
+
+  $("about").textContent = `${recording}, ${meta.voltage_mv / 1000} V`;
+  const v = view(), shown = summary(v.from, v.to);
+  const last = summary(firstAt(endOf(time.length - 1) - 1), time.length);
+  $("now").textContent = ended || quiet > 2 ? "–" : current(last.average);
+  $("average").textContent = current(shown.average);
+  $("highest").textContent = current(shown.highest);
+  $("used").textContent = amount(shown.mAh);
+  $("life400").textContent = life(400, shown.average);
+  $("life900").textContent = life(900, shown.average);
+  $("showing").textContent = selected ? `Showing ${selected.label}` : `Showing the last ${duration(shown.span)}`;
+  rows();
+  draw(v);
+}
+
+function rows() {
+  $("runs").hidden = !runs.length;
+  runs.forEach((run, i) => {
+    let row = $("rows").children[i];
+    if (!row) {
+      row = $("rows").insertRow();
+      const button = document.createElement("button");
+      button.textContent = run.label;
+      button.onclick = () => { selected = selected === run ? null : run; pressed(); show(); };
+      row.insertCell().append(button);
+      for (let n = 0; n < 6; n++) row.insertCell();
+    }
+    row.firstChild.firstChild.setAttribute("aria-pressed", selected === run);
+    if (row.dataset.to === String(run.to)) return;
+    row.dataset.to = run.to;
+    const s = summary(run.from, run.to);
+    [clock(time[run.from]), duration(s.span), current(s.average), current(s.highest), amount(s.mAh),
+     `${(s.received * 100).toFixed(1)}%`].forEach((text, n) => { row.cells[n + 1].textContent = text; });
+  });
+}
+
+function niceStep(rough) {
+  const power = 10 ** Math.floor(Math.log10(rough));
+  return [1, 2, 5, 10].find(m => m * power >= rough) * power;
+}
+
+// The value axis: where a current goes, from 0 at the bottom to 1 at the top, and its ticks.
+function axis(columns) {
+  const top = Math.max(1, ...columns.map(c => c.high));
+  if (scale === "linear") {
+    const step = niceStep(top / 5), max = Math.ceil(top / step) * step;
+    return { place: uA => Math.max(0, uA) / max, max, ticks: Array.from({ length: Math.round(max / step) + 1 }, (_, i) => i * step) };
+  }
+  const bottom = Math.min(...columns.map(c => Math.max(1, c.low)));
+  const from = Math.floor(Math.log10(bottom)), to = Math.max(from + 1, Math.ceil(Math.log10(top)));
+  return { place: uA => (Math.log10(Math.max(uA, 10 ** from)) - from) / (to - from), max: 10 ** to,
+           ticks: Array.from({ length: to - from + 1 }, (_, i) => 10 ** (from + i)) };
+}
+
+function draw(v) {
+  const canvas = $("plot"), ratio = devicePixelRatio || 1, width = canvas.clientWidth, height = canvas.clientHeight;
+  canvas.width = Math.round(width * ratio); canvas.height = Math.round(height * ratio);
+  const g = canvas.getContext("2d"), css = getComputedStyle(document.documentElement);
+  const color = name => css.getPropertyValue(name).trim();
+  const left = 64, right = width - 8, top = 22, bottom = height - 26;
+  const x = t => left + (t - v.start) / (v.end - v.start) * (right - left);
+  g.scale(ratio, ratio);
+  g.font = "12px system-ui, sans-serif";
+
+  // One column per pixel: a long recording has far more entries than pixels.
+  const columns = [];
+  for (let i = v.from; i < v.to; i++) {
+    const px = Math.floor(x(time[i])), column = columns.at(-1);
+    const gap = i > v.from && time[i] - endOf(i - 1) > GAP_S;
+    if (column && column.px === px && !gap) {
+      column.low = Math.min(column.low, low[i]); column.high = Math.max(column.high, high[i]); column.to = i + 1;
+    } else columns.push({ px, x: x(time[i]), low: low[i], high: high[i], from: i, to: i + 1, gap });
+  }
+  if (!columns.length) return;
+  for (const c of columns) c.mean = (charge[c.to] - charge[c.from]) * meta.sample_rate_hz / (count[c.to] - count[c.from]);
+  const values = axis(columns), y = uA => bottom - values.place(uA) * (bottom - top);
+
+  g.textBaseline = "alphabetic";
+  for (const run of runs) {
+    const a = Math.max(left, x(time[run.from])), b = Math.min(right, x(endOf(run.to - 1)));
+    if (b <= a) continue;
+    g.fillStyle = color("--run"); g.fillRect(a, top, b - a, bottom - top);
+    g.fillStyle = color("--muted"); g.textAlign = "left";
+    if (g.measureText(run.label).width < b - a) g.fillText(run.label, a, top - 7);
+  }
+
+  g.lineWidth = 1; g.textAlign = "right"; g.textBaseline = "middle";
+  for (const tick of values.ticks) {
+    const py = Math.round(y(tick)) + .5;
+    g.strokeStyle = color("--grid"); g.beginPath(); g.moveTo(left, py); g.lineTo(right, py); g.stroke();
+    g.fillStyle = color("--muted"); g.fillText(tick ? current(tick) : "0", left - 8, py);
+  }
+  const step = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 14400, 43200, 86400]
+    .find(s => s / (v.end - v.start) * (right - left) >= 80) ?? 86400;
+  g.textAlign = "center";
+  for (let at = Math.ceil((meta.unix_s + v.start) / step) * step; at <= meta.unix_s + v.end; at += step) {
+    const px = x(at - meta.unix_s);
+    if (px > left + 26 && px < right - 26) g.fillText(clock(at - meta.unix_s), px, bottom + 15);
+  }
+  if (values.max >= LIMIT_UA) {
+    const py = y(LIMIT_UA);
+    g.strokeStyle = color("--muted"); g.lineWidth = 1.5; g.setLineDash([6, 4]);
+    g.beginPath(); g.moveTo(left, py); g.lineTo(right, py); g.stroke(); g.setLineDash([]);
+    g.textAlign = "right"; g.fillText(`PPK2 limit ${current(LIMIT_UA)}`, right - 4, py - 9);
+  }
+
+  const parts = [];
+  for (const c of columns) { if (c.gap || !parts.length) parts.push([]); parts.at(-1).push(c); }
+  g.lineJoin = g.lineCap = "round";
+  for (const part of parts) {
+    g.fillStyle = color("--band"); g.beginPath();
+    part.forEach(c => g.lineTo(c.x, y(c.high)));
+    part.toReversed().forEach(c => g.lineTo(c.x, y(c.low)));
+    g.fill();
+    g.strokeStyle = color("--series"); g.lineWidth = 2; g.beginPath();
+    part.forEach(c => g.lineTo(c.x, y(c.mean)));
+    if (part.length === 1) g.lineTo(part[0].x + 1, y(part[0].mean));
+    g.stroke();
+  }
+
+  layout = { columns, left, right };
+  $("tip").hidden = pointer === null;
+  if (pointer === null) return;
+  const c = columns.reduce((a, b) => Math.abs(b.x - pointer) < Math.abs(a.x - pointer) ? b : a);
+  g.strokeStyle = color("--muted"); g.lineWidth = 1;
+  g.beginPath(); g.moveTo(c.x, top); g.lineTo(c.x, bottom); g.stroke();
+  g.fillStyle = color("--series"); g.strokeStyle = color("--surface"); g.lineWidth = 2;
+  g.beginPath(); g.arc(c.x, y(c.mean), 5, 0, 7); g.fill(); g.stroke();
+  const tip = $("tip"), value = document.createElement("b");
+  value.textContent = current(c.mean);
+  tip.replaceChildren(value, " average", document.createElement("br"), `${current(c.low)} to ${current(c.high)}`,
+    document.createElement("br"), clock(time[c.from]));
+  const px = canvas.offsetLeft + c.x;
+  tip.style.top = `${canvas.offsetTop + top + 8}px`;
+  tip.style.left = `${c.x > width / 2 ? px - tip.offsetWidth - 12 : px + 12}px`;
+}
+
+function pressed() {
+  for (const b of $("ranges").querySelectorAll("button")) b.setAttribute("aria-pressed", !selected && Number(b.dataset.seconds) === seconds);
+  for (const b of $("scales").querySelectorAll("button")) b.setAttribute("aria-pressed", b.dataset.scale === scale);
+}
+$("ranges").onclick = e => { if (e.target.dataset.seconds) { seconds = Number(e.target.dataset.seconds); selected = null; pressed(); show(); } };
+$("scales").onclick = e => { if (e.target.dataset.scale) { scale = e.target.dataset.scale; pressed(); show(); } };
+const point = at => { pointer = at; if (time.length) draw(view()); };
+$("plot").onpointermove = e => point(e.offsetX);
+$("plot").onpointerleave = $("plot").onblur = () => point(null);
+$("plot").onkeydown = e => {
+  const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+  if (step && layout) { e.preventDefault(); point(Math.min(layout.right, Math.max(layout.left, (pointer ?? layout.right) + step * (e.shiftKey ? 50 : 5)))); }
+};
+new ResizeObserver(() => { if (time.length) draw(view()); }).observe($("plot"));
+poll();
+</script>
+</body>
+</html>
