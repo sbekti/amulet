@@ -37,7 +37,7 @@ Start from the app nearest to yours:
   A part that two apps need belongs in `charm.h`. Move it there instead of copying it.
 - **One [main action](https://developer.android.com/design/ui/wear/guides/components/buttons) a screen**, filled (`primary` 1). The rest are tonal (0).
 - **Type by role:** `FONT_DISPLAY` for the one big number (digits, `:` and `-` only), `FONT_HEADLINE` for a value or a short title,
-  `FONT_BODY` for everything else, `FONT_SMALL` only for a plot's scale, `FONT_ICON` for icons. They have ASCII and few other signs.
+  `FONT_BODY` for everything else, `FONT_SMALL` only for a plot's scale, `FONT_ICON` for the icons in `charm_icons.h`. The text fonts have ASCII and few other signs.
 - **Colors come from `charm_colors.h`.** An app's own color must mean something: a phase, a warning, a series in a chart. Say it in words or
   by shape too.
 - **What a finger hits is 48 dp or more**, the gap around it included (`charm_compact_row_style()` shows how). Google allows
@@ -111,9 +111,9 @@ slow, profile before you change anything.
 
 1. A complete `GADGET_MANIFEST`: the lowest `api` that has what it uses (`esp32/components/muse_apps/sdk/api/README.md` says what each added; 1.8 suits most), an `icon` and `color` from the end of `esp32/components/muse_apps/sdk/api/REFERENCE.md`, a `description` of 60 characters or less,
    and each device in `requires` or `uses`.
-2. A walk through every state in a harness (`esp32/simulator/tests/*_app*_harness.c`, `flow`), and in `esp32/simulator/CMakeLists.txt` and the `test-ui` targets of
-   `tools/amulet/amulet`.
-3. Its screens in `tools/amulet/test_ui.py`, one for each state, with reviewed pictures.
+2. A walk through every state (`flow`) in a harness, `esp32/simulator/tests/NAME_app_harness.c` on `charm_app_sim.h`, and in the list of harnesses in
+   `esp32/simulator/CMakeLists.txt`.
+3. Its screens in `HARNESSES` in `tools/amulet/test_ui.py`, one for each state, with reviewed pictures.
 4. A device test, `tools/amulet/hil/test_NAME.py`, and its row in `tools/amulet/hil/README.md`. Icon buttons are found by their icon (`fixtures.py`).
 5. Its name in the app list in `AGENTS.md`.
 
