@@ -81,7 +81,7 @@ class LinkNoiseTransportHarnessTest(unittest.TestCase):
             policy = source[source.index("enum session_result_t {") :
                             source.index("static void reconnect_delay(")]
             constants = "\n".join(re.findall(
-                r"^#define (?:RECONNECT_\w+|STABLE_SESSION_MS|VM_REFRESH_FAILURES) +[^\n]+",
+                r"^#define (?:RECONNECT_\w+|STABLE_SESSION_MS|VM_REFRESH_FAILURES\w*) +[^\n]+",
                 source, re.MULTILINE))
             (tmp / "noise_reconnect.inc").write_text(constants + "\n" + policy)
             upgrade = source[source.index("static bool upgrade_status_readable(") :

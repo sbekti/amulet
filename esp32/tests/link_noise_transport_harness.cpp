@@ -106,13 +106,13 @@ static void test_upgrade_status_classification(void) {
     expect_status("HTTP/1", SESSION_FAILED);
 }
 
-// A 502, 503 or 504 is a plain failure for the backoff; it also tells the app
+// A 502, 503 or 504 has its own result for the retry policy; it also tells the app
 // to wake the session's VM. Nothing else does, not another 5xx either.
 static void test_an_unreachable_vm_is_handed_over_to_wake(void) {
     unreachable_calls = 0;
-    expect_status("HTTP/1.1 502 Bad Gateway\r\n\r\n", SESSION_FAILED);
+    expect_status("HTTP/1.1 502 Bad Gateway\r\n\r\n", SESSION_VM_UNREACHABLE);
     CHECK(unreachable_calls == 1, "502: %u wake hand-overs", unreachable_calls);
-    expect_status("HTTP/1.1 503 Service Unavailable\r\n\r\n", SESSION_FAILED);
+    expect_status("HTTP/1.1 503 Service Unavailable\r\n\r\n", SESSION_VM_UNREACHABLE);
     CHECK(unreachable_calls == 2, "503: %u wake hand-overs", unreachable_calls);
 
     const char *others[] = {
@@ -147,6 +147,21 @@ static void test_reconnect_policy_requests_vm_refresh_after_short_failures(void)
           "third short failure should request VM refresh");
     CHECK(backoff == 8000, "third backoff=%u", (unsigned)backoff);
     CHECK(failures == 0, "refresh should reset short failure counter");
+}
+
+// The VM has no route: the wait grows to its cap and stays there, and the VM list is asked for again only now and then.
+static void test_reconnect_policy_slows_down_for_an_unreachable_vm(void) {
+    uint32_t backoff = 1000;
+    uint8_t failures = 0;
+
+    for (int i = 1; i < 20; i++) {
+        CHECK(update_reconnect_policy(SESSION_VM_UNREACHABLE, 100, &backoff, &failures) == 0,
+              "unreachable %d should not request refresh", i);
+    }
+    CHECK(backoff == 15000, "unreachable backoff=%u", (unsigned)backoff);
+    CHECK(update_reconnect_policy(SESSION_VM_UNREACHABLE, 100, &backoff, &failures) == 1,
+          "a VM replaced meanwhile needs the new list");
+    CHECK(failures == 0, "refresh should reset the count");
 }
 
 static void test_reconnect_policy_resets_after_stable_session(void) {
@@ -216,6 +231,7 @@ static void test_reconnect_policy_device_auth_results(void) {
 int main(void) {
     test_reconnect_policy_device_auth_results();
     test_reconnect_policy_requests_vm_refresh_after_short_failures();
+    test_reconnect_policy_slows_down_for_an_unreachable_vm();
     test_reconnect_policy_resets_after_stable_session();
     test_reconnect_policy_auth_failure_uses_long_backoff();
     test_upgrade_status_classification();

@@ -146,6 +146,9 @@ static char s_noise_host[256] = NOISE_DEFAULT_HOST;
 #define SESSION_RX_BYTES_PER_TURN  (16 * 1024)
 #define STABLE_SESSION_MS         30000
 #define VM_REFRESH_FAILURES       3
+// A refresh restarts the session and its backoff, and no credentials give a VM the edge can't reach a route: ask
+// about every 5 minutes, for a VM replaced meanwhile.
+#define VM_REFRESH_FAILURES_UNREACHABLE 20
 
 // On a board with the full UI but no PSRAM or tunnel, only control JSON and Muse's
 // voice notes and live chat replies cross this session, and the whole session has
@@ -3008,6 +3011,7 @@ enum session_result_t {
     SESSION_OK,
     SESSION_FAILED,
     SESSION_AUTH_FAILED,
+    SESSION_VM_UNREACHABLE,           // the edge has no route to the VM (a 502, 503 or 504)
     // Device-key sessions. None of these erases the
     // device key or its binding: each is retried with its own backoff.
     SESSION_DEVICE_KEY_UNKNOWN,       // close 4404: relink needed
@@ -3086,7 +3090,7 @@ static bool update_reconnect_policy(session_result_t result,
     if (*short_failures < UINT8_MAX) (*short_failures)++;
     *backoff_ms *= 2;
     if (*backoff_ms > RECONNECT_MAX_MS) *backoff_ms = RECONNECT_MAX_MS;
-    if (*short_failures >= VM_REFRESH_FAILURES) {
+    if (*short_failures >= (result == SESSION_VM_UNREACHABLE ? VM_REFRESH_FAILURES_UNREACHABLE : VM_REFRESH_FAILURES)) {
         *short_failures = 0;
         return true;
     }
@@ -3692,11 +3696,11 @@ static session_result_t run_session(stack_monitor_t *stack) {
                                 ? "WebSocket upgrade auth rejected"
                                 : "WebSocket upgrade failed");
         // The edge has no route to the VM: suspended, most likely, and only
-        // a wake brings it back. The app sends one; this session backs off as
-        // for any failure.
-        noise_ctrl_vm_unreachable_cb on_unreachable = s_vm_unreachable_cb;
-        if (upgrade == NOISE_UPGRADE_VM_UNREACHABLE && on_unreachable) {
-            on_unreachable();
+        // a wake brings it back. The app sends one; this session backs off.
+        if (upgrade == NOISE_UPGRADE_VM_UNREACHABLE) {
+            noise_ctrl_vm_unreachable_cb on_unreachable = s_vm_unreachable_cb;
+            if (on_unreachable) on_unreachable();
+            return SESSION_VM_UNREACHABLE;
         }
         return upgrade == NOISE_UPGRADE_AUTH_REJECTED ? SESSION_AUTH_FAILED
                                                      : SESSION_FAILED;
