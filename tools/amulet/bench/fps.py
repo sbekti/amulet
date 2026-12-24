@@ -63,9 +63,11 @@ def main():
         return report
 
     def scroll(name):
+        w, h = charm.size
+        low, high = h * 3 // 4, h // 4   # clear of the edges, which are the system's
         for _ in range(3):
-            for direction in ("up", "down"):
-                report = scene(f"{name} {direction}", lambda: charm.swipe(direction, FLICK_MS))
+            for direction, start, end in (("up", low, high), ("down", high, low)):
+                report = scene(f"{name} {direction}", lambda: charm.press(w // 2, start, w // 2, end, FLICK_MS))
                 if name == "apps":
                     expect_app("launcher")
                 else:
