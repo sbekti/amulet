@@ -37,6 +37,8 @@ Console replies also arrive mixed with log lines (a heartbeat can land where a r
 
 ### 1. One device link: a bench server (adb's model)
 
+Replaced by [2026-12-24-lean-tooling-design.md](2026-12-24-lean-tooling-design.md).
+
 `benchd` runs on the bench host and is the only process that opens the board's port. It follows the
 `/dev/serial/by-id` link through USB re-enumeration, never touches DTR or RTS, and serves the raw byte stream on
 `127.0.0.1:BENCH_PORT`. Every connected client receives every byte the board sends, and any client can write.

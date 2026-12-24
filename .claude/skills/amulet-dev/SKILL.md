@@ -70,8 +70,7 @@ Uncommitted files in the main checkout are someone's work. Leave them there, and
    | App | `amulet --wifi app apps/NAME/NAME.c --install` | `amulet app apps/NAME/NAME.c --install` |
 
    Before installing firmware, run `amulet protect` in the main checkout and respect its lock: it doesn't cover other
-   worktrees. `ota` needs Settings > Developer > Custom Update Server on, with this computer's address. Turn it off
-   afterwards.
+   worktrees. `amulet --wifi ota` switches Custom Update Server by itself, once the owner has entered this computer's address there.
 3. Run `hil FEATURE`, take a `shot` of each changed screen, and compare `mem`, and `size` for firmware, with the design's
    limits. Install an app before running its device test. An app that the owner asked for stays on the charm.
 

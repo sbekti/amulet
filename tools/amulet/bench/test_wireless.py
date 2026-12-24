@@ -2,6 +2,7 @@
 import asyncio
 import base64
 import contextlib
+import fcntl
 from contextlib import asynccontextmanager
 import io
 import json
@@ -174,6 +175,17 @@ while True:
         return await asyncio.create_subprocess_exec(CLI, "--wifi", *args, stdout=asyncio.subprocess.PIPE,
                                                     stderr=asyncio.subprocess.STDOUT,
                                                     env=dict(os.environ, HOME=str(self.home), PYTHONDONTWRITEBYTECODE="1"))
+
+    async def test_a_second_command_names_the_one_that_drives_the_charm(self):
+        (self.home / ".cache/amulet").mkdir(parents=True)
+        with open(self.home / ".cache/amulet/charm.lock", "w") as lock:
+            lock.write("amulet flash in ~/other, since 09:30\n")
+            lock.flush()
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            proc = await self.cli("fps")
+            out, _ = await proc.communicate()
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn(b"in use by amulet flash in ~/other, since 09:30", out)
 
     async def test_full_size_snapshot_through_cli(self):
         async with asyncio.timeout(10), self.connected() as (reader, board):

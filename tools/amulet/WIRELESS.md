@@ -93,9 +93,10 @@ Never attach USB to the charm while the PPK2 lead is connected. Follow the [fixt
 
 ## Signed bench updates
 
-After pairing, set Developer → Custom Update Server to the computer's reachable base URL
-(`http://HOST:8080`), stop the initial HTTP server and leave the bridge running. With approval to install,
-`tools/amulet/amulet --wifi ota` builds, signs and serves one image. The charm checks the offer
+After pairing, enter the computer's reachable base URL (`http://HOST:8080`) once under Developer → Custom Update Server, stop the
+initial HTTP server and leave the bridge running. With approval to install,
+`tools/amulet/amulet --wifi ota` builds, signs and serves one image. It turns Custom Update Server on for the update and
+off again if it was off. The charm checks the offer
 against the requested ELF SHA and uses the normal [update safeguards](OTA.md). Success requires that
 same firmware to report a confirmed boot. If the connection drops, the tool retries status reads only.
 Check `amulet --wifi doctor` after any timeout. Keep power stable throughout installation. To return to

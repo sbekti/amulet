@@ -119,7 +119,7 @@ before the first upgrade. If your development firmware requests an older filenam
 image under that name for the first update. Subsequent checks request `amulet-s3-216.bin`.
 
 For development, check the tools with `tools/amulet/amulet doctor`.
-Update local scripts to use `AMULET_BENCH`, `AMULET_LINK_PORT` and `AMULET_SIGNING_KEY_FILE`
+Update local scripts to use `AMULET_BENCH` and `AMULET_SIGNING_KEY_FILE`
 where needed. Point the last variable at the existing key. App source now uses `charm.h` and
 `charm_*` functions. The WebAssembly interface stays compatible.
 

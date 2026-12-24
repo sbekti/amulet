@@ -1,8 +1,10 @@
 import hashlib
 import http.client
+import json
 import os
 from pathlib import Path
 import shutil
+import re
 import subprocess
 import tempfile
 import threading
@@ -11,7 +13,7 @@ from unittest.mock import Mock, patch
 from http.server import ThreadingHTTPServer
 
 from firmware import ASSET, ESP, check_tag, check_tailnet, sizes, validate, version
-from serve import FirmwareHandler, install
+from serve import FirmwareHandler, custom_server, install
 
 
 class FirmwareTest(unittest.TestCase):
@@ -102,6 +104,32 @@ class FirmwareTest(unittest.TestCase):
                           [current, offer, dict(ok=True), current | dict(uptime_us=100)]):
             with self.assertRaises(RuntimeError):
                 install(bytes(256), Mock(side_effect=responses))
+
+    def test_the_update_server_is_switched_only_when_it_needs_to_be(self):
+        class Link:
+            def __init__(self, name):
+                self.close = lambda: None
+
+            def send(self, line):
+                sent.append(line)
+                if line.startswith(">ui.tap="):
+                    state["checked"] = not state["checked"]
+                item = dict(text="Custom Update Server", x=0, y=0, w=9, h=9, **state)
+                self.answer = {">wake": "@wake", ">ui.idle=3000": '@ui.idle {"ms":1}', ">page=face": "mg.bench: page face",
+                               ">page=settings/developer": "mg.bench: page settings/developer"}.get(
+                    line, '@ui.tap {"ok":true}' if ".tap" in line else "@ui " + json.dumps(dict(w=480, h=480, items=[item])))
+
+            def expect(self, pattern, timeout):
+                return re.search(pattern, self.answer + "\n")
+
+        for was in (False, True):
+            for on in (False, True):
+                state, sent = dict(checked=was), []
+                with self.subTest(was=was, on=on), patch("serve.Link", Link):
+                    self.assertEqual(custom_server(on), was)
+                    self.assertEqual(state["checked"], on)
+                    self.assertEqual(sum(".tap" in line for line in sent), was != on)
+                    self.assertEqual([line for line in sent if ".idle" not in line][-1], ">page=face")
 
     def test_charm_upgrade_policy(self):
         with tempfile.TemporaryDirectory() as tmp:

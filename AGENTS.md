@@ -30,34 +30,15 @@ Python runs it without saving it. Nothing toggles DTR or RTS, so connecting neve
 
 ## Commands
 
-Run from the repository root as `tools/amulet/amulet COMMAND`. With a charm paired over Wi-Fi, `amulet --wifi COMMAND`
-does the same without the cable for `console`, `log`, `heap`, `tap`, `press`, `key`, `shot`, `app`, `clawd`, `sampler`, `doom`, `hil`, `fps`,
-`history`, `mem`, `ota` and `doctor`.
+Run from the repository root as `tools/amulet/amulet COMMAND`. **`amulet help` lists every command**, and which work over
+Wi-Fi with `amulet --wifi COMMAND`. When you add or change one, change it there: nothing else lists them.
 
-| Command | What it does |
-|---|---|
-| `build` | Builds and signs the app (`firmware.py`) without device credentials |
-| `flash` | Builds, then installs over USB into the slot the charm isn't running, and waits for the boot |
-| `ota` | Builds, then serves the image on port 8080 for the charm's Software Update (see `tools/amulet/OTA.md`) |
-| `console LINE` | Sends one console line and prints the reply |
-| `log [SECS]`, `heap` | The board's log for a while; the next heartbeat |
-| `shot OUT.png` | The screen as LVGL drew it |
-| `tap`, `press`, `key` | Input through the console |
-| `hil FEATURE...` | Run only the changed features. `hil` lists them without contacting the charm. Reserve `hil --release` for a release candidate. |
-| `fps [--daily\|--full]` | Measure frame rates with installed apps. Only `--full` installs temporary workloads. |
-| `mem [--json]` | Memory pools and task stack headroom |
-| `history [--json] [FILE]` | What the charm did since its restart: screen, apps, sound, connections and battery, with totals (`muse_history.h`). `FILE`: `amulet-history.txt` from its SD card |
-| `app SRC.c [--install]` | A WebAssembly app into `tools/amulet/hil/build/`, and onto the board |
-| `apps [--serve]` | Every app in `apps/` and the App Store's list, into `build/apps/`; `--serve` offers them on port 8080 to the charm's Custom Update Server |
-| `test PATTERN` | Host tests in `esp32/tests` (`test_*.py`: all, about an hour) |
-| `test-ui SCREEN...` | Compare named 480 px screens. Use `--update-goldens` with reviewed screen names, or `--release` to compare all. |
-| `pair HOST`, `connect [HOST]`, `devices` | Pair with the charm's six-digit PIN, open the Wi-Fi link, list it. `HOST` can be `tailscale:100.x.y.z` |
-| `power check\|run\|compare\|chart` | Timed battery measurements with a PPK2, and their live chart (`tools/amulet/WIRELESS.md`) |
-| `clawd [--install]` | Clawdmeter with the official Clawd and Codex pet, as an app of its own (`clawd`). For the owner's charm only: never commit or publish that art |
-| `sampler [--install]` | Sampler with the owner's recordings and images from `~/.local/share/amulet/sampler`, as an app of its own (`mysampler`). For the owner's charm only: never commit or publish them |
-| `doom [--install]` | Doom (`apps/doom`), signed as the firmware is, with the game data `doom1.whx` from `~/.local/share/amulet/doom`. It downloads the data when it first opens, from the App Store's server |
-| `usage install\|status\|hooks\|uninstall` | The service on this computer that gives Clawdmeter its numbers (`tools/amulet/usage/README.md`) |
-| `backup` | The whole flash, kept privately on both machines |
+One command at a time drives the charm. `flash`, `ota`, `backup`, `hil`, `fps` and `power run` refuse while another runs, and name it.
+
+- `hil FEATURE...`: only the changed features. Reserve `hil --release` for a release candidate.
+- `test-ui --update-goldens`: only for screens you have looked at.
+- `test-tools`: before committing a change in `tools/amulet`.
+- `clawd` and `sampler` build private art and recordings: never commit or publish them.
 
 There is one build (`esp32/build-amulet`), with the debugging tools in it. The version is `x.y.z` on the commit tagged `vx.y.z` and
 `x.y.z+gCOMMIT` anywhere else; nothing else differs. The charm takes commands only with **Developer** on (Settings) and its passcode

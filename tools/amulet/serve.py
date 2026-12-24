@@ -7,7 +7,10 @@ import sys
 import threading
 import time
 
-from firmware import ASSET
+sys.path.insert(0, str(Path(__file__).parent / "bench"))
+from charm import Charm  # noqa: E402
+from firmware import ASSET  # noqa: E402
+from link import Link, wireless_query  # noqa: E402
 
 
 class FirmwareHandler(BaseHTTPRequestHandler):
@@ -34,6 +37,25 @@ def address():
             return sock.getsockname()[0]
         except OSError:
             return socket.gethostname()
+
+
+def custom_server(on):
+    """Turns the charm's Custom Update Server on or off, and says which it was. Its address is the owner's to enter."""
+    link = Link("wifi")
+    try:
+        charm = Charm(link.send, link.expect)
+        charm.ask(">wake", "@wake")
+        charm.idle()
+        charm.go("settings/developer")
+        switch = charm.ui(text="Custom Update Server").scroll_into_view()
+        was = switch.wait()["checked"]
+        if was != on:
+            switch.tap()
+            assert switch.wait()["checked"] == on, "Custom Update Server didn't switch"
+        charm.go("face")
+        return was
+    finally:
+        link.close()
 
 
 def install(image, query):
@@ -86,16 +108,18 @@ if __name__ == "__main__":
         print(f"{'Apps' if source.is_dir() else 'Bench firmware'} on all interfaces. "
               f"Set Server Address to http://{address()}:8080", flush=True)
         if sys.argv[2:] == ["wifi"]:
-            sys.path.insert(0, str(Path(__file__).parent / "bench"))
-            from link import wireless_query
-
             thread = threading.Thread(target=server.serve_forever)
             thread.start()
             try:
-                status = install(server.files["/" + ASSET], wireless_query)
-                print(f"Confirmed {status['version']} {status['sha']}")
-            except (OSError, RuntimeError) as error:
-                sys.exit(str(error))
+                was = custom_server(True)
+                try:
+                    status = install(server.files["/" + ASSET], wireless_query)
+                    print(f"Confirmed {status['version']} {status['sha']}")
+                finally:
+                    if not was:
+                        custom_server(False)
+            except (AssertionError, OSError, RuntimeError) as error:
+                sys.exit(f"{error}\nCheck that Custom Update Server is as you want it, in Settings > Developer.")
             finally:
                 server.shutdown()
                 thread.join()

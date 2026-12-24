@@ -1,6 +1,6 @@
 """The charm as tests and benchmarks drive it, by what is on its screen (muse_ui_query.h) rather than where.
 
-Charm works over any console transport: pytest-embedded's dut in amulet hil, or link.Link in fps.py. Every action
+Charm works over link.Link, in amulet hil and in fps.py. Every action
 waits for the UI to settle (>ui.idle) before it returns, so nothing sleeps for a guessed time:
 
     charm.ui(text="Sound").tap()

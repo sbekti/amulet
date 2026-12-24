@@ -8,8 +8,9 @@ SLACK = 4096   # Wi-Fi's and Bluetooth's buffers come and go
 
 
 def free_memory(board):
-    m = board.ask(">tasks", r"(?s)@heap internal (\d+) .*?@heap psram (\d+) ")
-    return int(m.group(1)), int(m.group(2))
+    internal = board.ask(">tasks", r"@heap internal (\d+) ")
+    psram = board.expect(r"@heap psram (\d+) ", 5)
+    return int(internal.group(1)), int(psram.group(1))
 
 
 def play(board):

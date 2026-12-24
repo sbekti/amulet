@@ -1,45 +1,59 @@
 #!/usr/bin/env bash
 # amulet: build, test and simulate amulet in the development container
-# (.devcontainer/Dockerfile), and flash and drive the board on the bench host.
+# (.devcontainer/Dockerfile), and flash and drive the charm.
 #
-#   amulet build                       the signed app (firmware.py)
-#   amulet flash                       build, then install it over USB into the other app slot (bench/flash.py)
-#   amulet ota                         build, then serve it to the charm's Software Update over HTTP
-#   amulet protect [ota_0|ota_1|off]   report or set a worktree lock on flash and OTA
-#   amulet test PATTERN                esp32 host tests matching PATTERN (test_*.py: all, ~1 h)
-#   amulet test-ui SCREEN...|--release  compare named screens or all release screens
-#   amulet sim SCENARIO OUT.png [BOARD]  one UI simulator screenshot
-#                                  (esp32/simulator/README.md: scenario keys, boards)
-#   amulet idf ARGS...                 idf.py in esp32/
-#   amulet app SRC.c [--install]       a WebAssembly app (the SDK's build.py), to
-#                                  tools/amulet/hil/build/; --install puts it on the board
-#   amulet clawd [--install]           Clawdmeter with the official characters, for your own charm only
-#   amulet sampler [--install]         Sampler with your own recordings (~/.local/share/amulet/sampler), for your own charm only
-#   amulet doom [--install]            Doom, signed as the firmware is, with doom1.whx from ~/.local/share/amulet/doom
-#   amulet apps [--serve]              the App Store's list and apps, to build/apps/; --serve offers
-#                                  them to the charm's Custom Update Server over HTTP
-#   amulet shell [ARGS...]             a shell (bash ARGS) in the container
-#   amulet usage install ADDRESS | status | hooks | uninstall   this computer's service for Clawdmeter
-#                                  (usage/README.md)
+# [--wifi]: on a paired charm, amulet --wifi COMMAND does the same without the cable (WIRELESS.md).
 #
-#   amulet doctor                      checks Docker, the bench link, the board and the environments
-#   amulet backup                      the board's whole flash, to the bench host and here
-#   amulet log [SECS]                  the board's log for SECS (10); over Wi-Fi, what came before it first
-#   amulet console LINE                send one console line, print the reply
-#   amulet [--wifi] history [--json] [FILE]   what the charm did since its restart, or in its SD card's amulet-history.txt
-#   amulet [--wifi] mem [--json] [--compare BASELINE]   heap and stack headroom
+# Build and install
+#   amulet build                       the signed app, without device credentials (firmware.py)
 #   amulet size                        image, XIP and ELF sizes of the last build
-#   amulet fps [--daily|--full]        installed apps only unless --full is specified
-#   amulet tap CONTROL | press X,Y[,X2,Y2,MS] | key NAME[,MS]   inject input
-#   amulet shot OUT.png                the panel as it is
-#   amulet heap                        the next heartbeat: internal, DMA and PSRAM free
-#   amulet hil FEATURE...             test only the named features (hil lists them)
-#   amulet hil --release              run every hardware journey, including restart
-#   amulet pair HOST | connect [HOST] | devices | disconnect | forget    wireless bench
-#   amulet --wifi doctor               check the paired bridge and running firmware without USB
+#   amulet flash                       build, then install over USB into the slot it isn't running, and wait for the boot
+#   amulet [--wifi] ota                build, then serve it on port 8080 for the charm's Software Update (OTA.md).
+#                                      Over Wi-Fi it also installs it and waits for the boot
+#   amulet protect [ota_0|ota_1|off]   report or set a worktree lock on flash and ota
+#   amulet backup                      the board's whole flash, kept privately here. It holds credentials
+#
+# Apps
+#   amulet [--wifi] app SRC.c [--install]   a WebAssembly app, to tools/amulet/hil/build/, and onto the charm
+#   amulet apps [--serve]              every app in apps/ and the App Store's list, to build/apps/; --serve offers
+#                                      them on port 8080 to the charm's Custom Update Server
+#   amulet [--wifi] clawd [--install]    Clawdmeter with the official characters, as an app of its own (clawd)
+#   amulet [--wifi] sampler [--install]  Sampler with your recordings (~/.local/share/amulet/sampler), as an app of its own
+#                                      (mysampler). Both are for the owner's charm only: never commit or publish them
+#   amulet [--wifi] doom [--install]   Doom, signed as the firmware is, with doom1.whx from ~/.local/share/amulet/doom
+#   amulet usage install ADDRESS | status | hooks | uninstall   the service here that feeds Clawdmeter (usage/README.md)
+#
+# Test
+#   amulet test PATTERN                esp32 host tests matching PATTERN (test_*.py: all, about an hour)
+#   amulet test-tools                  these tools' own tests, about 20 s
+#   amulet test-ui SCREEN...|--release   compare named 480 px screens, or all. --update-goldens with reviewed names
+#   amulet [--wifi] hil FEATURE...|--release   device tests of the named features (hil lists them), or every one
+#   amulet [--wifi] fps [--daily|--full]   frame rates with the installed apps. Only --full installs others for a while
+#   amulet sim SCENARIO OUT.png [BOARD]  one UI simulator screenshot (esp32/simulator/README.md: scenario keys, boards)
+#
+# Drive and read the charm
+#   amulet [--wifi] console LINE       send one console line, print the reply
+#   amulet [--wifi] log [SECS]         the log for SECS (10); over Wi-Fi, what came before it first
+#   amulet [--wifi] heap               the next heartbeat: internal, DMA and PSRAM free
+#   amulet [--wifi] shot OUT.png       the screen as LVGL drew it
+#   amulet [--wifi] tap CONTROL        input through the console, as are the next two
+#   amulet [--wifi] press X,Y[,X2,Y2,MS]
+#   amulet [--wifi] key NAME[,MS]
+#   amulet [--wifi] history [--json] [FILE]   what the charm did since its restart, with totals. FILE: its SD card's
+#                                      amulet-history.txt
+#   amulet [--wifi] mem [--json] [--compare BASELINE]   memory pools and task stack headroom
+#
+# Connect
+#   amulet [--wifi] doctor             checks the tools, the bench host and the board, or the Wi-Fi link
+#   amulet pair HOST                   pair over Wi-Fi with the charm's six-digit PIN. HOST can be tailscale:100.x.y.z
+#   amulet connect [HOST] | devices | disconnect | forget   the Wi-Fi link. disconnect ends the USB link too
 #   amulet tailnet [IP]                check Tailscale peer visibility and path
-#   amulet --wifi console|log|heap|tap|press|key|shot|app|clawd|sampler|doom|hil|fps|history|mem|ota|doctor ...   the same over Wi-Fi
-#   amulet power check|run|compare|chart ...  board readiness, guarded battery-only measurements, live chart
+#   amulet power start|status|stop     power the charm from a PPK2, guarded, with a live chart (WIRELESS.md)
+#   amulet power check|run|compare|chart   timed battery measurements in such a session
+#
+# Other
+#   amulet idf ARGS...                 idf.py in esp32/
+#   amulet shell [ARGS...]             a shell (bash ARGS) in the container
 #
 # The container runs as you (user amulet), with the repository at its own path and
 # HOME in ~/.cache/amulet/home (ccache, component cache).
@@ -59,7 +73,8 @@ mounts=()
 bench_host=${AMULET_BENCH:-sbekti@10.20.100.148}
 bench=$root/tools/amulet/bench
 
-usage() { sed -n '5,/^#   amulet power /s/^# \{0,1\}//p' "$0" >&2; exit 2; }
+help() { sed -n '/^# \[--wifi\]/,/^#   amulet shell/s/^# \{0,1\}//p' "$0"; }
+usage() { help >&2; exit 2; }
 
 # FreeInk at the SDK's pin, which the e-ink host tests compile: its folder in the container's HOME, and getting it there.
 freeink() { sed -nE '/^  freeink-sdk:/,/version:/s|^ *version: |freeink-sdk/|p' "$root/esp32/components/muse/idf_component.yml"; }
@@ -143,10 +158,19 @@ get_ppk2() {
         c4451db6ba391ca6ca299fb3ec7bae67a5c55dde170964c7a14ceefec02f2cf0 "${ppk2[1]}"
 }
 
+# One command at a time drives the charm. Looking at it (console, log, shot) is fine meanwhile. Ends with this process.
+take_charm() {
+    mkdir -p "$cache"
+    exec {charm}>> "$cache/charm.lock"
+    flock --nonblock "$charm" || { echo "The charm is in use by $(tail -n 1 "$cache/charm.lock")." >&2; exit 1; }
+    echo "amulet $cmd in $root, since $(date +%H:%M)" > "$cache/charm.lock"
+}
+
 # COMMAND on the bench host, in a folder in its memory with copies of the FILES. systemd deletes the folder however the
 # command ends. The USB link gives up the board first, and can't take it back meanwhile (bench/bridge.py). A second
 # command fails, as the unit's name is taken.
 on_board() {   # COMMAND FILE...
+    take_charm
     local command='cd "$RUNTIME_DIRECTORY" && export TMPDIR=$PWD PYTHONDONTWRITEBYTECODE=1 && tar -x && '$1
     tar -cPf - --transform='s|.*/||' "${@:2}" | ssh -o BatchMode=yes "$bench_host" "
         systemctl --user stop amulet-pipe 2> /dev/null
@@ -183,10 +207,7 @@ transport=usb
 if [[ ${1:-} == --wifi ]]; then
     shift
     transport=wifi
-    case ${1:-} in
-        console | log | heap | tap | press | key | shot | app | clawd | sampler | doom | hil | fps | history | mem | ota | doctor) ;;
-        *) usage ;;
-    esac
+    [[ " $(help | sed -n 's/^  amulet \[--wifi\] \([a-z]*\).*/\1/p' | tr '\n' ' ')" == *" ${1:-} "* ]] || usage
 fi
 cmd=${1:-}
 [ $# -gt 0 ] && shift
@@ -222,6 +243,7 @@ pair | connect | devices | disconnect | forget | tailnet)
 power)
     if [[ ${1:-} == chart ]]; then exec python3 "$bench/chart.py" "${2:?RECORDING/live.jsonl}"; fi
     [[ ${1:-} != start ]] || get_ppk2
+    [[ ${1:-} != run ]] || take_charm
     exec python3 "$bench/power.py" "$bench_host" "${ppk2[@]}" -- "$@"
     ;;
 usage) exec python3 "$root/tools/amulet/usage/usage.py" "$@" ;;
@@ -236,6 +258,7 @@ flash)
 ota)
     [ $# -eq 0 ] || usage
     image_path=$(build)
+    take_charm
     exec python3 "$root/tools/amulet/serve.py" "$image_path" "$transport"
     ;;
 test)
@@ -245,6 +268,16 @@ test)
     # host-tests configure, and each module runs under the freeze watchdog.
     run bash -c 'idf.py -B build-host-tests -DSDKCONFIG=build-host-tests/sdkconfig -DIDF_TARGET=esp32c5 reconfigure > /dev/null &&
         python tools/stuck_watch.py --cap 900 -- python -m unittest discover -s tests -p "$1" -v' _ "$1"
+    ;;
+test-tools)
+    [ $# -eq 0 ] || usage
+    get_ppk2
+    # A process for each file, side by side. test_clawd.py needs the container's Pillow.
+    (cd "$root/tools/amulet" && printf '%s\n' bench/test_*.py usage/test_*.py test_{apps,firmware}.py |
+        PYTHONDONTWRITEBYTECODE=1 xargs -P 8 -I{} sh -c '
+            log=$(python3 -m unittest discover -s "$(dirname {})" -p "$(basename {})" 2>&1) || { echo "$log"; echo "FAIL  {}"; exit 1; }
+            echo "ok    {}  $(echo "$log" | grep -o "Ran .* tests\|skipped=.*" | paste -sd " ")"')
+    run python -B -m unittest discover -s ../tools/amulet -p test_clawd.py
     ;;
 test-ui)
     if [ "$#" -eq 0 ]; then exec python3 "$root/tools/amulet/test_ui.py"; fi
@@ -297,7 +330,7 @@ doom)
     run python ../apps/doom/charm/build.py link
     sign "$d" doom.mod doom.signed
     python3 "$root/apps/doom/charm/build.py" pack "$d/doom.signed" "$HOME/.local/share/amulet/doom/doom1.whx"
-    [ $# -eq 0 ] || console install "$d/doom.wasm" doom Doom
+    [ $# -eq 0 ] || install_app "$d/doom.wasm" doom Doom
     ;;
 apps)
     [ $# -eq 0 ] || { [ $# -eq 1 ] && [ "$1" = --serve ]; } || usage
@@ -305,6 +338,7 @@ apps)
     [ $# -eq 0 ] || exec python3 "$root/tools/amulet/serve.py" "$root/build/apps"
     ;;
 shell) run bash "$@" ;;
+help) help ;;
 doctor)
     if [[ $transport == wifi ]]; then
         exec python3 "$bench/wireless.py" doctor "$@"
@@ -342,6 +376,7 @@ tap | press | key) [ $# -eq 1 ] || usage; console console ">$cmd=$1" ;;
 heap) console console '>wake?' --until 'hb t=' --secs 40 ;;
 fps | history | mem)
     file=${*: -1}
+    [[ $cmd != fps ]] || take_charm
     [[ $transport == wifi || ($cmd == history && -f $file) ]] || link
     python3 "$bench/$cmd.py" "$transport" "$@"
     ;;
@@ -364,6 +399,7 @@ hil)
             tests+=("$dir/test_$feature.py")
         done
     fi
+    take_charm
     [[ $transport == wifi ]] || link
     mkdir -p "$cache"/{hil,usb,wireless} "$home/.cache/amulet"   # or Docker makes them, as root
     mounts+=(-v "$cache:/home/amulet/.cache/amulet")   # the consoles' sockets, and the logs
