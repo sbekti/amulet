@@ -949,7 +949,9 @@ def generate(lvgl=None, check=False, why=None):
     allow = read_allow()
     decls = extract(lvgl, allow["structs"])
     api = json.load(open(os.path.join(HERE, "api.json"), encoding="utf-8"))
-    widgets = {w[2]: w[0] for w in api["widgets"]}
+    widgets = {}
+    for number, _, lvgl_class, *_ in api["widgets"]:
+        widgets.setdefault(lvgl_class, number)   # W_PLOT is an lv_obj too: LVGL's own is W_OBJ
     entries, reasons = served(decls, allow, widgets)
     if why:
         print("%s: %s" % (why, reasons.get(why, "isn't a public LVGL %s function" % decls["lvgl"])))
