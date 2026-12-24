@@ -8,15 +8,15 @@
 int main(void)
 {
     assert(LOOK(.app_open = 1, .app_ambient = 1) == MUSE_DIM_APP);
-    assert(LOOK(.app_open = 1, .app_ambient = 1, .app_keep_awake = 1, .held = 1) == MUSE_DIM_APP);
+    assert(LOOK(.app_open = 1, .app_ambient = 1, .app_keep_awake = 1, .stays_on = 1) == MUSE_DIM_APP);
     printf("an opted-in app dims with its own look\n");
 
     assert(LOOK(.app_open = 1, .app_keep_awake = 1) == MUSE_DIM_CLOCK);
-    assert(LOOK(.app_open = 1, .held = 1) == MUSE_DIM_CLOCK);
-    printf("keep-awake or held apps get the clock\n");
+    assert(LOOK(.app_open = 1, .stays_on = 1) == MUSE_DIM_CLOCK);
+    printf("keep-awake apps, or any while the screen stays on, get the clock\n");
 
-    assert(LOOK(.held = 1) == MUSE_DIM_HOME);
-    printf("a held screen without an app dims to home\n");
+    assert(LOOK(.stays_on = 1) == MUSE_DIM_CLOCK);
+    printf("a screen that stays on without an app dims to the clock\n");
 
     assert(LOOK(.app_open = 0) == MUSE_DIM_NONE);
     assert(LOOK(.app_open = 1) == MUSE_DIM_NONE);
@@ -24,7 +24,7 @@ int main(void)
     assert(LOOK(.app_keep_awake = 1) == MUSE_DIM_NONE);
     printf("anything else goes dark\n");
 
-    assert(LOOK(.saver = 1, .app_open = 1, .app_ambient = 1, .app_keep_awake = 1, .held = 1) == MUSE_DIM_NONE);
+    assert(LOOK(.saver = 1, .app_open = 1, .app_ambient = 1, .app_keep_awake = 1, .stays_on = 1) == MUSE_DIM_NONE);
     printf("Battery Saver is always dark\n");
 
     assert(muse_ambient_timeout_s(0) == 60 && muse_ambient_timeout_s(30) == 30);

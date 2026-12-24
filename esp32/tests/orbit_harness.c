@@ -1,35 +1,36 @@
 #include <assert.h>
-#include <stdint.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 
 #include "muse_orbit_core.h"
 
+#define RANGE_X 51   /* the standby clock's room at 10:00 to 23:59 */
+#define RANGE_Y 280
+#define DAY (24 * 60)
+
 int main(void)
 {
-    int sum_x = 0, sum_y = 0;
-    int seen[2 * MUSE_ORBIT_RADIUS + 1][2 * MUSE_ORBIT_RADIUS + 1] = { { 0 } };
-    for (uint32_t s = 0; s < MUSE_ORBIT_STEPS; s++) {
-        int x, y, nx, ny;
-        muse_orbit_offset(s, &x, &y);
-        muse_orbit_offset(s + 1, &nx, &ny);
-        assert(abs(x) <= MUSE_ORBIT_RADIUS && abs(y) <= MUSE_ORBIT_RADIUS);
-        assert(abs(nx - x) + abs(ny - y) == 1);
-        assert(!seen[x + MUSE_ORBIT_RADIUS][y + MUSE_ORBIT_RADIUS]++);
-        sum_x += x;
-        sum_y += y;
+    bool seen_x[RANGE_X + 1] = {0}, seen_y[RANGE_Y + 1] = {0};
+    int64_t start = 29700000;   /* a day in 2026 */
+    int x, y, last_x, last_y;
+    muse_orbit_place(start, RANGE_X, RANGE_Y, &last_x, &last_y);
+    for (int64_t minute = start; minute < start + DAY; minute++) {
+        muse_orbit_place(minute, RANGE_X, RANGE_Y, &x, &y);
+        assert(x >= 0 && x <= RANGE_X && y >= 0 && y <= RANGE_Y);
+        assert(abs(x - last_x) <= 2 && abs(y - last_y) <= 2);
+        seen_x[x] = seen_y[y] = true;
+        last_x = x;
+        last_y = y;
     }
-    printf("within the radius, one pixel a step, no place twice\n");
+    for (int i = 0; i < RANGE_X; i++) assert(seen_x[i]);
+    for (int i = 0; i < RANGE_Y; i++) assert(seen_y[i]);
+    printf("in range, slow, and everywhere within a day\n");
 
-    assert(sum_x == 0 && sum_y == 0);
-    printf("as long on each side of the face's place\n");
-
-    int x0, y0, x1, y1;
-    muse_orbit_offset(3, &x0, &y0);
-    muse_orbit_offset(3 + 5 * MUSE_ORBIT_STEPS, &x1, &y1);
-    assert(x0 == x1 && y0 == y1);
-    muse_orbit_offset(UINT32_MAX, &x0, &y0);   /* the step count's wrap: still on the walk */
-    assert(abs(x0) <= MUSE_ORBIT_RADIUS && abs(y0) <= MUSE_ORBIT_RADIUS);
-    printf("the walk repeats\n");
+    muse_orbit_place(0, RANGE_X, RANGE_Y, &x, &y);
+    assert(x == 0 && y == 0);
+    muse_orbit_place(start, 0, 0, &x, &y);
+    assert(x == 0 && y == 0);
+    printf("no room, no movement\n");
     return 0;
 }

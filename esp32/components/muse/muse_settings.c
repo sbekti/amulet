@@ -94,6 +94,9 @@ static int s_brightness_min = 10;   /* muse_settings_set_brightness_min */
 /* StopWatch samples this at the next press, never during an active call. */
 static atomic_bool s_voice_notes;
 static atomic_bool s_keep_unlocked;   /* Keep Unlocked Near iPhone */
+#if CONFIG_MUSE_AMBIENT
+static atomic_uchar s_standby = MUSE_STANDBY_CHARGING;
+#endif
 #if CONFIG_MUSE_CHARM_UI
 static atomic_bool s_battery_percent = true, s_battery_protect, s_ble_asleep;
 #define NAP_DEFAULT_S 60
@@ -275,9 +278,13 @@ esp_err_t muse_settings_init(void)
 #endif
     load_u8("bright", &s.brightness);
     nvs_get_u16(s_nvs, "sleep_s", &s.sleep_s);
+#if CONFIG_MUSE_AMBIENT
+    if (nvs_get_u8(s_nvs, "standby", &b) == ESP_OK && b < MUSE_STANDBY_COUNT) atomic_store(&s_standby, b);
+#else
     if (nvs_get_u8(s_nvs, "sleep_chg", &b) == ESP_OK) {
         s.sleep_charged = b != 0;
     }
+#endif
     load_u8("talk", &s.talk);
     load_u8("rotation", &s.rotation);
     s.rotation &= 3;
@@ -548,6 +555,14 @@ void muse_settings_set_tap_sound(bool on)
 {
     atomic_store(&s_tap_sound, on);
     save_u8("tap_sound", on);
+}
+#endif
+#if CONFIG_MUSE_AMBIENT
+int muse_settings_standby(void) { return atomic_load(&s_standby); }
+void muse_settings_set_standby(int when)
+{
+    atomic_store(&s_standby, when);
+    save_u8("standby", (uint8_t)when);
 }
 #endif
 #if CONFIG_MUSE_CHARM_UI

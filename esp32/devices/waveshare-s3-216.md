@@ -109,11 +109,11 @@ Without it:
   parent list. At the top level this returns to Apps, an app or Home, whichever Settings opened over. Settings includes Bluetooth, Battery, Sound and About.
 - **Always-on dim look** (`CONFIG_MUSE_AMBIENT`): at the screen's timeout (a minute when
   it's "Never"), an app that called `sys_ambient(1)` stays visible in its own dim look at
-  the lowest brightness instead of going dark; an app that only keeps the screen awake
-  gets a dim clock; a home screen held lit (charging with "Sleep when charged: Never", or
-  the timeout at "Never") dims with its Speaker and Call buttons hidden. The picture moves
-  a pixel a minute within a 5 x 5 px square. The first touch or key only wakes it; dim
-  counts as off for the passcode lock.
+  the lowest brightness instead of going dark. The standby clock shows over an app that only keeps
+  the screen awake, and wherever the screen stays on: while Settings > Display > Standby Clock applies
+  (While Charging unless changed), or with the timeout at "Never". Against burn-in it moves through all the free
+  room, a pixel or so a minute; an app's look moves up to 12 px each way. The first touch or key only
+  wakes it; dim counts as off for the passcode lock.
 - After a crash or a freeze the charm restarts and says so: the task and address involved, how long it had been up and the
   version. A photo of it is enough to start debugging. `>guard?` has the full record until the power goes.
 - **Speaker for apps** (`CONFIG_MUSE_APP_SPEAKER`): the apps API's `speaker` device; a tone plays

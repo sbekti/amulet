@@ -1,11 +1,9 @@
 #pragma once
 
 /*
- * The burn-in guard's pixel orbit, pure C (tests/test_orbit.py): where the
- * face sits, step by step. The steps walk round the edge of a 5 x 5 px
- * square centered on the face's own place, one pixel a step, so the face is
- * never more than MUSE_ORBIT_RADIUS px from its place and spends as long on
- * each side of it.
+ * Where a dim picture sits, minute by minute, so that no pixel stays lit for long. Pure C (tests/test_orbit.py).
+ * It goes back and forth in straight lines, with other periods across and down, so it comes by every place. The periods
+ * are Android's (SystemUI's BurnInHelper).
  */
 
 #include <stdint.h>
@@ -14,11 +12,8 @@
 extern "C" {
 #endif
 
-#define MUSE_ORBIT_RADIUS 2
-#define MUSE_ORBIT_STEPS (8 * MUSE_ORBIT_RADIUS)
-
-/* The face's offset at a step, in px; the walk repeats every MUSE_ORBIT_STEPS. */
-void muse_orbit_offset(uint32_t step, int *dx, int *dy);
+/* The place at a minute (0 or later), from 0 to range_x and range_y px. */
+void muse_orbit_place(int64_t minute, int range_x, int range_y, int *x, int *y);
 
 #ifdef __cplusplus
 }

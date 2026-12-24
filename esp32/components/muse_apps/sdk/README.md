@@ -81,7 +81,7 @@ a pixel a minute against burn-in. `EV_SCREEN` 1 brings the normal look back;
 turning `sys_ambient` off while dim lights the screen. These are the rules
 watches use: [Wear OS](https://developer.android.com/training/wearables/views/always-on),
 [Garmin](https://forums.garmin.com/developer/connect-iq/b/news-announcements/posts/changes-to-watch-face-low--and-high-power-modes).
-An app that only calls `sys_keep_awake` gets a dim clock over it at the timeout.
+An app that only calls `sys_keep_awake` gets the standby clock over it at the timeout.
 
 ### Time that goes on after the app closes
 

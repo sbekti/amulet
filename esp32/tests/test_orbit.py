@@ -1,4 +1,4 @@
-"""The burn-in guard's pixel orbit (muse_orbit_core.c): its bounds, steps and balance."""
+"""Where a dim picture sits (muse_orbit_core.c): its bounds, its pace, and that it comes by every place."""
 import os
 import shlex
 import subprocess
@@ -15,7 +15,7 @@ MUSE = ROOT / "components/muse"
 
 
 class OrbitTests(unittest.TestCase):
-    def test_orbit_walk(self):
+    def test_places(self):
         with tempfile.TemporaryDirectory() as tmp:
             binary = Path(tmp) / "orbit"
             built = subprocess.run([
@@ -26,8 +26,7 @@ class OrbitTests(unittest.TestCase):
             self.assertEqual(built.returncode, 0, built.stderr)
             run = subprocess.run([str(binary)], capture_output=True, text=True)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
-            for line in ("within the radius, one pixel a step, no place twice",
-                         "as long on each side of the face's place", "the walk repeats"):
+            for line in ("in range, slow, and everywhere within a day", "no room, no movement"):
                 self.assertIn(line, run.stdout)
 
 

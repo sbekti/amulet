@@ -108,3 +108,14 @@ def board(link):
         board.idle()
         board.go("face")
         assert board.user_settings() == before, "the test changed the user's settings"
+
+
+@pytest.fixture
+def no_standby(board):
+    """The screen turns off at its timeout, also on the charger."""
+    before = board.reply(">ambient", "ambient")["standby"]
+    board.reply(">standby=0", "ambient")
+    try:
+        yield
+    finally:
+        board.reply(f">standby={before}", "ambient")

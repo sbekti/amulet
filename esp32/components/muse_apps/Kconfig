@@ -88,10 +88,10 @@ menu "Muse apps"
             A dim state between lit and dark: at the screen's timeout (a minute
             when it's "Never"), an app that called sys_ambient(1) shows its own
             dim look (EV_SCREEN 2) at the lowest brightness instead of going
-            dark; an app that only keeps the screen awake gets a dim clock; a
-            home screen held lit (charging with "Sleep when charged: Never", or
-            the timeout at "Never") dims to its idle look. The picture moves a
-            pixel a minute. Any touch or key lights it again.
+            dark. An app that only keeps the screen awake gets the standby
+            clock, and so does any other screen while Display > Standby Clock
+            applies (on USB unless changed) or the timeout is "Never". What
+            shows moves every minute. Any touch or key lights it again.
 
     # The rule in idf_component.yml that pulls in WAMR reads this. Unlike
     # MUSE_WASM_APPS, it's defined on every target, which the component

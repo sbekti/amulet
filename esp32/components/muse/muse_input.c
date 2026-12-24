@@ -62,6 +62,7 @@
 #include "muse_ble.h"
 #include "muse_board.h"
 #include "muse_charged.h"
+#include "muse_clock.h"
 #if CONFIG_MUSE_CHARM_UI
 #include "muse_charm_buttons.h"
 #include "muse_charm_ui.h"
@@ -1001,6 +1002,16 @@ bool muse_input_charged_hold(void)
                               &s_charged);
 }
 
+#if CONFIG_MUSE_AMBIENT
+bool muse_input_standby(void)
+{
+    struct tm now;
+    int when = muse_settings_standby();
+    return (when == MUSE_STANDBY_ALWAYS || (when == MUSE_STANDBY_CHARGING && !muse_state_on_battery())) &&
+           muse_clock_local(&now);
+}
+#endif
+
 #if CONFIG_MUSE_BOARD_SENSECAP_WATCHER
 static void watcher_buttons(unsigned ev)
 {
@@ -1131,15 +1142,14 @@ static int check_sleep(void)
     static int64_t held_seen_us;
     bool turn = mode == MUSE_MODE_LISTENING || mode == MUSE_MODE_THINKING || mode == MUSE_MODE_SPEAKING;
 #if CONFIG_MUSE_AMBIENT
-    /* The charged hold and "Never" no longer keep the screen lit indefinitely: at the timeout
-     * (a minute for "Never") the screen dims instead (muse_ambient_core.h). */
-    bool held = muse_input_charged_hold() || after == 0;
+    /* "Never" doesn't keep the screen lit indefinitely: after a minute it dims (muse_ambient_core.h). */
+    bool stays_on = after == 0 || muse_input_standby();
     after = muse_ambient_timeout_s(after);
     muse_ambient_in_t in = {
         .app_open = muse_app_view_app_running(),
         .app_ambient = muse_app_view_ambient(),
         .app_keep_awake = muse_app_view_keep_awake(),
-        .held = held,
+        .stays_on = stays_on,
         .saver = muse_battery_saver(),
     };
     muse_dim_look_t dim = muse_state_dim();
@@ -1172,7 +1182,7 @@ static int check_sleep(void)
 #if CONFIG_MUSE_AMBIENT
     muse_dim_look_t look = muse_ambient_look(&in);
     if (look != MUSE_DIM_NONE) {
-        ESP_LOGI(TAG, "dimming (%s)", look == MUSE_DIM_APP ? "the app's look" : look == MUSE_DIM_CLOCK ? "clock" : "home");
+        ESP_LOGI(TAG, "dimming (%s)", look == MUSE_DIM_APP ? "the app's look" : "clock");
         muse_state_set_dim(look);
         if (s_input) xTaskNotifyGive(s_input);
         return 0;
@@ -3146,6 +3156,11 @@ static bool console_command(char *line, bool whole)
 #if CONFIG_MUSE_AMBIENT
     if (!strcmp(line, "ambient")) {
         muse_ui_ambient_status();   /* not a poke: a dim screen stays dim */
+        return true;
+    }
+    if (!strncmp(line, "standby=", 8) && line[8] >= '0' && line[8] < '0' + MUSE_STANDBY_COUNT && !line[9]) {
+        muse_settings_set_standby(line[8] - '0');
+        muse_ui_ambient_status();
         return true;
     }
 #endif

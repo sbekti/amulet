@@ -372,7 +372,9 @@ static lv_obj_t *s_sleep_checks[SLEEP_COUNT], *s_sleep_rows[SLEEP_COUNT];
 static int s_sleep_shown = -1;
 /* Sleep when charged: Always, Never; only where the board knows when
  * it's charged (muse_board_t.charged). */
+#if !CONFIG_MUSE_AMBIENT
 static const char *const CHARGED_NAMES[] = { "Always", "Never" };
+#endif
 static lv_obj_t *s_chg_checks[2], *s_chg_rows[2];
 static int s_chg_shown = -1;
 /* Rotation, where the board can turn its screen (muse_board_t.set_rotation). */
@@ -1279,6 +1281,10 @@ static lv_timer_t *s_level_timer;
 #endif
 static lv_obj_t *s_apps_page, *s_timeout, *s_rotation, *s_gestures, *s_account, *s_usage;
 static lv_obj_t *s_rotation_row, *s_timeout_value, *s_rotation_value;
+#if CONFIG_MUSE_AMBIENT
+static const char *const STANDBY_NAMES[] = { "Off", "While Charging", "Always" };
+static lv_obj_t *s_standby, *s_standby_value, *s_standby_checks[MUSE_STANDBY_COUNT];
+#endif
 #if CONFIG_MUSE_CHARM_UI
 static lv_obj_t *s_home_date, *s_date_time, *s_sync_from, *s_zones, *s_region, *s_picker, *s_system, *s_micp, *s_mic_row, *s_activity;
 #if CONFIG_MUSE_CHARM_OTA
@@ -1302,6 +1308,9 @@ static lv_obj_t **const s_pages[] = { &s_wifi, &s_muse, &s_ble, &s_sound, &s_sle
                                  &s_talk, &s_aboutp, &s_dev, &s_tests, &s_vib, &s_passp, &s_pass_lockp,
                                  &s_calibration, &s_apps_page, &s_timeout, &s_rotation, &s_gestures, &s_account, &s_usage,
                                  &s_facep, &s_proxy, &s_add, &s_saved_page, &s_network, &s_advanced,
+#if CONFIG_MUSE_AMBIENT
+                                 &s_standby,
+#endif
 #if CONFIG_MUSE_CHARM_UI
                                  &s_date_time, &s_sync_from, &s_zones, &s_region, &s_picker, &s_system, &s_micp, &s_activity,
                                  &s_charging, &s_nap_page, &s_history_page,
@@ -3529,11 +3538,19 @@ static void on_sleep_choice(lv_event_t *e)
     tick_sleep();
 }
 
+#if CONFIG_MUSE_AMBIENT
+static void on_standby_choice(lv_event_t *e)
+{
+    muse_settings_set_standby((int)(intptr_t)lv_event_get_user_data(e));
+    tick_sleep();
+}
+#else
 static void on_charged_choice(lv_event_t *e)
 {
     muse_settings_set_sleep_when_charged((intptr_t)lv_event_get_user_data(e) == 0);
     tick_sleep();
 }
+#endif
 
 static void on_sleep_now(lv_event_t *e)
 {
@@ -3569,6 +3586,7 @@ static void build_timeout(lv_obj_t *tile)
     }
     button(list, LV_SYMBOL_EYE_CLOSE "  Sleep Now", COLOR_ACCENT, on_sleep_now, NULL);
     s_chg_shown = -1;
+#if !CONFIG_MUSE_AMBIENT
     if (muse_board->charged != MUSE_CHARGED_NONE) {
         section(list, "Sleep When Charged");
         for (int i = 0; i < 2; i++) {
@@ -3578,9 +3596,24 @@ static void build_timeout(lv_obj_t *tile)
                        ? "Choose Never to keep the screen on at full charge until you unplug."
                        : "Choose Never to keep the screen on while plugged in at 90% or more.");
     }
+#endif
 }
 
 static const page_t TIMEOUT = { &s_timeout, build_timeout, &SLEEP };
+
+#if CONFIG_MUSE_AMBIENT
+static void build_standby(lv_obj_t *tile)
+{
+    lv_obj_t *list;
+    s_standby = page(tile, "Standby Clock", true, &list);
+    for (int i = 0; i < MUSE_STANDBY_COUNT; i++) {
+        choice_row(list, STANDBY_NAMES[i], &s_standby_checks[i], on_standby_choice, (void *)(intptr_t)i);
+    }
+    note(list, "Shows a dim clock instead of turning the screen off. Always uses much more battery.");
+}
+
+static const page_t STANDBY = { &s_standby, build_standby, &SLEEP };
+#endif
 
 static void build_rotation(lv_obj_t *tile)
 {
@@ -3764,6 +3797,9 @@ static void build_sleep_page(lv_obj_t *tile)
         text_size_row(list);
     }
     row(list, NULL, "Screen Timeout", &s_timeout_value, on_nav, (void *)&TIMEOUT);
+#if CONFIG_MUSE_AMBIENT
+    row(list, NULL, "Standby Clock", &s_standby_value, on_nav, (void *)&STANDBY);
+#endif
     if (muse_board->set_rotation) {
         s_rotation_row = row(list, NULL, "Rotation", &s_rotation_value, on_nav, (void *)&ROTATION);
     }
@@ -3789,6 +3825,9 @@ static void tick_sleep(void)
     int cur = muse_settings_sleep_s();
     if (s_current == s_sleep) {
         set_text(s_timeout_value, sleep_name(cur));
+#if CONFIG_MUSE_AMBIENT
+        set_text(s_standby_value, STANDBY_NAMES[muse_settings_standby()]);
+#endif
         if (muse_board->set_rotation) {
             int rotation = muse_ui_rotation();
             const char *name = ROTATION_NAMES[rotation];
@@ -3800,6 +3839,12 @@ static void tick_sleep(void)
         }
         return;
     }
+#if CONFIG_MUSE_AMBIENT
+    if (s_current == s_standby) {
+        for (int i = 0; i < MUSE_STANDBY_COUNT; i++) set_check(s_standby_checks[i], i == muse_settings_standby());
+        return;
+    }
+#endif
     if (s_current != s_timeout) return;
     for (int i = 0; i < SLEEP_COUNT; i++) {
         set_check(s_sleep_checks[i], SLEEP_CHOICES[i] == cur);
@@ -6368,6 +6413,10 @@ void muse_settings_ui_tick(bool visible)
         tick_rotation();
     } else if (s_current == s_sleep || s_current == s_timeout) {
         tick_sleep();
+#if CONFIG_MUSE_AMBIENT
+    } else if (s_current == s_standby) {
+        tick_sleep();
+#endif
     } else if (s_current == s_facep) {
         tick_face();
     } else if (s_current == s_battery || s_current == s_usage) {
@@ -6640,6 +6689,9 @@ const char *muse_settings_ui_page_name(void)
         { s_text, "text" }, { s_talk, "talk" }, { s_aboutp, "about" }, { s_dev, "developer" },
         { s_tests, "tests" }, { s_vib, "vibration" }, { s_passp, "passcode" }, { s_pass_lockp, "passcode_lock" },
         { s_facep, "homescreen" }, { s_proxy, "proxy" },
+#if CONFIG_MUSE_AMBIENT
+        { s_standby, "standby" },
+#endif
 #if CONFIG_MUSE_CHARM_UI
         { s_date_time, "datetime" }, { s_sync_from, "syncfrom" }, { s_zones, "timezone" }, { s_region, "cities" }, { s_picker, "picker" }, { s_system, "system" }, { s_micp, "microphone" }, { s_activity, "activity" },
         { s_charging, "charging" }, { s_nap_page, "deepsleep" }, { s_history_page, "history" },

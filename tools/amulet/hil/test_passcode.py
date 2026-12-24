@@ -92,7 +92,7 @@ def locks_at_screen_off(no_passcode):
             choose_lock(board, "After 5 Minutes")
 
 
-def test_sleep_locks_and_the_correct_code_unlocks(locks_at_screen_off):
+def test_sleep_locks_and_the_correct_code_unlocks(locks_at_screen_off, no_standby):
     board = locks_at_screen_off
     sleep_s = board.status()["device"]["sleep"]
     if not sleep_s:

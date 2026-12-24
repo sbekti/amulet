@@ -26,7 +26,7 @@ skipped: they read the boot, lock the charm, which ends the Wi-Fi session, or ta
 | `buttons` | Go back, go Home and turn the screen off with the buttons, from Settings and from Pomodoro. Open the power menu from Quick Settings and close it. Uses a few seconds of its time. |
 | `navigation` | Open Quick Settings and Settings over a running Pomodoro and come back to it. Leave the apps and find them where they were. Uses a few seconds of Pomodoro's time. |
 | `ota` | Find the installed version. If a previous version exists, open the switch prompt and cancel. Back should return to System in the list. |
-| `display` | Let the screen dim and sleep. Wake it with a button at the original brightness. |
+| `display` | Let the screen dim and sleep, then show the standby clock. Wake it with a button at the original brightness. Restores the Standby Clock setting. |
 | `rotation` | Turn sideways, lay the charm flat, then lock orientation and turn again. The bench supplies sensor readings. |
 | `pomodoro` | Open the installed, paused Pomodoro, cancel a reset and keep the remaining time. Start it, leave, and come back to it from Home. Uses a few seconds of its time. |
 | `calculator` | Work out a sum, leave with a swipe that starts on a key, and find the result on coming back. See its tips, split between two, and go back to the keys. Needs Calculator installed. Leaves it at 0. |

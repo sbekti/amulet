@@ -88,9 +88,6 @@ void muse_home_tick(const muse_home_state_t *st);
  * region, a lock glyph in the page dots' place, no reply text on the state
  * line. */
 void muse_home_set_locked(bool locked);
-/* The burn-in guard's idle look (CONFIG_MUSE_BURN_IN_GUARD): no Speaker or
- * Call buttons, as on the locked face, until the next touch or key. */
-void muse_home_set_idle(bool idle);
 
 /* The bench switch is on for the connected central (bench.out=1 from
  * the USB console or, for its own connection, the Nordic UART):

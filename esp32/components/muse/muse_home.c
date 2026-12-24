@@ -118,7 +118,6 @@ static uint32_t s_caption_at;   /* lv_tick of the last fresh caption */
 static bool s_caption_turn;     /* it came during a turn's thinking or reply: reply text */
 static bool s_talks;
 static bool s_locked;           /* the passcode's locked face */
-static bool s_idle;             /* the burn-in guard's idle look (muse_home_set_idle) */
 static lv_obj_t *s_lock;        /* the lock glyph in the page dots' place */
 #if CONFIG_MUSE_CHARM_UI
 static lv_obj_t *s_keep;        /* an app's time (muse_keep.h) */
@@ -1205,11 +1204,11 @@ void muse_home_build(lv_obj_t *face, const muse_home_geom_t *g)
     bench_build(g, (int)lround(g->dot_cy + g->dot_d / 2.0 - box));
 }
 
-/* No Speaker or Call buttons and no hold region on the locked face (nothing
- * on it starts a turn or a call) or the idle look. */
+/* No Speaker or Call buttons and no hold region on the locked face: nothing
+ * on it starts a turn or a call. */
 static void show_buttons(void)
 {
-    bool hide = s_locked || s_idle;
+    bool hide = s_locked;
     lv_obj_t *const objs[] = {
         s_spk,
 #if CONFIG_MUSE_GADGET_BLE_LIVE_CALL
@@ -1238,14 +1237,6 @@ void muse_home_set_locked(bool locked)
     show_buttons();
     /* The lock glyph instead of the page dots (muse_ui.c). */
     lv_obj_set_flag(s_lock, LV_OBJ_FLAG_HIDDEN, !locked);
-}
-
-void muse_home_set_idle(bool idle)
-{
-    s_idle = idle;
-    if (s_root) {
-        show_buttons();
-    }
 }
 
 /* ---- the bench mark (bench.out=1) ----------------------------------------
@@ -1397,7 +1388,7 @@ static const char *call_line(char *buf, size_t n)
 static void show_keep(void)
 {
     muse_keep_t k;
-    bool show = !s_locked && !s_idle && muse_keep_first(&k);
+    bool show = !s_locked && muse_keep_first(&k);
     lv_obj_set_flag(s_keep, LV_OBJ_FLAG_HIDDEN, !show);
     if (!show) {
         return;
@@ -1418,7 +1409,7 @@ static void show_keep(void)
 static void show_music(bool on_show)
 {
     char title[96];
-    bool show = !s_locked && !s_idle && muse_music_song(title, sizeof(title));
+    bool show = !s_locked && muse_music_song(title, sizeof(title));
     lv_obj_set_flag(s_music, LV_OBJ_FLAG_HIDDEN, !show);
     if (!show) {
         return;

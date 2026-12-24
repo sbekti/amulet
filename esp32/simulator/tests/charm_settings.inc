@@ -3,6 +3,7 @@
 #include "muse_keep.h"
 #include "muse_music.h"
 #include "muse_quick_ui.h"
+#include "muse_standby.h"
 #include "muse_ui_query.h"
 
 static bool started;
@@ -137,8 +138,14 @@ bool muse_keep_first(muse_keep_t *out) { *out = kept; return kept.kind != MUSE_K
 int32_t muse_keep_ms(const muse_keep_t *k) { (void)k; return kept_ms; }
 static const char *song;
 bool muse_music_song(char *title, size_t cap) { if (song) snprintf(title, cap, "%s", song); return song; }
-bool muse_clock_local(struct tm *out) { *out = (struct tm){.tm_hour=9,.tm_min=41}; return true; }
-bool muse_clock_24h(void) { return true; }
+static struct tm clock_now = {.tm_hour=9, .tm_min=41};
+static int64_t clock_minute;
+static bool clock_24h = true;
+bool muse_clock_local(struct tm *out) { *out = clock_now; return true; }
+bool muse_clock_24h(void) { return clock_24h; }
+static int standby = MUSE_STANDBY_CHARGING;
+int muse_settings_standby(void) { return standby; }
+void muse_settings_set_standby(int when) { standby = when; }
 bool muse_clock_automatic(void) { return true; }
 bool muse_clock_auto_zone(void) { return true; }
 bool muse_clock_zone_from_phone(void) { return false; }
@@ -146,7 +153,7 @@ int muse_clock_zone(void) { return 0; }
 int64_t muse_clock_synced_at(void) { return 0; }
 muse_clock_sync_t muse_clock_sync_from(void) { return 0; }
 bool muse_clock_local_at(int64_t t, struct tm *out) { (void)t; return muse_clock_local(out); }
-void muse_clock_get(int64_t *t, int16_t *offset, uint8_t *flags) { (void)t; (void)offset; (void)flags; abort(); }
+void muse_clock_get(int64_t *t, int16_t *offset, uint8_t *flags) { *t = clock_minute * 60000; *offset = 0; *flags = 0; }
 void muse_clock_set_24h(bool on) { (void)on; abort(); }
 void muse_clock_set_automatic(bool on) { (void)on; abort(); }
 void muse_clock_set_auto_zone(bool on) { (void)on; abort(); }
@@ -233,6 +240,31 @@ static void open_named_page(const char *name)
         return;
     }
     abort();
+}
+
+/* A day on the charger, as an OLED sees it: few pixels lit at a time, and none for long. */
+static void check_standby_day(lv_display_t *display)
+{
+    enum { DAY = 24 * 60 };
+    static uint16_t lit[480 * 480];
+    uint32_t most = 0, longest = 0;
+    for (int minute = 0; minute < DAY; minute++, clock_minute++) {
+        clock_now.tm_hour = minute / 60;
+        clock_now.tm_min = minute % 60;
+        muse_standby_tick();
+        lv_refr_now(display);
+        uint32_t now = 0;
+        for (int i = 0; i < 480 * 480; i++) {
+            if (!s_frame[i]) continue;
+            now++;
+            if (++lit[i] > longest) longest = lit[i];
+        }
+        assert(now);
+        if (now > most) most = now;
+    }
+    fprintf(stderr, "standby: %.1f%% of the pixels at most, one of them %.1f%% of the day\n", most * 100.0 / (480 * 480),
+           longest * 100.0 / DAY);
+    assert(most * 20 <= 480 * 480 && longest * 4 <= DAY);
 }
 
 static void charm_snapshot(lv_display_t *display, const char *scenario, const char *path)
@@ -346,6 +378,23 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
     } else if (!strcmp(scenario, "plugged-full")) {
         power_now = (muse_power_t){.battery_pct=100, .battery_mv=4190, .usb=true, .charge_done=true};
         muse_charm_charging(100, muse_settings_ui_charge_status(&power_now));
+    } else if (!strcmp(scenario, "standby-setting")) {
+        open_page(&SLEEP);
+        open_page(&STANDBY);
+        lv_obj_send_event(row_card(s_standby_checks[MUSE_STANDBY_ALWAYS]), LV_EVENT_CLICKED, NULL);
+        assert(standby == MUSE_STANDBY_ALWAYS);
+    } else if (!strncmp(scenario, "standby", 7)) {
+        bool full = !strcmp(scenario, "standby-full");
+        clock_24h = !full;
+        clock_now = (struct tm){.tm_mday=24, .tm_mon=11, .tm_wday=4};
+        power_now = full ? (muse_power_t){.battery_pct=100, .usb=true, .charge_done=true}
+                         : (muse_power_t){.battery_pct=80, .usb=true, .charging=true};
+        muse_standby_open(lv_screen_active());
+        if (!full) check_standby_day(display);
+        clock_now.tm_hour = 21;
+        clock_now.tm_min = 41;
+        clock_minute = full ? 29700000 : 29700040;
+        muse_standby_tick();
     } else if (!strncmp(scenario, "quick", 5)) {
         bool usb = !strcmp(scenario, "quick-usb");
         power_now = (muse_power_t){.battery_pct=64, .usb=usb, .charging=usb};

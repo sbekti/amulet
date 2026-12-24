@@ -26,8 +26,8 @@ class AmbientTests(unittest.TestCase):
             self.assertEqual(built.returncode, 0, built.stderr)
             run = subprocess.run([str(binary)], capture_output=True, text=True)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
-            for line in ("an opted-in app dims with its own look", "keep-awake or held apps get the clock",
-                         "a held screen without an app dims to home", "anything else goes dark",
+            for line in ("an opted-in app dims with its own look", "keep-awake apps, or any while the screen stays on, get the clock",
+                         "a screen that stays on without an app dims to the clock", "anything else goes dark",
                          "Never means a minute"):
                 self.assertIn(line, run.stdout)
 

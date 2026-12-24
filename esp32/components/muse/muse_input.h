@@ -139,6 +139,10 @@ void muse_input_keep_lit(const char *why);
  * (muse_board_t.charged, muse_charged.h). The passcode's "screen stays on"
  * follows it. Any task. */
 bool muse_input_charged_hold(void);
+#if CONFIG_MUSE_AMBIENT
+/* Display > Standby Clock applies now. Not before the time is known. */
+bool muse_input_standby(void);
+#endif
 
 /* A user's touch on the panel (its touch-down; a bench press or injected
  * touch alike), from any task, the LVGL read included: the input task hands
