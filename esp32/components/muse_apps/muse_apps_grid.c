@@ -83,7 +83,8 @@ typedef struct {
     look_t looks[CELLS_MAX];
     muse_apps_entry_t apps[MUSE_APPS_MAX];
     int count;
-    int layout;             /* counts up when cells change apps: a tap on an older one is dropped */
+    int layout;             /* counts up when cells change apps: a tap that began on an older one is dropped */
+    int pressed;            /* the layout under the finger as it went down */
     unsigned revision;      /* of the store's list, as shown */
     view_t view;
     char picked[MUSE_APPS_ID_MAX];   /* the app that was held; "" on the plain grid */
@@ -209,8 +210,12 @@ static void on_cell_draw(lv_event_t *e)
 
 static void on_cell(lv_event_t *e)
 {
-    muse_apps_post(lv_event_get_code(e) == LV_EVENT_LONG_PRESSED ? EV_HOLD : EV_TAP,
-                   (int)(intptr_t)lv_event_get_user_data(e), s->layout);
+    lv_event_code_t code = lv_event_get_code(e);
+    if (code == LV_EVENT_PRESSED) {
+        s->pressed = s->layout;
+        return;
+    }
+    muse_apps_post(code == LV_EVENT_LONG_PRESSED ? EV_HOLD : EV_TAP, (int)(intptr_t)lv_event_get_user_data(e), s->pressed);
 }
 
 static void init_styles(void)
@@ -252,6 +257,7 @@ static lv_obj_t *add_cell(int i)
     lv_obj_add_flag(c, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_remove_flag(c, LV_OBJ_FLAG_SCROLLABLE);   /* a cut name would take the grid's swipes */
     lv_obj_add_event_cb(c, on_cell_draw, LV_EVENT_DRAW_MAIN_END, index);
+    lv_obj_add_event_cb(c, on_cell, LV_EVENT_PRESSED, index);
     lv_obj_add_event_cb(c, on_cell, LV_EVENT_SHORT_CLICKED, index);
     lv_obj_add_event_cb(c, on_cell, LV_EVENT_LONG_PRESSED, index);
     return c;
@@ -305,6 +311,7 @@ static void draw_cells(lv_draw_buf_t *pixels, const lv_area_t *area)
     layer.color_format = pixels->header.cf;
     layer.buf_area = layer._clip_area = layer.phy_clip_area = *area;
     for (int i = 0; i < s->count + SYSTEM_CELLS; i++) {
+        lv_obj_remove_state(s->cells[i], LV_STATE_PRESSED);   /* what a finger holds was another app's place */
         lv_obj_redraw(&layer, s->cells[i]);
     }
     layer.all_tasks_added = true;
@@ -324,7 +331,8 @@ static void take_picture(void)
     lv_draw_buf_t *pixels = lv_draw_buf_create(lv_obj_get_width(s->grid), rows * muse_charm_px(CELL),
                                                lv_display_get_color_format(display), LV_STRIDE_AUTO);
     if (!pixels) {
-        return;   /* the cells draw themselves */
+        hide_cells(false);   /* they draw themselves */
+        return;
     }
     lv_draw_buf_clear(pixels, NULL);
     s->picture = lv_image_create(s->grid);
@@ -392,13 +400,16 @@ static void fill(void)
         changed |= mark(i, LV_STATE_DISABLED, moving >= 0 && i >= s->count);
         lv_obj_set_flag(s->cells[i], LV_OBJ_FLAG_SNAPPABLE, i / COLUMNS <= rows - ROWS);   /* the last rows can't be first */
     }
-    if (resized) {
-        lv_obj_update_layout(s->grid);
-        lv_obj_readjust_scroll(s->grid, LV_ANIM_OFF);
-        lv_obj_send_event(s->grid, LV_EVENT_LAYOUT_CHANGED, NULL);   /* for the scroll indicator: its own size is the same */
-    }
     if (changed) {
         drop_picture();
+    }
+    if (resized) {
+        lv_obj_update_layout(s->grid);
+        int above = lv_obj_get_scroll_top(s->grid), below = lv_obj_get_scroll_bottom(s->grid);
+        if (above > 0 && below < 0) {   /* rows went; LVGL leaves this to us where scrolls snap */
+            lv_obj_scroll_by(s->grid, 0, LV_MIN(above, -below), LV_ANIM_OFF);
+        }
+        lv_obj_send_event(s->grid, LV_EVENT_LAYOUT_CHANGED, NULL);   /* for the scroll indicator: its own size is the same */
     }
     if (!s->picture && s->view != VIEW_MOVE) {
         take_picture();

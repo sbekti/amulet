@@ -9,6 +9,7 @@
 #include <time.h>
 
 #include "lvgl.h"
+#include "src/draw/lv_draw_buf_private.h"
 #include "muse_app_view.h"
 #include "muse_apps_online.h"
 #include "muse_apps_priv.h"
@@ -462,6 +463,51 @@ static void options(void)
     at("Activity", 1, 0);
 }
 
+static void *no_memory(size_t size, lv_color_format_t format)
+{
+    (void)size, (void)format;
+    return NULL;
+}
+
+/* The cells are drawn into a picture, which must not outlive what it shows. */
+static void grid_picture(void)
+{
+    /* Fewer rows while it's scrolled to the end: it stops at the new end. */
+    scroll_down();
+    int end = lv_obj_get_scroll_y(apps_grid());
+    for (char id[2] = "a"; id[0] <= 'd'; id[0]++) muse_apps_store_remove(NULL, id);
+    run(300);
+    assert(lv_obj_get_scroll_y(apps_grid()) < end && lv_obj_get_scroll_bottom(apps_grid()) == 0);
+
+    /* The apps change under a finger: its highlight goes, and doesn't stay in the picture. Its lift opens nothing. */
+    s_opened[0] = '\0';
+    s_finger = (lv_point_t){ 100, 150 };
+    s_down = true;
+    run(100);
+    installed("a", "a", "", "", OLD);
+    run(300);
+    for (uint32_t i = 0; i < lv_obj_get_child_count(apps_grid()); i++) {
+        assert(!lv_obj_has_state(lv_obj_get_child(apps_grid(), i), LV_STATE_PRESSED));
+    }
+    s_down = false;
+    run(300);
+    assert(!s_opened[0]);
+
+    /* Without memory for one, after a grid that had it: the cells show themselves. */
+    lv_obj_clean(muse_app_view_root());
+    lv_draw_buf_handlers_t *memory = lv_draw_buf_get_handlers();
+    lv_draw_buf_malloc_cb_t get = memory->buf_malloc_cb;
+    memory->buf_malloc_cb = no_memory;
+    muse_apps_launcher_show(false);
+    run(600);
+    memory->buf_malloc_cb = get;
+    lv_obj_t *first = lv_obj_get_child(apps_grid(), 0);
+    assert(lv_obj_check_type(first, &lv_label_class) && lv_obj_get_style_opa_layered(first, 0) == LV_OPA_COVER);
+    lv_obj_clean(muse_app_view_root());
+    muse_apps_launcher_show(false);
+    run(600);
+}
+
 static void flow(void)
 {
     options();
@@ -630,6 +676,7 @@ static void flow(void)
     lv_obj_clean(muse_app_view_root());
     muse_apps_launcher_show(false);
     assert(lv_obj_get_scroll_y(apps_grid()) == 0);
+    grid_picture();
 
     /* Clawdmeter asks for its computer: the keyboard is up before the app goes. */
     s_closed = false;
