@@ -30,6 +30,11 @@ dependencies:
     version: "^1.8"
     rules:
       - if: "$CONFIG{MUSE_VIDEO_MDNS} == \"y\""
+  # Spectrum's vector transform (muse_spectrum_dsp.c).
+  espressif/esp-dsp:
+    version: "~1.8.2"
+    rules:
+      - if: "$CONFIG{MUSE_SPECTRUM_DEPS} == \"y\""
   espressif/led_strip:
     version: "~3.0"
     rules:

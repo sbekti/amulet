@@ -23,7 +23,10 @@ typedef struct {
 } muse_spectrum_snapshot_t;
 
 typedef struct {
-    float window[MUSE_SPECTRUM_FFT];
+    int16_t turns[MUSE_SPECTRUM_FFT] __attribute__((aligned(16)));   /* the transform's */
+    int16_t window[MUSE_SPECTRUM_FFT], added[MUSE_SPECTRUM_LEVELS][2];
+    uint8_t place[MUSE_SPECTRUM_LEVELS];   /* of each level, in what the transform makes */
+    float lost;                            /* the noise's power, for what the transform leaves of it */
     float noise;                           /* a bin's power without a signal */
     float strongest[MUSE_SPECTRUM_LEVELS]; /* each bin's power in the snapshot that had the most */
     int slices, busy[MUSE_SPECTRUM_CHANNELS];

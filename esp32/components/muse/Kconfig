@@ -926,6 +926,11 @@ menu "Muse"
             started them has closed. It only reads the card. Takes about 53 KB
             of PSRAM while a card is in use.
 
+    config MUSE_SPECTRUM_DEPS
+        string
+        default "y" if MUSE_SPECTRUM
+        default "n"
+
     config MUSE_SPECTRUM
         bool "The radio as a 2.4 GHz spectrum analyzer"
         depends on IDF_TARGET_ESP32S3 && MUSE_VOICE_SESSION && MUSE_CHARM_OTA && MUSE_WASM_APPS && HOMEHUB_DMA_RESERVE_KB = 64

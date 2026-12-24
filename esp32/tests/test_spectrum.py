@@ -103,7 +103,7 @@ class SpectrumTest(unittest.TestCase):
         cc = shlex.split(os.environ.get("CC", "cc"))
         with tempfile.TemporaryDirectory() as tmp:
             subprocess.run([*cc, "-std=gnu11", "-g", "-O2", *sanitizer_flags("-fno-sanitize-recover=all"), "-Wall", "-Wextra", "-Werror",
-                            "-Wno-unused-function", f"-I{MUSE}", f"-I{ROOT / 'tests'}", ROOT / "tests/spectrum_dsp_harness.c",
+                            "-Wno-unused-function", f"-I{MUSE}", f"-I{ROOT / 'tests'}", f"-I{ROOT / 'tests/esp_dsp'}", ROOT / "tests/spectrum_dsp_harness.c",
                             MUSE / "muse_spectrum_dsp.c", MUSE / "muse_fft.c", "-o", f"{tmp}/spectrum", "-lm"], check=True)
             run = subprocess.run([f"{tmp}/spectrum"], capture_output=True, text=True, timeout=300)
             self.assertEqual((run.returncode, run.stdout), (0, "ok\n"), run.stderr)
