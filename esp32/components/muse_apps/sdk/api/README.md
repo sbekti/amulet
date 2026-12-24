@@ -37,7 +37,7 @@ example to check that the header's imports match the signatures. Then run
 `python3 components/muse_apps/sdk/muse_brief.py`: `components/muse_apps/sdk/MUSE.md`, the guide Muse gets, carries
 `gadget.h` whole.
 
-The firmware serves 1.10 (`components/muse_apps`, built with `MUSE_APPS=1`;
+The firmware serves 1.11 (`components/muse_apps`, built with `MUSE_APPS=1`;
 [component instructions](../../AGENTS.md)). LVGL's own functions (module
 `lvgl`, [LVGL.md](../LVGL.md)) aren't part of this API: `gen_lvgl.py`
 generates them from the headers of the LVGL release the firmware pins, and
@@ -46,6 +46,8 @@ whose immediate-mode canvas and raw VM requests are gone.
 
 1.4 added `sys_ambient` and `EV_SCREEN` 2 (dim): the always-on dim look, on
 gadgets built with `CONFIG_MUSE_AMBIENT`.
+
+1.11 added the `spectrum` device on gadgets built with `CONFIG_MUSE_SPECTRUM`.
 
 1.10 raised the largest app from 256 to 384 KB, and added `sound_play` and `sound_stop`: short .opus files from the app's memory, on gadgets built with `CONFIG_MUSE_CLIP`. `SCROLLBAR_ON` shows
 the charm's own scroll indicator on gadgets built with `CONFIG_MUSE_CHARM_UI`.

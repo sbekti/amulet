@@ -1,11 +1,11 @@
 /* The 2.4 GHz band, live. The gadget listens (its "spectrum" device), which takes a restart and its radio: it is offline until this closes. */
 #include "../../esp32/components/muse_apps/sdk/charm.h"
 
-GADGET_MANIFEST("{\"api\":\"1.9\",\"name\":\"spectrum\",\"title\":\"Spectrum\",\"icon\":\"chart\",\"color\":\"blue\","
+GADGET_MANIFEST("{\"api\":\"1.11\",\"name\":\"spectrum\",\"title\":\"Spectrum\",\"icon\":\"chart\",\"color\":\"blue\","
                 "\"description\":\"See Wi-Fi, Bluetooth and microwaves on the air.\",\"requires\":[\"spectrum\"]}");
 
 /* The spectrum device's state, and its action. */
-enum { OFF, RUNNING, FAILED, IN_CALL, TIMER_RUNS, MUSIC_PLAYS, NOTE_WAITS };
+enum { OFF, RUNNING, FAILED, IN_CALL, TIMER_RUNS, MUSIC_PLAYS, NOTE_WAITS, UPDATING };
 enum { START };
 /* Pages, in the order they are swiped through. */
 enum { NONE = -1, LIVE, CHANNELS, FIND, PAGES };
@@ -422,7 +422,7 @@ static void show_pages(void)
 static void fail(void)
 {
     state = FAILED;
-    show_message("The radio didn't start", "Try Again");
+    show_message("The radio isn't responding", "Try Again");
 }
 
 static void start(void)
@@ -440,6 +440,7 @@ static void open(void)
     else if (state == TIMER_RUNS) show_message("Stop the timer first", "Try Again");
     else if (state == MUSIC_PLAYS) show_message("Stop the music first", "Try Again");
     else if (state == NOTE_WAITS) show_message("Connect your phone to send your voice note first", "Try Again");
+    else if (state == UPDATING) show_message("Wait for the update to finish", "Try Again");
     else if (state == FAILED) fail();
     else if (seen) start();
     else show_message("Spectrum takes your charm offline. Muse, Bluetooth and Wi-Fi come back when you close it.", "Open");
@@ -522,7 +523,8 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
         start();
     } else if (type == EV_DONE && a == sweep_op) {
         sweep_op = 0;
-        if (b == sizeof sweep && page != NONE && !paused) take_sweep();
+        if (b < 0 && page != NONE) fail();
+        else if (b == sizeof sweep && page != NONE && !paused) take_sweep();
     } else if (type == EV_SCREEN) {
         asleep = a != 1;
         if (page != NONE) set_paused(paused);

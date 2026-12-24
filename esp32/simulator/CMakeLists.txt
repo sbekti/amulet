@@ -631,7 +631,7 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_simulator.py
         "${MUSE_COMPONENT_DIR}/muse_text.c" "${MUSE_COMPONENT_DIR}/muse_type.c" ${MUSE_TYPE_FONTS}
         "${MUSE_COMPONENT_DIR}/muse_ui_query.c" ../tests/link_fakes/cJSON.c)
     target_include_directories(amulet_apps PRIVATE ${caption_includes} ../tests/link_fakes ../tests/app_store_fakes
-        "${MUSE_COMPONENT_DIR}/../muse_apps" "${MUSE_COMPONENT_DIR}/../capabilities_registry/include"
+        "${MUSE_COMPONENT_DIR}/../muse_apps" "${MUSE_COMPONENT_DIR}/../muse_apps/include" "${MUSE_COMPONENT_DIR}/../capabilities_registry/include"
         tests/apps_lvgl_fakes)   # after the others: only its wasm_export.h
     target_compile_definitions(amulet_apps PRIVATE
         CONFIG_MUSE_CHARM_UI=1 CONFIG_MUSE_APPS_NAV=1 CONFIG_MUSE_APPS_ONLINE=1)

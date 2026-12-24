@@ -9,9 +9,9 @@ void on_start(void);
 void on_event(int32_t type, int32_t a, int32_t b);
 void on_frame(int32_t now_ms);
 
-enum { OFF, RUNNING, FAILED, IN_CALL, TIMER_RUNS, MUSIC_PLAYS, NOTE_WAITS };
+enum { OFF, RUNNING, FAILED, IN_CALL, TIMER_RUNS, MUSIC_PLAYS, NOTE_WAITS, UPDATING };
 static int s_state = RUNNING, s_seen, s_fps, s_starts, s_sweeps;
-static bool s_kept_awake, s_saving, s_refuse;
+static bool s_kept_awake, s_saving, s_refuse, s_deaf;
 static void *s_seen_into, *s_sweep_into;
 
 /* ---- The band, through the firmware's signal maths ---- */
@@ -75,7 +75,7 @@ int32_t file_read(const char *path, int32_t offset, void *buf, int32_t size)
 {
     assert(!strcmp(path, "/spectrum/sweep") && !offset && size == sizeof(muse_spectrum_sweep_t) && size == 253);
     s_sweep_into = buf;
-    muse_apps_post(GADGET_EV_DONE, 9, size);
+    muse_apps_post(GADGET_EV_DONE, 9, s_state == FAILED ? GADGET_ERR_ARG : s_deaf ? 0 : size);
     return 9;
 }
 int32_t state_local_save(const void *data, int32_t size) { assert(size == 4); memcpy(&s_seen, data, 4); s_saving = true; muse_apps_post(GADGET_EV_DONE, 7, size); return 7; }
@@ -99,7 +99,7 @@ static void app_event(int type, int a, int b)
 {
     if (type == GADGET_EV_DONE && a == 7) s_saving = false;
     if (type == GADGET_EV_DONE && a == 8 && b > 0) memcpy(s_seen_into, &s_seen, 4);
-    if (type == GADGET_EV_DONE && a == 9) {
+    if (type == GADGET_EV_DONE && a == 9 && b > 0) {
         memcpy(s_sweep_into, next_sweep(), sizeof(muse_spectrum_sweep_t));
         s_sweeps++;
     }
@@ -258,7 +258,7 @@ static void messages(void)
 {
     static const struct { int state; const char *text; } WAITS[] = {
         { IN_CALL, "End your call first" }, { TIMER_RUNS, "Stop the timer first" }, { MUSIC_PLAYS, "Stop the music first" },
-        { NOTE_WAITS, "Connect your phone to send your voice note first" },
+        { NOTE_WAITS, "Connect your phone to send your voice note first" }, { UPDATING, "Wait for the update to finish" },
     };
     s_seen = 0;
     for (size_t i = 0; i < sizeof(WAITS) / sizeof(WAITS[0]); i++) {
@@ -279,16 +279,28 @@ static void messages(void)
     see("Opening Spectrum...");
     assert(s_starts == 1);
     reopen(FAILED);
-    see("The radio didn't start");
+    see("The radio isn't responding");
     tap("Try Again");
     see("Opening Spectrum...");
     assert(s_starts == 1);
     s_refuse = true;
     reopen(OFF);
-    see("The radio didn't start");
+    see("The radio isn't responding");
     s_refuse = false;
     tap("Try Again");
     see("Opening Spectrum...");
+    s_deaf = true;               /* nothing yet from the radio, then it stops for good */
+    reopen(RUNNING);
+    run(1000);
+    see("5 s");
+    s_deaf = false;
+    run(1000);
+    s_state = FAILED;
+    run(300);
+    see("The radio isn't responding");
+    tap("Try Again");
+    see("Opening Spectrum...");
+    assert(s_starts == 1);
 }
 
 static void minutes(int n) { s_now += (uint32_t)n * 60 * 1000 - 600; run(1200); }
