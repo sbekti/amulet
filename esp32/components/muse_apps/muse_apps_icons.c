@@ -68,6 +68,7 @@ static const int16_t g_flag[] = {G_LINE, 2, 50, 210, 50, 30, G_LINE, 5, 50, 40, 
 static const int16_t g_wind[] = {G_LINE, 2, 30, 80, 150, 80, G_ARC, 150, 50, 30, 300, 540, G_LINE, 2, 30, 160, 180, 160, G_ARC, 180, 190, 30, 0, 240, G_LINE, 2, 30, 120, 100, 120, G_END};
 static const int16_t g_calculator[] = {G_BOX, 50, 25, 140, 190, 28, G_LINE, 2, 85, 75, 155, 75, G_DOT, 85, 125, 12, G_DOT, 120, 125, 12, G_DOT, 155, 125, 12, G_DOT, 85, 170, 12, G_DOT, 120, 170, 12, G_DOT, 155, 170, 12, G_END};
 static const int16_t g_pads[] = {G_BLOCK, 35, 35, 75, 75, 20, G_BLOCK, 130, 35, 75, 75, 20, G_BLOCK, 35, 130, 75, 75, 20, G_BLOCK, 130, 130, 75, 75, 20, G_END};
+static const int16_t g_tomato[] = {G_RING, 120, 140, 78, G_LINE, 3, 80, 105, 120, 62, 160, 105, G_LINE, 2, 120, 112, 128, 25, G_END};
 
 #define GLYPH(name, symbol) {#name, g_##name, symbol}
 #else   /* its strokes would only take flash */
@@ -87,7 +88,7 @@ const muse_apps_glyph_t muse_apps_glyphs[] = {
     GLYPH(globe, "\xEE\xA0\x8B"),      GLYPH(cup, "\xEE\x95\x81"),        GLYPH(bell, "\xEE\x9F\xB4"),
     GLYPH(home, "\xEE\xA2\x8A"),       GLYPH(pin, "\xEE\x95\x9F"),        GLYPH(camera, "\xEE\x90\x92"),
     GLYPH(flag, "\xEE\x85\x93"),       GLYPH(wind, "\xEE\xBF\x98"),       GLYPH(calculator, "\xEE\xA9\x9F"),
-    GLYPH(pads, "\xEE\xA6\xB0"),
+    GLYPH(pads, "\xEE\xA6\xB0"),       GLYPH(tomato, "\xEF\xA3\xB4"),
 };
 const int muse_apps_glyph_count = sizeof(muse_apps_glyphs) / sizeof(muse_apps_glyphs[0]);
 

@@ -188,7 +188,7 @@ bool muse_apps_store_move(const char *id, int to)
 
 static const muse_apps_online_t LISTED[] = {
     {{"clawdmeter", "Clawdmeter", NEW, 4553, "chart", "orange"}, "Preview Claude and Codex usage limits with sample data.", true},
-    {{"pomodoro", "Pomodoro", NEW, 6281, "target", "red"}, "Focus for 25 minutes, then take a break.", true},
+    {{"pomodoro", "Pomodoro", NEW, 6281, "tomato", "red"}, "Focus for 25 minutes, then take a break.", true},
     {{"weather", "Weather for the Next Seven Days", NEW, 48000, "cloud", "blue"},
      "Hour by hour where you are, and what the week ahead will bring", true},
     {{"zen", "Zen", NEW, 900, "", ""}, "Breathe.", false},
@@ -760,7 +760,7 @@ int main(int argc, char **argv)
     lv_obj_remove_flag(s_root, LV_OBJ_FLAG_GESTURE_BUBBLE);
     lv_obj_add_event_cb(s_root, on_gesture, LV_EVENT_GESTURE, NULL);
 
-    installed("pomodoro", "Pomodoro", "target", "red", OLD);
+    installed("pomodoro", "Pomodoro", "tomato", "red", OLD);
     assert(muse_apps_launcher_show(false));
     run(600);
     if (!strcmp(argv[1], "flow")) {

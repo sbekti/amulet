@@ -95,7 +95,8 @@ same family. The apps' icons were 37 stroke drawings of this firmware's own, thi
 
 - Each of the 37 icon names now shows its Material icon on the charm: in the grid, in the App Store and on an app's page. The names
   don't change, so every published app gets its new icon without an update.
-- **Pomodoro takes `target`** in place of `timer`, which Stopwatch keeps. Released firmware knows the name already.
+- **Pomodoro takes `tomato`**, a new name, and leaves `timer` to Stopwatch. The Material set has no tomato, so `tomato.svg` is drawn
+  in its style and joins the icon font. Firmware must know the name before the app is published with it.
 - Other boards draw icons at many sizes, so they keep the stroke drawings.
 
 | Approach | Trade-off |
