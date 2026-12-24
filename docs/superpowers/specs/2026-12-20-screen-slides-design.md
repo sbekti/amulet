@@ -38,17 +38,21 @@ The time and the status icons stay still, except on the face, which moves as a w
 Every way out of a screen plays the same motion, so a screen always has one place. Touch works during a
 slide, and a new change replaces one still running.
 
-`muse_charm_slide_in()` (`muse_charm_ui.c`) animates the screen object's scroll offset to zero. Scrolling
-moves the children without a layout pass and leaves the background in place. Children with
-`LV_OBJ_FLAG_FLOATING`, the top bar and the scroll indicator, don't move. LVGL would redraw the whole screen for
-each step, so the helper redraws only the children that move. Movement starts 35 ms in, once the first frame is
-drawn. The avatar pauses while the face slides, as it does when the face is swiped.
+A slide moves a picture that stays the same, so `muse_charm_slide_in()` (`muse_charm_slide.c`) draws the screen once, into PSRAM
+(450 KB, freed after it), and sends that picture to the panel at each step, shifted, without LVGL. A profile showed why: nearly
+half of the drawing was filling the background again, for every step. The widgets are in their places from the start, for touch too.
+Children with `LV_OBJ_FLAG_FLOATING`, the top bar and the scroll indicator, stay still and on top. LVGL's refresh waits until the slide
+ends, and the avatar pauses.
+
+The first step draws, not the call, so of two changes in a row only the last is drawn. A screen with something over it, such as an
+alert or the lock, shows at once, and so does one without memory for its picture. Something that covers it midway ends the slide.
 
 An app's first frame is its own: the apps list stays on screen until the app's `on_start` has drawn.
 
 ## Approaches
 
-1. **A short slide of the new screen (chosen).** One screen is drawn per frame.
+1. **A short slide of the new screen (chosen).** One picture is sent per frame. Drawing the screen again for each frame, as LVGL's
+   own scrolling does, took 39 ms on the face and 47 in Pomodoro. Sending the picture takes 28.
 2. **A full slide of both screens.** Two screens are drawn per frame, about 20 fps on this board. Saved
    pictures of both would need about 900 KB of PSRAM, which apps need (`muse_apps.c`, `RESERVE_BYTES`).
 3. **Screens that follow the finger.** Two screens per frame again, and new gesture handling.

@@ -195,7 +195,7 @@ if(CONFIG_MUSE_ENABLED)
         endforeach()
     endif()
     if(CONFIG_MUSE_CHARM_UI)
-        list(APPEND srcs "muse_charm_buttons.c" "muse_charm_ui.c" "muse_history.c" "muse_keep.c" "muse_quick_ui.c" "muse_status_bar.c"
+        list(APPEND srcs "muse_charm_buttons.c" "muse_charm_slide.c" "muse_charm_ui.c" "muse_history.c" "muse_keep.c" "muse_quick_ui.c" "muse_status_bar.c"
              "muse_timing.c")
         foreach(role title subtitle label secondary body time icons icons_button icons_status battery face_time face_date digit picker number)
             list(APPEND srcs "fonts/charm/muse_font_charm_${role}_480.c")

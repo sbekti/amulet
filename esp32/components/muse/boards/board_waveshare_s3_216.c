@@ -561,6 +561,7 @@ static muse_board_t s_board = {
     .display_lock = display_lock,
     .display_unlock = esp_lv_adapter_unlock,
     .set_rotation = set_rotation,
+    .draw_frame = muse_lcd_bands_frame,
     .set_brightness = set_brightness,
     .safe_display_off = safe_display_off,
     .panel_sleep = panel_sleep,

@@ -301,29 +301,6 @@ static void drop_picture(void)
     lv_display_enable_invalidation(display, true);
 }
 
-/* The cells into pixels, which hold area of the screen. As lv_snapshot, which doesn't know the panel's byte order. */
-static void draw_cells(lv_draw_buf_t *pixels, const lv_area_t *area)
-{
-    lv_layer_t layer;
-    lv_layer_init(&layer);
-    layer.display = lv_obj_get_display(s->grid);
-    layer.draw_buf = pixels;
-    layer.color_format = pixels->header.cf;
-    layer.buf_area = layer._clip_area = layer.phy_clip_area = *area;
-    for (int i = 0; i < s->count + SYSTEM_CELLS; i++) {
-        lv_obj_remove_state(s->cells[i], LV_STATE_PRESSED);   /* what a finger holds was another app's place */
-        lv_obj_redraw(&layer, s->cells[i]);
-    }
-    layer.all_tasks_added = true;
-    while (layer.draw_task_head) {
-        lv_draw_dispatch_wait_for_request();
-        if (!lv_draw_dispatch_layer(layer.display, &layer)) {
-            lv_draw_wait_for_finish();
-            lv_draw_dispatch_request();
-        }
-    }
-}
-
 static void take_picture(void)
 {
     int rows = (s->count + SYSTEM_CELLS + COLUMNS - 1) / COLUMNS;
@@ -344,7 +321,10 @@ static void take_picture(void)
     lv_obj_update_layout(s->grid);
     lv_area_t area;
     lv_obj_get_coords(s->picture, &area);
-    draw_cells(pixels, &area);
+    for (int i = 0; i < s->count + SYSTEM_CELLS; i++) {
+        lv_obj_remove_state(s->cells[i], LV_STATE_PRESSED);   /* what a finger holds was another app's place */
+    }
+    muse_charm_draw(s->cells, s->count + SYSTEM_CELLS, pixels, &area);
     hide_cells(true);
 }
 

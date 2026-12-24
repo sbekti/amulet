@@ -3345,50 +3345,65 @@ static struct {
     uint32_t large_frames, large_gaps, slow_gaps;
 } s_frames;
 
+void muse_ui_fps_begin(void)
+{
+    s_frames.start_px = s_frames.px;
+    s_frames.refr_start = esp_timer_get_time();
+    s_frames.drawn = false;
+    s_frames.wait_us = 0;
+}
+
+static void count_frame(int64_t now)
+{
+    int64_t us = now - s_frames.refr_start, gap = s_frames.refr_start - s_frames.prev_start;
+    /* A swipe redraws at least half this panel. Ignore idle updates between gestures,
+     * but count even a long stall between two such frames of the same swipe. */
+    if (s_frames.press_us && s_frames.px - s_frames.start_px >= s_w * s_h / 2) {
+        if (s_frames.prev_large) {
+            int64_t dt = s_frames.refr_start - s_frames.prev_large;
+            s_frames.large_gaps++;
+            if (dt > 50000) s_frames.slow_gaps++;
+            s_frames.large_gap_us += dt;
+            if (dt > s_frames.max_large_gap_us) s_frames.max_large_gap_us = dt;
+        } else {
+            s_frames.first_large_us = now - s_frames.press_us;
+        }
+        s_frames.large_frames++;
+        s_frames.large_px += s_frames.px - s_frames.start_px;
+        s_frames.prev_large = s_frames.refr_start;
+        s_frames.last_large_us = now - s_frames.press_us;
+    }
+    if (s_frames.frames && gap > s_frames.longest_gap_us) s_frames.longest_gap_us = gap;
+    if (s_frames.frames++ && gap < MOTION_GAP_US) {
+        s_frames.gaps++;
+        s_frames.gap_us += gap;
+        if (gap > s_frames.max_gap_us) s_frames.max_gap_us = gap;
+    }
+    s_frames.prev_start = s_frames.refr_start;
+    s_frames.total_us += us;
+    s_frames.total_wait_us += s_frames.wait_us;
+    if (us > s_frames.max_us) s_frames.max_us = us;
+}
+
+void muse_ui_fps_end(int32_t px)
+{
+    s_frames.px += px;
+    s_frames.drawn = true;
+    count_frame(esp_timer_get_time());
+}
+
 static void on_frame_event(lv_event_t *e)
 {
     int64_t now = esp_timer_get_time();
     switch (lv_event_get_code(e)) {
-    case LV_EVENT_REFR_START:
-        s_frames.start_px = s_frames.px;
-        s_frames.refr_start = now;
-        s_frames.drawn = false;
-        s_frames.wait_us = 0;
-        break;
+    case LV_EVENT_REFR_START: muse_ui_fps_begin(); break;
     case LV_EVENT_RENDER_START: s_frames.drawn = true; break;
     case LV_EVENT_FLUSH_START: s_frames.px += lv_area_get_size(lv_event_get_param(e)); break;
     case LV_EVENT_FLUSH_WAIT_START: s_frames.wait_start = now; break;
     case LV_EVENT_FLUSH_WAIT_FINISH: s_frames.wait_us += now - s_frames.wait_start; break;
     case LV_EVENT_REFR_READY:
         if (s_frames.drawn) {
-            int64_t us = now - s_frames.refr_start, gap = s_frames.refr_start - s_frames.prev_start;
-            /* A swipe redraws at least half this panel. Ignore idle updates between gestures,
-             * but count even a long stall between two such frames of the same swipe. */
-            if (s_frames.press_us && s_frames.px - s_frames.start_px >= s_w * s_h / 2) {
-                if (s_frames.prev_large) {
-                    int64_t dt = s_frames.refr_start - s_frames.prev_large;
-                    s_frames.large_gaps++;
-                    if (dt > 50000) s_frames.slow_gaps++;
-                    s_frames.large_gap_us += dt;
-                    if (dt > s_frames.max_large_gap_us) s_frames.max_large_gap_us = dt;
-                } else {
-                    s_frames.first_large_us = now - s_frames.press_us;
-                }
-                s_frames.large_frames++;
-                s_frames.large_px += s_frames.px - s_frames.start_px;
-                s_frames.prev_large = s_frames.refr_start;
-                s_frames.last_large_us = now - s_frames.press_us;
-            }
-            if (s_frames.frames && gap > s_frames.longest_gap_us) s_frames.longest_gap_us = gap;
-            if (s_frames.frames++ && gap < MOTION_GAP_US) {
-                s_frames.gaps++;
-                s_frames.gap_us += gap;
-                if (gap > s_frames.max_gap_us) s_frames.max_gap_us = gap;
-            }
-            s_frames.prev_start = s_frames.refr_start;
-            s_frames.total_us += us;
-            s_frames.total_wait_us += s_frames.wait_us;
-            if (us > s_frames.max_us) s_frames.max_us = us;
+            count_frame(now);
         }
         break;
     default: break;
@@ -5614,8 +5629,7 @@ static void frame_tick_body(void)
     if (s_image_dsc.data && !image_held_off()) {
         return;   /* the image covers the face */
     }
-    if (s_tv && (!s_face_active || lv_obj_get_scroll_x(s_tv) != lv_obj_get_x(s_face) ||
-                 lv_obj_get_scroll_x(s_face) || lv_obj_get_scroll_y(s_face))) {
+    if (s_tv && (!s_face_active || lv_obj_get_scroll_x(s_tv) != lv_obj_get_x(s_face) || muse_charm_sliding())) {
         /* A charm panel covers the face without moving the tile; the face slides in on its own (show_panel). */
         return;
     }

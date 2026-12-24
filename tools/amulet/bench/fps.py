@@ -117,7 +117,7 @@ def main():
             expect_page("face")
             app(">app.launcher")
             charm.idle()
-            scene("pomodoro open", charm.ui(text="Pomodoro").tap)
+            scene("pomodoro open", charm.ui(text="Pomodoro").tap, window=0.5)   # the screen is still while it loads
             expect_app("running", "pomodoro")
             scene("pomodoro back", lambda: charm.swipe("back", FLICK_MS))
             expect_app("launcher")

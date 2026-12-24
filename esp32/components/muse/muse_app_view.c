@@ -315,8 +315,7 @@ bool muse_app_view_enter(muse_charm_move_t move)
 {
     muse_app_view_lock();
     bool shown = s_root && !lv_obj_has_flag(s_root, LV_OBJ_FLAG_HIDDEN);
-    /* An app that has scrolled its screen already keeps it where it put it. */
-    if (shown && !lv_obj_get_scroll_x(s_root) && !lv_obj_get_scroll_y(s_root)) {
+    if (shown) {
         muse_charm_slide_in(s_root, move);
     }
     muse_app_view_unlock();

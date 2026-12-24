@@ -178,10 +178,10 @@ typedef struct {
      * display hooks above NULL. */
     bool (*touch_read)(int16_t *x, int16_t *y);
     /*
-     * Video (CONFIG_MUSE_VIDEO): draws a rectangle (end exclusive) straight
+     * Video (CONFIG_MUSE_VIDEO) and the charm UI's slides: draws a rectangle (end exclusive) straight
      * to the panel, bypassing LVGL, in pieces of `rows` rows that
      * fill(dst, stride, row, rows, arg) writes in the panel's byte order
-     * (dst 16-byte aligned). Returns once it's all gone. NULL: no video.
+     * (dst 16-byte aligned). Returns once it's all gone. NULL: neither.
      */
     void (*draw_frame)(int x1, int y1, int x2, int y2, int rows,
                        void (*fill)(uint8_t *dst, int stride, int row, int rows, void *arg), void *arg);

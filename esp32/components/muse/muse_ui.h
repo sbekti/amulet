@@ -48,6 +48,12 @@ int muse_ui_screen(void);
  * count all gaps within a gesture. last_large_ms is from the latest press to the last such handoff.
  * Then starts over. */
 void muse_ui_fps_report(void);
+/* A frame of px pixels sent to the panel without LVGL, from its start to its end. */
+void muse_ui_fps_begin(void);
+void muse_ui_fps_end(int32_t px);
+#else
+static inline void muse_ui_fps_begin(void) {}
+static inline void muse_ui_fps_end(int32_t px) { (void)px; }
 #endif
 #if CONFIG_MUSE_AMBIENT
 /* Bench (console "ambient"): @ambient {"screen":"lit|dim|dark","look":"none|app|clock|home",

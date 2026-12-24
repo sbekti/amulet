@@ -31,9 +31,6 @@
 #define RADIO_STROKE 2
 #define RADIO_DOT 5
 #define CONTROL_MS 150
-#define SLIDE 16               /* a screen's entrance: how far it slides */
-#define SLIDE_MS 150
-#define SLIDE_DELAY_MS 35      /* its first frame's drawing time, which would otherwise eat the motion */
 
 static int short_side(void)
 {
@@ -390,60 +387,6 @@ void muse_charm_top_bar(lv_obj_t *parent)
     lv_point_t room;
     lv_text_get_size(&room, "00:00", muse_charm_font(MUSE_CHARM_TIME), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
     lv_obj_add_flag(muse_status_bar_create(parent, mid, room.x, true), LV_OBJ_FLAG_FLOATING);
-}
-
-static void invalidate_sliding(lv_obj_t *screen)
-{
-    for (uint32_t i = 0; i < lv_obj_get_child_count(screen); i++) {
-        lv_obj_t *child = lv_obj_get_child(screen, i);
-        if (!lv_obj_has_flag(child, LV_OBJ_FLAG_FLOATING)) {
-            lv_obj_invalidate(child);
-        }
-    }
-}
-
-/* Scrolls a screen but redraws only the children that move: LVGL would redraw all of it, half as much again as a
- * list. Not lv_obj_scroll_to(), which would keep the offset within the content, and a screen's content fits it. */
-static void slide_by(lv_obj_t *screen, int32_t dx, int32_t dy)
-{
-    lv_display_t *display = lv_obj_get_display(screen);
-    invalidate_sliding(screen);
-    lv_display_enable_invalidation(display, false);
-    lv_obj_scroll_by(screen, dx, dy, LV_ANIM_OFF);
-    lv_display_enable_invalidation(display, true);
-    invalidate_sliding(screen);
-}
-
-static void slide_x(void *screen, int32_t offset)
-{
-    slide_by(screen, offset + lv_obj_get_scroll_x(screen), 0);
-}
-
-static void slide_y(void *screen, int32_t offset)
-{
-    slide_by(screen, 0, offset + lv_obj_get_scroll_y(screen));
-}
-
-void muse_charm_slide_in(lv_obj_t *screen, muse_charm_move_t move)
-{
-    lv_anim_delete(screen, slide_x);
-    lv_anim_delete(screen, slide_y);
-    slide_x(screen, 0);
-    slide_y(screen, 0);
-    if (move == MUSE_CHARM_STAY) {
-        return;
-    }
-    lv_obj_update_layout(screen);   /* a layout still due would take the offset back */
-    int offset = muse_charm_px(SLIDE);
-    lv_anim_t a;
-    lv_anim_init(&a);
-    lv_anim_set_var(&a, screen);
-    lv_anim_set_exec_cb(&a, move == MUSE_CHARM_OPEN || move == MUSE_CHARM_BACK ? slide_x : slide_y);
-    lv_anim_set_values(&a, move == MUSE_CHARM_BACK || move == MUSE_CHARM_DOWN ? -offset : offset, 0);
-    lv_anim_set_duration(&a, SLIDE_MS);
-    lv_anim_set_delay(&a, SLIDE_DELAY_MS);
-    lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
-    lv_anim_start(&a);   /* at the offset at once, moving after the delay */
 }
 
 int muse_charm_list_width(void)

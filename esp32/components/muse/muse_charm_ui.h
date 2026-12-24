@@ -148,10 +148,16 @@ lv_obj_t *muse_charm_time(lv_obj_t *parent);
 void muse_charm_top_bar(lv_obj_t *parent);
 int muse_charm_top_bar_mid(void);
 /* Slides a screen just shown into place: its children move, over its background, but for the top bar and the scroll
- * indicator (LV_OBJ_FLAG_FLOATING). */
+ * indicator (LV_OBJ_FLAG_FLOATING). The widgets are in their places from the start. With something over the screen, or
+ * without the memory for its picture, it shows at once. */
 #if CONFIG_MUSE_CHARM_UI
 void muse_charm_slide_in(lv_obj_t *screen, muse_charm_move_t move);
+/* A slide runs: LVGL draws after it. */
+bool muse_charm_sliding(void);
+/* Draws widgets into pixels, which hold area of the display. As lv_snapshot, which doesn't know the panel's byte order. */
+void muse_charm_draw(lv_obj_t *const *objects, int count, lv_draw_buf_t *pixels, const lv_area_t *area);
 #else
+static inline bool muse_charm_sliding(void) { return false; }
 static inline void muse_charm_slide_in(lv_obj_t *screen, muse_charm_move_t move)
 {
     (void)screen;
