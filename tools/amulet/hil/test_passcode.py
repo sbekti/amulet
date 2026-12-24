@@ -17,15 +17,13 @@ FREE_TRIES = 5        # MUSE_PASS_FREE_TRIES: wrong codes in a row before the fi
 FIRST_WAIT_S = 30     # WAITS_S in muse_passcode_core.c: the first wait after them
 WRONG_DOTS_S = 0.6    # T_DOTS_MS: the keypad takes no keys while a wrong code's red dots show
 SLEEP_MARGIN_S = 15
+KEYPAD_S = 2          # for the keypad to open, or to take a whole code
 
 pytestmark = pytest.mark.usb   # a lock ends the Wi-Fi session, and with it the way to clear the code
 
 
 def pass_state(board) -> str:
-    try:
-        return board.ask(">pass", r"@pass (.+?)\r?\n", 2).group(1)
-    except TimeoutError:   # a reply can get lost on the cable: asking changes nothing
-        return board.ask(">pass", r"@pass (.+?)\r?\n").group(1)
+    return board.ask(">pass", r"@pass (.+?)\r?\n").group(1)
 
 
 def enter(board, digits: str):
@@ -34,11 +32,18 @@ def enter(board, digits: str):
 
 
 def open_keypad(board):
-    """A press on the locked face opens the keypad."""
+    """A press on the locked face opens the keypad. After a wait it is there already."""
     board.ask(">wake", "@wake")
     board.idle()
-    assert pass_state(board).startswith("on locked")   # so the press lands on the locked face
-    board.tap_screen()
+    if board.page() == "passcode/locked":
+        board.tap_screen()
+    until(lambda: board.page() == "passcode/keypad", KEYPAD_S, "the keypad")
+
+
+def unlock(board):
+    open_keypad(board)
+    enter(board, CODE)
+    until(lambda: pass_state(board).startswith("on unlocked"), KEYPAD_S, "unlocking")
 
 
 @pytest.fixture
@@ -48,12 +53,7 @@ def no_passcode(board):
     yield board
     if pass_state(board).startswith("on locked"):   # no command unlocks: wait out wrong codes, then type the right one
         until(lambda: "wait=0" in pass_state(board), FIRST_WAIT_S + 5, "the wait after wrong codes", every=2)
-        board.ask(">wake", "@wake")
-        try:
-            enter(board, CODE)   # the keypad is back after a wait
-        except AssertionError:
-            open_keypad(board)
-            enter(board, CODE)
+        unlock(board)
     board.ask(">pass clear", "@pass off")
 
 
@@ -63,34 +63,58 @@ def set_code(board):
     board.ui(text="Set Passcode").tap()
     enter(board, CODE)
     enter(board, CODE)   # again, to confirm
-    assert pass_state(board).startswith("on unlocked"), "the code wasn't set"
+    until(lambda: pass_state(board).startswith("on unlocked"), KEYPAD_S, "the code set")
 
 
-def test_sleep_locks_and_the_correct_code_unlocks(no_passcode):
+def choose_lock(board, when: str):
+    board.go("settings/passcode")
+    board.ui(text="Lock").tap()
+    board.ui(text=when).tap()
+    board.go("face")
+
+
+@pytest.fixture
+def locks_at_screen_off(no_passcode):
+    """With a code, and the owner's Lock choice put back afterwards."""
     board = no_passcode
+    set_code(board)
+    later = board.ui(text="After 5 Min").exists()
+    if later:
+        choose_lock(board, "Screen Off")
+    yield board
+    if later:
+        if pass_state(board).startswith("on locked"):
+            unlock(board)
+        choose_lock(board, "After 5 Min")
+
+
+def test_sleep_locks_and_the_correct_code_unlocks(locks_at_screen_off):
+    board = locks_at_screen_off
     sleep_s = board.status()["device"]["sleep"]
     if not sleep_s:
         pytest.skip("auto-sleep is off in Settings")
-    set_code(board)
-    if board.ui(text="After 5 Min").exists():
-        pytest.skip("the owner's Lock choice: 5 minutes after the screen goes off")
     until(lambda: board.screen() == "asleep", sleep_s + SLEEP_MARGIN_S, "the screen sleeping", every=2)
     assert pass_state(board).startswith("on locked"), "still unlocked after the screen went off"
-    open_keypad(board)
-    enter(board, CODE)
-    assert pass_state(board).startswith("on unlocked")
+    unlock(board)
+
+
+def test_unlocking_before_the_screen_ever_slept(no_passcode):
+    board = no_passcode
+    board.restart()
+    set_code(board)
+    board.ask(">pass lock", "@pass on locked")
+    unlock(board)
 
 
 def test_unlocking_returns_to_the_app(no_passcode):
     board = no_passcode
     set_code(board)
-    board.ask(">page=face", "page face")
+    board.go("face")
     board.swipe("up")
     board.ui(text="Pomodoro").scroll_into_view().tap()
     board.ui(text=PLAY).wait()
     board.ask(">pass lock", "@pass on locked")
-    open_keypad(board)
-    enter(board, CODE)
+    unlock(board)
     board.ui(text=PLAY).wait()   # back, as it was
     board.swipe("home")
 
@@ -106,6 +130,4 @@ def test_wrong_codes_start_a_wait(no_passcode):
         time.sleep(WRONG_DOTS_S)
     state = pass_state(board)
     assert state.startswith("on locked") and re.search(r"wait=[1-9]", state), state
-    # The wait screen takes the keypad's place: no key to press until it ends.
-    refused = board.ask(">tap=pass.1", r"tap a passcode key: (.+?)\r?\n").group(1)
-    assert refused.startswith("not on the screen"), refused
+    assert board.page() == "passcode/wait"   # in the keypad's place: no key to press until it ends

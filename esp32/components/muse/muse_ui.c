@@ -2605,12 +2605,10 @@ static void build_screen(void)
         muse_theme_set_style_bg_color(s_tv, lv_color_black(), 0);
         lv_obj_set_style_bg_opa(s_tv, LV_OPA_COVER, 0);
         lv_obj_set_scrollbar_mode(s_tv, LV_SCROLLBAR_MODE_OFF);
-        bool left_pages = s_home;   /* pages left of the face or home */
 #if CONFIG_MUSE_LATEST_REPLY
         /* The latest reply first (column 0, muse_latest_reply.c); on the v1.0
          * home, Status between it and the home. */
         muse_latest_reply_build(s_tv, caption_font_for);
-        left_pages = true;
         if (s_home) {
             s_status = lv_tileview_add_tile(s_tv, 1, 0, LV_DIR_HOR);
         }
@@ -2618,7 +2616,6 @@ static void build_screen(void)
 #elif CONFIG_MUSE_CHARM_UI
         /* Wear's: the face alone. Settings opens from Quick Settings, and what Status showed is
          * in Settings (Bluetooth, Battery, Sound, About). */
-        left_pages = false;
         s_face = lv_tileview_add_tile(s_tv, 0, 0, LV_DIR_NONE);
 #else
         if (s_home) {
@@ -2654,10 +2651,8 @@ static void build_screen(void)
         lv_obj_add_event_cb(s_tv, on_page_snap, LV_EVENT_SCROLL_BEGIN, NULL);
 #endif
         face = s_face;
-        if (left_pages) {
-            lv_obj_update_layout(s_tv);
-            lv_tileview_set_tile(s_tv, s_face, LV_ANIM_OFF);   /* the face or home, between the pages left of it and Settings */
-        }
+        lv_obj_update_layout(s_tv);
+        lv_tileview_set_tile(s_tv, s_face, LV_ANIM_OFF);   /* no tile is the active one until one is set */
         if (muse_board->audio_init && !s_home) {
             /* Horizontal drags chain to the tileview; vertical drags belong
              * to volume rather than scrolling the avatar's children. The v1.0
