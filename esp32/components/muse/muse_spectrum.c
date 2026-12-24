@@ -162,7 +162,7 @@ void muse_spectrum_listen(void)
     esp_pm_lock_handle_t awake;
     s_state = FAILED;
     s_lock = xSemaphoreCreateMutex();
-    s_heard = heap_caps_malloc(sizeof(*s_heard), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    s_heard = heap_caps_aligned_alloc(16, sizeof(*s_heard), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);   /* as its table for the vector unit */
     s_density = heap_caps_calloc(MUSE_SPECTRUM_DENSITY_DB, sizeof(*s_density), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     if (!s_lock || !s_heard || !s_density || esp_pm_lock_create(ESP_PM_CPU_FREQ_MAX, 0, TAG, &awake) != ESP_OK) return;
     esp_pm_lock_acquire(awake);

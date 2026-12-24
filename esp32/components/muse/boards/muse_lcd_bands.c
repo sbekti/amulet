@@ -16,6 +16,9 @@
 
 #include "muse_lcd_bands.h"
 #include "muse_mic_ring.h"
+#if CONFIG_MUSE_SPECTRUM
+#include "muse_spectrum.h"
+#endif
 #include "muse_turn_dot.h"
 
 #include <string.h>
@@ -849,6 +852,12 @@ lv_display_t *muse_lcd_bands_register(esp_lv_adapter_display_config_t cfg, int l
 
     cfg.profile.buffer_height = lines;
     cfg.profile.use_psram = true;
+#if CONFIG_MUSE_SPECTRUM
+    if (muse_spectrum_mode()) {   /* without Wi-Fi and Bluetooth there is room for them where drawing is far faster */
+        cfg.profile.buffer_height = 32;
+        cfg.profile.use_psram = false;
+    }
+#endif
     cfg.profile.require_double_buffer = true;
     s_disp = esp_lv_adapter_register_display(&cfg);
     if (!s_disp) {

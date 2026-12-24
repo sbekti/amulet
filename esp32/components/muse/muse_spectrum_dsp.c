@@ -53,7 +53,16 @@ static int by_size(const void *a, const void *b)
     return (x > y) - (x < y);
 }
 
-static int fit(int x) { return x > 32767 ? 32767 : x < -32768 ? -32768 : x; }
+/* Into 16 bits. */
+static inline int fit(int x)
+{
+#ifdef __XTENSA__
+    __asm__("clamps %0, %0, 15" : "+a"(x));   /* once for every number that comes in */
+    return x;
+#else
+    return x > 32767 ? 32767 : x < -32768 ? -32768 : x;
+#endif
+}
 
 /* The means are GAIN times a sample. */
 static void transform(const muse_spectrum_t *s, const uint32_t samples[N], int i_mean, int q_mean, int16_t z[2 * N])
@@ -137,8 +146,9 @@ bool muse_spectrum_hear(const muse_spectrum_t *s, const uint32_t *samples, int c
             int16_t z[2 * N] __attribute__((aligned(16)));
             transform(s, samples, i_mean, q_mean, z);
             for (int i = 0; i < LEVELS; i++) {
-                float re = z[2 * s->place[i]] - s->added[i][0], im = z[2 * s->place[i] + 1] - s->added[i][1];
-                in_slice[i] += re * re + im * im;
+                const int16_t *bin = z + 2 * s->place[i];
+                int re = bin[0] - s->added[i][0], im = bin[1] - s->added[i][1];
+                in_slice[i] += (float)((uint32_t)(re * re) + (uint32_t)(im * im));
             }
         }
         for (int i = 0; i < LEVELS; i++) heard->power[i] += in_slice[i];

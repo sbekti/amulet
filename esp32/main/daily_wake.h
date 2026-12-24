@@ -44,6 +44,11 @@
 extern "C" {
 #endif
 
+// From app.c: whether the bootloader could still roll the running image
+// back (a Wi-Fi or Bluetooth update awaiting its health check). An error
+// means it can't be told, which its callers treat as "yes".
+esp_err_t app_image_rollback_pending(bool *pending);
+
 #if CONFIG_HOMEHUB_DAILY_WAKE
 
 // First thing in app_run: reads why the board woke, releases the pins held

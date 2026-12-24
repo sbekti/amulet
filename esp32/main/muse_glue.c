@@ -73,6 +73,7 @@
 #include "muse_spectrum.h"
 #if CONFIG_MUSE_SPECTRUM
 #include "charm.h"
+#include "daily_wake.h"
 #include "muse_app_view.h"
 #endif
 #include "muse_battery.h"
