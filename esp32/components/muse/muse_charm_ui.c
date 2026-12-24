@@ -182,16 +182,29 @@ static void set_glyph(lv_obj_t *label, const char *glyph)
     }
 }
 
-void muse_charm_wifi_bars_set(lv_obj_t *fan, int level)
+/* lit over the dim fan, or Wi-Fi off. */
+static void set_fan(lv_obj_t *fan, bool on, const char *lit)
 {
-    static const char *const BARS[] = { "", MUSE_CHARM_ICON_WIFI_1_BAR, MUSE_CHARM_ICON_WIFI_2_BAR, MUSE_CHARM_ICON_WIFI };
-    level = level > 3 ? 3 : level;
-    set_glyph(fan, level < 0 ? MUSE_CHARM_ICON_WIFI_OFF : MUSE_CHARM_ICON_WIFI);
-    lv_opa_t opa = level < 0 ? LV_OPA_COVER : WIFI_FAN_OPA;
+    set_glyph(fan, on ? MUSE_CHARM_ICON_WIFI : MUSE_CHARM_ICON_WIFI_OFF);
+    lv_opa_t opa = on ? WIFI_FAN_OPA : LV_OPA_COVER;
     if (lv_obj_get_style_text_opa(fan, 0) != opa) {
         lv_obj_set_style_text_opa(fan, opa, 0);
     }
-    set_glyph(lv_obj_get_child(fan, 0), BARS[level < 0 ? 0 : level]);
+    set_glyph(lv_obj_get_child(fan, 0), lit);
+}
+
+void muse_charm_wifi_bars_set(lv_obj_t *fan, int level)
+{
+    static const char *const BARS[] = { "", MUSE_CHARM_ICON_WIFI_1_BAR, MUSE_CHARM_ICON_WIFI_2_BAR, MUSE_CHARM_ICON_WIFI };
+    set_fan(fan, level >= 0, BARS[level < 0 ? 0 : level > 3 ? 3 : level]);
+}
+
+void muse_charm_wifi_arc_set(lv_obj_t *fan, int arc)
+{
+    static const char *const ARCS[MUSE_CHARM_WIFI_ARCS] = {
+        MUSE_CHARM_ICON_WIFI_ARC_1, MUSE_CHARM_ICON_WIFI_ARC_2, MUSE_CHARM_ICON_WIFI_ARC_3
+    };
+    set_fan(fan, true, ARCS[arc]);
 }
 
 int muse_charm_wifi_level(int rssi)

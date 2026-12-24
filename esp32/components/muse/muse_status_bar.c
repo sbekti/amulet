@@ -28,7 +28,7 @@
 #define BATTERY_LOW 20     /* %: on battery, the fill turns red at or under it */
 #define SAVER 0xffd60a     /* the fill with Battery Saver: iOS's yellow */
 #define TICK_MS 1000
-#define JOIN_MS 300          /* while Wi-Fi joins, its arcs fill from the inside out, one each */
+#define JOIN_MS 300          /* while Wi-Fi joins, each arc's turn */
 
 /* The bar's children, from the right, and on in a second row when the first is full. */
 enum { PLUG, BATTERY, WIFI, BLE,
@@ -159,10 +159,14 @@ static uint32_t tick(lv_obj_t *bar)
         muse_wifi_status_t w;
         muse_wifi_status(&w);
         joining = w.state == MUSE_WIFI_CONNECTING;
-        muse_charm_wifi_bars_set(lv_obj_get_child(bar, WIFI), w.state == MUSE_WIFI_CONNECTED ? muse_charm_wifi_level(w.rssi)
-                                                               : w.state == MUSE_WIFI_OFF   ? -1
-                                                               : joining                    ? (int)(lv_tick_get() / JOIN_MS % 4)
-                                                                                            : 0);
+        lv_obj_t *fan = lv_obj_get_child(bar, WIFI);
+        if (joining) {
+            muse_charm_wifi_arc_set(fan, (int)(lv_tick_get() / JOIN_MS % MUSE_CHARM_WIFI_ARCS));
+        } else {
+            muse_charm_wifi_bars_set(fan, w.state == MUSE_WIFI_CONNECTED ? muse_charm_wifi_level(w.rssi)
+                                          : w.state == MUSE_WIFI_OFF     ? -1
+                                                                         : 0);
+        }
     }
 #if CONFIG_MUSE_CHARM_TAILNET
     muse_tailnet_status_t state;

@@ -72,6 +72,9 @@
 #define MUSE_CHARM_ICON_SCHEDULE "\xEE\xA2\xB5"
 #define MUSE_CHARM_ICON_WIFI_1_BAR "\xEE\x93\x8A"
 #define MUSE_CHARM_ICON_WIFI_2_BAR "\xEE\x93\x99"
+#define MUSE_CHARM_ICON_WIFI_ARC_1 "\xEF\xA3\xB1"   /* wifi's inner arc alone, and so on: the status font only */
+#define MUSE_CHARM_ICON_WIFI_ARC_2 "\xEF\xA3\xB2"
+#define MUSE_CHARM_ICON_WIFI_ARC_3 "\xEF\xA3\xB3"
 #define MUSE_CHARM_ICON_PHONELINK_LOCK "\xEE\x83\x9C"
 #define MUSE_CHARM_ICON_CLOUD_OFF "\xEE\x8B\x81"
 #define MUSE_CHARM_ICON_PLAY_ARROW "\xEE\x80\xB7"
@@ -116,6 +119,9 @@ void muse_charm_tailnet_icon_set(lv_obj_t *mark, bool logo, uint32_t color);
  * connected), -1 Wi-Fi off. In font (the icon or status font) and color. */
 lv_obj_t *muse_charm_wifi_bars(lv_obj_t *parent, const lv_font_t *font, uint32_t color);
 void muse_charm_wifi_bars_set(lv_obj_t *bars, int level);
+/* Joining a network, as macOS shows it: one arc lit alone, from 0, the inner one. In the status font. */
+#define MUSE_CHARM_WIFI_ARCS 3
+void muse_charm_wifi_arc_set(lv_obj_t *bars, int arc);
 /* The bars for a signal: 3 from -60 dBm, 2 from -70, else 1. */
 int muse_charm_wifi_level(int rssi);
 /* An icon (MUSE_CHARM_ICON_*) in its 24 dp box, in color. */
