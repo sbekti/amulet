@@ -75,7 +75,7 @@ int32_t state_local_load(void *buf, int32_t size)
     return 7;
 }
 /* The charm is in New York, and it's Thursday, December 24, 2026, 9:41 when it starts. */
-static bool s_no_time;
+static bool s_no_time, s_no_zone;
 static int64_t s_start = 1798123260;
 int64_t sys_time(void) { return s_no_time ? 0 : s_start * 1000 + s_now; }
 int32_t sys_zone(int32_t zone, void *buf, int32_t size)
@@ -85,6 +85,7 @@ int32_t sys_zone(int32_t zone, void *buf, int32_t size)
 }
 int32_t sys_zone_offset(int32_t zone, int32_t minute)
 {
+    if (zone < 0 && s_no_zone) return GADGET_ERR_NOT_FOUND;
     return muse_tz_offset(zone < 0 ? muse_tz_find("America/New_York") : zone, minute * 60LL);
 }
 void sys_ambient(int32_t on) { s_ambient = on; }
@@ -559,9 +560,14 @@ static void worldclock_full(void)
 }
 static void worldclock_damaged(void)
 {
-    see("The time isn't set yet.");
+    static const char WAITS[] = "The time isn't set yet. See Settings, Date & Time.";
+    see(WAITS);
     key(GADGET_BUTTON_PRIMARY);
     s_no_time = false;
+    s_no_zone = true;
+    run(1100);
+    see(WAITS);
+    s_no_zone = false;
     run(1100);
     see("See the time in other cities.");
     swipe_back();

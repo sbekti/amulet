@@ -44,7 +44,7 @@ TIME_APPS = {
     "stopwatch-laps": "Reset", "stopwatch-hours": "Reset", "calculator": "1,234.5",
     "calculator-long": "-123,456,789,012", "calculator-tip": "Tip on 48.50", "calculator-tips": "Each",
     "calculator-tips-most": "9,600.00",
-    "worldclock": "World Clock", "worldclock-12h": "World Clock", "worldclock-new": "Add City", "worldclock-waiting": "The time isn't set yet.",
+    "worldclock": "World Clock", "worldclock-12h": "World Clock", "worldclock-new": "Add City", "worldclock-waiting": "The time isn't set yet. See Settings, Date & Time.",
     "worldclock-city": "Tokyo", "worldclock-shifted": "Now", "worldclock-regions": "Africa", "worldclock-add": "America",
 }
 MUSIC = {

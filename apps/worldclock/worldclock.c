@@ -31,9 +31,11 @@ static charm_action_t remove_city, now;
 
 /* ---- Zones and times, in minutes since 1970 ---- */
 
+/* 0 until the charm knows the time and its own zone. */
 static int minute(void)
 {
-    return (int)(sys_time() / 60000);
+    int at = (int)(sys_time() / 60000);
+    return sys_zone_offset(HERE, at) % 15 ? 0 : at;   /* an offset is a multiple of 15, an error isn't */
 }
 
 static int local(int at, int in)
@@ -176,7 +178,7 @@ static void show_cities(void)
     rows = 0;
     if (!minute()) {
         screen = WAITING;
-        charm_message("The time isn't set yet.", 0);
+        charm_message("The time isn't set yet. See Settings, Date & Time.", 0);
         return;
     }
     if (!count) {
@@ -343,8 +345,7 @@ static void tick(void)
     if (screen == CITIES) show_times();
     else if (screen == CITY) show_city_time();
     else if (screen == WAITING && !load_op) show_cities();
-    int64_t time = sys_time();
-    sys_timer(TICK, time ? 60000 - (int)(time % 60000) : 1000, 0);
+    sys_timer(TICK, minute() ? 60000 - (int)(sys_time() % 60000) : 1000, 0);
 }
 
 static void tapped(int button)
