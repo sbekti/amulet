@@ -926,6 +926,18 @@ menu "Muse"
             started them has closed. It only reads the card. Takes about 53 KB
             of PSRAM while a card is in use.
 
+    config MUSE_SPECTRUM
+        bool "The radio as a 2.4 GHz spectrum analyzer"
+        depends on IDF_TARGET_ESP32S3 && MUSE_VOICE_SESSION && MUSE_CHARM_OTA && MUSE_WASM_APPS && HOMEHUB_DMA_RESERVE_KB = 64
+        default n
+        select CAPABILITIES_REGISTRY
+        help
+            Registers the apps API's spectrum device, for the Spectrum app: it
+            restarts the charm to listen to the whole band, without Wi-Fi,
+            Bluetooth and Muse until that app closes. The 64 KB of internal RAM
+            the samples need is the DMA reserve in any other start, so it
+            costs no memory then. Receive only.
+
     config MUSE_REPLY_NOTIFY
         bool "Flash the screen and ping when a reply arrives"
         depends on MUSE_VOICE_SESSION && !MUSE_UI_FREEINK

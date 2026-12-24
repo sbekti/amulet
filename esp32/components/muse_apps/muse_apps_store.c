@@ -55,6 +55,7 @@
 #include "muse_apps_flash.h"
 #include "nvs.h"
 #include "muse_apps_online.h"
+#include "muse_apps.h"
 #include "muse_apps_priv.h"
 #if CONFIG_MUSE_AVATAR_SYNC || CONFIG_MUSE_PIXEL_AVATAR
 #include "muse_avatar.h"

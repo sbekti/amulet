@@ -51,16 +51,21 @@ static MUSE_RETAINED_ATTR muse_restart_mark_t s_fail;   /* a restart out of a fa
 static bool s_read, s_marked;
 static muse_restart_why_t s_why;
 static uint32_t s_core, s_fail_core;
-static int s_chip_reason, s_fail_reason;
+static int s_fail_reason;
 
 esp_reset_reason_t __real_esp_reset_reason(void);
+
+/* Not kept: ESP-IDF sets it in a constructor, which may come after the first read. */
+static int chip_reason(void)
+{
+    return (int)__real_esp_reset_reason();
+}
 
 static void read_boot(void)
 {
     if (s_read) {
         return;
     }
-    s_chip_reason = (int)__real_esp_reset_reason();
     s_marked = muse_restart_mark_valid(&s_mark);
     s_why = s_marked ? (muse_restart_why_t)s_mark.why : MUSE_RESTART_OTHER;
     s_core = s_marked ? s_mark.core : 0;
@@ -84,7 +89,7 @@ esp_reset_reason_t __wrap_esp_reset_reason(void)
 int muse_restart_boot_reason(void)
 {
     read_boot();
-    return muse_restart_effective_reason2(s_chip_reason, s_marked, s_fail_reason);
+    return muse_restart_effective_reason2(chip_reason(), s_marked, s_fail_reason);
 }
 
 bool muse_restart_boot_intentional(muse_restart_why_t *why, uint32_t *core)
@@ -96,33 +101,39 @@ bool muse_restart_boot_intentional(muse_restart_why_t *why, uint32_t *core)
     if (core) {
         *core = s_core;
     }
-    return s_marked && muse_restart_reason_ends_restart(s_chip_reason);
+    return s_marked && muse_restart_reason_ends_restart(chip_reason());
+}
+
+bool muse_restart_boot_was(muse_restart_why_t why)
+{
+    read_boot();
+    return s_marked && s_why == why;
 }
 
 void muse_restart_boot_describe(char *buf, size_t cap)
 {
     read_boot();
-    int eff = muse_restart_effective_reason2(s_chip_reason, s_marked, s_fail_reason);
+    int eff = muse_restart_effective_reason2(chip_reason(), s_marked, s_fail_reason);
     int raw0 = (int)esp_rom_get_reset_reason(0);
 #if SOC_CPU_CORES_NUM > 1
     int raw1 = (int)esp_rom_get_reset_reason(1);
 #else
     int raw1 = -1;
 #endif
-    if (s_marked && muse_restart_reason_ends_restart(s_chip_reason)) {
+    if (s_marked && muse_restart_reason_ends_restart(chip_reason())) {
         snprintf(buf, cap, "intentional restart (%s, from core %u)%s; chip: %s, raw 0x%02x/0x%02x",
                  muse_restart_why_name(s_why), (unsigned)s_core,
-                 s_chip_reason == ESP_RST_WDT ? ", completed by esp_restart()'s RTC watchdog" : "",
-                 muse_restart_reason_name(s_chip_reason), raw0, raw1);
+                 chip_reason() == ESP_RST_WDT ? ", completed by esp_restart()'s RTC watchdog" : "",
+                 muse_restart_reason_name(chip_reason()), raw0, raw1);
     } else if (s_fail_reason && eff == s_fail_reason) {
         snprintf(buf, cap, "%s (restart out of a failure, from core %u%s); chip: %s, raw 0x%02x/0x%02x",
                  muse_restart_reason_name(eff), (unsigned)s_fail_core,
                  eff == ESP_RST_SW ? ": esp_restart()" : ", the panic handler's restart",
-                 muse_restart_reason_name(s_chip_reason), raw0, raw1);
+                 muse_restart_reason_name(chip_reason()), raw0, raw1);
     } else {
         /* Marked but not ended as restarts end: off the S31, an RTC watchdog is the restart hanging. */
         const char *note = !s_marked ? ""
-                           : s_chip_reason == ESP_RST_WDT ? " (a planned restart that hung on its way down)"
+                           : chip_reason() == ESP_RST_WDT ? " (a planned restart that hung on its way down)"
                                                           : " (a restart was asked for, but this is something else)";
         snprintf(buf, cap, "%s%s; raw 0x%02x/0x%02x", muse_restart_reason_name(eff), note, raw0, raw1);
     }
@@ -286,14 +297,14 @@ void IRAM_ATTR __attribute__((noreturn)) __wrap_esp_restart_noos(void)
 }
 #endif
 
-/* Its why and delay come in its argument, delay_ms << 3 | why: each task its own, never a shared copy. */
-_Static_assert(MUSE_RESTART_WHY_COUNT <= 8, "why fits in 3 bits");
+/* Its why and delay come in its argument, delay_ms << 4 | why: each task its own, never a shared copy. */
+_Static_assert(MUSE_RESTART_WHY_COUNT <= 16, "why fits in 4 bits");
 
 static void later_task(void *arg)
 {
     uintptr_t v = (uintptr_t)arg;
-    vTaskDelay(pdMS_TO_TICKS((uint32_t)(v >> 3)));
-    muse_restart((muse_restart_why_t)(v & 7));
+    vTaskDelay(pdMS_TO_TICKS((uint32_t)(v >> 4)));
+    muse_restart((muse_restart_why_t)(v & 15));
 }
 
 static void failure_task(void *arg)
@@ -383,10 +394,10 @@ bool muse_restart_test_failure(bool panic, uint32_t delay_ms)
 
 bool muse_restart_later(muse_restart_why_t why, int core, uint32_t delay_ms)
 {
-    if (delay_ms > UINT32_MAX >> 3 || why < MUSE_RESTART_OTHER || why >= MUSE_RESTART_WHY_COUNT) {
-        return false;   /* over 6 days, or no such reason: not a restart request */
+    if (delay_ms > UINT32_MAX >> 4 || why < MUSE_RESTART_OTHER || why >= MUSE_RESTART_WHY_COUNT) {
+        return false;   /* over 3 days, or no such reason: not a restart request */
     }
-    uintptr_t v = ((uintptr_t)delay_ms << 3) | (uintptr_t)why;
+    uintptr_t v = ((uintptr_t)delay_ms << 4) | (uintptr_t)why;
     BaseType_t c = core >= 0 && core < portNUM_PROCESSORS ? core : tskNO_AFFINITY;
     return xTaskCreatePinnedToCore(later_task, "muse_restart", MUSE_RESTART_TASK_STACK, (void *)v,
                                    configMAX_PRIORITIES - 2, NULL, c) == pdPASS;
@@ -398,8 +409,8 @@ void muse_restart_soon_after(muse_restart_why_t why, uint32_t delay_ms)
     if (atomic_exchange(&s_soon, true)) {
         return;   /* one is on its way */
     }
-    if (delay_ms > UINT32_MAX >> 3) {
-        delay_ms = UINT32_MAX >> 3;   /* muse_restart_later's longest (6 days): never at once for being long */
+    if (delay_ms > UINT32_MAX >> 4) {
+        delay_ms = UINT32_MAX >> 4;   /* muse_restart_later's longest (3 days): never at once for being long */
     }
     if (!muse_restart_later(why, -1, delay_ms)) {
         muse_restart(why);   /* no restart task: on this stack, at once */

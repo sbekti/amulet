@@ -129,7 +129,13 @@ if(CONFIG_MUSE_ENABLED)
             list(APPEND srcs "muse_clip.c")
         endif()
         if(CONFIG_MUSE_MUSIC)
-            list(APPEND srcs "muse_card.c" "muse_history_save.c" "muse_music.c" "muse_fft.c" "muse_music_bars.c" "muse_music_cover.c" "muse_music_tag.c")
+            list(APPEND srcs "muse_card.c" "muse_history_save.c" "muse_music.c" "muse_music_bars.c" "muse_music_cover.c" "muse_music_tag.c")
+        endif()
+        if(CONFIG_MUSE_SPECTRUM)
+            list(APPEND srcs "muse_spectrum.c" "muse_spectrum_dsp.c" "muse_spectrum_radio.c")
+        endif()
+        if(CONFIG_MUSE_MUSIC OR CONFIG_MUSE_SPECTRUM)
+            list(APPEND srcs "muse_fft.c")
         endif()
         if(CONFIG_MUSE_RESEND_NOTES)
             list(APPEND srcs "muse_resend.c")   # when a note that didn't send goes again
@@ -429,7 +435,7 @@ set(muse_priv_requires
     bt esp-tls mbedtls esp_app_format esp_http_client network_proxy
     noise_core noise_device_key_auth minimp3 libopus muse_vstream tinyh264 libvpx_vp8 muse_mirror muse_gadget_ble capabilities_registry
     esp_lcd esp_adc esp_driver_i2s esp_driver_ledc esp_driver_spi esp_driver_uart esp_wifi
-    esp_driver_pcnt esp_driver_tsens efuse bootloader_support app_update esp_partition esp_mm
+    esp_driver_pcnt esp_driver_tsens esp_phy efuse bootloader_support app_update esp_partition esp_mm
     # The Sticky's microSD (CONFIG_MUSE_STICKY_SD). Requirements are resolved
     # before Kconfig values exist, so these can't depend on it; only the code does.
     fatfs esp_driver_sdspi sdmmc)
@@ -532,6 +538,10 @@ elseif(CONFIG_MUSE_ENABLED)
             target_compile_options(${_muse_adapter_lib} PRIVATE -Wno-error=cpp)
         endif()
     endif()
+endif()
+
+if(CONFIG_MUSE_SPECTRUM)
+    target_linker_script(${COMPONENT_LIB} INTERFACE "muse_spectrum.ld")
 endif()
 
 if(CONFIG_MUSE_MUSIC AND NOT CONFIG_MUSE_BENCH_IMAGE)

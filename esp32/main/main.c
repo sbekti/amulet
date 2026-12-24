@@ -32,6 +32,10 @@
 #include "esp_heap_caps_init.h"
 #include "esp_psram.h"
 #endif
+#if CONFIG_MUSE_SPECTRUM
+#include "heap_memory_layout.h"
+#include "muse_spectrum.h"
+#endif
 #include "diagnostic_log.h"
 #if CONFIG_HOMEHUB_ERROR_REPORT
 #include "error_report.h"
@@ -68,6 +72,12 @@ static void sticky_power_hold(void) {
 #endif
 
 #if CONFIG_HOMEHUB_DMA_RESERVE_KB > 0
+#if CONFIG_MUSE_SPECTRUM
+// The radio's samples can land only here, so the whole reserve below is made of it, but in a start that listens to them.
+SOC_RESERVE_MEMORY_REGION(MUSE_SPECTRUM_RAM, MUSE_SPECTRUM_RAM + MUSE_SPECTRUM_RAM_BYTES, spectrum);
+_Static_assert(CONFIG_HOMEHUB_DMA_RESERVE_KB * 1024 == MUSE_SPECTRUM_RAM_BYTES, "the reserve is the radio's bank");
+#endif
+
 // Internal RAM kept for DMA-capable and internal-only requests: its own heap,
 // whose caps leave out MALLOC_CAP_DEFAULT so malloc() never takes from it. A
 // constructor runs before main_task, while ESP-IDF still counts a new heap in
@@ -84,6 +94,11 @@ __attribute__((constructor)) static void reserve_dma_pool(void) {
     static const uint32_t caps[] = {
         0, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL, MALLOC_CAP_8BIT | MALLOC_CAP_32BIT | RETENTION,
     };
+#if CONFIG_MUSE_SPECTRUM
+    if (!muse_spectrum_mode()) {
+        ESP_ERROR_CHECK(heap_caps_add_region_with_caps(caps, MUSE_SPECTRUM_RAM, MUSE_SPECTRUM_RAM + MUSE_SPECTRUM_RAM_BYTES));
+    }
+#else
     // Carve from the regular heaps only: with DEFAULT in the mask, a chunk
     // can't come out of the reserve registered on an earlier pass.
     const uint32_t src = MALLOC_CAP_DEFAULT | MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL | RETENTION;
@@ -104,6 +119,7 @@ __attribute__((constructor)) static void reserve_dma_pool(void) {
         }
         left -= n;
     }
+#endif
 }
 #endif
 
@@ -150,6 +166,11 @@ void app_main(void) {
                               "(device.health), setup BLE, the console and the button stay up");
 #endif
     }
+#if CONFIG_MUSE_SPECTRUM
+    if (muse_spectrum_mode() && !planned) {
+        muse_restart(MUSE_RESTART_OTHER);   // the restart into it crashed: back online instead
+    }
+#endif
 #if CONFIG_MUSE_ENABLED
     /* USB turned a low-cell gadget on: charge dark (no display, radio
      * or advert) until the cell is healthy, before Link or BLE start. The

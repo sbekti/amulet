@@ -144,6 +144,7 @@
 #include "muse_glue.h"
 #include "muse_history.h"
 #include "muse_input.h"
+#include "muse_spectrum.h"
 #include "muse_wakeword_glue.h"
 #include "muse_settings.h"
 #include "muse_passcode.h"
@@ -7151,6 +7152,13 @@ void app_run(void) {
 #if CONFIG_MUSE_BOOTGUARD && CONFIG_MUSE_GADGET_BLE_AUDIO && !CONFIG_MUSE_GADGET_BLE_STANDALONE
     if (muse_bootguard_mode() == MUSE_BOOT_SAFE) {
         run_safe_bluetooth_only();   // before Wi-Fi: SAFE is Bluetooth only
+    }
+#endif
+#if CONFIG_MUSE_SPECTRUM
+    if (muse_spectrum_mode()) {   // before Wi-Fi: the radio is the analyzer's
+        muse_bootguard_arm();
+        muse_glue_run_spectrum();
+        return;
     }
 #endif
 

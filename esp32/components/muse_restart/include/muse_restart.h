@@ -66,6 +66,7 @@ typedef enum {
     MUSE_RESTART_SAFE_ON,    /* into SAFE mode by the user's key hold after boot (muse_bootguard.h) */
     MUSE_RESTART_LINK_STALL, /* the BLE host's ATT path was dead: links whose own GATT request went unanswered
                               * (mg_link_answer.h). The one marked failure restart (muse_restart() below) */
+    MUSE_RESTART_SPECTRUM,   /* into the Spectrum app's mode (muse_spectrum.h) */
     MUSE_RESTART_WHY_COUNT,
 } muse_restart_why_t;
 
@@ -179,7 +180,7 @@ void muse_restart_set_drain(void (*fn)(void));
 
 /* The same from a task pinned to that core (-1: either), delay_ms later (a
  * caller that must return first, such as an RPC handler that answers). False
- * if it can't start, or for a delay over 6 days or a reason not listed above. */
+ * if it can't start, or for a delay over 3 days or a reason not listed above. */
 bool muse_restart_later(muse_restart_why_t why, int core, uint32_t delay_ms);
 
 /* muse_restart() from any other stack: a timer callback (the esp_timer task),
@@ -223,6 +224,9 @@ int muse_restart_boot_reason(void);
 
 /* What the last boot left: true if this boot began with an intentional restart. */
 bool muse_restart_boot_intentional(muse_restart_why_t *why, uint32_t *core);
+
+/* The last boot asked for this one, for `why`. A constructor may call it. */
+bool muse_restart_boot_was(muse_restart_why_t why);
 
 /* One line about how this boot began, for the boot log and status. */
 void muse_restart_boot_describe(char *buf, size_t cap);

@@ -16,6 +16,7 @@
 #include "muse_app_view.h"
 #include "muse_charm_update.h"
 #include "muse_apps_online.h"
+#include "muse_apps.h"
 #include "muse_apps_priv.h"
 #include "muse_charm_ui.h"
 #include "muse_settings_ui.h"

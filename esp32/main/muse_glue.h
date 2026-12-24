@@ -36,4 +36,6 @@ void muse_glue_led_state(led_state_t state);
 
 #if CONFIG_MUSE_CHARM_OTA
 bool muse_glue_charm_ready(void);
+/* In Spectrum's mode (muse_spectrum.h): waits until its app closes, and restarts the charm. */
+void muse_glue_run_spectrum(void);
 #endif

@@ -48,6 +48,9 @@ typedef void (*muse_apps_result_fn)(uint64_t session_generation, const char *req
  * Link has registered its operations (muse_link_register). */
 void muse_apps_start(muse_apps_result_fn send_result);
 
+/* The installed app running now, or "". Any task. */
+void muse_apps_running_id(char *out, size_t cap);
+
 /* link.register: adds app.install, app.list, app.remove, app.run, app.stop,
  * app.status, app.logs, app.api, files.put, files.list and files.remove to
  * its commands object. */

@@ -58,6 +58,7 @@
 
 #include "muse_audio.h"
 #include "muse_battery.h"
+#include "muse_spectrum.h"
 #include "muse_ble.h"
 #include "muse_board.h"
 #include "muse_charged.h"
@@ -1436,6 +1437,7 @@ static unsigned charm_buttons(unsigned own, unsigned *typed)
     int64_t now = esp_timer_get_time();
     muse_charm_on_t on = charm_showing();
     ev = muse_charm_buttons(&s, on, ev, (uint32_t)(now / 1000), &does);
+    if (muse_spectrum_mode()) s.talk_waits = false;   /* a hold has no Muse to talk to */
     if (does) muse_state_poke();
     if (does & MUSE_CHARM_DO_WAKE) set_asleep(false, "button");
     if (does & MUSE_CHARM_DO_SLEEP) set_asleep(true, "PWR");

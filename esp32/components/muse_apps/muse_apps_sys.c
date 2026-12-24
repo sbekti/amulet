@@ -24,6 +24,7 @@
 #include "esp_random.h"
 #include "esp_timer.h"
 #include "muse_app_view.h"
+#include "muse_apps.h"
 #include "muse_apps_priv.h"
 #include "muse_board.h"
 #include "muse_clock.h"

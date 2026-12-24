@@ -70,6 +70,11 @@
 #include "wifi_mgr.h"
 
 #include "muse_ble.h"
+#include "muse_spectrum.h"
+#if CONFIG_MUSE_SPECTRUM
+#include "charm.h"
+#include "muse_app_view.h"
+#endif
 #include "muse_battery.h"
 #include "muse_board.h"
 #include "muse_history.h"
@@ -127,6 +132,9 @@ static const char *TAG = "link.muse";
 #define AWAY_MAX_US (10LL * 60 * 1000 * 1000)
 #define AWAY_FRESH_US (10LL * 1000 * 1000)   // a look this recent that found none stands
 #define SCAN_MAX 16
+
+#define SPECTRUM_LOOK_MS 100
+#define SPECTRUM_OPENS_MS 15000   // else it was removed, or can't open
 
 _Static_assert(MUSE_WIFI_SAVED_MAX >= WIFI_KNOWN_MAX, "room for every saved network");
 
@@ -962,6 +970,13 @@ static void boot_task(void *arg) {
     // in muse_app_run(), so builds without apps keep muse_app.c as it was.
     board_capabilities_init();
 #endif
+#if CONFIG_MUSE_SPECTRUM
+    if (muse_spectrum_mode()) {
+        muse_spectrum_listen();
+        muse_app_view_home(MUSE_SPECTRUM_APP);
+        MUSE_TASK_END();
+    }
+#endif
 #if CONFIG_MUSE_CHARM_OTA
     muse_wireless_init();   // after audio has allocated its DMA buffers
 #endif
@@ -1088,6 +1103,12 @@ void muse_glue_start(void) {
             ESP_LOGE(TAG, "SAFE mode: no Wi-Fi rejoin");
         }
 #endif
+        return;
+    }
+    if (muse_spectrum_mode()) {   // no radio but the analyzer's: no phone setup service, and no keeper
+        if (muse_task_slot_run(&s_boot_slot, boot_task, "muse_boot", 8192, NULL, 5, NULL, MUSE_UI_CORE) != pdPASS) {
+            ESP_LOGE(TAG, "failed to start Spectrum");
+        }
         return;
     }
     ble_companion_t companion = {
@@ -1299,6 +1320,31 @@ const char *muse_voice_call_device_id(void) {
 const char *muse_chat_node_id(void) {
     return identity_node_id();
 }
+
+#if CONFIG_MUSE_SPECTRUM
+bool muse_spectrum_updating(void)
+{
+    return charm_busy() || ota_owner() != OTA_OWNER_NONE || charm_trial();
+}
+
+void muse_glue_run_spectrum(void)
+{
+    char app[32];
+    bool open = false;
+    for (int waited = 0; waited < SPECTRUM_OPENS_MS; waited += SPECTRUM_LOOK_MS) {
+        vTaskDelay(pdMS_TO_TICKS(SPECTRUM_LOOK_MS));
+        muse_apps_running_id(app, sizeof(app));
+        bool now = !strcmp(app, MUSE_SPECTRUM_APP);
+        if (open && !now) break;
+        if (now) {
+            if (!open) muse_spectrum_cover("Going back online...");   // under the app, for when it closes
+            open = true;
+            waited = 0;
+        }
+    }
+    muse_restart_soon(MUSE_RESTART_OTHER);
+}
+#endif
 
 #if CONFIG_MUSE_CHARM_OTA
 bool muse_glue_charm_ready(void)

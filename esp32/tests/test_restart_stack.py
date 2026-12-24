@@ -41,6 +41,7 @@ DIRECT = {
     ("main/charm.c", "charm_request_reset"): "charm_update or early recovery on main (8 KB)",
     ("main/charm.c", "charm_select_previous"): "charm_update or early recovery on main (8 KB)",
     ("main/charm.c", "resume_reset"): "main (8 KB) before startup",
+    ("main/main.c", "app_main"): "main (8 KB) before startup",
     ("main/recovery.c", "charm_recovery"): "main (8 KB) before startup",
 }
 # Where a plain esp_restart() may stay: restarts out of a failure, unmarked on purpose so a loop of them still

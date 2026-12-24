@@ -243,8 +243,6 @@ void muse_apps_open_failed(const muse_apps_origin_t *o, const char *code, const 
 /* Closes the running app if it's installed app id (NULL, for unpairing: any app).
  * Any task but the app task. */
 void muse_apps_stop_installed(const char *id);
-/* The installed app running now, or "". Any task. */
-void muse_apps_running_id(char *out, size_t cap);
 
 /* ---- The launcher (muse_apps_launcher.c), on the app task ---- */
 

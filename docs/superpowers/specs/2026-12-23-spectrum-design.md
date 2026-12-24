@@ -21,6 +21,7 @@ The ESP32-S3 has an undocumented debug path that copies the Wi-Fi receiver's raw
 | [esp32-sdr-trx](https://github.com/jochenhammes/esp32-sdr-trx), from [eSpDR](https://github.com/h0m3us3r/eSpDR) | 0BSD | The source for the capture and tuning |
 
 - One snapshot is 16,380 samples at 80 MS/s: 0.2 ms, tuned to 2442 MHz. It always lands at 0x3FCD0000 to 0x3FCE0000, 64 KB of internal RAM.
+- Frequencies come out mirrored: the tuner's less the signal's.
 - Levels are dB above the noise floor. The receiver isn't calibrated in dBm.
 - The transmitter stays off throughout.
 
@@ -41,7 +42,7 @@ The ESP32-S3 has an undocumented debug path that copies the Wi-Fi receiver's raw
 - `start` makes a planned restart with a reason of its own (`muse_restart.c`), whose marker is checked and used up as it is read. So a crash, a watchdog
   or a power loss always ends in a normal start.
 - Radio mode keeps the board, charger, low-battery shutdown, passcode, buttons, screens and app runtime. It leaves out Wi-Fi, Bluetooth, Muse, voice and
-  Tailscale. SAFE mode and charging while off come first. The app runtime starts through Muse today (`muse_glue.c`), so that part moves out.
+  Tailscale. SAFE mode and charging while off come first. With a passcode the charm starts locked, as after any restart.
 - It never starts during an update or an update's trial, and naps wait while it runs.
 - Closing the app, for any reason, restarts normally. The charm refuses to start the mode in a call, while a song plays, while a timer runs, or with a voice
   note waiting.
@@ -51,7 +52,7 @@ The ESP32-S3 has an undocumented debug path that copies the Wi-Fi receiver's raw
 
 The existing device interface, as for Music.
 
-- A `spectrum` device with one reading, `state` (off, running, failed, or what keeps it from starting), and one action, `start`.
+- A `spectrum` device with one reading, `state` (off, running, failed, or what keeps it from starting: a call, a timer, music, a voice note or an update), and one action, `start`.
 - `file_read("/spectrum/sweep")` returns 253 bytes: 240 levels from 2404.5 MHz in steps of 312.5 kHz, each the strongest since the last read in
   dB above noise, then how busy each of the 13 Wi-Fi channels was, in percent.
 - **Signal maths** (pure C, tested on the host): a Hann window and 256-point FFTs over the snapshot. The noise floor is a low percentile of the bins. A channel is
@@ -85,7 +86,7 @@ colourful thing. The rest uses the charm's colours. The charm counts as 240 dp w
 | A timer runs | Stop the timer first | Try Again |
 | A song plays | Stop the music first | Try Again |
 | A voice note waits | Connect your phone to send your voice note first | Try Again |
-| The radio fails | The radio didn't start | Try Again |
+| The radio fails | The radio isn't responding | Try Again |
 | Closing | Going back online... | none |
 
 **Waterfall:** two canvases take turns. Each new sweep is one row written to the upper one, and both move down a pixel. No pixels are copied.
