@@ -3641,19 +3641,25 @@ For app authoring and the guide to send Muse, see
   whatever paused LVGL (video's show task when a stream's picture starts, the
   screen-off path) until the task watchdog reset it. The build fixes it
   without touching the managed component: `cmake/esp_lvgl_adapter_fix.cmake`
-  (included after `project()`) compiles a copy of its `esp_lv_adapter.c` from
+  (included from `components/muse/CMakeLists.txt`) compiles a copy of its `esp_lv_adapter.c` from
   the build directory with the stale acknowledgement cleared before the mark,
   and a timed-out pause waking the worker. Each edit must match upstream's
-  text exactly once and the adapter must be 0.6.4, or the build stops: **on
-  an adapter version bump, re-check the pause handshake** and update or drop
-  the fix (`tests/test_lvgl_adapter_fix.py` runs the edit on upstream's pause,
+  text and the adapter must be 0.6.4, or the build stops: **on
+  an adapter version bump, re-check the pause handshake and the touch read**
+  and update or drop the fix (`tests/test_lvgl_adapter_fix.py` runs the edit on upstream's pause,
   `tests/vectors/esp_lvgl_adapter/pause_0.6.4.c`). On
   top of it nothing waits unbounded: every pause goes through
   `muse_lvgl_hold()` (video and every board's screen-off path; never call
   `esp_lv_adapter_pause()` directly), which waits `MUSE_LVGL_PAUSE_MS`
   (500 ms), retries once, then gives the pause up with LVGL left running and
   an error on `muse_ui` (the holder's own redraw repaints; the next hold tries
-  again).
+  again). The same file fixes `lvgl_touch_read()`
+  (`src/input/esp_lv_adapter_input_touch.c`): with an interrupt line it read
+  the panel only after an interrupt, so a lift whose interrupt was missed left
+  LVGL pressed until the next touch. While pressed it now reads at every LVGL
+  read, until a read fails; then it waits for the next interrupt
+  (`tests/test_lvgl_adapter_touch_fix.py`,
+  `tests/vectors/esp_lvgl_adapter/touch_read_0.6.4.c`).
 - LVGL 9.6.0's software image transform (`src/draw/sw/lv_draw_sw_transform.c`)
   overflows int32 in its row walks for a large image at a small scale and reads
   outside the image. The build compiles a copy of that file instead,
