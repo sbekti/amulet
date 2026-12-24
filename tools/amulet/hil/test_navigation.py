@@ -1,6 +1,10 @@
 """Quick Settings comes from the top edge of any screen, and going back returns to what a screen was opened from."""
 from fixtures import PAUSE, PLAY
 
+from charm import until
+
+START_S = 5   # a large app takes most of a second
+
 
 def page(board):
     return board.ask(">page?", r"@page (\S+)\r?\n").group(1)
@@ -8,6 +12,12 @@ def page(board):
 
 def app(board):
     return board.reply(">app.status", "app")["payload"].get("app")
+
+
+def started(board, name):
+    """Loaded too: a swipe before that is on the screen the app replaces."""
+    lines = board.reply(">app.logs", "app")["payload"]["lines"]
+    return app(board) == name and bool(lines) and " running: " in lines[-1]
 
 
 def test_quick_settings_over_an_app(board):
@@ -49,9 +59,10 @@ def test_the_apps_list_keeps_its_place(board):
     assert page(board) == "quick"
     board.swipe("back")
     assert page(board) == "face" and store.wait()["y"] == place
-    last = board.reply(">app.list", "app")["payload"]["apps"][-1]   # beside Activity, so on the same screen
+    # Near Activity, so on the same screen. Spectrum restarts the charm to open.
+    last = [a for a in board.reply(">app.list", "app")["payload"]["apps"] if a["id"] != "spectrum"][-1]
     board.ui(text=last["name"]).tap()
-    assert app(board) == last["id"]
+    until(lambda: started(board, last["id"]), START_S, "the app starting")
     board.swipe("back")
     assert app(board) is None and store.wait()["y"] == place
     board.swipe("home")
