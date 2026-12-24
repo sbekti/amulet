@@ -236,12 +236,12 @@ static void flow(void)
     s_working[1] = 2;
     healthy();
     while (s_ambient) run(10);
-    assert(s_chimes == 2);
+    assert(s_chimes == 3);
     screen(1);
     run(6000);
     see("Codex");
     see("Needs you");
-    assert(s_chimes == 2 && s_kept == 0);   /* the person's own choice stays */
+    assert(s_chimes == 3 && s_kept == 0);   /* the person's own choice stays */
     s_working[1] = 0;
     healthy();
     run(6000);

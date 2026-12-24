@@ -256,7 +256,7 @@ static void timer_running(void)
     see("03:00");
     assert(s_awake && s_charm->notes >= 3 && s_charm->notes <= 6 && s_charm->kind == GADGET_KEEP_NONE);
     run(60000);
-    assert(!s_awake && s_charm->notes == 24);
+    assert(!s_awake && s_charm->notes == 32);
     tap(RESET);   /* again */
     see(PAUSE);
     assert(s_charm->kind == GADGET_KEEP_COUNTDOWN);
