@@ -31,6 +31,11 @@ void muse_clip_init(void);
 bool muse_clip_play(const void *opus, size_t len, int32_t id, muse_clip_done_t done);
 void muse_clip_stop(void);
 
+/* A native app's own sound, ahead of clips: `read` is called on the voice task, as muse_clip_read() is, until another
+ * or NULL takes its place. No call to the old one still runs when this returns. */
+typedef void (*muse_clip_source_t)(int16_t *pcm, size_t frames);
+void muse_clip_set_source(muse_clip_source_t read);
+
 /* The speaker and its codec are needed, even with the screen asleep. Any task. */
 bool muse_clip_playing(void);
 

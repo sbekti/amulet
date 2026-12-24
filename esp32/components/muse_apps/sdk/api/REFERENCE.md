@@ -1,4 +1,4 @@
-# Muse gadget apps API 1.11 (draft)
+# Muse gadget apps API 1.12 (draft)
 
 <!-- Generated from api.json by gen_api.py. Don't edit: change api.json. -->
 

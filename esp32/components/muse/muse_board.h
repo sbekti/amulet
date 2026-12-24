@@ -177,6 +177,9 @@ typedef struct {
      * FreeInk drives the panel, so these boards leave display_start and the
      * display hooks above NULL. */
     bool (*touch_read)(int16_t *x, int16_t *y);
+    /* Where the fingers are now, up to two, in screen coordinates, and how many: for an app that draws past LVGL, while
+     * LVGL is paused. NULL: no native apps (components/muse_apps/muse_native.h). */
+    int (*touch_points)(int16_t at[2][2]);
     /*
      * Video (CONFIG_MUSE_VIDEO) and the charm UI's slides: draws a rectangle (end exclusive) straight
      * to the panel, bypassing LVGL, in pieces of `rows` rows that

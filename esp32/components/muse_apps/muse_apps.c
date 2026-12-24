@@ -43,6 +43,7 @@
 #include "muse_apps_flash.h"
 #include "muse_apps_online.h"
 #include "muse_apps_priv.h"
+#include "muse_native.h"
 #include "muse_apps_wamr_mem.h"
 #include "muse_board.h"
 #include "muse_clip.h"
@@ -1164,11 +1165,11 @@ static bool callback_is(wasm_function_inst_t fn, uint32_t n)
     return true;
 }
 
-/* The gadget.manifest custom section, or NULL. */
-static const uint8_t *find_manifest(const uint8_t *p, size_t len, size_t *out_len)
+#define MANIFEST "gadget.manifest"
+
+const uint8_t *muse_apps_find_section(const uint8_t *p, size_t len, const char *want, size_t *out_len)
 {
-    static const char want[] = "gadget.manifest";
-    size_t at = 8;
+    size_t at = 8, want_len = strlen(want);
     if (len < 8 || memcmp(p, "\0asm", 4)) {
         return NULL;
     }
@@ -1182,7 +1183,7 @@ static const uint8_t *find_manifest(const uint8_t *p, size_t len, size_t *out_le
         if (id == 0) {
             uint32_t n;
             size_t k = at;
-            if (leb(p, end, &k, &n) && n == sizeof(want) - 1 && n <= end - k && !memcmp(p + k, want, n)) {
+            if (leb(p, end, &k, &n) && n == want_len && n <= end - k && !memcmp(p + k, want, n)) {
                 *out_len = end - (k + n);
                 return p + k + n;
             }
@@ -1251,7 +1252,7 @@ bool muse_apps_manifest_info(const uint8_t *bytes, size_t len, char *name, size_
                              size_t title_cap, char *icon, size_t icon_cap, char *color, size_t color_cap)
 {
     size_t mlen = 0;
-    const uint8_t *m = bytes ? find_manifest(bytes, len, &mlen) : NULL;
+    const uint8_t *m = bytes ? muse_apps_find_section(bytes, len, MANIFEST, &mlen) : NULL;
     while (m && mlen && m[mlen - 1] == '\0') {
         mlen--;
     }
@@ -1273,7 +1274,7 @@ static bool check_manifest(const uint8_t *bytes, size_t len, char *err, size_t e
     s_app.has_manifest = false;
     s_app.n_uses = s_app.n_requires = 0;
     size_t mlen = 0;
-    const uint8_t *m = find_manifest(bytes, len, &mlen);
+    const uint8_t *m = muse_apps_find_section(bytes, len, MANIFEST, &mlen);
     if (!m) {
         return true;   /* runs, with no permissions and no devices */
     }
@@ -1360,6 +1361,71 @@ static void run_failed(const req_t *r, bool covered, const char *code, const cha
     }
 }
 
+/* What has the screen and keeps an app from it, or NULL. */
+static const char *screen_taken(void)
+{
+    if (muse_voice_in_call()) {   /* its buttons hang up: an app mustn't take them */
+        return "a call is on";
+    }
+#if CONFIG_MUSE_VIDEO
+    if (muse_video_is_open()) {
+        return "the video view is open";
+    }
+#endif
+    return NULL;
+}
+
+/* The app has the view. */
+static void begin(const req_t *r)
+{
+    s_app.running = true;
+    if (r->kind == REQ_RUN_BYTES) {
+        snprintf(s_app.id, sizeof(s_app.id), "%s", r->id);
+    }
+    set_running_id(s_app.id);
+    s_app.from_launcher = r->o.from == MUSE_APPS_FROM_LAUNCHER;
+    s_app.started_us = esp_timer_get_time();
+    s_app.frames = s_app.events = 0;
+    muse_app_view_set_app(true, false, false);
+}
+
+#if CONFIG_MUSE_NATIVE_APPS
+static void on_native_input(int type, int a, int b)
+{
+    if (type == MUSE_APP_EV_BUTTON) {
+        muse_native_button(a, b != MUSE_APP_BTN_UP);
+    }
+}
+
+/* Asked to close, or for another app. */
+static bool request_waits(void)
+{
+    return uxQueueMessagesWaiting(s_reqs) || atomic_load(&s_view_stop);
+}
+
+/* A native app holds this task while it runs. */
+static void run_native(req_t *r, bool covered, uint8_t *bytes, size_t len)
+{
+    const muse_app_view_cbs_t cbs = {.input = on_native_input, .exit = on_view_exit};
+    const char *taken = screen_taken();
+    if (taken || !muse_app_view_open(&cbs)) {
+        free(bytes);
+        run_failed(r, covered, taken ? "busy" : "no_display", taken ? taken : "the screen isn't available");
+        return;
+    }
+    begin(r);
+    cJSON *payload, *result = ok_result(&payload);
+    cJSON_AddStringToObject(payload, "app", s_app.name);
+    muse_apps_reply(&r->o, result);
+    const char *error = muse_native_run(bytes, len, muse_apps_title(), request_waits);
+    bool back = error || (s_app.from_launcher && !request_waits() && !muse_state_asleep());   /* the list lights the screen */
+    stop(error ? STOP_TRAP : GADGET_STOP_EXIT, error, back);
+    if (back) {
+        show_launcher(error, true);
+    }
+}
+#endif
+
 static void run(req_t *r)
 {
     bool covered = s_app.running || s_launcher;   /* the view has the screen already */
@@ -1419,6 +1485,13 @@ static void run(req_t *r)
         run_failed(r, covered, "refused", err);
         return;
     }
+#if CONFIG_MUSE_NATIVE_APPS
+    size_t native_len;
+    if (muse_native_find(bytes, len, &native_len)) {
+        run_native(r, covered, bytes, len);
+        return;
+    }
+#endif
 
     memset(s_app.timers, 0, sizeof(s_app.timers));
     taskENTER_CRITICAL(&s_mux);
@@ -1484,18 +1557,12 @@ static void run(req_t *r)
                    "on_event(int32_t, int32_t, int32_t), on_stop(int32_t)");
         return;
     }
-    if (muse_voice_in_call()) {   /* its buttons hang up: an app mustn't take them */
+    const char *taken = screen_taken();
+    if (taken) {
         unload();
-        run_failed(r, covered, "busy", "a call is on");
+        run_failed(r, covered, "busy", taken);
         return;
     }
-#if CONFIG_MUSE_VIDEO
-    if (muse_video_is_open()) {   /* the video view has the screen */
-        unload();
-        run_failed(r, covered, "busy", "the video view is open");
-        return;
-    }
-#endif
     const muse_app_view_cbs_t cbs = {.input = on_view_input, .exit = on_view_exit};
     xQueueReset(s_inputs);
     muse_apps_ui_lock();   /* to on_start's end: the first frame is the app's own, not an empty screen */
@@ -1505,19 +1572,11 @@ static void run(req_t *r)
         run_failed(r, covered, "no_display", "the screen isn't available");
         return;
     }
-    s_app.running = true;
-    if (r->kind == REQ_RUN_BYTES) {
-        snprintf(s_app.id, sizeof(s_app.id), "%s", r->id);
-    }
-    set_running_id(s_app.id);
-    s_app.from_launcher = r->o.from == MUSE_APPS_FROM_LAUNCHER;
-    s_app.started_us = esp_timer_get_time();
-    s_app.frames = s_app.events = 0;
+    begin(r);
     s_app.frame_rate = s_app.on_frame ? 30 : 0;
     s_app.next_frame_us = s_app.started_us;
     s_app.mode = s_app.screen = s_app.online = -1;   /* told on its first turn */
     s_app.keep_awake = s_app.ambient = s_app.exit_asked = false;
-    muse_app_view_set_app(true, false, false);
 #if CONFIG_MUSE_AMBIENT
     if (muse_state_dim() != MUSE_DIM_NONE) {
         muse_state_set_asleep(false);   /* an app starting is something to see */
@@ -1921,6 +1980,9 @@ static void open_from_view(const char *app)
 
 void muse_apps_start(muse_apps_result_fn send_result)
 {
+#if CONFIG_MUSE_NATIVE_APPS
+    muse_native_start();
+#endif
     s_send_result = send_result;
     /* In PSRAM: internal RAM is what Wi-Fi, Noise and the panel's DMA run short
      * of. No interrupt handler uses these queues, so they needn't be internal. */

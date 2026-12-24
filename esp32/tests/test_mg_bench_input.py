@@ -154,6 +154,7 @@ class LvglPostTest(unittest.TestCase):
 #include <string.h>
 #define MUSE_BTN_AUX_PRESS 4u
 #define MUSE_BTN_POWER_PRESS 16u
+#define MUSE_BTN_POWER_LONG 32u
 #define MUSE_BTN_SPEAKER_PRESS 64u
 #define ESP_LOGW(tag, ...) ((void)(tag))
 #define ESP_LOGI(tag, ...) ((void)(tag))

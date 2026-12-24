@@ -38,6 +38,8 @@ static const char *TAG = "muse_apps_online";
 #define TIMEOUT_MS 10000      /* each socket operation */
 #define DEADLINE_MS 30000     /* the whole download, checked between redirects and reads */
 #define CHUNK_BYTES 1024
+#define SECTOR_BYTES 4096
+#define SECTORS_DEADLINE_MS (10 * 60 * 1000)   /* megabytes, written to flash as they come */
 #define TX_BUFFER_BYTES 2048  /* GitHub redirects to a signed URL of about 1 KB */
 #define MAX_REDIRECTS 5
 /* DMA-capable RAM free before a download may start: the 16 KB Noise needs to
@@ -181,10 +183,11 @@ static bool read_body(esp_http_client_handle_t client, uint8_t *out, size_t len,
     return true;
 }
 
-/* What url has, NUL-ended past its *len bytes: exactly exact bytes, or with 0, up to max. */
-static const char *fetch(const char *url, size_t exact, size_t max, uint8_t **out, size_t *len)
+/* An answer with a body: *size is its length. *client, if there is one, is the caller's to clean up, also after an error. */
+static const char *open_file(const char *url, int64_t deadline_us, esp_http_client_handle_t *client, int64_t *size)
 {
-    *out = NULL;
+    *client = NULL;
+    *size = 0;
     if (!muse_wifi_connected()) {
         return "offline";
     }
@@ -199,14 +202,28 @@ static const char *fetch(const char *url, size_t exact, size_t max, uint8_t **ou
         .buffer_size_tx = TX_BUFFER_BYTES,
         .disable_auto_redirect = true,
     };
-    int64_t deadline_us = esp_timer_get_time() + DEADLINE_MS * 1000LL;
-    esp_http_client_handle_t client = esp_http_client_init(&config);
-    int status = client ? open_url(client, deadline_us) : -1;
-    int64_t size = status == 200 ? esp_http_client_get_content_length(client) : 0;
-    const char *code = status < 0 ? "no_answer" : status == 404 ? "not_found" : "unavailable";
-    if (exact && status == 200 && size != (int64_t)exact) {
+    *client = esp_http_client_init(&config);
+    int status = *client ? open_url(*client, deadline_us) : -1;
+    if (status == 200) {
+        *size = esp_http_client_get_content_length(*client);
+        return NULL;
+    }
+    ESP_LOGW(TAG, "couldn't download %s: HTTP %d", url, status);
+    return status < 0 ? "no_answer" : status == 404 ? "not_found" : "unavailable";
+}
+
+/* What url has, NUL-ended past its *len bytes: exactly exact bytes, or with 0, up to max. */
+static const char *fetch(const char *url, size_t exact, size_t max, uint8_t **out, size_t *len)
+{
+    *out = NULL;
+    int64_t deadline_us = esp_timer_get_time() + DEADLINE_MS * 1000LL, size;
+    esp_http_client_handle_t client;
+    const char *code = open_file(url, deadline_us, &client, &size);
+    if (!code && exact && size != (int64_t)exact) {
         code = "hash_mismatch";
-    } else if (size > 0 && size <= (int64_t)(exact ? exact : max)) {
+    } else if (!code && (size <= 0 || size > (int64_t)max)) {
+        code = "unavailable";
+    } else if (!code) {
         *len = (size_t)size;
         *out = heap_caps_malloc(*len + 1, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
         code = !*out ? "no_memory" : read_body(client, *out, *len, deadline_us) ? NULL : "interrupted";
@@ -218,21 +235,51 @@ static const char *fetch(const char *url, size_t exact, size_t max, uint8_t **ou
         esp_http_client_cleanup(client);
     }
     if (code) {
-        ESP_LOGW(TAG, "couldn't download %s: HTTP %d, %s", url, status, code);
+        ESP_LOGW(TAG, "couldn't download %s: %s", url, code);
         free(*out);
         *out = NULL;
     }
     return code;
 }
 
+#define URL_BYTES (CHARM_SERVER_CAP + MUSE_APPS_SHA_HEX + 8)
+
 /* A file of the release. */
-static const char *fetch_asset(const char *file, size_t exact, uint8_t **out, size_t *len)
+static void asset_url(const char *file, char url[URL_BYTES])
 {
-    char url[CHARM_SERVER_CAP + MUSE_APPS_SHA_HEX + 8];
     const char *server = charm_server_enabled() ? charm_server() : SERVER;
     size_t n = strlen(server);
-    snprintf(url, sizeof(url), "%s%s%s", server, n && server[n - 1] == '/' ? "" : "/", file);
-    return fetch(url, exact, LIST_MAX_BYTES, out, len);
+    snprintf(url, URL_BYTES, "%s%s%s", server, n && server[n - 1] == '/' ? "" : "/", file);
+}
+
+static const char *fetch_asset(const char *file, size_t exact, uint8_t **out, size_t *len)
+{
+    char url[URL_BYTES];
+    asset_url(file, url);
+    return fetch(url, exact, exact ? exact : LIST_MAX_BYTES, out, len);
+}
+
+const char *muse_apps_online_fetch_sectors(const char *file, size_t bytes, bool (*take)(void *ctx, size_t at, const uint8_t *sector),
+                                           void *ctx)
+{
+    char url[URL_BYTES];
+    asset_url(file, url);
+    int64_t deadline_us = esp_timer_get_time() + SECTORS_DEADLINE_MS * 1000LL, size;
+    esp_http_client_handle_t client;
+    const char *code = open_file(url, deadline_us, &client, &size);
+    uint8_t *sector = heap_caps_malloc(SECTOR_BYTES, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!code && size != (int64_t)bytes) code = "hash_mismatch";
+    if (!code && !sector) code = "no_memory";
+    for (size_t at = 0; !code && at < bytes; at += SECTOR_BYTES) {
+        size_t n = bytes - at < SECTOR_BYTES ? bytes - at : SECTOR_BYTES;
+        memset(sector, 0xFF, SECTOR_BYTES);
+        if (!read_body(client, sector, n, deadline_us) || !take(ctx, at, sector)) code = "interrupted";
+    }
+    free(sector);
+    if (client) {
+        esp_http_client_cleanup(client);
+    }
+    return code;
 }
 
 const char *muse_apps_online_load(void)

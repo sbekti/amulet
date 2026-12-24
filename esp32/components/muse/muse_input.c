@@ -1442,6 +1442,12 @@ static unsigned charm_buttons(unsigned own, unsigned *typed)
     ev = muse_charm_buttons(&s, on, ev, (uint32_t)(now / 1000), &does);
     if (muse_spectrum_mode()) s.talk_waits = false;   /* a hold has no Muse to talk to */
     if (does) muse_state_poke();
+    if (muse_app_view_buttons_taken()) {
+        s.talk_waits = false;
+        if (does & MUSE_CHARM_DO_HOME) muse_app_view_middle();
+        if (does & MUSE_CHARM_DO_POWER_HOLD) (void)muse_app_view_power();   /* here: LVGL's task, which goes home, is paused */
+        does &= ~(MUSE_CHARM_DO_HOME | MUSE_CHARM_DO_POWER_HOLD);
+    }
     if (does & MUSE_CHARM_DO_WAKE) set_asleep(false, "button");
     if (does & MUSE_CHARM_DO_SLEEP) set_asleep(true, "PWR");
     if (does & MUSE_CHARM_DO_POWER_HOLD) muse_ui_power_menu_hold(true);
@@ -1737,6 +1743,7 @@ static void bench_key(const char *k)
 #endif
     unsigned bit = !strcmp(k, "speaker") && muse_board->speaker_button ? MUSE_BTN_SPEAKER_PRESS
                  : !strcmp(k, "power") && power                      ? MUSE_BTN_POWER_PRESS
+                 : !strcmp(k, "power,hold") && power                 ? MUSE_BTN_POWER_PRESS | MUSE_BTN_POWER_LONG
                  : !strcmp(k, "aux") && muse_board->aux_button       ? MUSE_BTN_AUX_PRESS
                                                                      : 0;
     if (!bit) {

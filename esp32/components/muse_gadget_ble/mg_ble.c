@@ -5994,6 +5994,19 @@ bool mg_ble_queue_forget(const char *why)
 #endif
 }
 
+bool mg_ble_queue_lend(void)
+{
+#if CONFIG_MUSE_GADGET_BLE_QUEUE
+    mg_lock();
+    bool ok = !s_queue.count && !s_queue.wipe_to;
+    if (ok) s_queue.dirty = true;   /* as a start finds it, with what isn't a clip in it */
+    mg_unlock();
+    return ok;
+#else
+    return true;
+#endif
+}
+
 /* ---- init ---------------------------------------------------------------- */
 
 #if CONFIG_MUSE_GADGET_BLE_QUEUE

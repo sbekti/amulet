@@ -61,6 +61,8 @@ static int listen(int ms)
     return loud;
 }
 
+static void ones(int16_t *pcm, size_t frames) { for (size_t i = 0; i < frames; i++) pcm[i] = 1000; }
+
 int main(int argc, char **argv)
 {
     CHECK(argc == 3);
@@ -133,6 +135,18 @@ int main(int argc, char **argv)
     s_no_task = true;           /* and what plays goes on */
     CHECK(!muse_clip_play(clip, len, 14, done) && !s_results[14] && listen(3000) > 900);
     CHECK(s_results[15] == 10 + MUSE_CLIP_ENDED);
+    gone();
+
+    /* A native app's own sound, ahead of a clip. */
+    s_no_task = false;
+    CHECK(muse_clip_play(clip, len, 4, done));
+    muse_clip_set_source(ones);
+    int16_t pcm[320];
+    CHECK(muse_clip_playing() && muse_clip_read(pcm, 320) && pcm[0] == 1000 && pcm[319] == 1000);
+    muse_clip_stop();
+    CHECK(muse_clip_playing() && listen(100) == 100);
+    muse_clip_set_source(NULL);
+    CHECK(!muse_clip_playing() && !listen(100));
     gone();
     puts("ok");
     return 0;

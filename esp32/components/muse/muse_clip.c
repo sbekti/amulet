@@ -39,6 +39,7 @@ static StaticSemaphore_t s_lock_memory;
 static SemaphoreHandle_t s_lock;
 static clip_t *_Atomic s_clip;  /* the one that plays; written under s_lock */
 static int64_t s_asked_us;      /* under s_lock: when the voice task last wanted sound */
+static muse_clip_source_t _Atomic s_source;   /* written under s_lock */
 
 static void lock(void) { xSemaphoreTake(s_lock, portMAX_DELAY); }
 static void unlock(void) { xSemaphoreGive(s_lock); }
@@ -132,10 +133,24 @@ void muse_clip_stop(void)
     if (s_clip) replace(ANY, NULL, MUSE_CLIP_CUT);
 }
 
-bool muse_clip_playing(void) { return s_clip; }
+void muse_clip_set_source(muse_clip_source_t read)
+{
+    lock();
+    s_source = read;
+    unlock();
+}
+
+bool muse_clip_playing(void) { return s_clip || s_source; }
 
 bool muse_clip_read(int16_t *pcm, size_t frames)
 {
+    if (s_source) {
+        lock();
+        muse_clip_source_t read = s_source;
+        if (read) read(pcm, frames);
+        unlock();
+        if (read) return true;
+    }
     if (!s_clip) return false;
     int64_t now = esp_timer_get_time();
     lock();

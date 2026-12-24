@@ -50,6 +50,7 @@
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "mbedtls/md.h"
+#include "mg_ble.h"
 #include "muse_app_view.h"
 #include "muse_keep.h"
 #include "muse_apps_flash.h"
@@ -57,6 +58,7 @@
 #include "muse_apps_online.h"
 #include "muse_apps.h"
 #include "muse_apps_priv.h"
+#include "muse_native.h"
 #if CONFIG_MUSE_AVATAR_SYNC || CONFIG_MUSE_PIXEL_AVATAR
 #include "muse_avatar.h"
 #endif
@@ -341,8 +343,36 @@ static void install(const st_req_t *r) {
     muse_apps_reply(&r->o, result);
 }
 
+#if CONFIG_MUSE_NATIVE_APPS
+#define NATIVE_ENDS_MS 15000   // it saves first, or waits for a download
+
+// A native app's data and saves (muse_native.h) go before it, once it no longer reads them: a removal cut short leaves an
+// app that gets its data again. False: it still runs.
+static bool remove_native_data(const char *id) {
+    uint8_t *app = NULL;
+    size_t len = 0, module_len;
+    char text[160];
+    if (muse_apps_catalog_read(id, &app, &len, text, sizeof(text))) return true;
+    bool native = muse_native_find(app, len, &module_len);
+    free(app);
+    if (!native) return true;
+    for (int ms = 0; muse_apps_running_id(text, sizeof(text)), !strcmp(text, id); ms += 50) {
+        if (ms >= NATIVE_ENDS_MS) return false;
+        vTaskDelay(pdMS_TO_TICKS(50));
+    }
+    if (mg_ble_queue_lend()) mg_ble_queue_forget("its app is removed");   // else it holds voice notes, no data
+    return true;
+}
+#endif
+
 static void remove_app(const st_req_t *r) {
     muse_apps_stop_installed(r->id);
+#if CONFIG_MUSE_NATIVE_APPS
+    if (!remove_native_data(r->id)) {
+        muse_apps_reply(&r->o, muse_apps_error("busy", "the app is still running"));
+        return;
+    }
+#endif
     char err[160] = "";
     bool removed = false;
     const char *code = muse_apps_catalog_remove(r->id, &removed, err, sizeof(err));

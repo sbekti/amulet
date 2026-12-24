@@ -50,6 +50,9 @@ void muse_apps_online_close(void);
 const char *muse_apps_online_load(void);
 /* The module, of exactly bytes; the caller frees *out. */
 const char *muse_apps_online_fetch_app(const char *sha256, size_t bytes, uint8_t **out);
+/* A file of exactly bytes, 4 KB at a time (the last filled up with 0xFF), until take returns false. */
+const char *muse_apps_online_fetch_sectors(const char *file, size_t bytes, bool (*take)(void *ctx, size_t at, const uint8_t *sector),
+                                           void *ctx);
 /* file_read("/usage"), for the operation: GADGET_ERR_NOT_FOUND without a server, GADGET_ERR_OFFLINE without Wi-Fi. */
 void muse_apps_online_usage(int32_t op);
 /* The request is done: its error code, or NULL. */

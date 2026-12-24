@@ -352,6 +352,10 @@ void mg_ble_owner_forget(void);
  * off until the next boot). */
 bool mg_ble_queue_forget(const char *why);
 
+/* Lends the offline clips' partition to an app: no clip is taken until mg_ble_queue_forget, which wipes it. True also
+ * if it was lent already; false if clips wait in it, or a wipe still runs. */
+bool mg_ble_queue_lend(void);
+
 /* An mg client is connected (not necessarily ready for audio). */
 bool mg_ble_connected(void);
 /* ...and ready for audio, with push-to-talk on: a press goes to it (mg_ble_link() is MG_LINK_READY). */

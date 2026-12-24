@@ -69,6 +69,17 @@ menu "Muse apps"
             An App Store in the apps list: browse, install and update the
             apps in the repository's "app-store" release, over Wi-Fi.
 
+    config MUSE_NATIVE_APPS
+        bool "Native apps"
+        depends on MUSE_APPS_ONLINE && MUSE_CLIP && SPIRAM_XIP_FROM_PSRAM && MUSE_AUTO_ROTATE
+        depends on SECURE_SIGNED_APPS_NO_SECURE_BOOT && MUSE_BOARD_WAVESHARE_S3_216
+        default n
+        help
+            Also runs apps of machine code, for what is too slow in
+            WebAssembly, such as Doom (muse_native.h). They have no sandbox:
+            only those with this firmware's signature run. Their data takes
+            the offline clips' partition while they are installed.
+
     config MUSE_AMBIENT
         bool "Always-on dim look"
         depends on MUSE_APPS_NAV

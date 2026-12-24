@@ -1,5 +1,5 @@
 /*
- * gadget.h: the Muse gadget apps API, version 1.11 (draft).
+ * gadget.h: the Muse gadget apps API, version 1.12 (draft).
  *
  * Generated from components/muse_apps/sdk/api/api.json by components/muse_apps/sdk/api/gen_api.py. Don't edit it:
  * change api.json and run gen_api.py.
@@ -25,7 +25,7 @@
 #include <stdint.h>
 
 #define GADGET_API_MAJOR 1
-#define GADGET_API_MINOR 11
+#define GADGET_API_MINOR 12
 
 #ifdef __wasm__
 #define GADGET_IMPORT(name) __attribute__((import_module("gadget"), import_name(#name)))

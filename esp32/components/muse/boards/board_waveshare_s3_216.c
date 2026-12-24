@@ -267,6 +267,29 @@ static void turn_panel(void *arg)
     }
 }
 
+/* The CST9217's report, of which its driver reads one finger. */
+static int touch_points(int16_t at[2][2])
+{
+    uint8_t report[12];
+    if (esp_lcd_panel_io_tx_param(s_tp->io, 0xD0, (uint8_t[]){ 0x00 }, 1) != ESP_OK ||
+        esp_lcd_panel_io_rx_param(s_tp->io, -1, report, sizeof(report)) != ESP_OK || report[6] != 0xAB) {
+        return 0;
+    }
+    int n = 0;
+    for (int i = 0; i < 2 && i < (report[5] & 0x7F); i++) {
+        const uint8_t *finger = &report[i ? 7 : 0];
+        if ((finger[0] & 0x0F) != 0x06) {
+            continue;   /* lifted */
+        }
+        int x = finger[1] << 4 | finger[3] >> 4, y = finger[2] << 4 | (finger[3] & 0x0F);
+        if (s_tp->config.flags.mirror_x) x = BSP_LCD_H_RES - 1 - x;
+        if (s_tp->config.flags.mirror_y) y = BSP_LCD_V_RES - 1 - y;
+        at[n][0] = s_tp->config.flags.swap_xy ? y : x;
+        at[n++][1] = s_tp->config.flags.swap_xy ? x : y;
+    }
+    return n;
+}
+
 /* An upright TOP_MID hint, moved to the edge the buttons are on once turned. */
 static muse_button_hint_t turn_hint(muse_button_hint_t h, int q)
 {
@@ -562,6 +585,7 @@ static muse_board_t s_board = {
     .display_unlock = esp_lv_adapter_unlock,
     .set_rotation = set_rotation,
     .draw_frame = muse_lcd_bands_frame,
+    .touch_points = touch_points,
     .set_brightness = set_brightness,
     .safe_display_off = safe_display_off,
     .panel_sleep = panel_sleep,

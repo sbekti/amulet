@@ -68,6 +68,9 @@ cJSON *muse_apps_api_command(cJSON *params);
 void muse_apps_reply(const muse_apps_origin_t *o, cJSON *result);
 cJSON *muse_apps_error(const char *code, const char *message);
 
+/* A custom section of a module's file, or NULL. */
+const uint8_t *muse_apps_find_section(const uint8_t *module, size_t len, const char *name, size_t *section_len);
+
 /* An app's manifest (the gadget.manifest section), for installing it: its
  * name, title, icon and colour, each "" if absent. False without a manifest. */
 bool muse_apps_manifest_info(const uint8_t *bytes, size_t len, char *name, size_t name_cap, char *title,

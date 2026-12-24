@@ -101,6 +101,11 @@ void muse_app_view_storage(size_t *used, size_t *total);
 
 /* While on, the talk key records for Muse rather than going to the app. */
 void muse_app_view_talk_to_muse(bool on);
+/* A game's: until the view closes, no hold of a button does anything else, and none sounds. The middle one is the game's
+ * too, as MUSE_APP_BUTTON_ENTER (muse_app_view_middle): held, it goes Home. */
+void muse_app_view_take_buttons(void);
+void muse_app_view_middle(void);
+bool muse_app_view_buttons_taken(void);
 /* The charm: Muse's face over the app for a talk turn begun in it (the input task), while the app runs on. It ends a few
  * seconds after the turn, or at once (talk_end, any task). */
 void muse_app_view_talk(void);

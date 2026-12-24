@@ -43,6 +43,7 @@ static const char *TAG = "muse_app_view";
 
 static atomic_bool s_open;          /* the root exists and covers the face */
 static atomic_uint s_app_down;      /* held buttons (bit per muse_app_view_buttons() row) whose press the app got */
+static atomic_bool s_buttons_taken;
 static atomic_bool s_talk_to_muse;  /* the talk key records for Muse, not the app */
 static atomic_bool s_talking;       /* so too, with Muse's face over the app */
 static muse_app_view_cbs_t s_cbs;
@@ -244,6 +245,7 @@ bool muse_app_view_open(const muse_app_view_cbs_t *cbs)
         s_touch_down = false;
         s_cbs = *cbs;
         atomic_store(&s_pull, NULL);
+        atomic_store(&s_buttons_taken, false);
         atomic_store(&s_talk_to_muse, false);
         atomic_store(&s_talking, false);
         /* A press held from before (another app's) is no longer this view's:
@@ -365,6 +367,21 @@ void muse_app_view_talk_to_muse(bool on)
 }
 
 #define TALK_STAY_US (5 * 1000000LL)   /* to read what Muse said last */
+
+void muse_app_view_take_buttons(void)
+{
+    atomic_store(&s_buttons_taken, true);
+}
+
+void muse_app_view_middle(void)
+{
+    emit(MUSE_APP_EV_BUTTON, MUSE_APP_BUTTON_ENTER, MUSE_APP_BTN_DOWN);
+}
+
+bool muse_app_view_buttons_taken(void)
+{
+    return atomic_load(&s_open) && atomic_load(&s_buttons_taken);
+}
 
 bool muse_app_view_talking(void)
 {
@@ -490,12 +507,13 @@ bool muse_app_view_tick(void)
 static void button_edge(int button, bool press, bool release)
 {
     muse_state_poke();
-    bool exit_button = button == muse_app_view_exit_button();
+    bool taken = atomic_load(&s_buttons_taken);
+    bool exit_button = !taken && button == muse_app_view_exit_button();
     if (press) {
         if (exit_button) {
             atomic_store(&s_exit_swallow, false);
         }
-        muse_voice_tap_sound();
+        if (!taken) muse_voice_tap_sound();
         emit(MUSE_APP_EV_BUTTON, button, MUSE_APP_BTN_DOWN);
         if (!release && s_long_timer) {
             atomic_store(&s_long_button, button);
