@@ -29,6 +29,8 @@ where the list did at 28.
 
 While Wi-Fi connects, its icon lights one arc at a time, out and back in, so it no longer looks like a signal getting stronger.
 
+A charm locked right after a restart opens its keypad when you touch it. Before, its screen had to go off first.
+
 Pairing, settings and installed apps stay.
 
 ## Amulet 1.6.0
