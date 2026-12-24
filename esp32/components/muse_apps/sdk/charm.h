@@ -14,6 +14,7 @@ static inline int charm_label(int parent, int font, int y)
 {
     int l = ui_create(W_LABEL, parent);
     ui_set(l, P_TEXT_FONT, font);
+    if (font == FONT_BODY) ui_set(l, P_TEXT_LETTER_SPACE, 1);   /* as Settings' text */
     ui_align(l, ALIGN_CENTER, 0, charm_px(y));
     return l;
 }
@@ -71,7 +72,7 @@ static inline charm_action_t charm_message(const char *message, const char *acti
 {
     charm_action_t a = {0, 0};
     ui_clean(UI_ROOT);
-    ui_set_text(charm_lines(action ? -36 : 0, 180, MUSE_CHARM_ON_SURFACE), P_TEXT, message);
+    ui_set_text(charm_lines(action ? -36 : 0, 204, MUSE_CHARM_ON_SURFACE), P_TEXT, message);
     if (action) {
         a = charm_action(0, 62, 180, 1);
         ui_set_text(a.label, P_TEXT, action);

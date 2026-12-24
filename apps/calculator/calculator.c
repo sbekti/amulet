@@ -352,6 +352,7 @@ static void show_tips(void)
         for (int column = RATE; column < TIP_COLUMNS; column++) {
             int cell = cells[row][column] = charm_label(UI_ROOT, FONT_BODY, 0);
             ui_set(cell, P_WIDTH, charm_px(68));
+            ui_set(cell, P_TEXT_LETTER_SPACE, 0);   /* the largest numbers just fit */
             ui_set(cell, P_TEXT_ALIGN, column == RATE ? TEXT_ALIGN_LEFT : TEXT_ALIGN_RIGHT);
             ui_set(cell, P_TEXT_COLOR, !row ? MUSE_CHARM_ON_SURFACE_VARIANT : column == RATE ? MUSE_CHARM_PRIMARY : MUSE_CHARM_ON_SURFACE);
             ui_set_text(cell, P_TEXT, NAMES[row ? 0 : column]);

@@ -82,8 +82,7 @@ static int box(int parent, int x, int y, int width, int height, int color)
 
 static int text(int parent, int font, int color, int align, int x, int y, int width)
 {
-    int l = ui_create(W_LABEL, parent);
-    ui_set(l, P_TEXT_FONT, font);
+    int l = charm_label(parent, font, 0);
     ui_set(l, P_TEXT_COLOR, color);
     ui_set(l, P_TEXT_ALIGN, align);
     ui_set(l, P_WIDTH, charm_px(width));
@@ -343,7 +342,7 @@ static void draw_channels(void)
     if (number) show_number(channels.title, channels.picked[channels.zigbee] ? "Channel " : "Use channel ", number, "");
     else ui_set_text(channels.title, P_TEXT, "Listening...");
     if (paused) ui_set_text(channels.about, P_TEXT, "Paused");
-    else if (!number) ui_set_text(channels.about, P_TEXT, "Finding the clearest channel");
+    else if (!number) ui_set_text(channels.about, P_TEXT, "Finding a clear channel");
     else if (channels.zigbee || channels.usage) show_number(channels.about, "Busy ", busy(lit), "% of the time");
     else name_ssids(number);
     for (int i = 0; i < 4; i++) {
