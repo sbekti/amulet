@@ -66,7 +66,6 @@ set -euo pipefail
 shopt -s inherit_errexit   # a failed build stops flash and ota: they run it in $(...)
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
-image=amulet-dev
 cache=${XDG_CACHE_HOME:-$HOME/.cache}/amulet
 home=$cache/home
 mounts=()
@@ -100,7 +99,7 @@ run() {
     local git_dir
     git_dir=$(git -C "$root" rev-parse --path-format=absolute --git-common-dir)
     [[ $git_dir == "$root"/* ]] || mounts+=(-v "$git_dir:$git_dir:ro")
-    docker build -q -t "$image" "$root/.devcontainer" > /dev/null
+    image=$(docker build -q -t amulet-dev "$root/.devcontainer")   # by its ID: other checkouts use the name too
     local tty=()
     [ -t 0 ] && [ -t 1 ] && tty=(-it)
     docker run --rm "${tty[@]}" -u "$(id -u):$(id -g)" -e HOME=/home/amulet -e "FREEINK_SOURCE_DIR=/home/amulet/$(freeink)" \
@@ -201,7 +200,12 @@ console() {
     python3 "$bench/link.py" "$transport" "$@"
 }
 
-check() { if eval "$2" > /dev/null 2>&1; then echo "ok    $1"; else echo "FAIL  $1"; fail=1; fi; }
+install_app() {   # WASM ID NAME
+    take_charm
+    console install "$@"
+}
+
+check() { if (eval "$2") > /dev/null 2>&1; then echo "ok    $1"; else echo "FAIL  $1"; fail=1; fi; }
 
 transport=usb
 if [[ ${1:-} == --wifi ]]; then
@@ -243,7 +247,7 @@ pair | connect | devices | disconnect | forget | tailnet)
 power)
     if [[ ${1:-} == chart ]]; then exec python3 "$bench/chart.py" "${2:?RECORDING/live.jsonl}"; fi
     [[ ${1:-} != start ]] || get_ppk2
-    [[ ${1:-} != run ]] || take_charm
+    [[ ! ${1:-} =~ ^(start|run)$ ]] || take_charm
     exec python3 "$bench/power.py" "$bench_host" "${ppk2[@]}" -- "$@"
     ;;
 usage) exec python3 "$root/tools/amulet/usage/usage.py" "$@" ;;
@@ -305,7 +309,7 @@ app)
     sdk_python components/muse_apps/sdk/build.py "$src" -o "$out/$(basename "${src%.c}").wasm"
     if [ "${2:-}" = --install ]; then
         id=$(basename "${src%.c}")
-        console install "$out/$id.wasm" "$id" "${id^}"
+        install_app "$out/$id.wasm" "$id" "${id^}"
     fi
     ;;
 clawd)
@@ -313,7 +317,7 @@ clawd)
     # Outside the repository, where nothing can commit or publish it. HOME is $home in the container.
     run python ../tools/amulet/clawd.py /home/amulet/clawd/clawd --cache /home/amulet/clawd/art
     sdk_python components/muse_apps/sdk/build.py /home/amulet/clawd/clawd
-    [ $# -eq 0 ] || console install "$home/clawd/clawd/app.wasm" clawd Clawdmeter
+    [ $# -eq 0 ] || install_app "$home/clawd/clawd/app.wasm" clawd Clawdmeter
     ;;
 sampler)
     [ $# -eq 0 ] || { [ $# -eq 1 ] && [ "$1" = --install ]; } || usage
@@ -322,7 +326,7 @@ sampler)
     mounts+=(-v "$sounds:$sounds:ro")
     run python ../tools/amulet/sampler/convert.py "$sounds" /home/amulet/sampler/mysampler
     sdk_python components/muse_apps/sdk/build.py /home/amulet/sampler/mysampler
-    [ $# -eq 0 ] || console install "$home/sampler/mysampler/app.wasm" mysampler Sampler
+    [ $# -eq 0 ] || install_app "$home/sampler/mysampler/app.wasm" mysampler Sampler
     ;;
 doom)
     [ $# -eq 0 ] || { [ $# -eq 1 ] && [ "$1" = --install ]; } || usage
@@ -344,7 +348,7 @@ doctor)
         exec python3 "$bench/wireless.py" doctor "$@"
     fi
     fail=0
-    check "docker image $image builds" "docker build -q -t $image '$root/.devcontainer'"
+    check "docker image builds" "docker build -q -t amulet-dev '$root/.devcontainer'"
     check "signing key" "[ -r '$key' ]"
     # The groups of its systemd, which a new group reaches only once its user has logged out everywhere.
     check "bench host $bench_host" "ssh -o BatchMode=yes $bench_host true"

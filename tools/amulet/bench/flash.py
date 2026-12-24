@@ -8,6 +8,7 @@ library only. The new app is written and verified before it is selected, as VALI
 Wi-Fi updates run a trial and record the previous image in NVS.
 """
 import binascii
+import contextlib
 import os
 import re
 import select
@@ -60,11 +61,16 @@ def esptool(*args, **env):
 
 
 def install(image):
-    esptool("--after", "no-reset", "read-flash", hex(OTADATA), hex(2 * SECTOR), "otadata.bin")
-    address, otadata, slot = next_otadata(Path("otadata.bin").read_bytes())
-    Path("next.bin").write_bytes(otadata)
-    esptool("--after", "no-reset", "write-flash", hex(SLOTS[slot]), image)
-    esptool("--after", "watchdog-reset", "write-flash", hex(address), "next.bin")
+    try:
+        esptool("--after", "no-reset", "read-flash", hex(OTADATA), hex(2 * SECTOR), "otadata.bin")
+        address, otadata, slot = next_otadata(Path("otadata.bin").read_bytes())
+        Path("next.bin").write_bytes(otadata)
+        esptool("--after", "no-reset", "write-flash", hex(SLOTS[slot]), image)
+        esptool("--after", "watchdog-reset", "write-flash", hex(address), "next.bin")
+    except (OSError, ValueError, subprocess.CalledProcessError):
+        with contextlib.suppress(OSError, subprocess.CalledProcessError):
+            esptool("--after", "watchdog-reset", "read-mac")   # out of the loader, to the version that ran
+        raise
     version = Path(image).read_bytes()[48:80].rstrip(b"\0").decode()   # esp_app_desc_t after the image header
     print(f"Installed {version} to ota_{slot}", flush=True)
     return booted(version)

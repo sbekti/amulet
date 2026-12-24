@@ -81,7 +81,8 @@ list_ports.comports = lambda: [types.SimpleNamespace(device={self.ppk2.name_ther
     pid=0xc00a, serial_number="amulet-test-{os.getpid()}", location=None, interface=None)]
 """)
         self.unit = f"amulet-test-power-{os.getpid()}"
-        self.enterContext(patch.multiple(power, UNIT=self.unit, THERE=str(self.there), RECORDINGS=self.home / "recordings"))
+        self.enterContext(patch.multiple(power, UNIT=self.unit, THERE=str(self.there), RECORDINGS=self.home / "recordings",
+                                          CONTROL=str(self.home / "control"), AWAKE=""))
         self.enterContext(patch.dict(os.environ, PATH=f"{self.home}:{os.environ['PATH']}"))
         self.addCleanup(subprocess.run, ["systemctl", "--user", "kill", "--signal=SIGKILL", self.unit], capture_output=True)
         self.args = argparse.Namespace(host="bench", wheels=[*WHEELS, simulated], port=None, voltage_mv=3700, raw=False, seconds=10)
@@ -136,6 +137,32 @@ list_ports.comports = lambda: [types.SimpleNamespace(device={self.ppk2.name_ther
         self.wait_until(lambda: self.ppk2.output == [1, 0], "the cut")
         self.wait_until(lambda: not power.running("bench"), "the end of the session")
         self.assertIn("nothing measured", power.stop(self.args)["guard"])
+
+    def test_stopping_the_service_cuts_the_power(self):
+        self.confirmed(power.start, "yes", "yes", "yes")
+        subprocess.run(["systemctl", "--user", "stop", self.unit], check=True, timeout=30)
+        self.assertEqual(self.ppk2.output, [1, 0])
+        self.assertIn("was stopped", power.stop(self.args)["guard"])
+
+    def test_two_starts_at_once(self):
+        first = []
+
+        def answer(question):   # the other start gets ahead while this one asks
+            if not first:
+                first.append(None)
+                first[0] = power.start(self.args)
+            return "yes"
+
+        with patch("sys.stdin") as terminal, patch("builtins.input", answer), self.assertRaisesRegex(ValueError, "exists"):
+            terminal.isatty.return_value = True
+            power.start(self.args)
+        self.assertEqual(self.ppk2.output, [1])
+        self.assertEqual(self.confirmed(power.stop, "yes")["recording"], str(power.RECORDINGS / first[0]["recording"]))
+
+    def test_no_power_unless_the_bench_host_stays_awake(self):
+        with patch.object(power, "AWAKE", "false"), self.assertRaisesRegex(ValueError, "didn't start"):
+            self.confirmed(power.start, "yes", "yes", "yes")
+        self.assertEqual(self.ppk2.output, [])
 
     def test_a_session_that_died_warns_that_the_output_may_be_on(self):
         self.confirmed(power.start, "yes", "yes", "yes")

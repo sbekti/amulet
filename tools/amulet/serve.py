@@ -116,10 +116,12 @@ if __name__ == "__main__":
                     status = install(server.files["/" + ASSET], wireless_query)
                     print(f"Confirmed {status['version']} {status['sha']}")
                 finally:
-                    if not was:
-                        custom_server(False)
+                    try:
+                        was or custom_server(False)
+                    except (AssertionError, OSError) as error:
+                        print(f"Turn off Custom Update Server in Settings > Developer: {error}", file=sys.stderr)
             except (AssertionError, OSError, RuntimeError) as error:
-                sys.exit(f"{error}\nCheck that Custom Update Server is as you want it, in Settings > Developer.")
+                sys.exit(str(error))
             finally:
                 server.shutdown()
                 thread.join()

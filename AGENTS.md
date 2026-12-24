@@ -33,7 +33,8 @@ Python runs it without saving it. Nothing toggles DTR or RTS, so connecting neve
 Run from the repository root as `tools/amulet/amulet COMMAND`. **`amulet help` lists every command**, and which work over
 Wi-Fi with `amulet --wifi COMMAND`. When you add or change one, change it there: nothing else lists them.
 
-One command at a time drives the charm. `flash`, `ota`, `backup`, `hil`, `fps` and `power run` refuse while another runs, and name it.
+One command at a time drives the charm. `flash`, `ota`, `backup`, `hil`, `fps`, `--install`, `power start`
+and `power run` refuse while another runs, and name it.
 
 - `hil FEATURE...`: only the changed features. Reserve `hil --release` for a release candidate.
 - `test-ui --update-goldens`: only for screens you have looked at.

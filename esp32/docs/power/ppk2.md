@@ -65,7 +65,10 @@ samples arrive. Do not retune a live supply. The session is the user service
 The owner stays alive even if acquisition fails after attempting ON.
 
 The guard (`tools/amulet/bench/guard.py`) cuts the output at 800 mA, at 300 mA
-averaged over 0.1 s, and when nothing was measured for 10 s.
+averaged over 0.1 s, when nothing was measured for 10 s, and when its service is
+stopped. The live trace ends at 128 MiB, so a session lasts about a day and a half.
+Someone must stay logged in at the bench host's screen, which keeps it awake:
+asleep, it can't guard, and the output can stay on.
 
 `amulet power status` shows the owner's status. When authorized to cut power,
 with DUT USB still absent, use `amulet power stop`. It cuts the output, brings the

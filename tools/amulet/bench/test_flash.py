@@ -33,9 +33,12 @@ def install(data):
 
 class NextOtadataTest(unittest.TestCase):
     def test_failed_app_write_leaves_boot_selection_alone(self):
-        writes = []
+        writes, resets = [], []
 
-        def run(after, reset, command, address, *args):
+        def run(after, reset, command, address=None, *args):
+            resets.append((reset, command))
+            if command == "read-mac":
+                return
             if command == "read-flash":
                 Path(args[-1]).write_bytes(otadata((1, STATE_VALID), (2, STATE_ABORTED)))
                 return
@@ -46,6 +49,7 @@ class NextOtadataTest(unittest.TestCase):
             with self.assertRaisesRegex(OSError, "USB disconnected"):
                 flash.install("app.bin")
         self.assertEqual(writes, [flash.SLOTS[1]])
+        self.assertEqual(resets[-1], ("watchdog-reset", "read-mac"))   # not left in the loader
 
     def test_erased_otadata_installs_to_ota_1(self):
         data, slot = install(otadata())

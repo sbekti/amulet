@@ -6,6 +6,7 @@ It says "guarding" before there is anything to watch, so that the output is turn
 trace that ppk2_profile.py hold --live writes, and can only turn the output off.
 """
 import json
+import signal
 import sys
 import time
 from pathlib import Path
@@ -38,15 +39,30 @@ def watch(live):
             time.sleep(0.05)
 
 
+def cut(control):
+    """Turns the output off, and keeps trying: a lost reply is safe to ask again. False: the owner had ended, or not yet
+    begun. It listens for as long as the output can be on."""
+    for _ in range(60):
+        try:
+            send_command(control, {"op": "power_off", "confirmed": True})
+            return True
+        except FileNotFoundError:
+            return False
+        except (OSError, RuntimeError, ValueError) as error:
+            failed = error
+            time.sleep(1)
+    raise failed
+
+
 def main(live, control):
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit())   # its service is stopped: that cuts the power too
     print("guarding", flush=True)
-    reason = "the guard failed"
+    reason = "the guard was stopped"
     try:
         reason = watch(live)
     finally:
-        if reason:
+        if reason and cut(control):   # before any word of it: the disk can be full
             print(f"Power cut: {reason}", file=sys.stderr, flush=True)
-            send_command(control, {"op": "power_off", "confirmed": True})
 
 
 if __name__ == "__main__":

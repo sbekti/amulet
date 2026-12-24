@@ -26,17 +26,21 @@ BENCH = Path(__file__).resolve().parent
 OWNER = BENCH.parents[2] / "esp32/tools/power"
 RECORDINGS = Path.home() / ".local/share/amulet/power"
 THERE = "~/.local/state/amulet-power"   # on the bench host, for as long as a session lasts
+CONTROL = '"$XDG_RUNTIME_DIR"/amulet-power'   # the owner's commands: in memory, so that they work with a full disk
+# Asleep, the bench host can't guard. This holds only while someone is logged in at its screen.
+AWAKE = "systemd-inhibit --what=sleep:handle-lid-switch --who=amulet --why='Guarding the charm'"
 UNIT = "amulet-power"
 QUESTIONS = ("The battery is out of the charm, and nothing but the PPK2 can power it",
              "The lead's polarity was checked against the charm's connector",
              "USB is out of the charm, and stays out until the session has stopped")
-# The guard is ready before the owner turns the output on. When the owner ends, systemd ends the others.
+# The guard is ready, and the bench host kept awake, before the owner turns the output on. When the owner ends, systemd
+# ends the others.
 SESSION = """cd {there}/{name} && mkfifo guarding || exit 1
 export TMPDIR={there} PYTHONPATH=$(printf %s: {there} {there}/*.whl) PYTHONDONTWRITEBYTECODE=1
-python3 ../guard.py live.jsonl control > guarding 2> guard.log &
+{awake} python3 ../guard.py live.jsonl {control} > guarding 2> guard.log &
 read -r line < guarding && rm guarding || exit 1
 (until [ -e live.jsonl ]; do sleep 0.1; done; exec python3 ../chart.py live.jsonl > /dev/null 2>&1) &
-exec python3 ../power/ppk2_profile.py hold {options} --output ppk.jsonl --live live.jsonl --control-dir control 2> owner.log
+exec python3 ../power/ppk2_profile.py hold {options} --output ppk.jsonl --live live.jsonl --control-dir {control} 2> owner.log
 """
 LOSS = ("decoded_missing_frame_count", "total_invalid_samples", "late_unassigned_sample_count", "read_errors")
 
@@ -50,7 +54,7 @@ def there(host, command, **options):
 
 
 def tool(host, *words):
-    """The JSON that the owner's command answers. A session has one folder, so * finds its control."""
+    """The JSON that the owner's command answers."""
     wheels = f"PYTHONPATH=$(printf %s: {THERE}/*.whl) PYTHONDONTWRITEBYTECODE=1"
     return json.loads(there(host, f"cd {THERE} && {wheels} python3 power/ppk2_profile.py {' '.join(words)}", timeout=15))
 
@@ -58,7 +62,7 @@ def tool(host, *words):
 def control(args, label=None):
     # Never retry a timed begin on a lost reply.
     command = ["begin", "--label", label, "--duration-s", str(args.seconds)] if label else ["status"]
-    return tool(args.host, "control --control-dir */control", shlex.join(command))
+    return tool(args.host, f"control --control-dir {CONTROL}", shlex.join(command))
 
 
 def agree(statements):
@@ -69,11 +73,13 @@ def agree(statements):
 
 
 def running(host):
-    return there(host, f"systemctl --user is-active {UNIT} || true").strip() not in (b"inactive", b"failed")
+    """Whether the session's service or its owner is there: a service that is told to stop can leave the owner behind."""
+    state = there(host, f"systemctl --user is-active {UNIT}; pgrep -f '[p]pk2_profile.py hold'; true")
+    return state.strip() not in (b"inactive", b"failed")
 
 
 def clean(host):
-    there(host, f"[ ! -e {THERE}/linger ] || loginctl disable-linger; rm -rf {THERE}")
+    there(host, f"[ ! -e {THERE}/linger ] || loginctl disable-linger; rm -rf {THERE} {CONTROL}")
 
 
 def start(args):
@@ -85,7 +91,9 @@ def start(args):
     with tarfile.open(fileobj=bundle, mode="w") as tar:
         for path in (*OWNER.glob("*.py"), *(BENCH / n for n in ("guard.py", "chart.py", "chart.html")), *args.wheels):
             tar.add(path, f"power/{path.name}" if path.parent == OWNER else path.name)
-    there(args.host, f"umask 077 && mkdir -p {THERE}/{name} && tar -xC {THERE}", input=bundle.getvalue())
+    # A second start fails at its own mkdir, and leaves the first one's files alone.
+    there(args.host, f"umask 077 && mkdir -p $(dirname {THERE}) && mkdir {THERE} && mkdir {THERE}/{name} && tar -xC {THERE}",
+          input=bundle.getvalue())
     try:
         ports = [port["port"] for port in tool(args.host, "discover")]
         if args.port not in ports and (args.port or len(ports) != 1):
@@ -93,7 +101,7 @@ def start(args):
         options = ["--port", args.port or ports[0], "--voltage-mv", str(args.voltage_mv), "--receiver-max-bytes", "16777216",
                    "--ack-battery-header-only", "--ack-battery-isolated", "--ack-source-wiring", "--ack-no-charging-backfeed"]
         options += ["--raw", "raw.bin"] if args.raw else []
-        script = SESSION.format(there=THERE, name=name, options=shlex.join(options))
+        script = SESSION.format(there=THERE, name=name, control=CONTROL, awake=AWAKE, options=shlex.join(options))
         there(args.host, f"[ -e /var/lib/systemd/linger/$USER ] || {{ loginctl enable-linger && touch {THERE}/linger; }}")
         there(args.host, shlex.join(["systemd-run", "--user", "--quiet", "--collect", f"--unit={UNIT}",
                                      "--property=SendSIGKILL=no", "--expand-environment=no", "sh", "-c", script]))
@@ -118,7 +126,7 @@ def start(args):
 def stop(args):
     if running(args.host):
         agree(["USB is still out of the charm. Cut its power"])
-        state = tool(args.host, "control --control-dir */control power_off --confirmed")
+        state = tool(args.host, f"control --control-dir {CONTROL} power_off --confirmed")
         if state["cleanup_errors"] or not state["power_off_confirmed"]:
             raise ValueError(f"The output may still be on. Check it with a meter: {state['cleanup_errors']}")
         while running(args.host):
@@ -135,8 +143,12 @@ def stop(args):
             if hashlib.file_digest(file, "sha256").hexdigest() != digest:
                 raise ValueError(f"{path} arrived damaged. The bench host still has it.")
     clean(args.host)
-    end = json.loads((RECORDINGS / name / "ppk.jsonl").read_text().splitlines()[-1])
-    if end["type"] != "finish" or end["cleanup_errors"]:
+    try:
+        end = json.loads((RECORDINGS / name / "ppk.jsonl").read_text().splitlines()[-1])
+        off = end["type"] == "finish" and not end["cleanup_errors"]
+    except (OSError, IndexError, ValueError):   # cut short, as by a full disk
+        off = False
+    if not off:
         print("The session ended without turning the output off. Check it with a meter.", file=sys.stderr)
     return dict(recording=str(RECORDINGS / name), guard=(RECORDINGS / name / "guard.log").read_text().strip() or None)
 

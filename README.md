@@ -22,7 +22,7 @@ Amulet is independent firmware for a pocket-sized charm built on the Waveshare E
 - [Installation, signed updates and recovery](tools/amulet/OTA.md)
 - [Development and testing](AGENTS.md)
 
-For an existing Amulet installation, open **Settings → System → Software Update**. For development, run `tools/amulet/amulet setup`, then `tools/amulet/amulet doctor`. A signed build requires a matching private key.
+For an existing Amulet installation, open **Settings → System → Software Update**. For development, run `tools/amulet/amulet doctor`. A signed build requires a matching private key.
 
 ## Upstream Muse Gadgets SDK
 
