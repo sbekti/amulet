@@ -5,10 +5,10 @@ An installable app for the Waveshare ESP32-S3-Touch-AMOLED-2.16 charm: a live sp
 ## Goals
 
 - A live picture of the band that looks and reads like a proper analyzer.
-- Answer three questions: what is on the air, which Wi-Fi channel is clearest, and where a signal comes from.
+- Answer three questions: what is on the air, how busy the band is over time, and which Wi-Fi or Zigbee channel is clearest.
 - No cost while closed: no static internal RAM, and at most 32 KB of firmware.
 
-Not goals: transmitting, decoding packets, listing devices, naming a source, other bands, settings, recordings.
+Not goals: transmitting, decoding packets, listing devices, other bands, settings, recordings.
 
 ## The radio
 
@@ -63,34 +63,47 @@ The existing device interface, as for Music.
 
 ## Screens
 
-Every page is fed by the same sweep, and goes on in the background, so the waterfall has no gap after a look at another page. The waterfall is the only
-colourful thing. The rest uses the charm's colours. The charm counts as 240 dp wide, so one level is one dp.
+Every page is fed by the same sweeps, which go on in the background, so neither the waterfall nor the density has a gap after a look at another page. The plots are
+the only colorful thing. The rest uses the charm's colors.
 
-- **Live:** the marker's frequency and level, the trace over its falling peaks, the channel axis, and the last 10 seconds as a waterfall, newest first.
+- **Live:** the marker's frequency and level with what is usually there (Bluetooth's advertising channels, else the Wi-Fi channel), the average level over the peaks
+  with lines at 20 and 40 dB, the channel axis, and the last 10 seconds as a waterfall, newest first, marked "10 s ago" at its end.
   The marker follows the middle of the strongest signal until a tap places it. Drag it to fine-tune. A tap on the frequency lets it follow again.
-- **Channels:** the clearest of 1, 6 and 11 as a sentence, then a bar for each channel: the share of time it is in use, averaged over about 10 seconds.
-  It listens for 10 seconds first.
-- **Find:** the marker's level as a large number in a gauge, with the strongest so far.
-- Peaks hold for 1 s, then fall. The marker and Find show that held level, so numbers can be read and short bursts count.
-- **Scale:** 0 dB to the loudest of late, at least 30 dB, for the trace and the waterfall.
-- **Colours:** black, blue, light blue, yellow, red, white, as SDR programs commonly use. Yellow looks brighter than the stronger red, so the marker always
+- **Density:** how often each level occurs at each frequency, with a key from Rare to Often. Old sweeps fade, so it shows the last half a minute or so.
+- **Channels:** a sentence that says which channel to use and how busy it is, over one of three views on the same axis:
+  - **Networks:** each Wi-Fi network over the channels it covers, as high as it is strong. The selected channel's networks are lit, those that overlap it in part
+    are red, the rest are gray, so many networks stay readable. The list is from just before the charm goes offline.
+  - **Usage:** a bar for each Wi-Fi channel: the share of time it is in use.
+  - **Zigbee:** the same for its channels 11 to 26, over the Wi-Fi networks in gray.
+  - A tap on a channel selects it. It listens for 10 seconds before it recommends one.
+- Peaks hold for 1 s, then fall, by time and not by frame.
+- **Scale:** 0 dB to the loudest of late, at least 50 dB, for the trace and the waterfall.
+- **Colors:** black, blue, light blue, yellow, red, white, as SDR programs commonly use. Yellow looks brighter than the stronger red, so the marker always
   gives the number.
-- **Buttons:** left is Back, middle Home. Right pauses Live and Channels, and resets Find's strongest.
+- **Buttons:** left is Back, middle Home, right pauses.
 - Swipe left for the next page and right for the one before. From Live, right closes the app.
+
+Similar tools: [Gqrx](https://github.com/gqrx-sdr/gqrx) draws average, peak hold and a waterfall whose lines keep the strongest of what they cover.
+[WiFiAnalyzer](https://github.com/VREMSoftwareDevelopment/WiFiAnalyzer) draws a network as a flat-topped shape over the frequencies it fills.
+[inSSIDer](https://support.oscium.com/hc/en-us/articles/200703925-inSSIDer-4-User-Guide) colors networks by how they relate to the selected one.
 
 | Situation | Text | Button |
 |---|---|---|
-| The first time | Spectrum takes your charm offline. Muse, Bluetooth and Wi-Fi come back when you close it. | Open |
+| The first time | **Go offline to listen?** Muse, Wi-Fi and Bluetooth pause until you close Spectrum. | Start |
 | Starting | Opening Spectrum... | none |
 | In a call | End your call first | Try Again |
 | A timer runs | Stop the timer first | Try Again |
 | A song plays | Stop the music first | Try Again |
 | A voice note waits | Connect your phone to send your voice note first | Try Again |
 | The radio fails | The radio isn't responding | Try Again |
-| Closing | Going back online... | none |
+| Closing | Exiting... | none |
 
-**Waterfall:** two canvases take turns. Each new sweep is one row written to the upper one, and both move down a pixel. No pixels are copied.
+## Speed
+
+- The signal maths runs on the chip's vector unit, on the core that LVGL doesn't use, and holds no lock the app waits for.
+- One canvas serves all pages. Two calls of the apps API draw it without a loop over pixels in the app: `cv_levels` stretches a grid of bytes over an area through
+  a color table (the waterfall and the density), and `cv_bars` fills columns (the traces and the channels).
 
 ## Limits
 
-At least 20 fps. In normal mode at least 40 KB of internal RAM free at the lowest and a 24 KB DMA block, as before.
+At least 30 fps. In normal mode at least 40 KB of internal RAM free at the lowest and a 24 KB DMA block, as before.
