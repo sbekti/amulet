@@ -25,6 +25,7 @@
 #define SWITCH_BORDER 2
 #define THUMB_OFF 12           /* its thumb's diameter, off and on */
 #define THUMB_ON 18
+#define DETAIL_GAP 8            /* AlertDialog: from its title to its text */
 #define CONTROL_SPACING 6      /* a switch's or radio's gap to the labels */
 #define RADIO 24               /* RadioButton's control: a 9 dp ring, 2 dp wide, a 5 dp dot */
 #define RADIO_RING 9
@@ -84,6 +85,15 @@ void muse_charm_text(lv_obj_t *label, muse_charm_text_t text)
     /* Centred on its capitals, not its line box: from the capitals' top to the last baseline, whatever the line
      * count. Text centred by line box sits high, the room under the baseline being larger than over the caps. */
     lv_obj_set_style_translate_y(label, (font->base_line - muse_type_ink_top(font, 'H')) / 2, 0);
+}
+
+lv_obj_t *muse_charm_label(lv_obj_t *parent, muse_charm_text_t type, uint32_t color, const char *text)
+{
+    lv_obj_t *l = lv_label_create(parent);
+    muse_charm_text(l, type);
+    lv_obj_set_style_text_color(l, lv_color_hex(color), 0);
+    lv_label_set_text(l, text);
+    return l;
 }
 
 /* ---- Icons ---- */
@@ -286,11 +296,8 @@ static void on_time_deleted(lv_event_t *e)
 
 lv_obj_t *muse_charm_time(lv_obj_t *parent)
 {
-    lv_obj_t *l = lv_label_create(parent);
-    muse_charm_text(l, MUSE_CHARM_TIME);
-    lv_obj_set_style_text_color(l, lv_color_hex(TIME_COLOR), 0);
+    lv_obj_t *l = muse_charm_label(parent, MUSE_CHARM_TIME, TIME_COLOR, "");
     lv_obj_set_style_min_height(l, lv_font_get_line_height(muse_charm_font(MUSE_CHARM_TIME)), 0);
-    lv_label_set_text(l, "");
     lv_timer_t *t = lv_timer_create(time_tick, 1000, l);
     time_tick(t);
     lv_obj_add_event_cb(l, on_time_deleted, LV_EVENT_DELETE, t);
@@ -419,10 +426,7 @@ lv_obj_t *muse_charm_list(lv_obj_t *parent)
 
 lv_obj_t *muse_charm_title(lv_obj_t *parent, const char *text)
 {
-    lv_obj_t *l = lv_label_create(parent);
-    muse_charm_text(l, MUSE_CHARM_TITLE);
-    lv_obj_set_style_text_color(l, lv_color_hex(MUSE_CHARM_ON_BACKGROUND), 0);
-    lv_label_set_text(l, text);
+    lv_obj_t *l = muse_charm_label(parent, MUSE_CHARM_TITLE, MUSE_CHARM_ON_BACKGROUND, text);
     lv_obj_align(l, LV_ALIGN_TOP_MID, 0, muse_charm_px(TITLE_TOP));
     return l;
 }
@@ -440,16 +444,14 @@ lv_obj_t *muse_charm_header(lv_obj_t *list, const char *title)
     lv_obj_set_size(h, lv_pct(100), LV_SIZE_CONTENT);
     lv_obj_set_style_pad_bottom(h, muse_charm_px(TITLE_GAP), 0);   /* the time above it is the list's own top margin */
     lv_obj_set_style_pad_hor(h, short_side() * TITLE_PERMILLE / 1000, 0);
+    lv_obj_set_style_pad_row(h, muse_charm_px(DETAIL_GAP), 0);
     lv_obj_set_flex_flow(h, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(h, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_text_align(h, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_remove_flag(h, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_t *l = lv_label_create(h);
-    muse_charm_text(l, MUSE_CHARM_TITLE);
-    lv_obj_set_style_text_color(l, lv_color_hex(MUSE_CHARM_ON_BACKGROUND), 0);
+    lv_obj_t *l = muse_charm_label(h, MUSE_CHARM_TITLE, MUSE_CHARM_ON_BACKGROUND, title);
     lv_obj_set_width(l, lv_pct(100));
     lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_WRAP);
-    lv_label_set_text(l, title);
     return h;
 }
 
@@ -560,10 +562,7 @@ lv_obj_t *muse_charm_compact_button(lv_obj_t *parent, const char *icon, const ch
     if (icon) {
         muse_charm_icon(b, icon, MUSE_CHARM_ON_SURFACE);
     }
-    lv_obj_t *l = lv_label_create(b);
-    muse_charm_text(l, MUSE_CHARM_LABEL);
-    lv_obj_set_style_text_color(l, lv_color_hex(MUSE_CHARM_ON_SURFACE), 0);
-    lv_label_set_text(l, text);
+    muse_charm_label(b, MUSE_CHARM_LABEL, MUSE_CHARM_ON_SURFACE, text);
     lv_obj_align(b, LV_ALIGN_BOTTOM_MID, 0, -muse_charm_px(6));
     return b;
 }
@@ -574,15 +573,12 @@ lv_obj_t *muse_charm_text_button(lv_obj_t *list, const char *icon, const char *t
     if (icon) {
         muse_charm_icon(b, icon, color);
     }
-    lv_obj_t *l = lv_label_create(b);
-    muse_charm_text(l, MUSE_CHARM_LABEL);
-    lv_obj_set_style_text_color(l, lv_color_hex(color), 0);
+    lv_obj_t *l = muse_charm_label(b, MUSE_CHARM_LABEL, color, text);
     lv_obj_set_flex_grow(l, 1);
     lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_WRAP);
     if (!icon) {
         lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);   /* Wear's Button: a label alone is centred */
     }
-    lv_label_set_text(l, text);
     return b;
 }
 
@@ -1070,13 +1066,22 @@ lv_obj_t *muse_charm_confirm_button(lv_obj_t *parent)
     lv_obj_set_size(b, muse_charm_px(CONFIRM_W), muse_charm_px(CONFIRM_H));
     lv_obj_set_style_radius(b, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
-    lv_obj_set_style_bg_color(b, lv_color_hex(MUSE_CHARM_PRIMARY_DIM), 0);
-    lv_obj_set_style_bg_color(b, lv_color_hex(MUSE_CHARM_PRIMARY), LV_STATE_PRESSED);
     lv_obj_center(muse_charm_icon(b, MUSE_CHARM_ICON_CHECK, MUSE_CHARM_ON_PRIMARY));
+    muse_charm_main_button(b, true);
     return b;
 }
 
 /* ---- AlertDialog ---- */
+
+lv_obj_t *muse_charm_dialog(lv_obj_t *parent, const char *title, const char *detail)
+{
+    lv_obj_t *list = muse_charm_list(parent);
+    lv_obj_set_style_pad_bottom(list, muse_charm_px(12), 0);   /* it fits its screen: nothing to scroll */
+    lv_obj_t *l = muse_charm_label(muse_charm_header(list, title), MUSE_CHARM_BODY, MUSE_CHARM_ON_SURFACE_VARIANT, detail);
+    lv_obj_set_width(l, lv_pct(100));
+    lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_WRAP);
+    return list;
+}
 
 static lv_obj_t *s_alert;
 static void (*s_on_dismiss)(void);
@@ -1135,17 +1140,7 @@ void muse_charm_alert(const char *title, const char *detail, const char *dismiss
 {
     alert_open();
     s_on_dismiss = on_dismiss;
-    lv_obj_t *list = muse_charm_list(s_alert);
-    lv_obj_set_style_pad_bottom(list, muse_charm_px(12), 0);   /* it fits its screen: nothing to scroll */
-    lv_obj_t *header = muse_charm_header(list, title);
-    lv_obj_set_style_pad_row(header, muse_charm_px(4), 0);
-    lv_obj_t *l = lv_label_create(header);
-    muse_charm_text(l, MUSE_CHARM_BODY);
-    lv_obj_set_style_text_color(l, lv_color_hex(MUSE_CHARM_ON_SURFACE_VARIANT), 0);
-    lv_obj_set_width(l, lv_pct(100));
-    lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_WRAP);
-    lv_label_set_text(l, detail);
-
+    lv_obj_t *list = muse_charm_dialog(s_alert, title, detail);
     lv_obj_t *b = muse_charm_text_button(list, NULL, dismiss, MUSE_CHARM_ON_SURFACE);
     muse_charm_main_button(b, true);
     lv_obj_add_event_cb(b, on_alert_button, LV_EVENT_CLICKED, on_dismiss);
@@ -1193,9 +1188,6 @@ void muse_charm_charging(int pct, const char *status)
     lv_label_set_text(percent, "%");
     lv_obj_align_to(percent, number, LV_ALIGN_OUT_RIGHT_MID, muse_charm_px(2), 0);
 
-    lv_obj_t *l = lv_label_create(s_alert);
-    muse_charm_text(l, MUSE_CHARM_LABEL);
-    lv_obj_set_style_text_color(l, lv_color_hex(MUSE_CHARM_ON_BACKGROUND), 0);
-    lv_label_set_text(l, status);
+    lv_obj_t *l = muse_charm_label(s_alert, MUSE_CHARM_LABEL, MUSE_CHARM_ON_BACKGROUND, status);
     lv_obj_align(l, LV_ALIGN_BOTTOM_MID, 0, -muse_charm_px(14));
 }

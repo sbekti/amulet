@@ -568,14 +568,14 @@ static lv_obj_t *note(lv_obj_t *list, const char *text)
 #endif
 }
 
-/* A line under a page's title, as a Wear dialog's: in its header, 4 dp below. Else the list's first note. */
+/* A line under a page's title, in its header as a Wear dialog's. Else the list's first note. */
 static lv_obj_t *subtitle(lv_obj_t *list, const char *text)
 {
 #if CONFIG_MUSE_CHARM_UI
-    list = lv_obj_get_child(list, 0);
-    lv_obj_set_style_pad_row(list, muse_charm_px(4), 0);
-#endif
+    return wrapped(lv_obj_get_child(list, 0), muse_charm_font(MUSE_CHARM_BODY), COLOR_DIM, text);
+#else
     return wrapped(list, &lv_font_montserrat_16, COLOR_DIM, text);
+#endif
 }
 
 /* A section's title in a list: Wear's sub-header, or a note. */
@@ -3232,7 +3232,12 @@ static void mic_rows(lv_obj_t *list)
     lv_obj_t *meter = lv_obj_create(list);
     lv_obj_remove_style_all(meter);
     lv_obj_set_size(meter, lv_pct(100), LV_SIZE_CONTENT);
+#if CONFIG_MUSE_CHARM_UI
+    lv_obj_set_style_pad_hor(meter, muse_charm_px(14), 0);   /* as the slider's label */
+    lv_obj_set_style_pad_ver(meter, muse_charm_px(8), 0);
+#else
     lv_obj_set_style_pad_hor(meter, 8, 0);
+#endif
     lv_obj_remove_flag(meter, LV_OBJ_FLAG_SCROLLABLE);
     label(meter, &lv_font_montserrat_16, COLOR_DIM, "Mic Level");
     s_mic_val = label(meter, &lv_font_montserrat_16, COLOR_DIM, "");
@@ -3952,7 +3957,7 @@ static const char *fit_value(const char *label_text, const char *full, const cha
 
 static const char *pass_lock_name(muse_pass_lock_t m)
 {
-    return m == MUSE_PASS_LOCK_AFTER_5_MIN ? fit_value("Lock", "After 5 Min", "5 min") : fit_value("Lock", "Screen Off", "Sleep");
+    return m == MUSE_PASS_LOCK_AFTER_5_MIN ? fit_value("Lock", "After 5 Minutes", "5 min") : fit_value("Lock", "Screen Off", "Sleep");
 }
 
 /* The page again, as the passcode now is (on, off). */
@@ -4075,7 +4080,7 @@ static void build_pass_lock_page(lv_obj_t *tile)
 {
     lv_obj_t *list;
     s_pass_lockp = page(tile, "Lock", true, &list);
-    static const char *const NAMES[] = { "Screen Off", "After 5 Min" };
+    static const char *const NAMES[] = { "Screen Off", "After 5 Minutes" };
     for (int i = 0; i < 2; i++) {
         s_pass_lock_rows[i] = choice_row(list, NAMES[i], &s_pass_lock_checks[i], on_pass_lock_choice, (void *)(intptr_t)i);
     }
@@ -4559,7 +4564,7 @@ static void build_tests_page(lv_obj_t *tile);
 static const page_t DEV = { &s_dev, build_dev_page, NULL };
 #if CONFIG_MUSE_CHARM_UI
 static const uint8_t NAP_S[] = { 30, 60, 120 };
-static const char *const NAP_NAMES[] = { "30 seconds", "1 minute", "2 minutes" };
+static const char *const NAP_NAMES[] = { "30 Seconds", "1 Minute", "2 Minutes" };
 #define NAP_COUNT (int)(sizeof(NAP_S))
 static lv_obj_t *s_nap_value, *s_nap_note, *s_nap_checks[NAP_COUNT];
 

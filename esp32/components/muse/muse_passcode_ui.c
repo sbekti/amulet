@@ -726,6 +726,71 @@ static void wait_text(void)
     lv_label_set_text(s_wait_lbl, t);   /* only the text box redraws */
 }
 
+#if CONFIG_MUSE_CHARM_UI
+/* Wear's dialogs. */
+static void on_dialog_gesture(lv_event_t *e)
+{
+    (void)e;
+    if (lv_indev_get_gesture_dir(lv_indev_active()) != LV_DIR_RIGHT) return;
+    lv_indev_wait_release(lv_indev_active());
+    if (s_mode == S_WAIT) cancel();
+    else open_keypad(s_purpose, s_why);   /* the wait, or the keypad once it's over */
+}
+
+static lv_obj_t *dialog(int mode, const char *title, const char *detail)
+{
+    lv_obj_t *p = new_screen();
+    s_mode = mode;
+    muse_ui_cards_changed();
+    lv_obj_add_event_cb(p, on_dialog_gesture, LV_EVENT_GESTURE, NULL);
+    return muse_charm_dialog(p, title, detail);
+}
+
+static lv_obj_t *choice(lv_obj_t *list, const char *text, uint32_t color, lv_event_cb_t cb)
+{
+    lv_obj_t *b = muse_charm_text_button(list, NULL, text, color);
+    lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, NULL);
+    return b;
+}
+
+static void open_wait(void)
+{
+    lv_obj_t *list = dialog(S_WAIT, "Too Many Tries", "");
+    s_wait_lbl = lv_obj_get_child(lv_obj_get_child(list, 0), 1);
+    s_forgot_card = choice(list, "Forgot Passcode", COLOR_TEXT, on_forgot_card);
+    wait_text();
+}
+
+static void on_cancel(lv_event_t *e)
+{
+    (void)e;
+    open_keypad(s_purpose, s_why);
+}
+
+static void on_reset(lv_event_t *e)
+{
+    lv_label_set_text(lv_obj_get_child(lv_event_get_current_target(e), -1), "Resetting...");
+    ESP_LOGI(TAG, "Forgot passcode: Reset pairing");
+    muse_link_reset_setup();   /* erases the passcode with the pairing (app.c), then restarts */
+}
+
+/* Cancel comes first: a second tap in the same place erases nothing. */
+static void on_ask_reset(lv_event_t *e)
+{
+    (void)e;
+    lv_obj_t *list = dialog(S_FORGOT, "Reset Pairing?", "This can't be undone.");
+    choice(list, "Cancel", COLOR_TEXT, on_cancel);
+    choice(list, "Reset", COLOR_DANGER, on_reset);
+}
+
+static void open_forgot(void)
+{
+    lv_obj_t *list = dialog(S_FORGOT, "Forgot Passcode?",
+                            "Reset pairing to remove it. This also erases networks, settings, apps and files.");
+    s_reset_card = choice(list, "Reset Pairing", COLOR_DANGER, on_ask_reset);
+    choice(list, "Cancel", COLOR_TEXT, on_cancel);
+}
+#else
 /* A card like a Settings row, colw wide, its top at y. */
 static lv_obj_t *card_at(lv_obj_t *p, int y, muse_icon_t icon, uint32_t color, const char *text, lv_obj_t **value,
                          lv_event_cb_t cb)
@@ -845,6 +910,7 @@ static void open_forgot(void)
     s_reset_armed = false;
     reset_text(false);
 }
+#endif
 
 /* ---- the clock ----------------------------------------------------------- */
 
@@ -904,10 +970,12 @@ static void timer_cb(lv_timer_t *t)
             wait_text();
         }
     } else if (s_mode == S_FORGOT) {
+#if !CONFIG_MUSE_CHARM_UI
         if (s_reset_armed && since(s_t_reset) >= T_RESET_MS) {
             s_reset_armed = false;
             reset_text(false);
         }
+#endif
         if (since(s_t_touch) >= MUSE_PASS_KEYPAD_IDLE_MS && lv_display_get_inactive_time(NULL) >= MUSE_PASS_KEYPAD_IDLE_MS) {
             open_keypad(s_purpose, s_why);
         }

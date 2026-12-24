@@ -830,7 +830,10 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_simulator.py
         CONFIG_MUSE_MUSIC=1)
     add_dependencies(amulet_screens amulet_settings)
     target_sources(amulet_settings PRIVATE "${MUSE_COMPONENT_DIR}/muse_status_bar.c"
-        "${MUSE_COMPONENT_DIR}/muse_quick_ui.c" "${MUSE_COMPONENT_DIR}/muse_timing.c")
+        "${MUSE_COMPONENT_DIR}/muse_quick_ui.c" "${MUSE_COMPONENT_DIR}/muse_timing.c"
+        "${MUSE_COMPONENT_DIR}/muse_passcode_ui.c" "${MUSE_COMPONENT_DIR}/muse_passcode_core.c")
+    set_source_files_properties("${MUSE_COMPONENT_DIR}/muse_passcode_ui.c" PROPERTIES
+        COMPILE_DEFINITIONS muse_passcode_ui_flow=real_passcode_ui_flow)   # Settings' part of the harness stands in for it
     # charm_settings.inc shows it on the battery and Tailscale pages only.
     set_source_files_properties("${MUSE_COMPONENT_DIR}/muse_status_bar.c" PROPERTIES
         COMPILE_DEFINITIONS muse_status_bar_create=real_status_bar_create)

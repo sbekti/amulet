@@ -53,6 +53,8 @@ const lv_font_t *muse_charm_font(muse_charm_text_t text);
 /* Sets label as that text: its font, line height and letter spacing. The
  * caller sets its colour. */
 void muse_charm_text(lv_obj_t *label, muse_charm_text_t text);
+/* A new label as that text, in color. */
+lv_obj_t *muse_charm_label(lv_obj_t *parent, muse_charm_text_t type, uint32_t color, const char *text);
 
 /* The icons' font (MUSE_CHARM_ICON_*), 24 dp: an app's FONT_ICON. */
 const lv_font_t *muse_charm_icon_font(void);
@@ -157,6 +159,9 @@ void muse_charm_picker_separator(lv_obj_t *pickers, const char *text);
 void muse_charm_picker_activate(lv_obj_t *picker);
 /* A picker's confirm button (EdgeButton, small, as a pill: this glass has no round edge to follow). */
 lv_obj_t *muse_charm_confirm_button(lv_obj_t *parent);
+/* What Wear's dialogs are built on, on a screen of its own: a title and what it means, in a list for its buttons. The meaning is
+ * the second child of the list's first. */
+lv_obj_t *muse_charm_dialog(lv_obj_t *parent, const char *title, const char *detail);
 /* Wear's AlertDialog, over everything, the lock screen too: a title, what it means, a button that only closes it, and
  * under that another for action (NULL: none). A swipe right closes it as dismiss does. A new one takes the place of the
  * last. on_dismiss may be NULL. Say nothing private in one. LVGL task. */

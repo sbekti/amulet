@@ -62,11 +62,8 @@ static lv_obj_t *text(lv_obj_t *parent, muse_charm_text_t type, uint32_t color, 
     char shown[MUSE_APPS_DESCRIPTION_MAX];
     snprintf(shown, sizeof(shown), "%s", utf8);
     muse_text_to_ascii(shown, sizeof(shown));
-    lv_obj_t *l = lv_label_create(parent);
-    muse_charm_text(l, type);
-    lv_obj_set_style_text_color(l, lv_color_hex(color), 0);
+    lv_obj_t *l = muse_charm_label(parent, type, color, shown);
     lv_obj_set_width(l, lv_pct(100));
-    lv_label_set_text(l, shown);
     return l;
 }
 

@@ -180,6 +180,61 @@ static esp_err_t fake_set_charge_ma(int ma) { charge_ma = ma; return ESP_OK; }
 static void saver_off(void) { saver = false; }
 static bool alert_shown(void) { return lv_obj_get_child_count(lv_layer_top()) != 0; }
 
+/* The passcode's screens, over everything (muse_passcode_ui.c). */
+static int64_t wait_ms;
+int64_t muse_passcode_wait_left_ms(void) { return wait_ms; }
+muse_pass_result_t muse_passcode_check(const char *digits) { (void)digits; abort(); }
+bool muse_passcode_set(const char *digits) { (void)digits; abort(); }
+void muse_passcode_turn_off(void) { abort(); }
+int muse_passcode_take_keypad_request(void) { return 0; }
+void muse_ui_cards_changed(void) {}
+bool muse_touch_tap_obj(lv_obj_t *obj, int ms, muse_touch_gesture_t *g)
+{
+    (void)ms; (void)g;
+    lv_obj_send_event(obj, LV_EVENT_CLICKED, NULL);
+    return true;
+}
+void real_passcode_ui_flow(muse_pass_flow_t flow, void (*done)(bool changed));
+
+static void show_passcode(const char *scenario)
+{
+    lv_obj_set_hidden(s_home, true);
+    muse_passcode_ui_build();
+    if (strcmp(scenario, "passcode")) wait_ms = 29000;
+    real_passcode_ui_flow(strcmp(scenario, "passcode-choose") ? MUSE_PASS_FLOW_OFF : MUSE_PASS_FLOW_SETUP, NULL);
+    bool reset = !strcmp(scenario, "passcode-reset");
+    muse_touch_gesture_t at;
+    if (reset || !strcmp(scenario, "passcode-forgot")) assert(muse_passcode_ui_bench_point("forgot", &at));
+    if (reset) assert(muse_passcode_ui_bench_point("reset", &at));
+}
+
+/* A page of Settings by its name, with a "+" for its foot. */
+static void open_named_page(const char *name)
+{
+    static const struct { const char *name; const page_t *page; } PAGES[] = {
+        { "wifi", &WIFI }, { "saved", &SAVED_NETWORKS }, { "advanced", &WIFI_ADVANCED }, { "account", &ACCOUNT },
+        { "muse", &MUSE }, { "bluetooth", &BLE }, { "sound", &SOUND }, { "microphone", &MIC }, { "timeout", &TIMEOUT },
+        { "rotation", &ROTATION }, { "passcode", &PASS },
+        { "passcode-lock", &PASS_LOCK }, { "usage", &USAGE }, { "deepsleep", &NAP }, { "tests", &TESTS }, { "talk", &TALK },
+        { "about", &ABOUT }, { "system", &SYSTEM }, { "datetime", &DATE_TIME }, { "syncfrom", &SYNC_FROM },
+        { "timezone", &ZONES }, { "cities", &REGION }, { "date", &PICK_DATE }, { "time", &PICK_TIME }, { "reset", &RESET_OPTIONS },
+        { "homescreen", &FACE },
+    };
+    size_t n = strcspn(name, "+");
+    for (size_t i = 0; i < sizeof(PAGES) / sizeof(PAGES[0]); i++) {
+        if (strlen(PAGES[i].name) != n || strncmp(PAGES[i].name, name, n)) continue;
+        open_page(PAGES[i].page);
+        muse_settings_ui_tick(true);
+        if (name[n]) {
+            lv_obj_t *list = lv_obj_get_child(s_current, 0);
+            lv_obj_update_layout(list);
+            lv_obj_scroll_to_y(list, LV_COORD_MAX, LV_ANIM_OFF);
+        }
+        return;
+    }
+    abort();
+}
+
 static void charm_snapshot(lv_display_t *display, const char *scenario, const char *path)
 {
     sweep = true;
@@ -317,6 +372,10 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
         lv_obj_set_style_bg_color(lv_screen_active(), lv_color_black(), 0);
         muse_home_build(lv_screen_active(), &g);
         muse_home_tick(&(muse_home_state_t){.paired=true, .token=true, .talks=true, .on_show=true});
+    } else if (!strncmp(scenario, "page-", 5)) {
+        open_named_page(scenario + 5);
+    } else if (!strncmp(scenario, "passcode", 8)) {
+        show_passcode(scenario);
     } else if (!strcmp(scenario, "reset")) {
         open_page(&RESET_OPTIONS);
         confirm_preferences(NULL);

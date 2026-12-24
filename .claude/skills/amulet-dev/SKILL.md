@@ -51,6 +51,7 @@ Uncommitted files in the main checkout are someone's work. Leave them there, and
 
 ## 3. Build
 
+- Build a firmware screen from `muse_charm_list()` or `muse_charm_dialog()`, not by placing text by hand.
 - Reuse what `charm.h` (apps) and `muse_charm_ui.h` (firmware) have, and match the code and screens around yours. What two places need goes there.
 - If an app needs something the firmware lacks, add a general call to the app API that other apps can use
   (`esp32/components/muse_apps/sdk/api/README.md`).
@@ -60,6 +61,7 @@ Uncommitted files in the main checkout are someone's work. Leave them there, and
 ## 4. Check
 
 1. On this computer: `amulet test PATTERN` and `amulet test-ui SCREEN...`. Look at every changed screen yourself.
+   A screen that no picture shows needs one: nobody sees it drift.
 2. On the charm, over Wi-Fi if `amulet --wifi doctor` passes, else over USB. Flash wears out, so make each install count.
 
    | | Wi-Fi | USB |

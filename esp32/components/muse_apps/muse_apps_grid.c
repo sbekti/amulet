@@ -406,9 +406,7 @@ static void note(const char *format, const char *name)
     snprintf(text, sizeof(text), format, name);
     muse_text_to_ascii(text, sizeof(text));
     if (!s->note) {
-        s->note = lv_label_create(s->screen);
-        muse_charm_text(s->note, MUSE_CHARM_SECONDARY);
-        lv_obj_set_style_text_color(s->note, lv_color_hex(MUSE_CHARM_ON_SURFACE), 0);
+        s->note = muse_charm_label(s->screen, MUSE_CHARM_SECONDARY, MUSE_CHARM_ON_SURFACE, "");
         lv_obj_set_style_bg_color(s->note, lv_color_hex(MUSE_CHARM_SURFACE_HIGH), 0);
         lv_obj_set_style_bg_opa(s->note, LV_OPA_COVER, 0);
         lv_obj_set_style_radius(s->note, LV_RADIUS_CIRCLE, 0);
@@ -471,14 +469,7 @@ void muse_apps_ask_remove(lv_obj_t *parent, const char *app)
 {
     char name[MUSE_APPS_NAME_MAX + 8];
     shown_name(app, name, sizeof(name));
-    lv_obj_t *list = short_list(parent), *header = muse_charm_header(list, "Remove App?");
-    lv_obj_set_style_pad_row(header, muse_charm_px(4), 0);
-    lv_obj_t *l = lv_label_create(header);
-    muse_charm_text(l, MUSE_CHARM_SECONDARY);
-    lv_obj_set_style_text_color(l, lv_color_hex(MUSE_CHARM_ON_SURFACE_VARIANT), 0);
-    lv_obj_set_width(l, lv_pct(100));
-    lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_DOTS);
-    lv_label_set_text(l, name);
+    lv_obj_t *list = muse_charm_dialog(parent, "Remove App?", name);
     answer_button(list, NULL, "Remove", MUSE_CHARM_ERROR, ANSWER_REMOVE);
     answer_button(list, NULL, "Cancel", MUSE_CHARM_ON_SURFACE, ANSWER_CANCEL);
 }
@@ -509,13 +500,10 @@ static lv_obj_t *build_move_title(const char *app)
     lv_obj_set_style_bg_opa(band, LV_OPA_COVER, 0);
     lv_obj_add_flag(band, LV_OBJ_FLAG_FLOATING);
     lv_obj_remove_flag(band, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_t *l = lv_label_create(band);
-    muse_charm_text(l, MUSE_CHARM_TITLE);
-    lv_obj_set_style_text_color(l, lv_color_hex(MUSE_CHARM_ON_BACKGROUND), 0);
+    lv_obj_t *l = muse_charm_label(band, MUSE_CHARM_TITLE, MUSE_CHARM_ON_BACKGROUND, text);
     lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_size(l, muse_charm_px(COLUMNS * CELL), lv_font_get_line_height(muse_charm_font(MUSE_CHARM_TITLE)));
     lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_DOTS);
-    lv_label_set_text(l, text);
     lv_obj_center(l);
     return band;
 }

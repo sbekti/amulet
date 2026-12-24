@@ -5369,9 +5369,7 @@ static void power_menu_tick(void)
         lv_obj_center(card);
         power_choice(card, false);
         power_choice(card, true);
-        s_power_hint = lv_label_create(s_power_overlay);
-        muse_charm_text(s_power_hint, MUSE_CHARM_SECONDARY);
-        lv_obj_set_style_text_color(s_power_hint, lv_color_hex(MUSE_CHARM_ON_BACKGROUND), 0);
+        s_power_hint = muse_charm_label(s_power_overlay, MUSE_CHARM_SECONDARY, MUSE_CHARM_ON_BACKGROUND, "");
         lv_obj_align(s_power_hint, LV_ALIGN_BOTTOM_MID, 0, -muse_charm_px(24));
     }
     uint32_t elapsed = lv_tick_elaps(opened);

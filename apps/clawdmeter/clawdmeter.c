@@ -364,7 +364,7 @@ GADGET_EXPORT(on_start) void on_start(void)
     meters[WEEK] = meter("Weekly");
 
     title = paragraph(-10);
-    next = paragraph(8);
+    next = paragraph(12);
     retry = action("Try Again", -56, 1);
     change = action("Address", 56, 0);
     enter = action("Enter Address", 0, 1);

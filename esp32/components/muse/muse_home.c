@@ -751,13 +751,8 @@ static void build_slider(void)
     lv_obj_set_style_pad_row(wc, muse_charm_px(8), 0);
     lv_obj_remove_flag(wc, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_center(wc);
-    s_slider_val = lv_label_create(wc);
-    muse_charm_text(s_slider_val, MUSE_CHARM_TITLE);
-    lv_obj_set_style_text_color(s_slider_val, lv_color_hex(MUSE_CHARM_ON_BACKGROUND), 0);
-    s_slider_by = lv_label_create(wc);
-    muse_charm_text(s_slider_by, MUSE_CHARM_SECONDARY);
-    lv_obj_set_style_text_color(s_slider_by, lv_color_hex(MUSE_CHARM_ON_SURFACE_VARIANT), 0);
-    lv_label_set_text(s_slider_by, "");
+    s_slider_val = muse_charm_label(wc, MUSE_CHARM_TITLE, MUSE_CHARM_ON_BACKGROUND, "");
+    s_slider_by = muse_charm_label(wc, MUSE_CHARM_SECONDARY, MUSE_CHARM_ON_SURFACE_VARIANT, "");
     lv_obj_add_flag(s_slider_by, LV_OBJ_FLAG_HIDDEN);
     s_slider = muse_charm_slider(wc, 0, 100, 0, 10);
     lv_obj_add_event_cb(s_slider, on_slider, LV_EVENT_VALUE_CHANGED, NULL);
@@ -1039,11 +1034,8 @@ void muse_home_build(lv_obj_t *face, const muse_home_geom_t *g)
     int inset = muse_charm_px(MUSE_CHARM_INSET_TOP), side = muse_charm_px(MUSE_CHARM_INSET_SIDE);
     int lift = g->time_top - inset;
     lv_align_t align = LV_ALIGN_TOP_LEFT;
-    s_ampm = lv_label_create(s_root);
-    muse_charm_text(s_ampm, MUSE_CHARM_SECONDARY);
+    s_ampm = muse_charm_label(s_root, MUSE_CHARM_SECONDARY, COLOR_DIM, "");
     lv_obj_set_style_translate_y(s_ampm, 0, 0);   /* on the time's baseline (muse_home_tick) */
-    lv_obj_set_style_text_color(s_ampm, lv_color_hex(COLOR_DIM), 0);
-    lv_label_set_text(s_ampm, "");
     lv_point_t time, ampm;
     lv_text_get_size(&time, "00:00", type->time, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
     lv_text_get_size(&ampm, "AM", muse_charm_font(MUSE_CHARM_SECONDARY), 1, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);

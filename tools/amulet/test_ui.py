@@ -26,6 +26,8 @@ SETTINGS = {
     "tailnet": "Off", "tailnet-connecting": "Connecting", "tailnet-connected": "100.64.18.34",
     "tailnet-sign-in": "Sign In", "tailnet-refused": "Not approved", "tailnet-failed": "Couldn't connect",
     "tailnet-crowded": "Tailscale",
+    "passcode": "Enter Passcode", "passcode-wait": "Try again in 0:29", "passcode-forgot": "Reset Pairing", "passcode-reset": "This can't be undone.",
+    "page-microphone": "Mic Level", "page-sound": "Volume", "page-bluetooth": "Phone Setup", "page-system": "Software Update", "page-time": "Hour",
     "home-countdown": "12:34", "home-stopwatch": "1:02:03", "home-over": "Focus done",
     "home-music": "Morning Light", "home-music-long": "A Song With a Very Long Title", "home-music-timer": "12:34",
 }

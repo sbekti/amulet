@@ -40,6 +40,7 @@ Start from the app nearest to yours:
   `FONT_BODY` for everything else, `FONT_SMALL` only for a plot's scale, `FONT_ICON` for the icons in `charm_icons.h`. The text fonts have ASCII and few other signs.
 - **Colors come from `charm_colors.h`.** An app's own color must mean something: a phase, a warning, a series in a chart. Say it in words or
   by shape too.
+- **Space as Wear's dialogs do:** 8 dp from a title to the text under it, 12 or more from text to a button, 4 between buttons.
 - **What a finger hits is 48 dp or more**, the gap around it included (`charm_compact_row_style()` shows how). Google allows
   [40 dp](https://developer.android.com/training/wearables/accessibility) where a small screen leaves no choice, as for Calculator's keys.
 - **Words:** plain and short. Title Case on buttons, a sentence elsewhere. An error says what happened, then what to do.
