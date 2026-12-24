@@ -22,7 +22,10 @@ pytestmark = pytest.mark.usb   # a lock ends the Wi-Fi session, and with it the 
 
 
 def pass_state(board) -> str:
-    return board.ask(">pass", r"@pass (.+?)\r?\n").group(1)
+    try:
+        return board.ask(">pass", r"@pass (.+?)\r?\n", 2).group(1)
+    except TimeoutError:   # a reply can get lost on the cable: asking changes nothing
+        return board.ask(">pass", r"@pass (.+?)\r?\n").group(1)
 
 
 def enter(board, digits: str):
@@ -45,8 +48,12 @@ def no_passcode(board):
     yield board
     if pass_state(board).startswith("on locked"):   # no command unlocks: wait out wrong codes, then type the right one
         until(lambda: "wait=0" in pass_state(board), FIRST_WAIT_S + 5, "the wait after wrong codes", every=2)
-        open_keypad(board)
-        enter(board, CODE)
+        board.ask(">wake", "@wake")
+        try:
+            enter(board, CODE)   # the keypad is back after a wait
+        except AssertionError:
+            open_keypad(board)
+            enter(board, CODE)
     board.ask(">pass clear", "@pass off")
 
 
@@ -65,6 +72,8 @@ def test_sleep_locks_and_the_correct_code_unlocks(no_passcode):
     if not sleep_s:
         pytest.skip("auto-sleep is off in Settings")
     set_code(board)
+    if board.ui(text="After 5 Min").exists():
+        pytest.skip("the owner's Lock choice: 5 minutes after the screen goes off")
     until(lambda: board.screen() == "asleep", sleep_s + SLEEP_MARGIN_S, "the screen sleeping", every=2)
     assert pass_state(board).startswith("on locked"), "still unlocked after the screen went off"
     open_keypad(board)

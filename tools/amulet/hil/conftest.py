@@ -84,5 +84,7 @@ def board(dut):
     try:
         yield board
     finally:
+        board.ask(">wake", "@wake")
+        board.idle()
         board.go("face")
         assert board.user_settings() == before, "the test changed the user's settings"
