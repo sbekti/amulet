@@ -27,7 +27,7 @@ Every build contains this service, off until its owner turns on Developer and pa
    If DHCP assigns the charm a different address, run `amulet connect NEW_HOST`.
    The existing key still works. An idle, unreachable connection can take about two minutes to close.
 
-Tailscale is in both profiles and starts off. Once turned on in Settings, it waits
+Tailscale is in every build and starts off. Once turned on in Settings, it waits
 for a healthy boot and Wi-Fi before connecting. Turning it off keeps the charm signed in.
 Reset Preferences keeps network credentials and the switch. Sign Out erases the charm's
 identity and its list of devices. If it fails, tap Sign Out again before reconnecting.

@@ -1,7 +1,8 @@
 # AGENTS.md
 
 This guide covers building and testing Amulet on the Waveshare ESP32-S3-Touch-AMOLED-2.16 charm.
-Read it before using the board. See `esp32/AGENTS.md` for the Muse Gadget SDK and other boards.
+Read it before using the board. To change the firmware or an app, follow `.claude/skills/amulet-dev/SKILL.md`.
+See `esp32/AGENTS.md` for the Muse Gadget SDK and other boards.
 
 ## Machines
 
@@ -21,18 +22,18 @@ Read it before using the board. See `esp32/AGENTS.md` for the Muse Gadget SDK an
 `tools/amulet/bench/benchd.py` runs on the bench host and is the only process that opens the board's port. `amulet`
 starts it on demand and forwards it to `127.0.0.1:4555` here (`AMULET_LINK_PORT`). Every client gets every byte the
 board sends, so the console, a log, screenshots and a test run can all be open at once. Nothing toggles DTR or RTS,
-so connecting never resets the board. A command takes about 0.6 s. The server's log is `~/.cache/amulet/benchd.log`
-on the bench host.
+so connecting never resets the board. The server's log is `~/.cache/amulet/benchd.log` on the bench host.
 
 ## Commands
 
-Run from the repository root as `tools/amulet/amulet COMMAND`. With a charm paired over Wi-Fi, `amulet --wifi COMMAND` does the
-same without the cable, except `flash` and `backup`.
+Run from the repository root as `tools/amulet/amulet COMMAND`. With a charm paired over Wi-Fi, `amulet --wifi COMMAND`
+does the same without the cable for `console`, `log`, `heap`, `tap`, `press`, `key`, `shot`, `app`, `clawd`, `hil`, `fps`,
+`mem`, `ota` and `doctor`.
 
 | Command | What it does |
 |---|---|
 | `build` | Builds and signs the app (`firmware.py`) without device credentials |
-| `flash` | Builds, then installs over USB into the slot the charm isn't running, and waits for the boot (14 s for a small change) |
+| `flash` | Builds, then installs over USB into the slot the charm isn't running, and waits for the boot |
 | `ota` | Builds, then serves the image on port 8080 for the charm's Software Update (see `tools/amulet/OTA.md`) |
 | `console LINE` | Sends one console line and prints the reply |
 | `log [SECS]`, `heap` | The board's log for a while; the next heartbeat |
@@ -56,9 +57,7 @@ There is one build (`esp32/build-amulet`), with the debugging tools in it. The v
 unlocked, over USB as over Wi-Fi. `>status` and `>version` always work over USB. It is signed with `~/.config/amulet/signing.pem`.
 Install only the signed `amulet-s3-216.bin`, never the unsigned app that `flash_args` lists.
 
-`amulet flash` writes the other app slot and selects it as confirmed (as `otatool.py` and a finished update would), so the running version
-remains in flash and NVS and user data stay. Only OTA records the identity required by Previous Version. USB rewrites only the 4 KB sectors that changed since the
-last image written there. Builds are incremental unless an overlay or Kconfig file changed.
+`amulet flash` keeps the running version in its slot, and pairing, settings and apps. Previous Version works only after an `ota`.
 
 ## Console words
 
@@ -110,10 +109,8 @@ Every action waits for `>ui.idle`. Keep a `time.sleep` only when its length is t
 hold, a keypad's lockout), and name the constant. Reads that change nothing retry once, because a log line can cut
 into a reply on the console.
 
-Follow [the hardware QA plan](tools/amulet/hil/README.md). For example, run `amulet hil wifi` after
-changing network entry. Use the UI to reach the feature and check the result the person cares about.
-Keep each journey independent. No app installs, demo apps or screenshot tours in device tests.
-Use `amulet shot OUT.png` for a specific visual concern. The `board` fixture checks the original settings.
+Follow [the hardware QA plan](tools/amulet/hil/README.md). No app installs, demo apps or screenshot tours in device tests.
+The `board` fixture checks the original settings.
 
 Host tests: `amulet test PATTERN`. To run many quickly, run the modules six at a time in one container:
 `amulet shell -c 'idf.py -B build-host-tests -DSDKCONFIG=build-host-tests/sdkconfig -DIDF_TARGET=esp32c5 reconfigure;
@@ -133,7 +130,8 @@ Never run host tests during a firmware build: both rewrite `esp32/managed_compon
 ## Ask the owner first
 
 - Factory Reset, Reset Preferences, erasing flash, or `amulet backup` (backups hold credentials; keep them private).
-- Pushing, tagging or releasing (`v*` tags publish to every charm through GitHub's latest release).
+- Pushing, tagging or releasing (`v*` tags publish to every charm through GitHub's latest release), and the Publish Apps
+  workflow, which publishes every app in `apps/`.
 - Anything with `~/.config/amulet/signing.pem` beyond signing a build.
 - Flashing a charm that was set up from other firmware: the first gadget build can wipe its pairing.
 
