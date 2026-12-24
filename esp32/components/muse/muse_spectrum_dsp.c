@@ -52,11 +52,11 @@ static bool follow_noise(muse_spectrum_t *s, const float power[LEVELS])
     return true;
 }
 
-void muse_spectrum_add(muse_spectrum_t *s, const uint32_t *samples, int count)
+bool muse_spectrum_add(muse_spectrum_t *s, const uint32_t *samples, int count)
 {
     int slices = count / (N * SLICE);
     if (slices > MAX_SLICES) slices = MAX_SLICES;
-    if (!slices) return;
+    if (!slices) return false;
     count = slices * N * SLICE;
     int i_sum = 0, q_sum = 0;
     for (int i = 0; i < count; i++) i_sum += i_of(samples[i]), q_sum += q_of(samples[i]);
@@ -71,8 +71,8 @@ void muse_spectrum_add(muse_spectrum_t *s, const uint32_t *samples, int count)
                 z[i] = (muse_complex_t){ (i_of(samples[i]) - i_mean) * s->window[i], (q_of(samples[i]) - q_mean) * s->window[i] };
             }
             muse_fft(z, N);
-            for (int i = 0; i < LEVELS; i++) {   /* the lower half of the band is the transform's upper half */
-                muse_complex_t bin = z[(i - LEVELS / 2) & (N - 1)];
+            for (int i = 0; i < LEVELS; i++) {   /* the radio mirrors the band: the transform's first half is the lower one */
+                muse_complex_t bin = z[(LEVELS / 2 - i) & (N - 1)];
                 in_slice[i] += (bin.re * bin.re + bin.im * bin.im) / SLICE;
             }
         }
@@ -85,12 +85,13 @@ void muse_spectrum_add(muse_spectrum_t *s, const uint32_t *samples, int count)
             for (int i = from; i <= to; i++) channels[slice][c] += in_slice[i] / (to - from + 1);
         }
     }
-    if (!follow_noise(s, power)) return;
+    if (!follow_noise(s, power)) return false;
     for (int i = 0; i < LEVELS; i++) s->strongest[i] = fmaxf(s->strongest[i], power[i]);
     for (int slice = 0; slice < slices; slice++) {
         for (int c = 0; c < MUSE_SPECTRUM_CHANNELS; c++) s->busy[c] += channels[slice][c] > s->noise * BUSY;
     }
     s->slices += slices;
+    return true;
 }
 
 bool muse_spectrum_take(muse_spectrum_t *s, muse_spectrum_sweep_t *sweep)

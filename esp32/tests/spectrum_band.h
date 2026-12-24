@@ -96,9 +96,9 @@ static uint32_t band_word(double i, double q)
     return ((uint32_t)a & 1023) | ((uint32_t)b & 1023) << 10 | 40u << 20;   /* and the gain's number, which isn't a level */
 }
 
-/* The snapshot as the radio leaves it, with its own offset. */
+/* The snapshot as the radio leaves it: the frequency is the tuner's less the signal's, and it has its own offset. */
 static const uint32_t *band_heard(double offset)
 {
-    for (int i = 0; i < BAND_SAMPLES; i++) band_words[i] = band_word(band_i[i] + offset, band_q[i] - offset);
+    for (int i = 0; i < BAND_SAMPLES; i++) band_words[i] = band_word(band_i[i] + offset, -band_q[i] - offset);
     return band_words;
 }

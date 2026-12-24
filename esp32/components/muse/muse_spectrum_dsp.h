@@ -25,8 +25,9 @@ typedef struct {
 
 void muse_spectrum_init(muse_spectrum_t *s);
 
-/* Adds one snapshot: a sample a word, I in bits 0 to 9 and Q in bits 10 to 19, both signed. The radio's gain must stay the same. */
-void muse_spectrum_add(muse_spectrum_t *s, const uint32_t *samples, int count);
+/* Adds one snapshot: a sample a word, I in bits 0 to 9 and Q in bits 10 to 19, both signed.
+ * Their frequency is the tuner's less the signal's. The radio's gain must stay the same. False: it held nothing. */
+bool muse_spectrum_add(muse_spectrum_t *s, const uint32_t *samples, int count);
 
 /* What was heard since the last time. False if that is nothing. */
 bool muse_spectrum_take(muse_spectrum_t *s, muse_spectrum_sweep_t *sweep);
