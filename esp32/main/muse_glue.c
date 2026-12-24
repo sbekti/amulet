@@ -1337,7 +1337,8 @@ void muse_glue_run_spectrum(void)
         bool now = !strcmp(app, MUSE_SPECTRUM_APP);
         if (open && !now) break;
         if (now) {
-            if (!open) muse_spectrum_cover("Going back online...");   // under the app, for when it closes
+            // Under the app, for when it closes. Locked, the face is over it, and it waits.
+            muse_spectrum_cover(muse_passcode_locked() ? "Opening Spectrum..." : "Going back online...");
             open = true;
             waited = 0;
         }

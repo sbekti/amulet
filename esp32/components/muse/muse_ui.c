@@ -3287,6 +3287,7 @@ static void system_swipe_sample(void)
     if (swipe == MUSE_NAV_NONE || !system_swipes(&mode) || mode != s_system_swipe.mode) {
         return;
     }
+    if (muse_spectrum_mode() && swipe != MUSE_NAV_HOME) return;   /* only that app, with nothing to connect */
     drop_held_touch();   /* the screen it started on lets go of it, with no click */
     switch (swipe) {
     case MUSE_NAV_QUICK:

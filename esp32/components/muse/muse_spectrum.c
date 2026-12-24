@@ -1,5 +1,7 @@
 #include "muse_spectrum.h"
 
+#include <string.h>
+
 #include "capabilities_registry.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
@@ -164,6 +166,6 @@ void muse_spectrum_cover(const char *text)
         muse_charm_text(s_cover, MUSE_CHARM_LABEL);
         lv_obj_set_style_pad_top(s_cover, (lv_display_get_vertical_resolution(NULL) - lv_font_get_line_height(muse_charm_font(MUSE_CHARM_LABEL))) / 2, 0);
     }
-    lv_label_set_text(s_cover, text);
+    if (strcmp(lv_label_get_text(s_cover), text)) lv_label_set_text(s_cover, text);
     muse_app_view_unlock();
 }
