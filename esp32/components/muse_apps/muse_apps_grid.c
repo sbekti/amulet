@@ -5,9 +5,11 @@
  * Tap a cell to open it. Hold an app for its options: Move, by tapping the app whose place it takes, and Remove.
  * Back (the left button, a swipe right) goes one step back.
  *
- * Built to scroll fast on little memory. An app is one label that draws its icon over its name, both glyphs of a
- * font. All cells share their styles, and their places are arithmetic. The grid is no larger than three draw
- * bands (DRAW_BUF_LINES of the board), one for each row in view.
+ * Built to move fast on little memory. An app is one label that draws its icon over its name. All cells share their
+ * styles, and their places are arithmetic. The cells are drawn once, into a picture behind them, and then hidden: a
+ * scroll only copies the picture. It takes 115 KB of PSRAM a row, and goes before an app opens, which needs that memory.
+ * Without it the cells draw themselves, with the same look. The grid is no larger than three draw bands (DRAW_BUF_LINES
+ * of the board), one for each row in view.
  *
  * LVGL's callbacks only post to the app task (muse_apps_post); the rest runs there, under LVGL's lock.
  */
@@ -42,6 +44,7 @@
 #define PRESSED_RADIUS 16
 
 #define DIM LV_OPA_40
+#define MARGIN 1   /* px, left and right of the cells: the panel is written in even columns, and the picture fills them */
 
 /* What LVGL's callbacks post, beside the view's own events (muse_app_view.h) and MUSE_APPS_EV_ANSWER. */
 enum { EV_TAP = 100, EV_HOLD };   /* a: the cell, b: the layout it was in */
@@ -71,6 +74,7 @@ typedef struct {
 /* Everything about an open grid, gone with its screen. Large enough for malloc to put it in PSRAM. */
 typedef struct {
     lv_obj_t *screen, *grid, *note;
+    lv_obj_t *picture;      /* the cells, drawn: an image behind them, on the plain grid if there's memory */
     lv_obj_t *page;         /* the options or the question, over the grid */
     lv_obj_t *move_title;
     lv_obj_t *cells[CELLS_MAX];
@@ -223,8 +227,10 @@ static void init_styles(void)
     lv_style_set_pad_bottom(&s_cell_style, muse_charm_px(CELL - NAME_TOP) - line);   /* one line */
     lv_style_set_radius(&s_cell_style, muse_charm_px(PRESSED_RADIUS));
     lv_style_set_bg_color(&s_cell_style, lv_color_hex(MUSE_CHARM_SURFACE));
+    lv_style_set_opa_layered(&s_cell_style, LV_OPA_COVER);
     lv_style_init(&s_pressed_style);
     lv_style_set_bg_opa(&s_pressed_style, LV_OPA_COVER);
+    lv_style_set_opa_layered(&s_pressed_style, LV_OPA_COVER);   /* over the picture */
     lv_style_init(&s_disabled_style);
     lv_style_set_text_opa(&s_disabled_style, DIM);
 }
@@ -240,7 +246,7 @@ static lv_obj_t *add_cell(int i)
     lv_obj_add_style(c, &s_disabled_style, LV_STATE_DISABLED);
     lv_label_set_long_mode(c, LV_LABEL_LONG_MODE_DOTS);
     lv_obj_set_size(c, size, size);
-    lv_obj_set_pos(c, i % COLUMNS * size, i / COLUMNS * size);
+    lv_obj_set_pos(c, MARGIN + i % COLUMNS * size, i / COLUMNS * size);
     lv_obj_add_flag(c, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_remove_flag(c, LV_OBJ_FLAG_SCROLLABLE);   /* a cut name would take the grid's swipes */
     lv_obj_add_event_cb(c, on_cell_draw, LV_EVENT_DRAW_MAIN_END, index);
@@ -249,43 +255,118 @@ static lv_obj_t *add_cell(int i)
     return c;
 }
 
-static void set_cell(int i, const char *name, look_t look)
+/* ---- The picture ---- */
+
+/* Hidden cells keep their touch and their names, and LVGL skips drawing them. */
+static void hide_cells(bool hide)
+{
+    lv_style_set_opa_layered(&s_cell_style, hide ? LV_OPA_TRANSP : LV_OPA_COVER);
+    lv_obj_report_style_change(&s_cell_style);
+}
+
+static void on_picture_deleted(lv_event_t *e)
+{
+    lv_draw_buf_destroy(lv_event_get_user_data(e));
+}
+
+/* What shows stays the same, so nothing is drawn again. */
+static void drop_picture(void)
+{
+    if (!s->picture) {
+        return;
+    }
+    lv_display_t *display = lv_obj_get_display(s->grid);
+    lv_display_enable_invalidation(display, false);
+    lv_obj_delete(s->picture);
+    s->picture = NULL;
+    hide_cells(false);
+    lv_display_enable_invalidation(display, true);
+}
+
+/* The cells into pixels, which hold area of the screen. As lv_snapshot, which doesn't know the panel's byte order. */
+static void draw_cells(lv_draw_buf_t *pixels, const lv_area_t *area)
+{
+    lv_layer_t layer;
+    lv_layer_init(&layer);
+    layer.display = lv_obj_get_display(s->grid);
+    layer.draw_buf = pixels;
+    layer.color_format = pixels->header.cf;
+    layer.buf_area = layer._clip_area = layer.phy_clip_area = *area;
+    for (int i = 0; i < s->count + SYSTEM_CELLS; i++) {
+        lv_obj_redraw(&layer, s->cells[i]);
+    }
+    layer.all_tasks_added = true;
+    while (layer.draw_task_head) {
+        lv_draw_dispatch_wait_for_request();
+        if (!lv_draw_dispatch_layer(layer.display, &layer)) {
+            lv_draw_wait_for_finish();
+            lv_draw_dispatch_request();
+        }
+    }
+}
+
+static void take_picture(void)
+{
+    int rows = (s->count + SYSTEM_CELLS + COLUMNS - 1) / COLUMNS;
+    lv_display_t *display = lv_obj_get_display(s->grid);
+    lv_draw_buf_t *pixels = lv_draw_buf_create(lv_obj_get_width(s->grid), rows * muse_charm_px(CELL),
+                                               lv_display_get_color_format(display), LV_STRIDE_AUTO);
+    if (!pixels) {
+        return;   /* the cells draw themselves */
+    }
+    lv_draw_buf_clear(pixels, NULL);
+    s->picture = lv_image_create(s->grid);
+    lv_obj_add_event_cb(s->picture, on_picture_deleted, LV_EVENT_DELETE, pixels);
+    lv_obj_remove_flag(s->picture, LV_OBJ_FLAG_SNAPPABLE);
+    lv_obj_move_to_index(s->picture, 0);
+    lv_image_set_src(s->picture, pixels);
+    lv_obj_update_layout(s->grid);
+    lv_area_t area;
+    lv_obj_get_coords(s->picture, &area);
+    draw_cells(pixels, &area);
+    hide_cells(true);
+}
+
+/* These say whether it wasn't so already. */
+
+static bool set_cell(int i, const char *name, look_t look)
 {
     if (!s->cells[i]) {
         s->cells[i] = add_cell(i);
+    } else if (!memcmp(&look, &s->looks[i], sizeof(look)) && !strcmp(lv_label_get_text(s->cells[i]), name)) {
+        return false;
     }
-    if (memcmp(&look, &s->looks[i], sizeof(look))) {
-        s->looks[i] = look;
-        lv_obj_invalidate(s->cells[i]);
-    }
-    if (strcmp(lv_label_get_text(s->cells[i]), name)) {
-        lv_label_set_text(s->cells[i], name);
-    }
+    s->looks[i] = look;
+    lv_label_set_text(s->cells[i], name);
+    lv_obj_invalidate(s->cells[i]);
+    return true;
 }
 
 /* While an app moves: a ring marks it (CHECKED), and the cells it can't take are dimmed (DISABLED). */
-static void mark(int i, lv_state_t state, bool on)
+static bool mark(int i, lv_state_t state, bool on)
 {
-    if (lv_obj_has_state(s->cells[i], state) != on) {
-        lv_obj_set_state(s->cells[i], state, on);
-        lv_obj_invalidate(s->cells[i]);
+    if (lv_obj_has_state(s->cells[i], state) == on) {
+        return false;
     }
+    lv_obj_set_state(s->cells[i], state, on);
+    lv_obj_invalidate(s->cells[i]);
+    return true;
 }
 
-/* The cells as s->apps and the view have them. Only what changed is drawn again. */
+/* The cells as s->apps and the view have them. */
 static void fill(void)
 {
     int cells = s->count + SYSTEM_CELLS, rows = (cells + COLUMNS - 1) / COLUMNS;
-    bool resized = !s->cells[cells - 1] || (cells < CELLS_MAX && s->cells[cells]);
+    bool resized = !s->cells[cells - 1] || (cells < CELLS_MAX && s->cells[cells]), changed = resized;
     for (int i = 0; i < s->count; i++) {
         char name[MUSE_APPS_NAME_MAX + 8];
         shown_name(s->apps[i].name, name, sizeof(name));
-        set_cell(i, name, look_of(&s->apps[i]));
+        changed |= set_cell(i, name, look_of(&s->apps[i]));
     }
     for (int i = 0; i < SYSTEM_CELLS; i++) {
         look_t look = {.icon = true, .disc = MUSE_CHARM_SURFACE_HIGH, .ink = MUSE_CHARM_ON_SURFACE};
         snprintf(look.text, sizeof(look.text), "%s", SYSTEM[i].symbol);
-        set_cell(s->count + i, SYSTEM[i].name, look);
+        changed |= set_cell(s->count + i, SYSTEM[i].name, look);
     }
     for (int i = cells; i < CELLS_MAX && s->cells[i]; i++) {
         lv_obj_delete(s->cells[i]);
@@ -294,14 +375,20 @@ static void fill(void)
     }
     int moving = s->view == VIEW_MOVE ? find(s->picked) : -1;
     for (int i = 0; i < cells; i++) {
-        mark(i, LV_STATE_CHECKED, i == moving);
-        mark(i, LV_STATE_DISABLED, moving >= 0 && i >= s->count);
+        changed |= mark(i, LV_STATE_CHECKED, i == moving);
+        changed |= mark(i, LV_STATE_DISABLED, moving >= 0 && i >= s->count);
         lv_obj_set_flag(s->cells[i], LV_OBJ_FLAG_SNAPPABLE, i / COLUMNS <= rows - ROWS);   /* the last rows can't be first */
     }
     if (resized) {
         lv_obj_update_layout(s->grid);
         lv_obj_readjust_scroll(s->grid, LV_ANIM_OFF);
         lv_obj_send_event(s->grid, LV_EVENT_LAYOUT_CHANGED, NULL);   /* for the scroll indicator: its own size is the same */
+    }
+    if (changed) {
+        drop_picture();
+    }
+    if (!s->picture && s->view != VIEW_MOVE) {
+        take_picture();
     }
 }
 
@@ -462,6 +549,7 @@ static void open_cell(int i)
 {
     s_scroll = lv_obj_get_scroll_y(s->grid);
     if (i < s->count) {
+        drop_picture();
         bool opening = muse_apps_store_open(&s_origin, s->apps[i].id);
         note(opening ? "Opening %s..." : "Busy: try again", s->apps[i].name);
     } else if (i - s->count == ACTIVITY) {
@@ -654,7 +742,7 @@ bool muse_apps_launcher_show(bool back)
     int top = 2 * muse_charm_top_bar_mid(), side = muse_charm_px(COLUMNS * CELL);
     s->grid = lv_obj_create(s->screen);
     lv_obj_remove_style_all(s->grid);
-    lv_obj_set_size(s->grid, side, side);
+    lv_obj_set_size(s->grid, side + 2 * MARGIN, side);
     lv_obj_align(s->grid, LV_ALIGN_TOP_MID, 0, top);
     lv_obj_set_ext_click_area(s->grid, top);   /* drags can start beside it */
     lv_obj_set_scroll_dir(s->grid, LV_DIR_VER);
