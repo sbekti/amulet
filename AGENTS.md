@@ -122,7 +122,7 @@ Never run host tests during a firmware build: both rewrite `esp32/managed_compon
 
 ## Leave the board as you found it
 
-- On the face, no app open, no passcode, sleep 30 s, speaker on, only the owner's apps installed (`>app.list` before
+- On the face, no app open, no passcode, sleep 30 s, speaker on, only the owner's apps installed, in their order (`>app.list` before
   a test), and Developer and Tailscale as they were. Turning Developer off erases the Wi-Fi pairing.
 - Volume and brightness are the owner's: read them with `>status` before a test and put them back.
 - Custom Update Server off once an update is done: the App Store uses that server too.

@@ -86,14 +86,17 @@ def main():
         scene("idle face", window=3)
         for trial in range(3):
             charm.ask(">wake", "@wake")
-            scene("apps list open", lambda: charm.swipe("up", 200))
+            scene("apps open", lambda: charm.swipe("up", 200))
             expect_app("launcher")
-            scene("apps list close", lambda: charm.swipe("down", FLICK_MS))
+            scene("apps close", lambda: charm.swipe("home", FLICK_MS))
             expect_app("idle")
-            app(">app.launcher")
-            charm.idle()
-            expect_app("launcher")
-            scene("settings open", charm.ui(text="Settings").scroll_into_view().tap)
+            if trial == 0:
+                app(">app.launcher")
+                charm.idle()
+                scroll("apps")
+                stop()
+            charm.swipe("down", FLICK_MS)
+            scene("settings open", charm.ui(name="quick.settings").tap)
             expect_page("settings")
             expect_app("idle")
             if trial == 0:

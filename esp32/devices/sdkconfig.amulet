@@ -61,8 +61,8 @@ CONFIG_MUSE_APPS_NAV=y
 CONFIG_MUSE_AMBIENT=y
 CONFIG_MUSE_APP_SPEAKER=y
 
-# Settings and the apps list as a charm's lists, both from Wear OS Material 3's elements
-# (components/muse/muse_charm_ui.h): one look for every list.
+# Settings, the apps and the App Store from Wear OS Material 3's elements
+# (components/muse/muse_charm_ui.h): one look for every screen.
 CONFIG_MUSE_CHARM_UI=y
 
 # Both software draw workers use about 2 KiB each during navigation.

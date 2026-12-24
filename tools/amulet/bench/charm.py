@@ -15,6 +15,7 @@ import time
 IDLE_MS = 3000
 TAP_MS = 80   # MUSE_TOUCH_TAP_MS
 SWIPE_MS = 300
+HOLD_MS = 800   # LVGL calls it held from 400
 SCROLL_MS = 600
 
 
@@ -157,6 +158,12 @@ class Element:
         r = self.charm.reply(f">ui.tap={self.selector}", "ui.tap")
         assert r.get("ok"), f"tap {self}: {r}"
         self.charm.idle()
+
+    def hold(self, ms: int = HOLD_MS):
+        """A long press: an app's options."""
+        at = self.wait()
+        x, y = at["x"] + at["w"] // 2, at["y"] + at["h"] // 2
+        self.charm.press(x, y, x, y, ms)
 
     def scroll_into_view(self, direction: str = "up", tries: int = 12) -> "Element":
         """Scrolls the list a third of a screen at a time (up moves it on) until this shows, and back the other way

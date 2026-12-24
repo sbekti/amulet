@@ -294,7 +294,7 @@ static lv_obj_t *s_quick;   /* Quick Settings (muse_quick_ui.h) */
 #endif
 
 /* Settings is on screen: its tile, or with the charm UI its own screen over the face (Wear's
- * Settings app, opened from the apps list). */
+ * Settings app, opened from Quick Settings). */
 static bool settings_shown(void)
 {
 #if CONFIG_MUSE_CHARM_UI
@@ -2616,7 +2616,7 @@ static void build_screen(void)
         }
         s_face = lv_tileview_add_tile(s_tv, s_home ? 2 : 1, 0, LV_DIR_HOR);
 #elif CONFIG_MUSE_CHARM_UI
-        /* Wear's: the face alone. Settings is an app in the apps list, and what Status showed is
+        /* Wear's: the face alone. Settings opens from Quick Settings, and what Status showed is
          * in Settings (Bluetooth, Battery, Sound, About). */
         left_pages = false;
         s_face = lv_tileview_add_tile(s_tv, 0, 0, LV_DIR_NONE);

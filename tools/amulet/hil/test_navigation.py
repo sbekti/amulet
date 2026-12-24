@@ -32,18 +32,18 @@ def test_quick_settings_over_an_app(board):
 
 def test_the_apps_list_keeps_its_place(board):
     board.swipe("up")
-    settings = board.ui(text="Settings").scroll_into_view()
-    place = settings.wait()["y"]
-    settings.tap()
-    assert page(board) == "settings"
+    store = board.ui(text="App Store").scroll_into_view()
+    place = store.wait()["y"]
+    board.ui(text="Activity").tap()
+    assert page(board) == "settings/activity"
     board.swipe("down")
     assert page(board) == "quick"
     board.swipe("up")
-    assert page(board) == "settings"
+    assert page(board) == "settings/activity"
     board.swipe("back")
-    assert page(board) == "face" and settings.wait()["y"] == place
-    board.ui(text="App Store").tap()
+    assert page(board) == "face" and store.wait()["y"] == place
+    store.tap()
     board.swipe("back")
-    assert settings.wait()["y"] == place
+    assert store.wait()["y"] == place
     board.swipe("home")
-    settings.wait_gone()
+    store.wait_gone()

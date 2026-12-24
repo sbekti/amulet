@@ -115,7 +115,7 @@ void muse_ui_uncovered(muse_charm_move_t move);
 /* Settings and Quick Settings go. */
 void muse_ui_close_panels(muse_charm_move_t move);
 #if CONFIG_MUSE_CHARM_UI
-/* Settings, over what shows (from the apps list, or Quick Settings' gear). LVGL task.
+/* Settings, over what shows (from Quick Settings' gear, or the apps for Activity). LVGL task.
  * muse_ui_show_face() closes it. */
 void muse_ui_open_settings(void);
 /* Settings or Quick Settings shows, over an app too. Any task. */

@@ -24,13 +24,14 @@ skipped: they read the boot, lock the charm, which ends the Wi-Fi session, or ta
 | `wifi` | Type a hidden network name, change your mind and stay on the original Wi-Fi. |
 | `sound` | Toggle the speaker, close Quick Settings, reopen it and see the correct icon. Restore the setting. |
 | `buttons` | Go back, go Home and turn the screen off with the buttons, from Settings and from Pomodoro. Uses a few seconds of its time. |
-| `navigation` | Open Quick Settings and Settings over a running Pomodoro and come back to it. Leave the apps list and find it where it was. Uses a few seconds of Pomodoro's time. |
+| `navigation` | Open Quick Settings and Settings over a running Pomodoro and come back to it. Leave the apps and find them where they were. Uses a few seconds of Pomodoro's time. |
 | `ota` | Find the installed version. If a previous version exists, open the switch prompt and cancel. Back should return to System in the list. |
 | `display` | Let the screen dim and sleep. Wake it with a button at the original brightness. |
 | `rotation` | Turn sideways, lay the charm flat, then lock orientation and turn again. The bench supplies sensor readings. |
 | `pomodoro` | Open the installed, paused Pomodoro, cancel a reset and keep the remaining time. Start it, leave, and come back to it from Home. Uses a few seconds of its time. |
 | `calculator` | Work out a sum, leave with a swipe that starts on a key, and find the result on coming back. See its tips, split between two, and go back to the keys. Needs Calculator installed. Leaves it at 0. |
 | `sampler` | Play a few pads, stop one with the right button, scroll to the last one and leave while it plays. Makes short sounds. Needs Sampler installed. |
+| `apps` | Hold an app for its options and go back. Start to move it and change your mind, with a button and with a swipe. Move it and find the new order, then move it back. Needs two apps installed. |
 | `activity` | Open Activity from Apps, see how busy each core is, then go back to Apps. |
 | `music` | Play a song from the microSD card, open the volume card, go Home while it plays, come back from the song shown there and pause it. Needs Music installed and a FAT32 card with songs, in folders or not. |
 | `spectrum` | Open Spectrum, see a signal, the density and which Wi-Fi and Zigbee channel to use, then go Home and be back on Wi-Fi. Restarts twice. Needs Spectrum installed and a Wi-Fi network in reach. |
