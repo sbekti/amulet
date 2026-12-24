@@ -194,7 +194,16 @@ bool muse_ui_query_touching(void)
     return muse_touch_bench_pressing();   /* armed, and not read yet */
 }
 
+/* A list let go of glides on without an animation. */
+static bool gliding(void)
+{
+    for (lv_indev_t *indev = lv_indev_get_next(NULL); indev; indev = lv_indev_get_next(indev)) {
+        if (lv_indev_get_scroll_obj(indev)) return true;
+    }
+    return false;
+}
+
 bool muse_ui_query_idle(void)
 {
-    return !muse_ui_query_animations() && !muse_ui_query_touching();
+    return !muse_ui_query_animations() && !muse_ui_query_touching() && !gliding();
 }
