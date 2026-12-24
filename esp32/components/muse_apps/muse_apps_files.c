@@ -371,6 +371,17 @@ int32_t gadget_file_read(wasm_exec_env_t env, const char *path, int32_t offset, 
     }
 #endif
 #if CONFIG_MUSE_SPECTRUM
+    if (path && !strcmp(path, "/spectrum/ssids") && offset == 0 && muse_apps_device_allowed(MUSE_SPECTRUM_APP)) {
+        int32_t op = muse_apps_op_begin(env, buf, buf_size);
+        if (op >= 0) {
+            const muse_spectrum_ssid_t *list;
+            size_t len = (size_t)muse_spectrum_ssids(&list) * sizeof(*list);
+            void *copy = malloc(len ? len : 1);
+            if (copy) memcpy(copy, list, len);
+            muse_apps_op_finish(op, copy ? (int32_t)(len < buf_size ? len : buf_size) : GADGET_ERR_NO_MEMORY, copy, copy ? len : 0);
+        }
+        return op;
+    }
     if (path && !strcmp(path, "/spectrum/density") && offset == 0 && muse_apps_device_allowed(MUSE_SPECTRUM_APP)) {
         int32_t op = muse_apps_op_begin(env, buf, buf_size);
         muse_spectrum_density_t *density = op >= 0 ? heap_caps_malloc(sizeof(*density), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) : NULL;

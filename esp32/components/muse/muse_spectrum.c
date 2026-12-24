@@ -6,7 +6,9 @@
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_pm.h"
+#include "esp_attr.h"
 #include "esp_timer.h"
+#include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
@@ -23,7 +25,7 @@
 
 /* The device's state, as the app has it. */
 enum { OFF, RUNNING, FAILED, IN_CALL, TIMER_RUNS, MUSIC_PLAYS, NOTE_WAITS, UPDATING, STATES };
-enum { FAILED_CAPTURES = 100, LOGGED_CAPTURES = 1000, STACK = 8192 };
+enum { FAILED_CAPTURES = 100, LOGGED_CAPTURES = 1000, STACK = 8192, SCAN_STACK = 4096 };
 
 static const char *TAG = "spectrum";
 static volatile int s_state = OFF;
@@ -31,6 +33,8 @@ static SemaphoreHandle_t s_lock;   /* of s_heard */
 static muse_spectrum_t *s_heard;
 static uint16_t (*s_density)[MUSE_SPECTRUM_LEVELS];
 static lv_obj_t *s_cover;
+/* RTC memory outlasts the restart, and only one into the mode reads it: that has just written it. */
+static RTC_NOINIT_ATTR struct { int count; muse_spectrum_ssid_t list[MUSE_SPECTRUM_SSIDS]; } s_ssids;
 
 bool muse_spectrum_mode(void)
 {
@@ -60,13 +64,40 @@ static int device_read(const capability_t *dev, float *values)
     return 1;
 }
 
+static void keep_ssid(const wifi_ap_record_t *ap)
+{
+    int at = s_ssids.count;
+    while (at > 0 && s_ssids.list[at - 1].rssi < ap->rssi) at--;
+    if (at == MUSE_SPECTRUM_SSIDS) return;
+    if (s_ssids.count < MUSE_SPECTRUM_SSIDS) s_ssids.count++;
+    memmove(&s_ssids.list[at + 1], &s_ssids.list[at], (s_ssids.count - at - 1) * sizeof(s_ssids.list[0]));
+    s_ssids.list[at] = (muse_spectrum_ssid_t){ .rssi = ap->rssi, .channel = ap->primary };
+    memcpy(s_ssids.list[at].name, ap->ssid, sizeof(s_ssids.list[at].name) - 1);
+}
+
+/* The networks' names, while there is Wi-Fi: without any, the restart goes on. */
+static void leave(void *arg)
+{
+    (void)arg;
+    wifi_ap_record_t ap;
+    if (esp_wifi_scan_start(&(wifi_scan_config_t){ .show_hidden = true }, true) == ESP_OK) {
+        while (esp_wifi_scan_get_ap_record(&ap) == ESP_OK) keep_ssid(&ap);
+    }
+    muse_restart_soon(MUSE_RESTART_SPECTRUM);
+    vTaskDelete(NULL);
+}
+
 static int device_call(const capability_t *dev, int action, const float *params, int n, const char *text)
 {
     (void)dev, (void)params, (void)n, (void)text;
     if (action != 0) return -1;
     int now = state();
     if (now != OFF && now != FAILED) return CAPABILITY_BUSY;
-    muse_restart_soon(MUSE_RESTART_SPECTRUM);
+    static bool leaving;
+    if (leaving) return 0;
+    leaving = true;
+    s_ssids.count = 0;
+    if (xTaskCreate(leave, TAG, SCAN_STACK, NULL, 1, NULL) != pdPASS) muse_restart_soon(MUSE_RESTART_SPECTRUM);
     return 0;
 }
 
@@ -150,6 +181,12 @@ int muse_spectrum_read(muse_spectrum_sweep_t *sweep)
     bool any = muse_spectrum_take(s_heard, sweep);
     xSemaphoreGive(s_lock);
     return any ? sizeof(*sweep) : 0;
+}
+
+int muse_spectrum_ssids(const muse_spectrum_ssid_t **list)
+{
+    *list = s_ssids.list;
+    return muse_spectrum_mode() && s_ssids.count > 0 && s_ssids.count <= MUSE_SPECTRUM_SSIDS ? s_ssids.count : 0;
 }
 
 int muse_spectrum_read_density(muse_spectrum_density_t density)

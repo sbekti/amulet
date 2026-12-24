@@ -27,7 +27,15 @@ void muse_spectrum_listen(void);
 void muse_spectrum_cover(const char *text);
 /* What was heard since the last time. 0: nothing yet. Negative: the radio doesn't work. */
 int muse_spectrum_read(muse_spectrum_sweep_t *sweep);
-/* The same for how often each level occurs. */
+/* The networks heard just before the restart into the mode, the strongest first. */
+typedef struct {
+    int8_t rssi;
+    uint8_t channel;
+    char name[33];   /* empty: hidden */
+} muse_spectrum_ssid_t;
+#define MUSE_SPECTRUM_SSIDS 24
+int muse_spectrum_ssids(const muse_spectrum_ssid_t **list);
+/* As muse_spectrum_read(), for how often each level occurs. */
 int muse_spectrum_read_density(muse_spectrum_density_t density);
 /* A restart would harm an update (main/muse_glue.c). */
 bool muse_spectrum_updating(void);

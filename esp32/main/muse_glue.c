@@ -1339,7 +1339,7 @@ void muse_glue_run_spectrum(void)
         if (open && !now) break;
         if (now) {
             // Under the app, for when it closes. Locked, the face is over it, and it waits.
-            muse_spectrum_cover(muse_passcode_locked() ? "Opening Spectrum..." : "Going back online...");
+            muse_spectrum_cover(muse_passcode_locked() ? "Opening Spectrum..." : "Exiting...");
             open = true;
             waited = 0;
         }
