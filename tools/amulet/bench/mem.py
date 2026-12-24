@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 import sys
 
-from link import Link
+from link import CONSOLE, Link
 
 HEARTBEAT = r"hb t=(\d+)s .*?wifi=(\w+) ws=(\w+) raw=(\w+) ble=(\w+) .*?int=(\d+)K/(\d+)K min=(\d+)K .*?dma=(\d+)K/(\d+)K psram=(\d+)K"
 TASK = r"@task (.+?) +prio +\d+ free +(\d+) of +(\d+) (internal|psram)"
@@ -13,8 +13,8 @@ POOLS = ("internal", "dma", "psram")
 METRICS = ("free", "minimum", "largest")
 
 
-def collect(url):
-    link = Link(url)
+def collect(name):
+    link = Link(name)
     device = {}
     if link.wifi:
         status = link.ask(">bench?", "bench")
@@ -65,11 +65,11 @@ def compare(before, after):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("url", help="bench://wifi or bench://127.0.0.1:PORT")
+    parser.add_argument("link", choices=CONSOLE)
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--compare", type=Path, metavar="BASELINE", help="compare with a previous --json report")
     args = parser.parse_args()
-    report = collect(args.url)
+    report = collect(args.link)
     if args.compare:
         try:
             baseline = json.loads(args.compare.read_text())

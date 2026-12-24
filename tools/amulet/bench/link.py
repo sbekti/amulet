@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
-"""The board's console through the bench server (benchd.py), from this machine (amulet console, log, heap, shot).
+"""The charm's console, through the bridge that shares it (bridge.py): amulet console, log, heap, shot.
 
-  link.py URL console LINE [--until REGEX] [--secs N]
-  link.py URL log SECS
-  link.py URL shot OUT.png
-  link.py URL install APP.wasm ID NAME
+  link.py usb|wifi console LINE [--until REGEX] [--secs N]
+  link.py usb|wifi log SECS
+  link.py usb|wifi shot OUT.png
+  link.py usb|wifi install APP.wasm ID NAME
 
-console sends LINE and prints what the board logs until it has been quiet for 0.3 s, or with --until only
-the first line matching REGEX (exit 1 if none comes within --secs). URL is bench://127.0.0.1:PORT, the forwarded
-server, or bench://wifi.
+console sends LINE and prints what the charm logs until it has been quiet for 0.3 s, or with --until only
+the first line matching REGEX (exit 1 if none comes within --secs).
 """
 import argparse
 import json
@@ -26,9 +25,9 @@ from fixtures import install  # noqa: E402
 
 QUIET_S = 0.3
 FIRST_S = 2   # for a reply to start
-NO_LINK = 75   # exit status when no bench server answers: nothing was sent, so amulet starts it and retries
 SHOT_TIMEOUT_S = 20   # 480x480 RGB565 as base64 lines: about 3 s over USB Serial/JTAG
-WIRELESS_SOCKET = Path.home() / ".cache/amulet/wireless/console"
+CACHE = Path.home() / ".cache/amulet"
+CONSOLE = {"usb": CACHE / "usb/console", "wifi": CACHE / "wireless/console"}   # the sockets
 
 
 def write_png(path: Path, w: int, h: int, rgb565: bytes):
@@ -45,29 +44,30 @@ def write_png(path: Path, w: int, h: int, rgb565: bytes):
 
 
 class Link:
-    def __init__(self, url: int | str):
-        """bench://wifi for the paired charm, or bench://127.0.0.1:PORT (or PORT) for the bench server on USB."""
-        port = str(url).rpartition("/")[2].rpartition(":")[2]
-        self.wifi = port == "wifi"
-        if self.wifi:
-            self.sock = socket.socket(socket.AF_UNIX)
-            self.sock.settimeout(5)
-            try:
-                self.sock.connect(str(WIRELESS_SOCKET))
-            except OSError:
-                self.sock.close()
-                raise ConnectionRefusedError("No wireless charm. Run amulet --wifi doctor.") from None
-        else:
-            self.sock = socket.create_connection(("127.0.0.1", int(port)), timeout=5)
+    def __init__(self, name: str, log=None):
+        """NAME: usb or wifi. LOG: a binary file for everything the charm says."""
+        self.wifi = name == "wifi"
+        self.log = log
+        self.sock = socket.socket(socket.AF_UNIX)
+        self.sock.settimeout(5)
+        try:
+            self.sock.connect(str(CONSOLE[name]))
+        except OSError:
+            self.sock.close()
+            raise ConnectionRefusedError("No charm over " + ("Wi-Fi. Run amulet --wifi doctor." if self.wifi else
+                                                             "USB. Run amulet doctor.")) from None
         self.buf = b""
         self.pending = []   # lines received and not yet read: a caller can stop at any line
         self.heard = False
 
-    def send(self, data: str):
-        self.sock.sendall(data.encode() + (b"\n" if data.startswith(">") or self.wifi else b""))
+    def close(self):
+        self.sock.close()
+
+    def send(self, line: str):
+        self.sock.sendall(line.encode() + b"\n")
 
     def lines(self, secs: float, quiet: float | None = None):
-        """The board's lines for up to SECS, or until it has been quiet for QUIET seconds after it first spoke (or
+        """The charm's lines for up to SECS, or until it has been quiet for QUIET seconds after it first spoke (or
         for FIRST_S when it doesn't)."""
         while self.pending:
             yield self.pending.pop(0)
@@ -84,9 +84,9 @@ class Link:
             except ConnectionResetError:
                 chunk = b""
             if not chunk:
-                # The SSH forward accepts with no server behind it, then closes before any byte: nothing sent
-                # reached the board.
-                raise (ConnectionRefusedError if not self.heard else ConnectionError)("no bench server")
+                raise ConnectionError("The link to the charm closed.")
+            if self.log:
+                self.log.write(chunk)
             self.heard = True
             heard = time.monotonic()
             *lines, self.buf = (self.buf + chunk).split(b"\n")
@@ -131,12 +131,12 @@ def wireless_query(line, tag):
     try:
         return link.ask(line, tag, secs=4)
     finally:
-        link.sock.close()
+        link.close()
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("url", help="bench://wifi or bench://127.0.0.1:PORT")
+    ap.add_argument("link", choices=CONSOLE)
     sub = ap.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("console")
     c.add_argument("line")
@@ -149,16 +149,7 @@ def main():
     i.add_argument("id")
     i.add_argument("name")
     a = ap.parse_args()
-    try:
-        return run(a)
-    except ConnectionRefusedError as error:
-        if a.url.endswith("wifi"):
-            sys.exit(str(error))
-        return NO_LINK
-
-
-def run(a):
-    link = Link(a.url)
+    link = Link(a.link)
     if a.cmd == "install":
         install(lambda line: link.ask(line, "app"), a.id, a.name, a.wasm.read_bytes())
         print(f"installed {a.id}")
@@ -174,17 +165,20 @@ def run(a):
         until = re.compile(a.until) if a.until else None
         link.send(a.line)
         for line in link.lines(a.secs, None if until else QUIET_S):
-            if link.wifi and line.startswith("@error "):
+            if line.startswith("@error "):
                 sys.exit(line)
             if not until:
                 print(line, flush=True)
             elif until.search(line):
                 print(line)
                 return 0
-        if link.wifi and not link.heard:
-            sys.exit("No wireless reply. Check state before repeating the command.")
+        if not link.heard:
+            sys.exit("No reply. Check the charm's state before repeating the command.")
         return 1 if until else 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except (ConnectionError, TimeoutError) as error:
+        sys.exit(str(error))

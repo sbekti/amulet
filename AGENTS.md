@@ -7,23 +7,26 @@ See `esp32/AGENTS.md` for the Muse Gadget SDK and other boards.
 
 ## Machines
 
-- This machine builds everything in Docker (`.devcontainer/Dockerfile`: ESP-IDF v6.0.3) and runs the tests.
+- This machine builds everything in Docker (`.devcontainer/Dockerfile`: ESP-IDF v6.0.3, and pytest for the device tests).
+  Outside it, the tools need only Bash, SSH, systemd and Python 3.13 or later: never add a Python package there.
 - The charm needs only power and Wi-Fi: `amulet --wifi COMMAND` (`tools/amulet/WIRELESS.md`). USB is for `flash`,
   `backup`, rescue and the device tests marked `usb`.
 - The bench host owns the board's USB when it is plugged in there: `AMULET_BENCH`, default `sbekti@10.20.100.148`, over
-  SSH with keys. The board is
-  `/dev/serial/by-id/usb-Espressif_USB_JTAG_serial_debug_unit_C4:9E:7E:1D:94:90-if00` there. Its only port is the
-  ESP32-S3's USB-Serial-JTAG, so flashing over USB has to run on the bench host.
-- `amulet` needs `rsync`, and `gh` lives in Linuxbrew: `export PATH="$PATH:/home/linuxbrew/.linuxbrew/bin"`.
-- First time, and after changing `tools/amulet/bench/requirements.txt`: `tools/amulet/amulet setup` (Python
-  environments here and on the bench host), then `amulet doctor`.
+  SSH with keys. The board's only port is the ESP32-S3's USB-Serial-JTAG, which esptool can't use through a network, so
+  flashing over USB has to run there. **Install and save nothing on that computer**: it needs only SSH, systemd and Python.
+- `gh` lives in Linuxbrew: `export PATH="$PATH:/home/linuxbrew/.linuxbrew/bin"`.
+- `amulet doctor` checks all of it.
 
 ## The bench link
 
-`tools/amulet/bench/benchd.py` runs on the bench host and is the only process that opens the board's port. `amulet`
-starts it on demand and forwards it to `127.0.0.1:4555` here (`AMULET_LINK_PORT`). Every client gets every byte the
-board sends, so the console, a log, screenshots and a test run can all be open at once. Nothing toggles DTR or RTS,
-so connecting never resets the board. The server's log is `~/.cache/amulet/benchd.log` on the bench host.
+`tools/amulet/bench/bridge.py` runs here and shares the charm's console on a Unix socket, `~/.cache/amulet/usb/console` or
+`~/.cache/amulet/wireless/console`. Every program gets every byte the charm sends, so the console, a log, screenshots and a test
+run can all be open at once. Over Wi-Fi it reaches the charm itself. Over USB it sends `pipe.py` through SSH, and the bench host's
+Python runs it without saving it. Nothing toggles DTR or RTS, so connecting never resets the board.
+
+`amulet` starts the USB link when a command needs it, as the systemd user service `amulet-usb`. It ends when SSH does, or when
+`amulet flash` takes the port. Its log is `journalctl --user -u amulet-usb`. After changing `bridge.py` or `pipe.py`, stop it with
+`amulet disconnect`: the next command starts the new one.
 
 ## Commands
 

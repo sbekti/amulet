@@ -1,27 +1,27 @@
-#!/usr/bin/env python3
-"""Install a signed app over USB into the slot the charm isn't running (amulet flash).
+"""Installs firmware on the board over USB, or reads all of its flash (amulet flash, amulet backup).
 
-  flash.py PORT IMAGE
+  flash.py install IMAGE   into the slot the charm isn't running
+  flash.py backup OUT
 
-Write and verify the inactive app before selecting it as VALID in the other otadata sector.
-Only Wi-Fi updates run a trial and record the previous image in NVS.
+It runs on the bench host in a temporary folder, with pipe.py and Espressif's standalone esptool beside it: standard
+library only. The new app is written and verified before it is selected, as VALID, in the other otadata sector. Only
+Wi-Fi updates run a trial and record the previous image in NVS.
 """
 import binascii
+import os
 import re
-import shutil
+import select
 import struct
 import subprocess
 import sys
-import tempfile
 import time
 from pathlib import Path
 
-from benchd import open_port
+from pipe import find_board, open_board
 
 OTADATA, SECTOR = 0x1D000, 0x1000                  # partitions_muse.csv
 SLOTS = {0: 0x20000, 1: 0x420000}                   # ota_0, ota_1
 STATE_VALID, STATE_INVALID, STATE_ABORTED = 2, 3, 4
-CACHE = Path.home() / ".cache/amulet"
 BOOT_S = 30
 
 
@@ -54,45 +54,55 @@ def next_otadata(otadata):
     return OTADATA + (1 - sector) * SECTOR, entry.ljust(SECTOR, b"\xff"), target
 
 
-def esptool(port, *args):
-    subprocess.run([sys.executable, "-m", "esptool", "--chip", "esp32s3", "-p", port, *args], check=True)
+def esptool(*args, **env):
+    subprocess.run(["./esptool", "--chip", "esp32s3", "-p", find_board(), *args], check=True, stdout=sys.stderr,
+                   env=os.environ | env)
 
 
-def main():
-    port, image = sys.argv[1], Path(sys.argv[2])
-    with tempfile.TemporaryDirectory() as tmp:
-        current = Path(tmp) / "otadata.bin"
-        esptool(port, "--after", "no-reset", "read-flash", hex(OTADATA), hex(2 * SECTOR), str(current))
-        address, otadata, slot = next_otadata(current.read_bytes())
-        Path(tmp, "next.bin").write_bytes(otadata)
-        previous = CACHE / f"ota_{slot}.bin"
-        diff = ["--diff-with", str(previous)] if previous.exists() else []
-        esptool(port, "--after", "no-reset", "write-flash", hex(SLOTS[slot]), str(image), *diff)
-        esptool(port, "--after", "watchdog-reset", "write-flash", hex(address), str(Path(tmp, "next.bin")))
-    CACHE.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(image, previous)
-    version = image.read_bytes()[48:80].rstrip(b"\0").decode()   # esp_app_desc_t after the image header
+def install(image):
+    esptool("--after", "no-reset", "read-flash", hex(OTADATA), hex(2 * SECTOR), "otadata.bin")
+    address, otadata, slot = next_otadata(Path("otadata.bin").read_bytes())
+    Path("next.bin").write_bytes(otadata)
+    esptool("--after", "no-reset", "write-flash", hex(SLOTS[slot]), image)
+    esptool("--after", "watchdog-reset", "write-flash", hex(address), "next.bin")
+    version = Path(image).read_bytes()[48:80].rstrip(b"\0").decode()   # esp_app_desc_t after the image header
     print(f"Installed {version} to ota_{slot}", flush=True)
-    return 0 if booted(port, version) else 1
+    return booted(version)
 
 
-def booted(link, version):
+def backup(out):
+    """Left booted: on the S3's USB Serial/JTAG a hard reset stays in the ROM loader, a watchdog reset boots. esptool
+    5.3.1's default stub stalls reading some sectors there (this board's factory image at 0x596000, every time), and
+    its legacy stub reads them."""
+    esptool("-b", "921600", "--after", "watchdog-reset", "read-flash", "0", "ALL", out, ESPTOOL_STUB_VERSION="1")
+    return True
+
+
+def booted(version):
     """Reads the log through the reset until ESP-IDF's app_init names the running version."""
-    end, buf, board = time.monotonic() + BOOT_S, b"", None
-    while time.monotonic() < end:
-        board = board or open_port(link)
+    end, log, board = time.monotonic() + BOOT_S, b"", None
+    while (left := end - time.monotonic()) > 0:
+        board = open_board() if board is None else board
+        if board is None:
+            time.sleep(0.05)
+            continue
         try:
-            buf = (buf + (board.read(4096) if board else b""))[-8192:]
+            data = os.read(board, 4096) if select.select([board], [], [], left)[0] else b""
         except OSError:
+            data = b""
+        if not data:   # the reset takes it off USB
+            os.close(board)
             board = None
-        running = re.search(rb"App version: +(\S+)", buf)
-        if running:
+        log = (log + data)[-8192:]
+        if running := re.search(rb"App version: +(\S+)\s", log):
             print("Running", running.group(1).decode())
             return running.group(1).decode() == version
-        time.sleep(0.05)
     print(f"The board didn't report a version within {BOOT_S} s", file=sys.stderr)
     return False
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(not {"install": install, "backup": backup}[sys.argv[1]](sys.argv[2]))
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        sys.exit(str(error))

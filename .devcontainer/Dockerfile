@@ -11,5 +11,5 @@ RUN apt-get update \
 
 # Into ESP-IDF's Python environment, as CI does: numpy for the mirror tests,
 # Pillow (avatar_pixel/requirements.txt) for the pixel-avatar tests and
-# for converting simulator screenshots.
-RUN bash -c '. "$IDF_PATH/export.sh" > /dev/null && pip install -q --no-cache-dir "numpy>=1.26" "Pillow>=12.1,<14"'
+# for converting simulator screenshots, and pytest for the device tests.
+RUN bash -c '. "$IDF_PATH/export.sh" > /dev/null && pip install -q --no-cache-dir "numpy>=1.26" "Pillow>=12.1,<14" "pytest==9.2.0"'

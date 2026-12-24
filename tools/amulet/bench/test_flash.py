@@ -1,4 +1,6 @@
+import contextlib
 import struct
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -33,16 +35,16 @@ class NextOtadataTest(unittest.TestCase):
     def test_failed_app_write_leaves_boot_selection_alone(self):
         writes = []
 
-        def run(port, after, reset, command, address, *args):
+        def run(after, reset, command, address, *args):
             if command == "read-flash":
                 Path(args[-1]).write_bytes(otadata((1, STATE_VALID), (2, STATE_ABORTED)))
                 return
             writes.append(int(address, 16))
             raise OSError("USB disconnected")
 
-        with patch("sys.argv", ["flash.py", "port", "app.bin"]), patch.object(flash, "esptool", run):
+        with tempfile.TemporaryDirectory() as tmp, contextlib.chdir(tmp), patch.object(flash, "esptool", run):
             with self.assertRaisesRegex(OSError, "USB disconnected"):
-                flash.main()
+                flash.install("app.bin")
         self.assertEqual(writes, [flash.SLOTS[1]])
 
     def test_erased_otadata_installs_to_ota_1(self):

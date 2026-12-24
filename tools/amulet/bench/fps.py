@@ -15,7 +15,7 @@ import sys
 import time
 
 from fixtures import BUILD, PLAY, inventory, temporary_app
-from link import Link
+from link import CONSOLE, Link
 from charm import Charm
 
 WORKLOADS = ("timer", "hello", "stopwatch", "chat", "dashboard", "ambient-probe", "ambient-lvgl")
@@ -24,7 +24,7 @@ FLICK_MS = 250   # a brisk flick
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("url", help="bench://wifi or bench://127.0.0.1:PORT")
+    parser.add_argument("link", choices=CONSOLE)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--daily", action="store_true", help="use only installed apps (default)")
     mode.add_argument("--full", action="store_true", help="also install temporary workloads")
@@ -33,7 +33,7 @@ def main():
     missing = [key for key in workloads if not (BUILD / f"{key}.wasm").is_file()]
     if missing:
         sys.exit("Build the missing workloads with amulet app before benchmarking: " + ", ".join(missing))
-    link = Link(args.url)
+    link = Link(args.link)
     charm = Charm(link.send, link.expect)
 
     def app(line):

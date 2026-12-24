@@ -12,10 +12,11 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+import bridge
+from link import CONSOLE
 import wireless
 
 CLI = Path(__file__).resolve().parents[1] / "amulet"
-VENV = Path(".local/share/amulet/venv")
 
 
 class TailnetTest(unittest.TestCase):
@@ -41,10 +42,10 @@ class WirelessTest(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(tmp.cleanup)
         self.home = Path(tmp.name)
         self.path = self.home / ".cache/amulet/wireless/console"
-        self.path.parent.mkdir(parents=True)
-        self.keyfile = self.path.with_name("test.key")
+        self.keyfile = self.home / "test.key"
         self.target = self.keyfile.with_suffix(".host")
-        self.enterContext(patch.multiple(wireless, KEY=self.keyfile, TARGET=self.target, WIRELESS_SOCKET=self.path))
+        self.enterContext(patch.multiple(wireless, KEY=self.keyfile, TARGET=self.target))
+        self.enterContext(patch.dict(CONSOLE, wifi=self.path))
         self.key = os.urandom(16)
 
     @asynccontextmanager
@@ -71,7 +72,7 @@ class WirelessTest(unittest.IsolatedAsyncioTestCase):
             await ends.put((reader, writer))
 
         async with self.paired(charm):
-            bridge = asyncio.create_task(wireless.maintain(host, key or self.key))
+            link = asyncio.create_task(wireless.maintain(host, key or self.key))
             try:
                 reader, board = await ends.get()
                 while not self.path.exists():
@@ -79,9 +80,9 @@ class WirelessTest(unittest.IsolatedAsyncioTestCase):
                 yield reader, board
                 board.close()
             finally:
-                bridge.cancel()
+                link.cancel()
                 with contextlib.suppress(asyncio.CancelledError):
-                    await bridge
+                    await link
 
     async def pair(self, *charms):
         """Pairs with a charm that answers each connection as the next of charms does."""
@@ -120,7 +121,7 @@ class WirelessTest(unittest.IsolatedAsyncioTestCase):
         loop.set_exception_handler(lambda loop, ctx: None)  # expected failed server handshake
         async with asyncio.timeout(5), self.paired(lambda reader, writer: None):
             with self.assertRaises(OSError):
-                async with wireless.dial("127.0.0.1", wireless.tls_for(os.urandom(16))):
+                async with bridge.dial(wireless.transport("127.0.0.1", **wireless.tls_for(os.urandom(16))), 5):
                     self.fail("connected")
 
     async def test_userspace_tailscale_console(self):
@@ -147,11 +148,11 @@ while True:
                 client.close()
 
     async def test_only_a_matching_arm_delays_reconnect(self):
-        bridge = wireless.Bridge()
-        with patch.object(wireless, "Bridge", return_value=bridge):
-            await self.check_arm(bridge)
+        shared = bridge.Bridge(self.path)
+        with patch.object(wireless, "Bridge", return_value=shared):
+            await self.check_arm(shared)
 
-    async def check_arm(self, bridge):
+    async def check_arm(self, shared):
         async with asyncio.timeout(5), self.connected() as (reader, board):
             rx, client = await asyncio.open_unix_connection(self.path)
             command = b">measure=0123456789abcdef,wifi-on,60\n"
@@ -159,13 +160,13 @@ while True:
             self.assertEqual(await reader.readline(), command)
             board.write(b'@armed {"id":"0000000000000000","seconds":60}\n')
             await rx.readline()
-            self.assertEqual(bridge.reconnect_at, 0)
+            self.assertEqual(shared.reconnect_at, 0)
             board.write(b"@arm")
             self.assertEqual(await rx.readexactly(4), b"@arm")
             start = asyncio.get_running_loop().time()
             board.write(b'ed {"id":"0123456789abcdef","seconds":60}\n')
             await rx.readline()
-            self.assertAlmostEqual(bridge.reconnect_at - start, 80, delta=1)
+            self.assertAlmostEqual(shared.reconnect_at - start, 80, delta=1)
             client.close()
             board.close()
 
@@ -196,10 +197,7 @@ while True:
             self.assertIn(b"@error unsupported", out)
             board.close()
 
-    @unittest.skipUnless((Path.home() / VENV).is_dir(), "requires amulet setup")
     async def test_sound_journey_over_wireless_cli(self):
-        (self.home / VENV).parent.mkdir(parents=True)
-        (self.home / VENV).symlink_to(Path.home() / VENV)
         device = dict(volume=50, speaker=True, mic_gain=0, brightness=40, sleep=30)
         async with asyncio.timeout(15), self.connected() as (reader, board):
             proc = await self.cli("hil", "sound")

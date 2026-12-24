@@ -1,51 +1,39 @@
-"""The board under test, for amulet hil.
-
-The tests drive the charm's console, with Developer on: '>word' lines and single-key
-hooks, as esp32/components/muse/muse_input.c reads them. pytest-embedded reads
-the bench server's socket (amulet hil); Board wraps its Dut with the board's words.
-"""
+"""The board under test, for amulet hil: the charm's console, with Developer on, as muse_input.c reads it."""
 import re
 import sys
 from pathlib import Path
 
-import pexpect
 import pytest
-import serial
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tools/amulet/bench"))
 
 from charm import Charm, until  # noqa: E402
+from link import CACHE, CONSOLE, Link  # noqa: E402
 
-serial.protocol_handler_packages.append("benchurl")   # amulet hil's --port bench://
-
+LOGS = CACHE / "hil/logs"
 HEARTBEAT = (r"hb t=\d+s .*?wifi=(\w+) ws=(\w+) raw=(\w+) .*?"
              r"int=(\d+)K/(\d+)K min=(\d+)K .*?dma=(\d+)K/(\d+)K")
 USER_SETTINGS = ("volume", "speaker", "mic_gain", "brightness", "sleep")
 
 
 class Board(Charm):
-    """The charm (charm.py) over pytest-embedded's dut, with the board's own reports."""
+    """The charm (charm.py) over the shared console, with the board's own reports."""
 
     ROM_RESET = r"rst:0x[0-9a-f]+ \("   # the ROM's first line after any reset
 
-    def __init__(self, dut):
-        super().__init__(dut.write, self._expect)
-        self.dut = dut
-
-    def _expect(self, pattern: str, timeout: float) -> re.Match:
-        try:
-            m = self.dut.expect(pattern, timeout=timeout)
-        except pexpect.TIMEOUT as e:
-            raise TimeoutError(f"no {pattern!r} within {timeout} s") from e
-        if isinstance(m.group(0), str):
-            return m
-        return re.search(pattern, m.group(0).decode("utf-8", "replace"))
+    def __init__(self, link):
+        super().__init__(link.send, link.expect)
+        self.link = link
 
     def log_until(self, pattern: str, timeout: float) -> str:
-        """The log read through the first match of PATTERN, as text."""
-        m = self.dut.expect(pattern, timeout=timeout)
-        return (self.dut.pexpect_proc.before + m.group(0)).decode("utf-8", "replace")
+        """The log read through the first line that matches PATTERN."""
+        log = ""
+        for line in self.link.lines(timeout):
+            log += line + "\n"
+            if re.search(pattern, line):
+                return log
+        raise TimeoutError(f"no {pattern!r} within {timeout} s")
 
     def heartbeat(self, timeout: float = 65) -> dict:   # every 5 s, or 60 s while unpaired
         m = self.expect(HEARTBEAT, timeout)
@@ -85,16 +73,30 @@ class Board(Charm):
         self.ui(text="Wi-Fi").wait()
 
 
+def pytest_addoption(parser):
+    parser.addoption("--link", choices=CONSOLE, default="usb")
+
+
 def pytest_collection_modifyitems(config, items):
-    if config.getoption("port") == "bench://wifi":
+    if config.getoption("link") == "wifi":
         for item in items:
             if item.get_closest_marker("usb"):
                 item.add_marker(pytest.mark.skip(reason="needs the USB cable"))
 
 
 @pytest.fixture
-def board(dut):
-    board = Board(dut)
+def link(request):
+    """The console, and what the charm said during the test in LOGS."""
+    LOGS.mkdir(parents=True, exist_ok=True)
+    with open(LOGS / f"{request.node.name}.log", "wb", buffering=0) as log:
+        link = Link(request.config.getoption("link"), log)
+        yield link
+        link.close()
+
+
+@pytest.fixture
+def board(link):
+    board = Board(link)
     before = board.user_settings()
     board.ask(">wake", "@wake")
     board.idle()   # a screen that was asleep refuses pages for a moment

@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 import re
 
-from link import Link
+from link import CONSOLE, Link
 
 ROW = re.compile(r"@(before|event) (\d+) (\d+) (\w+) (\d+) (\d+) ?(.*)$")
 END = re.compile(r"@history (\{.*\})$")
@@ -165,7 +165,7 @@ def report(rows, end, now=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("url", help="bench://wifi or bench://127.0.0.1:PORT")
+    parser.add_argument("link", choices=CONSOLE)
     parser.add_argument("file", nargs="?", type=Path, help="amulet-history.txt from the charm's SD card, instead of the charm")
     parser.add_argument("--json", action="store_true", help="the events themselves")
     args = parser.parse_args()
@@ -178,7 +178,7 @@ def main():
             print(report(rows, end, datetime.fromtimestamp(end["unix"]) if known else None) +
                   ("" if known else "\nThe charm didn't know the time: these times are only how far apart things were."), end="\n\n")
         return
-    rows, end = collect(Link(args.url))
+    rows, end = collect(Link(args.link))
     print(json.dumps(dict(end, events=rows)) if args.json else report(rows, end))
 
 

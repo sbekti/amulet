@@ -1,4 +1,4 @@
-"""Authenticated Wi-Fi bridge. The local console exists only while the charm is connected."""
+"""The paired charm over Wi-Fi: pairing, and its authenticated link for bridge.py to share."""
 import argparse
 import asyncio
 from contextlib import asynccontextmanager
@@ -13,13 +13,13 @@ import ssl
 import subprocess
 import sys
 
+from bridge import Bridge, dial, through
+from link import CONSOLE, wireless_query
 import srp
-from link import WIRELESS_SOCKET, wireless_query
 
 KEY = Path.home() / ".config/amulet/wireless.key"
 TARGET = KEY.with_suffix(".host")
 PORT = 4556
-LINE = 1024   # session() in esp32/main/charm_wireless.c
 UNIT = "amulet-connect.service"
 PAIRING = b"AMULET-PAIR/1\n"
 
@@ -45,39 +45,11 @@ def save_key(key):
 
 @asynccontextmanager
 async def transport(host, **tls):
-    if not host.startswith("tailscale:"):
+    if host.startswith("tailscale:"):   # a userspace tailscaled has no route: its command carries the session
+        async with through("tailscale", "nc", host.removeprefix("tailscale:"), str(PORT), **tls) as streams:
+            yield streams
+    else:
         yield await asyncio.open_connection(host, PORT, **tls)
-        return
-
-    # Userspace tailscaled has no kernel route. Carry the same session over its byte stream.
-    address = host.removeprefix("tailscale:")
-    local, remote = socket.socketpair()
-    try:
-        with remote:
-            proc = await asyncio.create_subprocess_exec("tailscale", "nc", address, str(PORT),
-                                                        stdin=remote, stdout=remote)
-    except BaseException:
-        local.close()
-        raise
-    try:
-        yield await asyncio.open_connection(sock=local, **tls)
-    finally:
-        if proc.returncode is None:
-            proc.kill()
-        await proc.wait()
-
-
-@asynccontextmanager
-async def dial(host, tls):
-    timeout = 15 if host.startswith("tailscale:") else 10
-    async with asyncio.timeout(timeout) as deadline, transport(host, **tls) as (reader, writer):
-        try:
-            if await reader.readline() != b"AMULET/1\n":
-                raise ConnectionError("Unexpected bench greeting")
-            deadline.reschedule(None)
-            yield reader, writer
-        finally:
-            writer.close()
 
 
 async def agree(host, pin):
@@ -121,18 +93,20 @@ async def pair(host, pin):
 
 async def maintain(host, key):
     tls = tls_for(key)
-    bridge = Bridge()
+    timeout = 15 if host.startswith("tailscale:") else 10
+    bridge = Bridge(CONSOLE["wifi"])
     remembered = False
     while True:
         try:
-            async with dial(host, tls) as (reader, board):
+            async with dial(transport(host, **tls), timeout) as (reader, board):
+                keep_alive(board)
                 if not remembered:
                     try:
                         TARGET.write_text(host + "\n")
                     except OSError as error:
                         print(f"Could not save wireless address: {error}", file=sys.stderr)
                     remembered = True
-                await bridge.charm(reader, board)
+                await bridge.share(reader, board)
         except FileNotFoundError:
             raise
         except ssl.SSLError as error:
@@ -142,68 +116,14 @@ async def maintain(host, key):
         await asyncio.sleep(max(3, bridge.reconnect_at - asyncio.get_running_loop().time()))
 
 
-class Bridge:
-    def __init__(self):
-        self.reconnect_at = 0
-
-    async def charm(self, reader, board):
-        clients = set()
-        ack = None
-        duration = 0
-        pending = b""
-
-        async def console(incoming, client):
-            nonlocal ack, duration, pending
-            clients.add(client)
-            try:
-                while line := await incoming.readline():
-                    if not line.endswith(b"\n") or len(line) > LINE:
-                        break
-                    if arm := re.fullmatch(rb">measure=([0-9a-f]{16}),[a-z-]+,([0-9]{1,4})\n", line):
-                        duration = int(arm[2])
-                        ack = b"@armed " + json.dumps(dict(id=arm[1].decode(), seconds=duration),
-                                                     separators=(",", ":")).encode() + b"\n"
-                        pending = b""
-                    board.write(line)
-                    await board.drain()
-            except (OSError, ValueError):
-                pass
-            finally:
-                clients.discard(client)
-                client.close()
-
-        try:
-            # A DHCP change can leave the old session blocking a new connection.
-            sock = board.get_extra_info("socket")
-            if sock.family != socket.AF_UNIX:
-                sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
-                sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPIDLE, 90)
-                sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPINTVL, 10)
-                sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPCNT, 3)
-            print("Connected. Use amulet --wifi in another terminal.", flush=True)
-            async with await asyncio.start_unix_server(console, WIRELESS_SOCKET, limit=LINE) as local:
-                try:
-                    while data := await reader.read(16384):
-                        # An accepted arm closes TLS. Even failed TCP retries wake a sleeping station.
-                        if ack:
-                            if ack in pending + data:
-                                self.reconnect_at = asyncio.get_running_loop().time() + duration + 20
-                                ack = None
-                            else:
-                                pending = (pending + data)[-len(ack):]
-                        for client in clients:
-                            if client.transport.get_write_buffer_size() > 1024 * 1024:
-                                client.close()
-                            else:
-                                client.write(data)
-                finally:
-                    local.close()
-                    local.close_clients()
-        except (OSError, TimeoutError, ValueError) as error:
-            print(f"Wireless link failed: {error}", file=sys.stderr)
-        finally:
-            board.close()
-            print("Waiting for the charm.", flush=True)
+def keep_alive(board):
+    """A DHCP change can leave the old session blocking a new connection: a silent one ends after 2 minutes."""
+    sock = board.get_extra_info("socket")
+    if sock.family != socket.AF_UNIX:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
+        sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPIDLE, 90)
+        sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPINTVL, 10)
+        sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPCNT, 3)
 
 
 def tailnet(address):
@@ -289,7 +209,6 @@ def main():
             print("[]")
         return
     if args.command == "maintain":
-        WIRELESS_SOCKET.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         asyncio.run(maintain(args.host, KEY.read_bytes()))
         return
     subprocess.run(["systemctl", "--user", "stop", UNIT], stderr=subprocess.DEVNULL)   # not loaded when it isn't running
