@@ -586,15 +586,20 @@ lv_obj_t *muse_charm_text_button(lv_obj_t *list, const char *icon, const char *t
     return b;
 }
 
-static void color_labels(lv_obj_t *parent, bool enabled)
+static bool is_main(lv_obj_t *button)
+{
+    return lv_color_eq(lv_obj_get_style_bg_color(button, 0), lv_color_hex(MUSE_CHARM_PRIMARY));
+}
+
+/* label: the first label's color, or its icon's. */
+static void color_labels(lv_obj_t *parent, uint32_t label, uint32_t secondary)
 {
     for (uint32_t i = 0; i < lv_obj_get_child_count(parent); i++) {
         lv_obj_t *child = lv_obj_get_child(parent, i);
         if (!lv_obj_check_type(child, &lv_label_class)) {
-            color_labels(child, enabled);
+            color_labels(child, label, secondary);
         } else {
-            uint32_t on = i == 0 ? MUSE_CHARM_ON_SURFACE : MUSE_CHARM_ON_SURFACE_VARIANT;   /* label, secondary label */
-            lv_obj_set_style_text_color(child, lv_color_hex(enabled ? on : DISABLED_CONTENT), 0);
+            lv_obj_set_style_text_color(child, lv_color_hex(i == 0 ? label : secondary), 0);
         }
     }
 }
@@ -605,7 +610,26 @@ void muse_charm_button_enable(lv_obj_t *button, bool enabled)
         return;
     }
     lv_obj_set_state(button, LV_STATE_DISABLED, !enabled);
-    color_labels(button, enabled);
+    if (!enabled) {
+        color_labels(button, DISABLED_CONTENT, DISABLED_CONTENT);
+    } else if (is_main(button)) {
+        color_labels(button, MUSE_CHARM_ON_PRIMARY, MUSE_CHARM_ON_PRIMARY);
+    } else {
+        color_labels(button, MUSE_CHARM_ON_SURFACE, MUSE_CHARM_ON_SURFACE_VARIANT);
+    }
+}
+
+void muse_charm_main_button(lv_obj_t *button, bool main)
+{
+    if (main == is_main(button)) {
+        return;
+    }
+    lv_color_t primary = lv_color_hex(MUSE_CHARM_PRIMARY);
+    lv_obj_set_style_bg_color(button, main ? primary : lv_color_hex(MUSE_CHARM_SURFACE), 0);
+    lv_obj_set_style_bg_color(button, main ? lv_color_darken(primary, LV_OPA_20) : lv_color_hex(MUSE_CHARM_SURFACE_HIGH),
+                              LV_STATE_PRESSED);
+    uint32_t content = main ? MUSE_CHARM_ON_PRIMARY : MUSE_CHARM_ON_SURFACE;
+    color_labels(button, content, content);
 }
 
 /* A switch's or radio's gap to the labels before it (the button's column gap is the icon's). */
@@ -1123,7 +1147,7 @@ void muse_charm_alert(const char *title, const char *detail, const char *dismiss
     lv_label_set_text(l, detail);
 
     lv_obj_t *b = muse_charm_text_button(list, NULL, dismiss, MUSE_CHARM_ON_SURFACE);
-    lv_obj_set_style_bg_color(b, lv_color_hex(MUSE_CHARM_PRIMARY_CONTAINER), 0);
+    muse_charm_main_button(b, true);
     lv_obj_add_event_cb(b, on_alert_button, LV_EVENT_CLICKED, on_dismiss);
     if (action) {
         b = muse_charm_text_button(list, NULL, action, MUSE_CHARM_ON_SURFACE);

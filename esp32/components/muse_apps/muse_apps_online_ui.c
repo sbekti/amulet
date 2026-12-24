@@ -92,7 +92,7 @@ static lv_obj_t *action(lv_obj_t *list, const char *icon, const char *label, uin
 static lv_obj_t *main_action(lv_obj_t *list, const char *icon, const char *label, int what)
 {
     lv_obj_t *b = action(list, icon, label, MUSE_CHARM_ON_SURFACE, what);
-    lv_obj_set_style_bg_color(b, lv_color_hex(MUSE_CHARM_PRIMARY_CONTAINER), 0);
+    muse_charm_main_button(b, true);
     lv_obj_set_style_margin_top(b, muse_charm_px(ACTION_GAP), 0);
     return b;
 }

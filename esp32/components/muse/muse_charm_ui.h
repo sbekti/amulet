@@ -178,6 +178,8 @@ lv_obj_t *muse_charm_subheader(lv_obj_t *list);
 lv_obj_t *muse_charm_button(lv_obj_t *list, int icon_dp);
 /* A button with one label, its last child: after icon, or centred when that's NULL. Both in color. */
 lv_obj_t *muse_charm_text_button(lv_obj_t *list, const char *icon, const char *text, uint32_t color);
+/* Whether a button is its screen's one main action: Wear's filled button, Primary, where the others are tonal. */
+void muse_charm_main_button(lv_obj_t *button, bool main);
 /* CompactButton: a pill as wide as its icon (or NULL) and label, its last child, 48 dp tall to a finger. At the bottom
  * edge of parent, clear of the time. */
 lv_obj_t *muse_charm_compact_button(lv_obj_t *parent, const char *icon, const char *text);

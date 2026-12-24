@@ -1484,7 +1484,7 @@ static void confirm_buttons(lv_obj_t *list, const char *action, uint32_t color, 
 #endif
     lv_obj_t *primary = button(list, action, color, accept, NULL);
 #if CONFIG_MUSE_CHARM_UI
-    if (color == COLOR_ACCENT) lv_obj_set_style_bg_color(primary, lv_color_hex(MUSE_CHARM_PRIMARY_CONTAINER), 0);
+    muse_charm_main_button(primary, color == COLOR_ACCENT);
 #else
     (void)primary;
 #endif
@@ -5702,7 +5702,7 @@ static void build_update(lv_obj_t *tile)
     s_update_build = wrapped(list, s_font_value, COLOR_DIM, "");
     lv_obj_set_style_pad_bottom(s_update_build, muse_charm_px(8), 0);
     s_install = button(list, "Download & Install", COLOR_TEXT, confirm_update, NULL);
-    lv_obj_set_style_bg_color(s_install, lv_color_hex(MUSE_CHARM_PRIMARY_CONTAINER), 0);
+    muse_charm_main_button(s_install, true);
     s_check = button(list, "Check for Update", COLOR_ACCENT, check_update, &s_check_label);
     s_previous = button(list, "Previous Version", COLOR_TEXT, confirm_previous, NULL);
     s_source = note(list, charm_server_enabled() ? charm_server() : "");
@@ -5757,6 +5757,7 @@ static void tick_update(void)
     set_text(s_update_build, version);
     set_text(s_check_label, status.phase == CHARM_FAILED ? "Try Again" :
              status.phase == CHARM_IDLE ? "Check for Update" : "Check Again");
+    muse_charm_main_button(s_check, !available);
     lv_obj_set_hidden(s_install, busy || !available);
     lv_obj_set_hidden(s_check, busy);
     lv_obj_set_hidden(s_previous, busy || !*status.previous);
