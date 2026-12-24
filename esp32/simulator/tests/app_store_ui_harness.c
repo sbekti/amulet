@@ -611,6 +611,12 @@ static void flow(void)
     scroll_down();
     int scrolled = lv_obj_get_scroll_y(apps_grid());
     assert(scrolled > 0 && scrolled % 138 == 0);
+    press(240, 10, 240, 360);   /* the system's swipe for Quick Settings: not the grid's */
+    assert(lv_obj_get_scroll_y(apps_grid()) == scrolled);
+    press(20, 200, 20, 440);    /* a drag beside the cells is */
+    assert(lv_obj_get_scroll_y(apps_grid()) == 0);
+    scroll_down();
+    assert(lv_obj_get_scroll_y(apps_grid()) == scrolled);
     open_store();
     swipe_back();
     see("Activity");

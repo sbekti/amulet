@@ -24,6 +24,7 @@
 #include "muse_apps_icons.h"
 #include "muse_apps_priv.h"
 #include "muse_charm_ui.h"
+#include "muse_nav_core.h"
 #include "muse_settings_ui.h"
 #include "muse_state.h"
 #include "muse_text.h"
@@ -756,7 +757,7 @@ bool muse_apps_launcher_show(bool back)
     lv_obj_remove_style_all(s->grid);
     lv_obj_set_size(s->grid, side + 2 * MARGIN, side);
     lv_obj_align(s->grid, LV_ALIGN_TOP_MID, 0, top);
-    lv_obj_set_ext_click_area(s->grid, top);   /* drags can start beside it */
+    lv_obj_set_ext_click_area(s->grid, top - MUSE_NAV_EDGE_PX);   /* drags can start beside it, but not the system's */
     lv_obj_set_scroll_dir(s->grid, LV_DIR_VER);
     lv_obj_set_scroll_snap_y(s->grid, LV_SCROLL_SNAP_START);   /* whole rows */
     lv_obj_set_scrollbar_mode(s->grid, LV_SCROLLBAR_MODE_OFF);

@@ -1,6 +1,9 @@
 """The apps' order is the owner's: hold an app, choose Move, tap the app whose place it takes."""
 import pytest
 
+from charm import until
+
+SAVED_S = 5   # the grid shows a move at once, and the store writes it after
 
 def names(board):
     return [app["name"] for app in board.reply(">app.list", "app")["payload"]["apps"]]
@@ -35,11 +38,11 @@ def test_move_an_app_and_back(board):
     board.ui(text=second).tap()
     title.wait_gone()
     try:
-        assert names(board) == [second, first, *before[2:]]
+        until(lambda: names(board) == [second, first, *before[2:]], SAVED_S, "the new order saved")
         assert board.ui(text=second).wait()["x"] < board.ui(text=first).wait()["x"]
     finally:
         start_moving(board, first)
         board.ui(text=second).tap()
         title.wait_gone()
-    assert names(board) == before
+    until(lambda: names(board) == before, SAVED_S, "the old order saved")
     board.swipe("home")
