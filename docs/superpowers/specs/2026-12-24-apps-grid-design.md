@@ -14,6 +14,9 @@ half screens. Reaching an app should take a swipe up and one tap.
 - An app stays in its place until the owner moves it, so its place can be learned.
 - The screen looks like Quick Settings, which is also three by three.
 
+- App icons and system icons are one set.
+- Scrolling is limited by the display link and not by drawing.
+
 Not goals: folders, pages, search, recent or suggested apps, favorites on Home, a choice between grid and list, and other
 boards. Boards without the apps menu gestures (`CONFIG_MUSE_APPS_NAV` and touch) keep their list.
 
@@ -27,7 +30,7 @@ boards. Boards without the apps menu gestures (`CONFIG_MUSE_APPS_NAV` and touch)
 | [Galaxy Watch, One UI 8 beta](https://www.androidauthority.com/one-ui-8-watch-personalized-apps-screen-list-view-3572277) | Reported: the most used apps first |
 
 Wear OS recommends [touch targets of 48 dp](https://developer.android.com/training/wearables/accessibility). A cell here is
-75 x 67 dp.
+69 x 69 dp.
 
 ## Screen
 
@@ -44,9 +47,9 @@ Calculator Clawdmeter    Music
 | Part | Size or rule |
 |---|---|
 | Top bar | As on every list: the time and the status icons. No "Apps" title |
-| Cell | 150 x 134 px, three to a row, all of it touchable. Column centers at 90, 240 and 390 px |
-| Icon | The app's glyph on its color, 84 px across. The first row's center is at 108 px |
-| Name | The 24 px body font, centered under the icon, on one line of at most 144 px. A longer name ends in "…" |
+| Grid | 414 x 414 px under the 66 px top bar: nine square cells of 138 px (69 dp), all of each touchable |
+| Icon | A 48 px Material icon on the app's color, 84 px across |
+| Name | The 24 px body font, centered under the icon, on one line as wide as the cell. A longer name ends in "..." |
 | Order | The owner's apps, then Activity, then App Store. These two are always last |
 | More than nine | The grid scrolls down and stops on whole rows, with the usual scroll indicator |
 
@@ -85,6 +88,33 @@ installed. Activity and App Store have no options.
 | Right button | Nothing. Held, it talks to Muse |
 | 30 s without a touch | Home, as today |
 
+## Icons
+
+The system's icons are Google's [Material Icons](https://developers.google.com/fonts/docs/material_icons), and Wear OS apps use the
+same family. The apps' icons were 37 stroke drawings of this firmware's own, thinner than the system's beside them.
+
+- Each of the 37 icon names now shows its Material icon on the charm: in the grid, in the App Store and on an app's page. The names
+  don't change, so every published app gets its new icon without an update.
+- **Pomodoro takes `target`** in place of `timer`, which Stopwatch keeps. Released firmware knows the name already.
+- Other boards draw icons at many sizes, so they keep the stroke drawings.
+
+| Approach | Trade-off |
+|---|---|
+| **Material Icons in the charm's icon font (chosen)** | One set, sharp, and a glyph is copied and not computed. About 25 KB of flash |
+| Better stroke drawings | No flash, but arcs and lines are computed for every frame of a scroll |
+| Color pictures | Richer, but a style of their own, and larger to store and draw |
+
+## Speed
+
+- **Three bands.** The display is drawn 57,600 px at a time. The grid is 171,396 px, so it takes three bands, each about one row.
+- **Bitmaps.** Icons and names are glyphs from fonts. No arc, line, shadow, border or transparent layer is drawn.
+- **Fixed positions.** Cells are placed once, by arithmetic. Scrolling causes no layout.
+- **Only the grid redraws.** The top bar lies outside it, and the options screen is built when it is asked for.
+- **A move shows at once.** Flash is written afterwards, and nothing redraws again if the store agrees.
+
+If measurements still show drawing as the limit, icons can be kept ready-made in PSRAM while the screen is open. That is added only
+if it is measurably faster.
+
 ## Approaches
 
 | Approach | Trade-off |
@@ -112,25 +142,23 @@ installed. Activity and App Store have no options.
   whole. If that fails, the old order is put back.
 - **`muse_apps_store.c`:** `muse_apps_store_move()` posts to the store's task, as `muse_apps_store_remove()` does. The new
   list reaches the launcher through the store's revision.
-- **`muse_apps_launcher.c`:** with the apps menu gestures, a wrapping grid in place of the rows, the options and Move. The
-  list for other boards stays. A rebuilt grid keeps its scroll position.
-- **`muse_charm_ui.c`** supplies the top bar, buttons and scroll indicator.
+- **`muse_apps_grid.c`** (new) is the charm's launcher: the grid, the options and Move. It has the same entry points as
+  `muse_apps_launcher.c`, and `CONFIG_MUSE_APPS_NAV` chooses which one is built.
+- **`muse_apps_launcher.c`** goes back to the SDK's list, without the charm's branches.
+- **`muse_apps_icons.c`** has each icon's Material character beside its strokes, in one table.
 - `app.list` tells Muse the apps in the owner's order. Its format doesn't change.
 
-Left to the builder: the ring's and the dimming's exact look, within the charm's colors, and how the grid shares code with the
-list.
+Left to the builder: the ring's and the dimming's exact look, within the charm's colors.
 
 ## Limits
 
 | | Limit |
 |---|---|
-| Firmware flash | 4 KB more |
+| Firmware flash | 40 KB more, nearly all of it icons |
 | Internal RAM | No new buffers |
 | Opening the grid | First frame no later than the list's (131 ms), measured before and after with `amulet fps` |
-| Slide and scroll | 28 fps or more, as for lists |
+| Slide and scroll | Faster than the list (31 fps for its slide), measured on the charm before and after |
 | Apps | 24, as today |
-
-If drawing the glyphs is too slow while scrolling, the grid must be made faster, not the icons smaller.
 
 ## Verification
 
@@ -141,8 +169,3 @@ If drawing the glyphs is too slow while scrolling, the grid must be made faster,
   Move both ways, move an app and move it back. It installs nothing and restores the order.
 - **By hand:** names near the glass's rounded corners, and reading them at arm's length.
 - `test_navigation.py`, `test_store.py` and `bench/fps.py` use the Settings row and need another way to open Settings.
-
-## Left out
-
-- **An icon of its own for Pomodoro.** It shares Stopwatch's, and now they are told apart by color and name. A new icon needs a
-  firmware release before the app can use it, so it is a separate change.
