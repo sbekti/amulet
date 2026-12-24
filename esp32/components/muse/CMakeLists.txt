@@ -125,6 +125,9 @@ if(CONFIG_MUSE_ENABLED)
         if(NOT CONFIG_MUSE_CHARM_OTA OR CONFIG_MUSE_BENCH_IMAGE)
             list(APPEND embed "test_reply.mp3")   # muse_chat_mp3_selftest
         endif()
+        if(CONFIG_MUSE_CLIP)
+            list(APPEND srcs "muse_clip.c")
+        endif()
         if(CONFIG_MUSE_MUSIC)
             list(APPEND srcs "muse_card.c" "muse_history_save.c" "muse_music.c" "muse_music_bars.c" "muse_music_cover.c" "muse_music_tag.c")
         endif()
@@ -424,7 +427,7 @@ set(muse_priv_requires
     muse_restart secure_random
     esp_timer esp_driver_usb_serial_jtag esp_psram nvs_flash esp_pm esp_event esp_netif
     bt esp-tls mbedtls esp_app_format esp_http_client network_proxy
-    noise_core noise_device_key_auth minimp3 muse_vstream tinyh264 libvpx_vp8 muse_mirror muse_gadget_ble capabilities_registry
+    noise_core noise_device_key_auth minimp3 libopus muse_vstream tinyh264 libvpx_vp8 muse_mirror muse_gadget_ble capabilities_registry
     esp_lcd esp_adc esp_driver_i2s esp_driver_ledc esp_driver_spi esp_driver_uart esp_wifi
     esp_driver_pcnt esp_driver_tsens efuse bootloader_support app_update esp_partition esp_mm
     # The Sticky's microSD (CONFIG_MUSE_STICKY_SD). Requirements are resolved

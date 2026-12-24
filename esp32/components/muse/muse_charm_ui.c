@@ -307,9 +307,41 @@ static void on_list_scroll(lv_event_t *e)
     lv_obj_remove_flag(track, LV_OBJ_FLAG_HIDDEN);
 }
 
-static void add_indicator(lv_obj_t *parent, lv_obj_t *list)
+static void on_list_deleted(lv_event_t *e)
 {
-    lv_obj_t *track = lv_obj_create(parent);
+    lv_obj_delete(lv_event_get_user_data(e));
+}
+
+/* The list's track, or NULL. */
+static lv_obj_t *indicator_of(lv_obj_t *list)
+{
+    for (uint32_t i = 0; i < lv_obj_get_event_count(list); i++) {
+        lv_event_dsc_t *event = lv_obj_get_event_dsc(list, i);
+        if (lv_event_dsc_get_cb(event) == on_list_deleted) {
+            return lv_event_dsc_get_user_data(event);
+        }
+    }
+    return NULL;
+}
+
+bool muse_charm_has_scroll_indicator(lv_obj_t *list)
+{
+    return indicator_of(list) != NULL;
+}
+
+void muse_charm_scroll_indicator(lv_obj_t *list, bool on)
+{
+    lv_obj_t *track = indicator_of(list);
+    if (on == (track != NULL)) {
+        return;
+    }
+    if (!on) {
+        lv_obj_remove_event_cb(list, on_list_scroll);
+        lv_obj_remove_event_cb(list, on_list_deleted);
+        lv_obj_delete(track);
+        return;
+    }
+    track = lv_obj_create(lv_obj_get_parent(list));
     lv_obj_remove_style_all(track);
     lv_obj_set_size(track, muse_charm_px(INDICATOR_W), muse_charm_px(INDICATOR_H));
     lv_obj_align(track, LV_ALIGN_RIGHT_MID, -muse_charm_px(EDGE), 0);
@@ -327,6 +359,7 @@ static void add_indicator(lv_obj_t *parent, lv_obj_t *list)
     lv_obj_remove_flag(thumb, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(list, on_list_scroll, LV_EVENT_SCROLL, track);
     lv_obj_add_event_cb(list, on_list_scroll, LV_EVENT_LAYOUT_CHANGED, track);
+    lv_obj_add_event_cb(list, on_list_deleted, LV_EVENT_DELETE, track);
 }
 
 int muse_charm_top_bar_mid(void)
@@ -424,7 +457,7 @@ lv_obj_t *muse_charm_list(lv_obj_t *parent)
     lv_obj_set_scroll_dir(list, LV_DIR_VER);
     lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_OFF);
     muse_charm_top_bar(parent);
-    add_indicator(parent, list);
+    muse_charm_scroll_indicator(list, true);
     return list;
 }
 

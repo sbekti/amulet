@@ -45,6 +45,7 @@
 #endif
 #include "muse_settings.h"
 #include "muse_motion.h"
+#include "muse_clip.h"
 #include "muse_music.h"
 #include "muse_state.h"
 #include "muse_timing.h"
@@ -3103,7 +3104,7 @@ static void voice_task(void *arg)
             bool notes = false;
 #endif
             bool rest = asleep && battery && !s_chirp && !notes && !s_mp3test && !s_loopback && !client_playing() &&
-                        !muse_wakeword_enabled() && !muse_music_playing();
+                        !muse_wakeword_enabled() && !muse_music_playing() && !muse_clip_playing();
 #if CONFIG_MUSE_REALTIME_VOICE
             rest = rest && !call_waiting();   /* a call asked for (muse_input_call wakes this wait) starts now */
 #endif
@@ -3217,6 +3218,7 @@ static void voice_task(void *arg)
             if (xQueuePeek(s_queue, &next, 0) != pdTRUE && muse_chat_incoming()) {
 #endif
                 /* Muse took long and has the answer now (#268): light the screen, say it. */
+                muse_clip_stop();
                 use_codecs();
                 bool delivered;
                 muse_state_set_asleep(false);
@@ -3238,8 +3240,15 @@ static void voice_task(void *arg)
                 }
                 continue;
             }
-            /* The 20 ms read, or 20 ms of music, paces this loop. */
-            int music_hz = client_playing() ? 0 : muse_music_read(s_chunk, MUSE_AUDIO_CHUNK);
+            /* The 20 ms read, or 20 ms of a clip or music, paces this loop. */
+            int music_hz = 0;
+            if (client_playing()) {
+                muse_clip_stop();
+            } else if (muse_clip_read(s_chunk, MUSE_AUDIO_CHUNK)) {
+                music_hz = MUSE_CLIP_HZ;
+            } else {
+                music_hz = muse_music_read(s_chunk, MUSE_AUDIO_CHUNK);
+            }
             if (music_hz) {
                 voice_fed();
                 use_codecs();
@@ -3269,6 +3278,7 @@ static void voice_task(void *arg)
                 /* Not during a phone's call (or just after it): that call owns the mic. */
                 if (ev.epoch == muse_input_call_epoch() && !atomic_load(&s_shutdown) && !call_on_at(ev.at_us) &&
                     !call_locked()) {
+                    muse_clip_stop();
                     s_press_input_epoch = ev.epoch;
                     s_press_mark = 0;
                     note_press(&ev);
@@ -3315,6 +3325,7 @@ static void voice_task(void *arg)
                 muse_input_clear_call_pending(ev.mark);
                 continue;
             }
+            muse_clip_stop();
             s_press_input_epoch = ev.epoch;
             s_press_mark = ev.mark;
             note_press(&ev);
@@ -3590,6 +3601,7 @@ void muse_voice_seed_preroll(const int16_t *pcm, size_t frames)
 esp_err_t muse_voice_start(QueueHandle_t queue)
 {
     s_queue = queue;
+    muse_clip_init();
     s_pre = heap_caps_malloc(PRE_CAP_CHUNKS * sizeof(pre_chunk_t), MUSE_BIG_CAPS);
     if (!s_pre || muse_audio_init(muse_settings_volume(), muse_settings_mic_gain()) != ESP_OK) {
         muse_state_set_mode(MUSE_MODE_ERROR);
@@ -3658,7 +3670,7 @@ bool muse_voice_request_note(int hz, int ms, int volume)
 void muse_voice_tap_sound(void)
 {
     /* Not over music: the speaker would leave its rate for half a second. */
-    if (muse_settings_tap_sound() && !muse_music_playing()) {
+    if (muse_settings_tap_sound() && !muse_music_playing() && !muse_clip_playing()) {
         muse_voice_request_note(1047, 90, 45);   /* the Pomodoro chime's top note, short and soft */
     }
 }
@@ -3667,7 +3679,7 @@ void muse_voice_tap_sound(void)
 #if CONFIG_MUSE_APP_SPEAKER
 void muse_voice_charger_chime(void)
 {
-    if (!muse_music_playing()) {
+    if (!muse_music_playing() && !muse_clip_playing()) {
         muse_voice_request_note(784, 120, 60);
         muse_voice_request_note(1175, 350, 60);
     }

@@ -181,7 +181,7 @@ def check_lvgl(path, lvgl):
 
 class Api:
     def __init__(self, capabilities_file=None):
-        self.version, self.functions, self.perms, self.module_bytes = None, {}, {}, 256 * 1024
+        self.version, self.functions, self.perms, self.module_bytes = None, {}, {}, 384 * 1024
         self.source = None
         self.lvgl, self.lvgl_version, self.lvgl_headers, self.lvgl_files = {}, None, {}, {}
         for path in (os.path.join(HERE, "lvgl.capabilities.json"), os.path.join(HERE, "api", "lvgl.capabilities.json")):

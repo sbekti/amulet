@@ -146,7 +146,7 @@ Then it checks the module as the gadget will, and removes it if the gadget
 would refuse it: every import from `gadget`, in the API with its signature
 (from `api/api.capabilities.json`, or `--capabilities` with a gadget's own, from
 `tools/muse/app.py --api --out`), `on_start` exported, a manifest whose
-`api` and `name` the gadget takes, 256 KB at most. It warns about a missing
+`api` and `name` the gadget takes, 384 KB at most. It warns about a missing
 manifest and about calls whose permission the manifest doesn't ask for. Apps
 can use libc's pure functions (`memcpy`, `strlen`, `sinf`, `malloc`) but not
 stdio (`printf`, even `snprintf`) or the clock (`time`): format numbers

@@ -45,6 +45,7 @@
 #include "muse_apps_priv.h"
 #include "muse_apps_wamr_mem.h"
 #include "muse_board.h"
+#include "muse_clip.h"
 #include "muse_history.h"
 #include "muse_keep.h"
 #include "capabilities_registry.h"
@@ -64,7 +65,6 @@
 
 static const char *TAG = "muse_apps";
 
-#define APP_MAX_BYTES (256 * 1024)          /* limits.module_bytes */
 #define BUDGET_MAX_BYTES (2 * 1024 * 1024)  /* limits.budget_bytes: the most an app gets */
 #define BUDGET_MIN_BYTES (512 * 1024)       /* less than this beside the reserve: no app runs */
 #define RESERVE_BYTES (1024 * 1024)         /* PSRAM left for the rest of the gadget */
@@ -968,6 +968,7 @@ static void stop(int reason, const char *message, bool keep_view)
             const char *what = wasm_runtime_get_exception(s_app.inst);
             muse_apps_log("on_stop trapped: %s", what ? what : "?");
         }
+        muse_clip_stop();   /* its operation would hold up the wait */
         /* Its saves copied their data: they may finish while the app is
          * already gone from the screen. */
         int64_t until = esp_timer_get_time() + STOP_GRACE_MS * 1000LL;
@@ -975,6 +976,7 @@ static void stop(int reason, const char *message, bool keep_view)
             vTaskDelay(pdMS_TO_TICKS(20));
         }
     }
+    muse_clip_stop();
     ops_clear();
     muse_apps_ui_stop();
     muse_apps_canvas_stop();
@@ -1382,7 +1384,7 @@ static void run(req_t *r)
                      ends_with(r->path, "/") ? "" : "/");
         }
         name_from_path(s_app.source);
-        if (!muse_apps_vm_file_read(s_app.source, APP_MAX_BYTES, FETCH_TIMEOUT_MS, &bytes, &len, err, sizeof(err))) {
+        if (!muse_apps_vm_file_read(s_app.source, MUSE_APPS_MODULE_MAX, FETCH_TIMEOUT_MS, &bytes, &len, err, sizeof(err))) {
             run_failed(r, covered, "fetch_failed", err);
             return;
         }
@@ -1399,7 +1401,7 @@ static void run(req_t *r)
     int64_t t1 = esp_timer_get_time();
 
     size_t free_psram = heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
-    /* The download (or the console's 256 KB upload buffer) is freed once the
+    /* The download (or the console's upload buffer) is freed once the
      * module is loaded, before the app can grow into its budget. */
     size_t freed_soon = bytes ? heap_caps_get_allocated_size(bytes) : 0;
     size_t budget = budget_now(freed_soon);
@@ -2262,7 +2264,7 @@ static bool stage_b64(const char *text)
         bits += 6;
         if (bits >= 8) {
             bits -= 8;
-            if (s_stage_len >= APP_MAX_BYTES) {
+            if (s_stage_len >= MUSE_APPS_MODULE_MAX) {
                 return false;
             }
             s_stage[s_stage_len++] = (uint8_t)(acc >> bits);
@@ -2341,7 +2343,7 @@ bool muse_apps_console(const char *line)
     }
     if (!strcmp(line, "app.begin")) {
         if (!s_stage) {
-            s_stage = heap_caps_malloc(APP_MAX_BYTES, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+            s_stage = heap_caps_malloc(MUSE_APPS_MODULE_MAX, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
         }
         s_stage_len = 0;
         console_say(s_stage ? "{\"ok\":true,\"bytes\":0}" : "{\"ok\":false,\"error\":{\"code\":\"out_of_memory\"}}");

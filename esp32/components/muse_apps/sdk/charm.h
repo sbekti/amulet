@@ -245,7 +245,8 @@ static inline int charm_list(const char *title)
     ui_set(list, P_FLEX_CROSS_PLACE, PLACE_CENTER);
     ui_set(list, P_FLEX_TRACK_PLACE, PLACE_CENTER);
     ui_set(list, P_SCROLL_DIR, DIR_VER);
-    ui_set(list, P_SCROLLBAR_MODE, SCROLLBAR_OFF);
+    /* The charm's scroll indicator. Firmware from before it would draw LVGL's bar over the rows. */
+    ui_set(list, P_SCROLLBAR_MODE, sys_info(INFO_API_VERSION) >= 110 ? SCROLLBAR_ON : SCROLLBAR_OFF);
     ui_on(list, UI_CLICKED);   /* its rows' taps, by the row's handle */
     int header = ui_create(W_LABEL, list);
     ui_set(header, P_TEXT_FONT, FONT_BODY);

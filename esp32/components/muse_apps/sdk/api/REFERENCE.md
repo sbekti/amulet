@@ -1,4 +1,4 @@
-# Muse gadget apps API 1.9 (draft)
+# Muse gadget apps API 1.10 (draft)
 
 <!-- Generated from api.json by gen_api.py. Don't edit: change api.json. -->
 
@@ -20,7 +20,7 @@ The same on every gadget that runs apps.
 
 | Limit | Value | |
 |---|---|---|
-| `module_bytes` | 262,144 | The largest .wasm file. |
+| `module_bytes` | 393,216 | The largest .wasm file. 262144 before 1.10. |
 | `budget_bytes` | 2,097,152 | The most memory one app takes: its linear memory and stack, and what the firmware holds for it (objects, styles, canvases, images, chat text, device queues). Gadgets give each app this much, or less where PSRAM is short (never under 1 MB): device.guide capabilities.wasm.budget_kb and sys_info(INFO_MEM_BUDGET) say how much. |
 | `instructions` | 4,000,000 | Instructions per callback, well under a second. Past that the app traps and stops. |
 | `instructions_start` | 16,000,000 | Instructions for _initialize and on_start together. |
@@ -957,6 +957,31 @@ Read this installed app’s local checkpoint offline. EV_DONE reports bytes read
 - `buf`: Reserve until EV_DONE.
 - Errors: `ERR_ARG`, `ERR_UNSUPPORTED`, `ERR_LIMIT`, `ERR_BUSY`
 - WAMR signature: `(*~)i`
+
+### Sound
+
+Short sounds from the app's memory, on gadgets built with CONFIG_MUSE_CLIP.
+
+#### `sound_play`
+
+```c
+int32_t sound_play(const void *data, int32_t data_len);
+```
+
+Plays a sound at once, instead of the sound that plays; music waits meanwhile. EV_DONE's b is 0 when it ends, 1 if something else cut it short, or ERR_FAILED if it can't be played. ERR_BUSY while Muse listens or speaks, ERR_DENIED while the speaker is off or muted.
+
+- `data`: An .opus file, up to 64 KB: mono, CELT only (ffmpeg -ac 1 -ar 16000 -c:a libopus -application lowdelay). Copied during the call.
+- Errors: `ERR_ARG`, `ERR_UNSUPPORTED`, `ERR_TOO_LARGE`, `ERR_BUSY`, `ERR_DENIED`, `ERR_LIMIT`
+- WAMR signature: `(*~)i`
+
+#### `sound_stop`
+
+```c
+void sound_stop(void);
+```
+
+Stops the sound that plays, if any.
+- WAMR signature: `()`
 
 ### Devices
 

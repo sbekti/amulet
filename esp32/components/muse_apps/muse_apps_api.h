@@ -1,5 +1,5 @@
 /*
- * muse_apps_api.h: the firmware's side of the apps API 1.9.
+ * muse_apps_api.h: the firmware's side of the apps API 1.10.
  * Generated from components/muse_apps/sdk/api/api.json by gen_api.py. Don't edit it.
  *
  * Copyright (c) Meta Platforms, Inc. and affiliates.
@@ -20,7 +20,7 @@
 #pragma once
 
 #define MUSE_APPS_API_MAJOR 1
-#define MUSE_APPS_API_MINOR 9
+#define MUSE_APPS_API_MINOR 10
 
 /* Every import: GADGET_FN(name, WAMR signature, permission or NULL). */
 #define MUSE_APPS_FUNCTIONS(GADGET_FN) \
@@ -94,6 +94,8 @@
     GADGET_FN(chat_text, "(ii*~)i", "chat.read") \
     GADGET_FN(chat_send, "($)i", "chat.send") \
     GADGET_FN(file_read, "($i*~)i", NULL) \
+    GADGET_FN(sound_play, "(*~)i", NULL) \
+    GADGET_FN(sound_stop, "()", NULL) \
     GADGET_FN(state_save, "($*~)i", NULL) \
     GADGET_FN(state_load, "($*~)i", NULL) \
     GADGET_FN(dev_count, "()i", NULL) \
@@ -623,6 +625,8 @@ int32_t gadget_chat_info(wasm_exec_env_t env, int32_t id, int32_t key);
 int32_t gadget_chat_text(wasm_exec_env_t env, int32_t id, int32_t offset, void *buf, uint32_t buf_size);
 int32_t gadget_chat_send(wasm_exec_env_t env, const char *text);
 int32_t gadget_file_read(wasm_exec_env_t env, const char *path, int32_t offset, void *buf, uint32_t buf_size);
+int32_t gadget_sound_play(wasm_exec_env_t env, const void *data, uint32_t data_len);
+void gadget_sound_stop(wasm_exec_env_t env);
 int32_t gadget_state_save(wasm_exec_env_t env, const char *name, const void *data, uint32_t data_len);
 int32_t gadget_state_load(wasm_exec_env_t env, const char *name, void *buf, uint32_t buf_size);
 int32_t gadget_dev_count(wasm_exec_env_t env);
@@ -714,6 +718,8 @@ __attribute__((weak)) int32_t gadget_chat_info(wasm_exec_env_t env, int32_t id, 
 __attribute__((weak)) int32_t gadget_chat_text(wasm_exec_env_t env, int32_t id, int32_t offset, void *buf, uint32_t buf_size) { (void)env; (void)id; (void)offset; (void)buf; (void)buf_size; return -8; }
 __attribute__((weak)) int32_t gadget_chat_send(wasm_exec_env_t env, const char *text) { (void)env; (void)text; return -8; }
 __attribute__((weak)) int32_t gadget_file_read(wasm_exec_env_t env, const char *path, int32_t offset, void *buf, uint32_t buf_size) { (void)env; (void)path; (void)offset; (void)buf; (void)buf_size; return -8; }
+__attribute__((weak)) int32_t gadget_sound_play(wasm_exec_env_t env, const void *data, uint32_t data_len) { (void)env; (void)data; (void)data_len; return -8; }
+__attribute__((weak)) void gadget_sound_stop(wasm_exec_env_t env) { (void)env; }
 __attribute__((weak)) int32_t gadget_state_save(wasm_exec_env_t env, const char *name, const void *data, uint32_t data_len) { (void)env; (void)name; (void)data; (void)data_len; return -8; }
 __attribute__((weak)) int32_t gadget_state_load(wasm_exec_env_t env, const char *name, void *buf, uint32_t buf_size) { (void)env; (void)name; (void)buf; (void)buf_size; return -8; }
 __attribute__((weak)) int32_t gadget_dev_count(wasm_exec_env_t env) { (void)env; return -8; }

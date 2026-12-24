@@ -118,6 +118,7 @@ bool muse_apps_post(int type, int a, int b)
 static bool s_clock_24h = true;
 int32_t sys_info(int32_t key)
 {
+    if (key == GADGET_INFO_API_VERSION) return MUSE_APPS_API_MAJOR * 100 + MUSE_APPS_API_MINOR;
     return key == GADGET_INFO_SCREEN_WIDTH || key == GADGET_INFO_SCREEN_HEIGHT ? SIZE : key == GADGET_INFO_CLOCK_24H && s_clock_24h;
 }
 int32_t sys_millis(void) { return (int32_t)s_now; }

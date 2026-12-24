@@ -124,6 +124,9 @@ Without it:
   charm wakes and rings when a countdown is over. Tap the main button or press and release KEY3 to start, pause or
   resume. Swipe right or press BOOT to go back.
   In Pomodoro only completed focus periods count toward the long break, and each phase waits to be started.
+- **Sampler** (`CONFIG_MUSE_CLIP`, `apps/sampler/sampler.c`): pads that play short .opus files from the app itself, through the apps
+  API's `sound_play` (1.10). The firmware's player (`muse_clip.c`) takes about 35 KB of PSRAM while a sound plays. Music waits
+  meanwhile.
 - **Music** (`CONFIG_MUSE_MUSIC`, `apps/music/music.c`): plays the MP3s in a FAT32 card's main folder in mono, on
   other screens and with the screen off too, whenever Muse is idle. The firmware's player (`muse_music.c`) is the apps
   API's `music` device, and the app is its screens. Home shows the playing song, and a tap there

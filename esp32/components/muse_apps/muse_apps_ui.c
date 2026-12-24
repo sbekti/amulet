@@ -839,6 +839,10 @@ static int32_t obj_set(slot_t *s, int32_t prop, int32_t v)
         if (v < GADGET_SCROLLBAR_OFF || v > GADGET_SCROLLBAR_AUTO) {
             return GADGET_ERR_ARG;
         }
+#if CONFIG_MUSE_CHARM_UI
+        muse_charm_scroll_indicator(o, v == GADGET_SCROLLBAR_ON);
+        v = v == GADGET_SCROLLBAR_ON ? GADGET_SCROLLBAR_OFF : v;   /* not LVGL's own as well */
+#endif
         lv_obj_set_scrollbar_mode(o, (lv_scrollbar_mode_t)v);
         return 0;
     case GADGET_P_SCROLL_SNAP_X:
@@ -916,7 +920,14 @@ static int32_t obj_get(slot_t *s, int32_t prop, int32_t *out)
     case GADGET_P_CHECKED: *out = lv_obj_has_state(o, LV_STATE_CHECKED); return 0;
     case GADGET_P_DISABLED: *out = lv_obj_has_state(o, LV_STATE_DISABLED); return 0;
     case GADGET_P_SCROLL_DIR: *out = lv_obj_get_scroll_dir(o); return 0;
-    case GADGET_P_SCROLLBAR_MODE: *out = lv_obj_get_scrollbar_mode(o); return 0;
+    case GADGET_P_SCROLLBAR_MODE:
+        *out = lv_obj_get_scrollbar_mode(o);
+#if CONFIG_MUSE_CHARM_UI
+        if (muse_charm_has_scroll_indicator(o)) {
+            *out = GADGET_SCROLLBAR_ON;
+        }
+#endif
+        return 0;
     case GADGET_P_SCROLL_SNAP_X: *out = lv_obj_get_scroll_snap_x(o); return 0;
     case GADGET_P_SCROLL_SNAP_Y: *out = lv_obj_get_scroll_snap_y(o); return 0;
     case GADGET_P_SCROLL_X: *out = lv_obj_get_scroll_x(o); return 0;

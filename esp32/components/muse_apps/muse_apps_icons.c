@@ -63,6 +63,7 @@ static const int16_t g_camera[] = {G_BOX, 25, 70, 190, 130, 30, G_RING, 120, 135
 static const int16_t g_flag[] = {G_LINE, 2, 50, 210, 50, 30, G_LINE, 5, 50, 40, 190, 40, 155, 85, 190, 130, 50, 130, G_END};
 static const int16_t g_wind[] = {G_LINE, 2, 30, 80, 150, 80, G_ARC, 150, 50, 30, 300, 540, G_LINE, 2, 30, 160, 180, 160, G_ARC, 180, 190, 30, 0, 240, G_LINE, 2, 30, 120, 100, 120, G_END};
 static const int16_t g_calculator[] = {G_BOX, 50, 25, 140, 190, 28, G_LINE, 2, 85, 75, 155, 75, G_DOT, 85, 125, 12, G_DOT, 120, 125, 12, G_DOT, 155, 125, 12, G_DOT, 85, 170, 12, G_DOT, 120, 170, 12, G_DOT, 155, 170, 12, G_END};
+static const int16_t g_pads[] = {G_BLOCK, 35, 35, 75, 75, 20, G_BLOCK, 130, 35, 75, 75, 20, G_BLOCK, 35, 130, 75, 75, 20, G_BLOCK, 130, 130, 75, 75, 20, G_END};
 
 #define GLYPH(n) {#n, g_##n}
 const muse_apps_glyph_t muse_apps_glyphs[] = {
@@ -71,7 +72,7 @@ const muse_apps_glyph_t muse_apps_glyphs[] = {
     GLYPH(drop),  GLYPH(leaf),  GLYPH(bolt),     GLYPH(star),  GLYPH(spark),  GLYPH(smile),  GLYPH(game),
     GLYPH(dice),  GLYPH(target), GLYPH(bricks),  GLYPH(book),  GLYPH(chart),  GLYPH(compass), GLYPH(globe),
     GLYPH(cup),   GLYPH(bell),  GLYPH(home),     GLYPH(pin),   GLYPH(camera), GLYPH(flag),   GLYPH(wind),
-    GLYPH(calculator),
+    GLYPH(calculator), GLYPH(pads),
 };
 const int muse_apps_glyph_count = sizeof(muse_apps_glyphs) / sizeof(muse_apps_glyphs[0]);
 

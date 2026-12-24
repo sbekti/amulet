@@ -103,7 +103,7 @@ files into from your VM (below), for apps to read without the network.
    It compiles every `.c` file in the folder into `app.wasm` there, then
    checks it as the gadget will, and deletes it if the gadget would refuse
    it: an import outside the API or with the wrong signature, no `on_start`,
-   a manifest with a wrong `api` or `name`, more than 256 KB. Fix every
+   a manifest with a wrong `api` or `name`, more than 384 KB. Fix every
    warning too: a missing manifest or permission means calls that fail.
 4. **Run** it: `app.run` with `{"path": "workspace/gadgets/apps/<name>"}`
    (relative to your home). It answers once the app is running, after its
@@ -113,7 +113,7 @@ files into from your VM (below), for apps to read without the network.
 
    | Code | Means |
    |---|---|
-   | `fetch_failed` | It couldn't read the file: no `app.wasm` in that folder, over 256 KB, or the gadget is offline |
+   | `fetch_failed` | It couldn't read the file: no `app.wasm` in that folder, over 384 KB, or the gadget is offline |
    | `refused` | The manifest: not JSON, the wrong `api` or `name`, or it `requires` something this gadget lacks |
    | `invalid_app` | Not a module it can run, an import it doesn't offer, or no `on_start` |
    | `app_trapped` | `on_start` crashed or ran out of instructions; the message says how |
@@ -187,7 +187,7 @@ used it.
 
 ## How an app runs
 
-- It's a WebAssembly module of up to 256 KB that imports only functions from
+- It's a WebAssembly module of up to 384 KB that imports only functions from
   module `gadget` (the ones in `gadget.h`) and exports `on_start()`. If it
   wants them it also exports `on_event(type, a, b)`, `on_frame(now_ms)` and
   `on_stop(reason)`. `GADGET_IMPORT` and `GADGET_EXPORT` in `gadget.h` do the
@@ -691,7 +691,7 @@ As C defines, for an app:
 <!-- BEGIN gadget.h -->
 ```c
 /*
- * gadget.h: the Muse gadget apps API, version 1.9 (draft).
+ * gadget.h: the Muse gadget apps API, version 1.10 (draft).
  *
  * Generated from components/muse_apps/sdk/api/api.json by components/muse_apps/sdk/api/gen_api.py. Don't edit it:
  * change api.json and run gen_api.py.
@@ -717,7 +717,7 @@ As C defines, for an app:
 #include <stdint.h>
 
 #define GADGET_API_MAJOR 1
-#define GADGET_API_MINOR 9
+#define GADGET_API_MINOR 10
 
 #ifdef __wasm__
 #define GADGET_IMPORT(name) __attribute__((import_module("gadget"), import_name(#name)))
@@ -1032,7 +1032,7 @@ As C defines, for an app:
  * Scrollbar mode.
  */
 #define SCROLLBAR_OFF 0
-#define SCROLLBAR_ON 1
+#define SCROLLBAR_ON 1  /* Since 1.10, on gadgets built with CONFIG_MUSE_CHARM_UI: the scroll indicator Settings has, at the edge of the object's parent. */
 #define SCROLLBAR_ACTIVE 2  /* While scrolling. */
 #define SCROLLBAR_AUTO 3  /* When the content is larger. */
 
@@ -1943,6 +1943,26 @@ GADGET_IMPORT(state_local_save) int32_t state_local_save(const void *data, int32
  */
 GADGET_IMPORT(state_local_load) int32_t state_local_load(void *buf, int32_t buf_size);
 
+/* == Sound == */
+/*
+ * Short sounds from the app's memory, on gadgets built with CONFIG_MUSE_CLIP.
+ */
+
+/*
+ * Plays a sound at once, instead of the sound that plays; music waits
+ * meanwhile. EV_DONE's b is 0 when it ends, 1 if something else cut it short,
+ * or ERR_FAILED if it can't be played. ERR_BUSY while Muse listens or speaks,
+ * ERR_DENIED while the speaker is off or muted. data: An .opus file, up to 64
+ * KB: mono, CELT only (ffmpeg -ac 1 -ar 16000 -c:a libopus -application
+ * lowdelay). Copied during the call.
+ */
+GADGET_IMPORT(sound_play) int32_t sound_play(const void *data, int32_t data_len);
+
+/*
+ * Stops the sound that plays, if any.
+ */
+GADGET_IMPORT(sound_stop) void sound_stop(void);
+
 /* == Devices == */
 /*
  * Sensors, motors, relays and anything else the firmware has a driver for. The
@@ -2250,7 +2270,7 @@ def check_lvgl(path, lvgl):
 
 class Api:
     def __init__(self, capabilities_file=None):
-        self.version, self.functions, self.perms, self.module_bytes = None, {}, {}, 256 * 1024
+        self.version, self.functions, self.perms, self.module_bytes = None, {}, {}, 384 * 1024
         self.source = None
         self.lvgl, self.lvgl_version, self.lvgl_headers, self.lvgl_files = {}, None, {}, {}
         for path in (os.path.join(HERE, "lvgl.capabilities.json"), os.path.join(HERE, "api", "lvgl.capabilities.json")):

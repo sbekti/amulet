@@ -1,5 +1,5 @@
 /*
- * gadget.h: the Muse gadget apps API, version 1.9 (draft).
+ * gadget.h: the Muse gadget apps API, version 1.10 (draft).
  *
  * Generated from components/muse_apps/sdk/api/api.json by components/muse_apps/sdk/api/gen_api.py. Don't edit it:
  * change api.json and run gen_api.py.
@@ -25,7 +25,7 @@
 #include <stdint.h>
 
 #define GADGET_API_MAJOR 1
-#define GADGET_API_MINOR 9
+#define GADGET_API_MINOR 10
 
 #ifdef __wasm__
 #define GADGET_IMPORT(name) __attribute__((import_module("gadget"), import_name(#name)))
@@ -340,7 +340,7 @@
  * Scrollbar mode.
  */
 #define SCROLLBAR_OFF 0
-#define SCROLLBAR_ON 1
+#define SCROLLBAR_ON 1  /* Since 1.10, on gadgets built with CONFIG_MUSE_CHARM_UI: the scroll indicator Settings has, at the edge of the object's parent. */
 #define SCROLLBAR_ACTIVE 2  /* While scrolling. */
 #define SCROLLBAR_AUTO 3  /* When the content is larger. */
 
@@ -1250,6 +1250,26 @@ GADGET_IMPORT(state_local_save) int32_t state_local_save(const void *data, int32
  * read or ERR_NOT_FOUND. Uninstalling removes it. buf: Reserve until EV_DONE.
  */
 GADGET_IMPORT(state_local_load) int32_t state_local_load(void *buf, int32_t buf_size);
+
+/* == Sound == */
+/*
+ * Short sounds from the app's memory, on gadgets built with CONFIG_MUSE_CLIP.
+ */
+
+/*
+ * Plays a sound at once, instead of the sound that plays; music waits
+ * meanwhile. EV_DONE's b is 0 when it ends, 1 if something else cut it short,
+ * or ERR_FAILED if it can't be played. ERR_BUSY while Muse listens or speaks,
+ * ERR_DENIED while the speaker is off or muted. data: An .opus file, up to 64
+ * KB: mono, CELT only (ffmpeg -ac 1 -ar 16000 -c:a libopus -application
+ * lowdelay). Copied during the call.
+ */
+GADGET_IMPORT(sound_play) int32_t sound_play(const void *data, int32_t data_len);
+
+/*
+ * Stops the sound that plays, if any.
+ */
+GADGET_IMPORT(sound_stop) void sound_stop(void);
 
 /* == Devices == */
 /*

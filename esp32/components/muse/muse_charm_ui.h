@@ -131,6 +131,10 @@ const char *muse_charm_icon_for(int muse_icon);
 int muse_charm_list_width(void);
 /* A scrolling column below the fixed time, with a scroll indicator on the right. */
 lv_obj_t *muse_charm_list(lv_obj_t *parent);
+/* That indicator, at the right edge of a scrolling column's parent, for as long as the column has something to scroll. It goes
+ * with the column. */
+void muse_charm_scroll_indicator(lv_obj_t *list, bool on);
+bool muse_charm_has_scroll_indicator(lv_obj_t *list);
 /* The time in the top bar's font, kept current (muse_charm_top_bar places it). */
 lv_obj_t *muse_charm_time(lv_obj_t *parent);
 /* Every screen's top bar, as iOS's: the time at the top left and the status bar (muse_status_bar.h) at the top

@@ -110,7 +110,7 @@ static void online_list(void) {
     int n;
     muse_apps_online_t *list = muse_apps_catalog_parse_online(
         LIST(APP("timer", "1.0", "6281", SHA) "," APP("timer", "1.0", "9", SHA) "," APP("next", "1.99", "8", SHA) ","
-             APP("other", "2.0", "262144", SHA)), &n);
+             APP("other", "2.0", "393216", SHA)), &n);
     CHECK(list && n == 3);   /* the first of two with one id */
     if (list && n == 3) {
         CHECK(!strcmp(list[0].app.id, "timer") && !strcmp(list[0].app.name, "Timer") && list[0].app.bytes == 6281);
@@ -126,7 +126,7 @@ static void online_list(void) {
     static const char *const refused[] = {
         "", "[]", "{}", "{\"version\":1}", "{\"version\":1,\"apps\":{}}", "{\"version\":1,\"apps\":[7]}", LIST(""),
         "{\"version\":2,\"apps\":[" APP("timer", "1.0", "9", SHA) "]}", LIST(APP("Timer!", "1.0", "9", SHA)),
-        LIST(APP("timer", "1.0", "9", "abc")), LIST(APP("timer", "1.0", "7", SHA)), LIST(APP("timer", "1.0", "262145", SHA)),
+        LIST(APP("timer", "1.0", "9", "abc")), LIST(APP("timer", "1.0", "7", SHA)), LIST(APP("timer", "1.0", "393217", SHA)),
         LIST(APP("timer", "1.0", "-1", SHA)), LIST(APP("timer", "1.0", "1e99", SHA)), LIST(APP("timer", "new", "9", SHA)),
         "{\"version\":1,\"apps\":[" APP("timer", "1.0", "9", SHA),
     };

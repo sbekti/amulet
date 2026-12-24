@@ -20,6 +20,7 @@ if(CONFIG_MUSE_WASM_APPS)
     list(APPEND srcs
         "muse_apps.c"          # the runtime: app task, lifecycle, budget, manifest, app.* commands
         "muse_apps_stubs.c"    # a weak default for every import (muse_apps_api.h)
+        "muse_apps_sound.c"    # sound_*
         "muse_apps_sys.c"      # sys_*, muse_*
         "muse_apps_vm.c"       # whole files on the VM: app.run's download
         "muse_apps_tjpgd.c")   # LVGL's TJpgDec under private names, for ui.c's JPEG images

@@ -89,6 +89,7 @@ CONFIG_LV_FONT_MONTSERRAT_48=n
 
 # Music: MP3s from the microSD card, with file names in UTF-8. SDIO cards need 4 KB more code, for
 # nothing here.
+CONFIG_MUSE_CLIP=y
 CONFIG_MUSE_MUSIC=y
 CONFIG_FATFS_API_ENCODING_UTF_8=y
 CONFIG_SD_ENABLE_SDIO_SUPPORT=n

@@ -33,7 +33,7 @@
 #define MUSE_APPS_ID_MAX 32    /* "pomodoro": a-z, 0-9, - and _, under 32 */
 #define MUSE_APPS_NAME_MAX 48  /* what the launcher shows, UTF-8 */
 #define MUSE_APPS_SHA_HEX 64
-#define MUSE_APPS_MODULE_MAX (256 * 1024)
+#define MUSE_APPS_MODULE_MAX (384 * 1024)   /* limits.module_bytes */
 #define MUSE_APPS_DESCRIPTION_MAX 96
 
 typedef struct {
