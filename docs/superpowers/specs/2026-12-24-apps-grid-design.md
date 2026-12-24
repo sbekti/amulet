@@ -107,7 +107,7 @@ same family. The apps' icons were 37 stroke drawings of this firmware's own, thi
 ## Speed
 
 The time of a frame goes into memory, not into icons: every pixel is filled, drawn, and copied out through PSRAM. A profile on
-the charm showed what to leave out. With all three below, the grid scrolls at 33 fps; the list did at 28.
+the charm showed what to leave out. With the first three below, the grid scrolls at 35 fps; the list did at 28.
 
 - **One picture.** The cells are drawn once, into an image behind them, and then hidden. A scroll copies the image. The cells keep
   their touch and their names, and a pressed one draws itself over the image.
