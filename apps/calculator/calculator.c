@@ -394,27 +394,27 @@ GADGET_EXPORT(on_stop) void on_stop(int32_t reason)
 
 GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
 {
-    int button = charm_button_up(type, a, b);
+    int button = charm_button_up(type, a, b), tapped = charm_tap(type, a, b);
     if (type == EV_DONE && a == load_op) {
         load_op = 0;
         if (b != sizeof(saved) || saved.version != 1) saved = (state_t){0};
         now.value = saved.value;
         show_value();
-    } else if (button == BUTTON_SECONDARY || (type == EV_GESTURE && a == GESTURE_RIGHT)) {
+    } else if (charm_back(type, a, button)) {
         if (tips) show_keys();
         else sys_exit();
     } else if (load_op) return;
     else if (tips) {
-        if (type != EV_UI || b != UI_CLICKED) return;
-        int next = people + (a == more.button) - (a == fewer.button);
+        if (!tapped) return;
+        int next = people + (tapped == more.button) - (tapped == fewer.button);
         if (next < 1 || next > MAX_PEOPLE) return;   /* a second quick tap, from before the button was greyed */
         people = next;
         draw_tips();
     } else if (button == BUTTON_PRIMARY) press('=');
     else if (type == EV_GESTURE && a == GESTURE_LEFT) show_tips();
-    else if (type == EV_UI && b == UI_CLICKED) {
+    else if (tapped) {
         for (int i = 0; i < KEY_COUNT; i++) {
-            if (keys[i].button == a) press(KEYS[i]);
+            if (keys[i].button == tapped) press(KEYS[i]);
         }
     }
 }

@@ -379,7 +379,7 @@ GADGET_EXPORT(on_start) void on_start(void)
     stage_start();
     greet = charm_box(STAGE_Y, 110, 74);
     ui_align(greet, ALIGN_CENTER, charm_px(STAGE_X), charm_px(STAGE_Y));
-    ui_on(greet, UI_CLICKED);
+    ui_on(greet, CHARM_TAP);
     clock_label = charm_label(UI_ROOT, FONT_48, 0);
     ui_align(clock_label, ALIGN_CENTER, charm_px(60), charm_px(-98));
     alert = part(UI_ROOT, 96, 30, 15, 0);
@@ -413,7 +413,7 @@ GADGET_EXPORT(on_start) void on_start(void)
 GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
 {
     int button = charm_button_up(type, a, b);
-    int tapped = type == EV_UI && b == UI_CLICKED ? a : 0;
+    int tapped = charm_tap(type, a, b);
     int swiped = type == EV_GESTURE ? a : 0;
     if (button == BUTTON_SECONDARY || (swiped == GESTURE_RIGHT && shown == CLAUDE)) {
         sys_exit();

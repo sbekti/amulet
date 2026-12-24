@@ -225,16 +225,16 @@ GADGET_EXPORT(on_stop) void on_stop(int32_t reason)
 
 GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
 {
-    int button = charm_button_up(type, a, b);
+    int button = charm_button_up(type, a, b), tapped = charm_tap(type, a, b);
     if (ring_ticks && (button || type == EV_TOUCH_DOWN || type == EV_UI)) {
         sound(0);
         if (button) return;   /* that press is only for the ringing */
     }
     if (button == BUTTON_PRIMARY) press(screen == CUSTOM ? confirm : right.button);
-    else if (button == BUTTON_SECONDARY || (type == EV_GESTURE && a == GESTURE_RIGHT)) back();
+    else if (charm_back(type, a, button)) back();
     else if (type == EV_DONE && a == load_op) restore(b);
     else if (type == EV_TIMER && a == TICK) tick();
-    else if (type == EV_UI && b == UI_CLICKED) press(a);
+    else if (tapped) press(tapped);
     else if (type == EV_UI && b == UI_VALUE_CHANGED) ui_set(confirm, P_DISABLED, !picked());
     else if (type == EV_SCREEN) {
         charm_clock_dim(&face, a == 2);

@@ -18,6 +18,9 @@ static inline int charm_label(int parent, int font, int y)
     return l;
 }
 
+/* What charm_tap() needs to hear from whatever can be tapped: ui_on(object, CHARM_TAP). The buttons and lists here have it. */
+#define CHARM_TAP (UI_PRESSED | UI_CLICKED)
+
 typedef struct {
     int button, label;
 } charm_action_t;
@@ -29,7 +32,7 @@ static inline charm_action_t charm_action(int x, int y, int width, int primary)
     ui_set(b, P_HEIGHT, charm_px(48));
     ui_set(b, P_PAD_ALL, 0);
     ui_align(b, ALIGN_CENTER, charm_px(x), charm_px(y));
-    ui_on(b, UI_CLICKED);
+    ui_on(b, CHARM_TAP);
     int l = charm_label(b, FONT_BODY, 0);
     if (!primary) {
         ui_set(b, P_BG_COLOR, MUSE_CHARM_SURFACE);
@@ -227,6 +230,23 @@ static inline int charm_button_up(int type, int a, int b)
     return up;
 }
 
+/* From on_event, for every event: what was just tapped, or 0. A swipe that starts on a button isn't a tap on it, though
+ * UI_CLICKED still comes. */
+static inline int charm_tap(int type, int a, int b)
+{
+    static int swiped;
+    if (type == EV_GESTURE) swiped = 1;
+    if (type != EV_UI) return 0;
+    if (b == UI_PRESSED) swiped = 0;
+    return b == UI_CLICKED && !swiped ? a : 0;
+}
+
+/* From on_event: the left button (up: what charm_button_up() gave) or a swipe right. */
+static inline int charm_back(int type, int a, int up)
+{
+    return up == BUTTON_SECONDARY || (type == EV_GESTURE && a == GESTURE_RIGHT);
+}
+
 /* Wear's list under its title: a scrolling column of full-width rows. */
 static inline int charm_list(const char *title)
 {
@@ -247,7 +267,7 @@ static inline int charm_list(const char *title)
     ui_set(list, P_SCROLL_DIR, DIR_VER);
     /* The charm's scroll indicator. Firmware from before it would draw LVGL's bar over the rows. */
     ui_set(list, P_SCROLLBAR_MODE, sys_info(INFO_API_VERSION) >= 110 ? SCROLLBAR_ON : SCROLLBAR_OFF);
-    ui_on(list, UI_CLICKED);   /* its rows' taps, by the row's handle */
+    ui_on(list, CHARM_TAP);   /* its rows' taps, by the row's handle */
     int header = ui_create(W_LABEL, list);
     ui_set(header, P_TEXT_FONT, FONT_BODY);
     ui_set(header, P_TEXT_LETTER_SPACE, 1);

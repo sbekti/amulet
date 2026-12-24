@@ -152,14 +152,14 @@ GADGET_EXPORT(on_frame) void on_frame(int32_t now_ms)
 
 GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
 {
-    int button = charm_button_up(type, a, b);
+    int button = charm_button_up(type, a, b), tapped = charm_tap(type, a, b);
     if (type == EV_DONE && a == load_op) restore(b);
     else if (type == EV_TIMER && a == TICK) show_time();   /* the dim look has no frames */
     else if (type == EV_SCREEN) {
         charm_clock_dim(&face, a == 2);
         draw();
-    } else if (button == BUTTON_SECONDARY || (type == EV_GESTURE && a == GESTURE_RIGHT)) sys_exit();
+    } else if (charm_back(type, a, button)) sys_exit();
     else if (load_op) return;
-    else if (button == BUTTON_PRIMARY || (type == EV_UI && a == right.button && b == UI_CLICKED)) start_stop();
-    else if (type == EV_UI && a == left.button && b == UI_CLICKED) lap_reset();
+    else if (button == BUTTON_PRIMARY || tapped == right.button) start_stop();
+    else if (tapped == left.button) lap_reset();
 }

@@ -212,10 +212,10 @@ static void restore(int size)
 
 GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
 {
-    int button = charm_button_up(type, a, b);
+    int button = charm_button_up(type, a, b), tapped = charm_tap(type, a, b);
     if (button == BUTTON_PRIMARY) {
         action(confirm ? skip.button : primary.button);   /* its check mark, while it asks */
-    } else if (button == BUTTON_SECONDARY) {
+    } else if (charm_back(type, a, button)) {
         back();
     } else if (type == EV_DONE && a == load_op) {
         restore(b);
@@ -225,10 +225,8 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
         charm_clock_dim(&face, a == 2);
         confirm = NONE;
         draw();
-    } else if (type == EV_UI && b == UI_CLICKED) {
-        action(a);
-    } else if (type == EV_GESTURE && a == GESTURE_RIGHT) {
-        back();
+    } else if (tapped) {
+        action(tapped);
     } else if (type == EV_BUTTON && a == BUTTON_UP && b == BTN_DOWN) {
         test_mode = 1;   /* the bench's accelerated cycle */
         session = (session_t){1, FOCUS, 0, duration(FOCUS)};

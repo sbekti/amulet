@@ -59,7 +59,7 @@ static void add_pad(int row, int pad, int x)
     ui_set(a.button, P_RADIUS, charm_px(20));
     ui_set(a.button, P_PAD_ALL, 0);
     ui_align(a.button, ALIGN_CENTER, charm_px(x), 0);
-    ui_on(a.button, UI_CLICKED);
+    ui_on(a.button, CHARM_TAP);
     icons[pad] = ui_create(PADS[pad].png ? W_IMAGE : W_CANVAS, a.button);
     if (PADS[pad].png) {
         ui_image_set(icons[pad], PADS[pad].png, PADS[pad].png_size);
@@ -90,14 +90,14 @@ GADGET_EXPORT(on_start) void on_start(void)
 
 GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
 {
-    int button = charm_button_up(type, a, b);
+    int button = charm_button_up(type, a, b), tapped = charm_tap(type, a, b);
     if (button == BUTTON_PRIMARY) sound_stop();
-    else if (button == BUTTON_SECONDARY || (type == EV_GESTURE && a == GESTURE_RIGHT)) sys_exit();
+    else if (charm_back(type, a, button)) sys_exit();
     else if (type == EV_DONE && a == op) light(-1);
     else if (type == EV_TIMER && a == MUTED) say_muted(-1);
-    else if (type == EV_UI && b == UI_CLICKED) {
+    else if (tapped) {
         for (int i = 0; i < COUNT; i++) {
-            if (pads[i].button == a) play(i);
+            if (pads[i].button == tapped) play(i);
         }
     }
 }

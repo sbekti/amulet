@@ -564,7 +564,7 @@ GADGET_EXPORT(on_start) void on_start(void)
 
 GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
 {
-    int up = charm_button_up(type, a, b);
+    int up = charm_button_up(type, a, b), touched = charm_tap(type, a, b);
     if (up == BUTTON_SECONDARY) {
         back();
     } else if (up == BUTTON_PRIMARY) {
@@ -587,8 +587,8 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
         if (!asleep) refresh();
     } else if (type == EV_UI && a == cover && screen == PLAYER) {
         ui_set(cover, P_IMAGE_OPA, b == UI_LOADED ? 255 : 0);   /* at once: each frame of a fade would take too long */
-    } else if (type == EV_UI && b == UI_CLICKED) {
-        tapped(a);
+    } else if (touched) {
+        tapped(touched);
     } else if (type == EV_UI && a == seek.bar && screen == PLAYER) {
         int at = ui_get(seek.bar, P_VALUE);
         float percent = (float)at / (STEPS / 100);

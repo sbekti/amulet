@@ -203,7 +203,7 @@ static void pomodoro_over(void)
     see("Short Break");
     tap(RESET);
     see("Reset Timer?");
-    swipe_back();
+    press(116, 328, 356, 328);   /* starts on the cancel button, and presses nothing */
     see("Short Break");
     assert(!s_exited);
     swipe_back();

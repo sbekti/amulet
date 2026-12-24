@@ -25,7 +25,6 @@ static int state, starting, page = NONE, pages[PAGES], paused, asleep;
 static int seen, load_op, save_op, sweep_op, density_op, ssids_op;   /* the first-time note was read; what is under way */
 static charm_action_t button;
 static uint32_t touched, swept;
-static int swiped;   /* since a button was pressed */
 
 static struct {
     unsigned char level[BINS], average[BINS], wifi[WIFI], zigbee[ZIGBEE];
@@ -410,7 +409,6 @@ static void make_channels(void)
         ui_set(channels.radio[i].button, P_HEIGHT, charm_px(32));
         ui_align(channels.radio[i].button, ALIGN_TOP_LEFT, charm_px(32 + i * 90), charm_px(191));
         ui_set_text(channels.radio[i].label, P_TEXT, i ? "Zigbee" : "Wi-Fi");
-        ui_on(channels.radio[i].button, UI_PRESSED | UI_CLICKED);
     }
     draw_picture();
     set_radio(0);
@@ -674,7 +672,7 @@ GADGET_EXPORT(on_start) void on_start(void)
 
 GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
 {
-    int up = charm_button_up(type, a, b);
+    int up = charm_button_up(type, a, b), tapped = charm_tap(type, a, b);
     if (type == EV_BUTTON || type == EV_TOUCH_DOWN || type == EV_UI) touched = sys_millis();
     if (up == BUTTON_SECONDARY) {
         back();
@@ -705,17 +703,14 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
     } else if (type == EV_SCREEN) {
         asleep = a != 1;
         if (page != NONE) set_paused(paused);
-    } else if (type == EV_UI && b == UI_CLICKED && a == button.button) {
+    } else if (tapped && tapped == button.button) {
         agree();
-    } else if (type == EV_UI && b == UI_PRESSED) {
-        swiped = 0;
-    } else if (type == EV_UI && b == UI_CLICKED && page == CHANNELS && !swiped) {
-        set_radio(a == channels.radio[1].button);
+    } else if (tapped && page == CHANNELS) {
+        set_radio(tapped == channels.radio[1].button);
         draw_channels();
     } else if (type >= EV_TOUCH_DOWN && type <= EV_TOUCH_UP) {
         if (page != NONE) touch(type, a, b);
     } else if (type == EV_GESTURE && !marker.dragging) {
-        swiped = 1;
         if (a == GESTURE_RIGHT) back();
         else if (a == GESTURE_LEFT && page != NONE && page < PAGES - 1) show_page(page + 1);
     }

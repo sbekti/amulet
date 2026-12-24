@@ -172,6 +172,10 @@ static void flow(void)
     see("Codex");
     swipe_back();
     see("Claude");
+    press(430, 114, 190, 114);   /* one that starts on the name doesn't press it too */
+    see("Codex");
+    press(290, 114, 470, 114);
+    see("Claude");
     assert(!s_exited);
 
     /* It asks every 5 s, and counts down between the answers. */
