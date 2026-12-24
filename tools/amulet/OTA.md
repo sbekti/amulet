@@ -18,6 +18,19 @@ Bluetooth and the charm's Software Update remain independent.
 Check the running image and both slots before `amulet protect off`. An ordinary update
 overwrites the inactive slot. Keep the lock set while the fallback is inactive.
 
+## Amulet 1.7.0
+
+Your apps are now a grid of named icons, nine to a screen, in the order you want. Hold an app to move or remove it, and pull
+the grid down from its top to close it. All icons come from one set, and Pomodoro gets a tomato. Update the charm before
+Pomodoro: older versions don't know its icon. Settings opens from Quick Settings only.
+
+Screens move faster. A slide now draws the new screen once and then only moves it. The apps grid scrolls at 35 frames a second
+where the list did at 28.
+
+While Wi-Fi connects, its icon lights one arc at a time, out and back in, so it no longer looks like a signal getting stronger.
+
+Pairing, settings and installed apps stay.
+
 ## Amulet 1.6.0
 
 Spectrum, a new app in the App Store, shows the 2.4 GHz band as the charm's own radio hears it: a live spectrum with the last
