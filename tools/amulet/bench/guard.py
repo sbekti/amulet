@@ -15,17 +15,20 @@ from power.ppk2_control import send_command
 
 PEAK_UA, MEAN_UA = 800e3, 300e3   # one sample, and 0.1 s: waking peaks at 626 mA. The PPK2's own limit is 600 mA for long
 BLIND_S = 10
+stopped = []   # a flag, as an exception could end cut() too: systemd-inhibit passes a stop on, so it comes twice
 
 
 def watch(live):
     """Returns why the output must go off, or None once the session ended by itself."""
     seen, rest = time.monotonic(), ""
     while not live.exists():
+        if stopped:
+            return "the guard was stopped"
         if time.monotonic() - seen > BLIND_S:
             return "no trace"
         time.sleep(0.05)
     with live.open() as trace:
-        while True:
+        while not stopped:
             *lines, rest = (rest + trace.read()).split("\n")
             for entry in map(json.loads, lines):
                 if entry.get("event") == "finish":
@@ -37,6 +40,7 @@ def watch(live):
             if time.monotonic() - seen > BLIND_S:
                 return f"nothing measured for {BLIND_S} s"
             time.sleep(0.05)
+    return "the guard was stopped"
 
 
 def cut(control):
@@ -55,9 +59,9 @@ def cut(control):
 
 
 def main(live, control):
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit())   # its service is stopped: that cuts the power too
+    signal.signal(signal.SIGTERM, lambda *_: stopped.append(True))   # its service is stopped: that cuts the power too
     print("guarding", flush=True)
-    reason = "the guard was stopped"
+    reason = "the guard failed"
     try:
         reason = watch(live)
     finally:

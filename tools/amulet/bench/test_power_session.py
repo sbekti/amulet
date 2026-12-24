@@ -69,7 +69,9 @@ class SessionTest(unittest.TestCase):
         self.ppk2 = PPK2()
         self.ppk2.start()
         self.addCleanup(setattr, self.ppk2, "gone", True)
-        for name, script in dict(ssh='for command; do :; done\nexec bash -c "$command"', loginctl=f'echo "$1" >> {self.home}/linger').items():
+        scripts = dict(ssh='for command; do :; done\nexec bash -c "$command"', loginctl=f'echo "$1" >> {self.home}/linger',
+                       awake='trap "kill \\$!" TERM\n"$@" &\nwait; wait')   # as systemd-inhibit: the guard hears a stop twice
+        for name, script in scripts.items():
             (self.home / name).write_text(f"#!/bin/sh\n{script}\n")
             (self.home / name).chmod(0o700)
         simulated = self.home / "simulated.whl"   # USB as the owner sees it
@@ -82,7 +84,7 @@ list_ports.comports = lambda: [types.SimpleNamespace(device={self.ppk2.name_ther
 """)
         self.unit = f"amulet-test-power-{os.getpid()}"
         self.enterContext(patch.multiple(power, UNIT=self.unit, THERE=str(self.there), RECORDINGS=self.home / "recordings",
-                                          CONTROL=str(self.home / "control"), AWAKE=""))
+                                          CONTROL=str(self.home / "control"), AWAKE=str(self.home / "awake")))
         self.enterContext(patch.dict(os.environ, PATH=f"{self.home}:{os.environ['PATH']}"))
         self.addCleanup(subprocess.run, ["systemctl", "--user", "kill", "--signal=SIGKILL", self.unit], capture_output=True)
         self.args = argparse.Namespace(host="bench", wheels=[*WHEELS, simulated], port=None, voltage_mv=3700, raw=False, seconds=10)
