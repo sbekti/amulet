@@ -15,7 +15,7 @@ import serial
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tools/amulet/bench"))
 
-from charm import Charm  # noqa: E402
+from charm import Charm, until  # noqa: E402
 
 serial.protocol_handler_packages.append("benchurl")   # amulet hil's --port bench://
 
@@ -26,6 +26,8 @@ USER_SETTINGS = ("volume", "speaker", "mic_gain", "brightness", "sleep")
 
 class Board(Charm):
     """The charm (charm.py) over pytest-embedded's dut, with the board's own reports."""
+
+    ROM_RESET = r"rst:0x[0-9a-f]+ \("   # the ROM's first line after any reset
 
     def __init__(self, dut):
         super().__init__(dut.write, self._expect)
@@ -63,9 +65,19 @@ class Board(Charm):
 
     def restart(self):
         self.send(">restart")
-        self.log_until(r"hb t=\d+s .*ws=up raw=up", 90)
-        self.ask(">wake", "@wake")
+        self.await_restart()
+
+    def await_restart(self):
+        """The charm restarts: until its console answers again, with the screen on."""
+        self.log_until(self.ROM_RESET, 15)
+        until(self._answers, 30, "the console after the restart")
         self.idle()
+
+    def _answers(self) -> bool:
+        try:
+            return bool(self.ask(">wake", "@wake", 1))
+        except TimeoutError:
+            return False
 
     def open_settings(self):
         self.swipe("down")

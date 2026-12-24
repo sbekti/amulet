@@ -70,14 +70,17 @@ class Charm:
         assert (text is None) != (name is None), "one of text= or name="
         return Element(self, f"text={text}" if text is not None else f"name={name}")
 
-    def press(self, x1: int, y1: int, x2: int | None = None, y2: int | None = None, ms: int = TAP_MS):
-        """A finger through the real touch path: a tap at (x1, y1), or a drag to (x2, y2) over ms."""
+    def press(self, x1: int, y1: int, x2: int | None = None, y2: int | None = None, ms: int = TAP_MS,
+              settle: bool = True):
+        """A finger through the real touch path: a tap at (x1, y1), or a drag to (x2, y2) over ms. SETTLE: wait for the UI
+        after it, which a charm that restarts can't answer."""
         line = f">press={x1},{y1}" if x2 is None else f">press={x1},{y1},{x2},{y2},{ms}"
         outcome = self.ask(line, r"press \d+ ms: (.+?)\r?\n").group(1)
         assert outcome.startswith("pressed"), f"{line}: {outcome}"
-        self.idle()
+        if settle:
+            self.idle()
 
-    def swipe(self, direction: str, ms: int = SWIPE_MS):
+    def swipe(self, direction: str, ms: int = SWIPE_MS, settle: bool = True):
         """A gesture by name: up across the whole screen, down from the top edge, back (from the left edge), next (left,
         to the page on the right), home (up from the bottom edge), pull (down from under the top bar: the apps list
         closes), or nudge (a short drag up the middle: a picker's wheel on by an option or two)."""
@@ -91,7 +94,7 @@ class Charm:
             "pull": (w // 2, h // 3, w // 2, h * 3 // 4),
             "nudge": (w // 2, h * 9 // 16, w // 2, h * 3 // 8),
         }
-        self.press(*strokes[direction], ms=ms)
+        self.press(*strokes[direction], ms=ms, settle=settle)
 
     def scroll(self, direction: str = "up"):
         """A slow drag by a third of the screen: a list moves on by about that much, with little fling, so
