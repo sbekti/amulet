@@ -449,6 +449,32 @@ const char *muse_apps_catalog_remove(const char *id, bool *removed, char *err, s
     return NULL;
 }
 
+static void move_slot(int from, int to) {
+    slot_t moved = s_apps[from];
+    if (from < to) {
+        memmove(&s_apps[from], &s_apps[from + 1], (to - from) * sizeof(slot_t));
+    } else {
+        memmove(&s_apps[to + 1], &s_apps[to], (from - to) * sizeof(slot_t));
+    }
+    s_apps[to] = moved;
+}
+
+const char *muse_apps_catalog_move(const char *id, int to, char *err, size_t err_len) {
+    int from = find(id);
+    if (from < 0) {
+        snprintf(err, err_len, "no app %s is installed", id);
+        return "not_installed";
+    }
+    if (to < 0 || to >= s_count) return fail(err, err_len, "bad_place", "no such place in the list");
+    if (from == to) return NULL;
+    move_slot(from, to);
+    if (!save()) {
+        move_slot(to, from);
+        return fail(err, err_len, "storage_failed", "couldn't update the list of apps");
+    }
+    return NULL;
+}
+
 const char *muse_apps_catalog_read(const char *id, uint8_t **out, size_t *len, char *err, size_t err_len) {
     *out = NULL;
     *len = 0;

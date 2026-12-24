@@ -62,7 +62,7 @@ const muse_apps_entry_t *muse_apps_catalog_get(int i);
 
 /* Each returns NULL on success, else an error code for the reply ("bad_id",
  * "bad_icon", "bad_color", "invalid_app", "hash_mismatch", "too_many_apps", "no_space",
- * "storage_failed", "not_installed", "damaged") with a message in err. */
+ * "storage_failed", "not_installed", "bad_place", "damaged") with a message in err. */
 
 /* Installs data as app id, or updates it. name, icon and color NULL or ""
  * keep what it had (the name defaults to the id). want_sha256, if given, must
@@ -73,6 +73,8 @@ const char *muse_apps_catalog_install(const char *id, const char *name, const ch
                                       size_t free_bytes, bool *changed, char *err, size_t err_len);
 /* *removed is false if there was no such app. */
 const char *muse_apps_catalog_remove(const char *id, bool *removed, char *err, size_t err_len);
+/* Puts the app at place to of the list, from 0; those between move by one. */
+const char *muse_apps_catalog_move(const char *id, int to, char *err, size_t err_len);
 /* The app's bytes, checked against its hash; the caller frees *out. A damaged
  * app is removed. */
 const char *muse_apps_catalog_read(const char *id, uint8_t **out, size_t *len, char *err, size_t err_len);
@@ -84,7 +86,7 @@ bool muse_apps_catalog_wipe(void);
 bool muse_apps_checkpoint_save(const char *id, const uint8_t *data, size_t len);
 uint8_t *muse_apps_checkpoint_load(const char *id, size_t *len);
 
-/* [{"id", "name", "sha256", "bytes", "icon", "color"}, ...] (icon and color if set), in the order they were installed;
+/* [{"id", "name", "sha256", "bytes", "icon", "color"}, ...] (icon and color if set), in the owner's order;
  * NULL when memory runs out. */
 cJSON *muse_apps_catalog_json(void);
 /* apps.json (tools/amulet/apps.py): its *count apps, which the caller frees, leaving out any that couldn't be

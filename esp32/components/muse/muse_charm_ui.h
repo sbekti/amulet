@@ -80,6 +80,7 @@
 #define MUSE_CHARM_ICON_POWER "\xEE\x98\xBC"
 #define MUSE_CHARM_ICON_SPEED "\xEE\xA7\xA4"
 #define MUSE_CHARM_ICON_BATTERY_SAVER "\xEE\xBF\x9E"
+#define MUSE_CHARM_ICON_OPEN_WITH "\xEE\xA2\x9F"
 
 typedef enum {
     MUSE_CHARM_TITLE,       /* TitleMedium: a list's header */

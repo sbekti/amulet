@@ -50,7 +50,7 @@ def entry(folder, module):
     for key, most in MAX_BYTES.items():
         check(len(app[key].encode()) <= most, f"{folder}: {key} is over {most} bytes")
     check(len(app["description"]) <= MAX_DESCRIPTION, f"{folder}: description is over {MAX_DESCRIPTION} characters")
-    check(app["icon"] in names(r"GLYPH\((\w+)\)"), f"{folder}: no icon {app['icon']}")
+    check(app["icon"] in names(r"GLYPH\((\w+), \""), f"{folder}: no icon {app['icon']}")
     check(app["color"] in names(r'\{"(\w+)", 0x'), f"{folder}: no color {app['color']}")
     return app
 

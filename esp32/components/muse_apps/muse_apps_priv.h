@@ -190,7 +190,7 @@ cJSON *muse_apps_describe_device(const capability_t *dev);
 
 /* Mounts the "apps" partition and starts the store's task. Once, at boot. */
 void muse_apps_store_start(void);
-/* A copy of the installed apps, in the order they were installed. Any task. */
+/* A copy of the installed apps, in the owner's order. Any task. */
 int muse_apps_store_list(muse_apps_entry_t *out, int max);
 /* Moves whenever that list changes. */
 unsigned muse_apps_store_revision(void);
@@ -209,6 +209,8 @@ bool muse_apps_store_install(const muse_apps_origin_t *o, const char *id, const 
 bool muse_apps_store_install_bytes(const muse_apps_origin_t *o, const char *id, const char *name, const char *icon,
                                    const char *color, uint8_t *bytes, size_t len);
 bool muse_apps_store_remove(const muse_apps_origin_t *o, const char *id);
+/* To place to of the list, from 0. The revision moves whether or not it could be saved. */
+bool muse_apps_store_move(const muse_apps_origin_t *o, const char *id, int to);
 /* The App Store's requests (muse_apps_online.c), answered through muse_apps_online_done(). */
 bool muse_apps_store_online_list(void);
 bool muse_apps_store_online_install(const muse_apps_entry_t *app);

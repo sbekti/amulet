@@ -22,11 +22,15 @@
  * yellow, which takes a dark one.
  */
 
+#if __has_include("sdkconfig.h")
+#include "sdkconfig.h"
+#endif
 #include "muse_apps_icons.h"
 
 #include <stdio.h>
 #include <string.h>
 
+#if !CONFIG_MUSE_CHARM_UI
 static const int16_t g_timer[] = {G_RING, 120, 135, 80, G_LINE, 2, 120, 135, 120, 95, G_LINE, 2, 100, 25, 140, 25, G_LINE, 2, 120, 25, 120, 55, G_LINE, 2, 182, 68, 196, 54, G_END};
 static const int16_t g_clock[] = {G_RING, 120, 120, 90, G_LINE, 3, 120, 70, 120, 120, 155, 140, G_END};
 static const int16_t g_calendar[] = {G_BOX, 30, 50, 180, 160, 30, G_LINE, 2, 30, 100, 210, 100, G_LINE, 2, 80, 30, 80, 70, G_LINE, 2, 160, 30, 160, 70, G_DOT, 80, 150, 13, G_DOT, 120, 150, 13, G_DOT, 160, 150, 13, G_END};
@@ -65,14 +69,25 @@ static const int16_t g_wind[] = {G_LINE, 2, 30, 80, 150, 80, G_ARC, 150, 50, 30,
 static const int16_t g_calculator[] = {G_BOX, 50, 25, 140, 190, 28, G_LINE, 2, 85, 75, 155, 75, G_DOT, 85, 125, 12, G_DOT, 120, 125, 12, G_DOT, 155, 125, 12, G_DOT, 85, 170, 12, G_DOT, 120, 170, 12, G_DOT, 155, 170, 12, G_END};
 static const int16_t g_pads[] = {G_BLOCK, 35, 35, 75, 75, 20, G_BLOCK, 130, 35, 75, 75, 20, G_BLOCK, 35, 130, 75, 75, 20, G_BLOCK, 130, 130, 75, 75, 20, G_END};
 
-#define GLYPH(n) {#n, g_##n}
+#define GLYPH(name, symbol) {#name, g_##name, symbol}
+#else   /* its strokes would only take flash */
+#define GLYPH(name, symbol) {#name, NULL, symbol}
+#endif
+
 const muse_apps_glyph_t muse_apps_glyphs[] = {
-    GLYPH(timer), GLYPH(clock), GLYPH(calendar), GLYPH(check), GLYPH(list),   GLYPH(note),   GLYPH(chat),
-    GLYPH(mic),   GLYPH(music), GLYPH(heart),    GLYPH(pulse), GLYPH(moon),   GLYPH(sun),    GLYPH(cloud),
-    GLYPH(drop),  GLYPH(leaf),  GLYPH(bolt),     GLYPH(star),  GLYPH(spark),  GLYPH(smile),  GLYPH(game),
-    GLYPH(dice),  GLYPH(target), GLYPH(bricks),  GLYPH(book),  GLYPH(chart),  GLYPH(compass), GLYPH(globe),
-    GLYPH(cup),   GLYPH(bell),  GLYPH(home),     GLYPH(pin),   GLYPH(camera), GLYPH(flag),   GLYPH(wind),
-    GLYPH(calculator), GLYPH(pads),
+    GLYPH(timer, "\xEE\x90\xA5"),      GLYPH(clock, "\xEE\xA2\xB5"),      GLYPH(calendar, "\xEE\xA1\xB8"),
+    GLYPH(check, "\xEE\x97\x8A"),      GLYPH(list, "\xEE\x89\x81"),       GLYPH(note, "\xEE\x8F\x89"),
+    GLYPH(chat, "\xEE\x82\xB7"),       GLYPH(mic, "\xEE\x80\xA9"),        GLYPH(music, "\xEE\x90\x85"),
+    GLYPH(heart, "\xEE\xA1\xBD"),      GLYPH(pulse, "\xEE\xAA\xA2"),      GLYPH(moon, "\xEE\xBD\x84"),
+    GLYPH(sun, "\xEE\x90\xB0"),        GLYPH(cloud, "\xEE\x8A\xBD"),      GLYPH(drop, "\xEE\x9E\x98"),
+    GLYPH(leaf, "\xEE\xA8\xB5"),       GLYPH(bolt, "\xEE\xA8\x8B"),       GLYPH(star, "\xEE\xA0\xB8"),
+    GLYPH(spark, "\xEE\x99\x9F"),      GLYPH(smile, "\xEE\x9F\xB2"),      GLYPH(game, "\xEE\xA8\xA8"),
+    GLYPH(dice, "\xEE\xAD\x80"),       GLYPH(target, "\xEE\x8E\x9E"),     GLYPH(bricks, "\xEE\x90\xAA"),
+    GLYPH(book, "\xEE\xA8\x99"),       GLYPH(chart, "\xEE\x89\xAB"),      GLYPH(compass, "\xEE\xA1\xBA"),
+    GLYPH(globe, "\xEE\xA0\x8B"),      GLYPH(cup, "\xEE\x95\x81"),        GLYPH(bell, "\xEE\x9F\xB4"),
+    GLYPH(home, "\xEE\xA2\x8A"),       GLYPH(pin, "\xEE\x95\x9F"),        GLYPH(camera, "\xEE\x90\x92"),
+    GLYPH(flag, "\xEE\x85\x93"),       GLYPH(wind, "\xEE\xBF\x98"),       GLYPH(calculator, "\xEE\xA9\x9F"),
+    GLYPH(pads, "\xEE\xA6\xB0"),
 };
 const int muse_apps_glyph_count = sizeof(muse_apps_glyphs) / sizeof(muse_apps_glyphs[0]);
 

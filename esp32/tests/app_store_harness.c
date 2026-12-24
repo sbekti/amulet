@@ -147,6 +147,17 @@ static void online_list(void) {
     free(list);
 }
 
+/* Whether the first apps are these. */
+static bool order_is(const char *ids) {
+    char got[MUSE_APPS_MAX * (MUSE_APPS_ID_MAX + 1)] = "";
+    for (int i = 0; i < muse_apps_catalog_count(); i++) {
+        strcat(got, muse_apps_catalog_get(i)->id);
+        strcat(got, " ");
+    }
+    size_t n = strlen(ids);
+    return !strncmp(got, ids, n) && got[n] == ' ';
+}
+
 int main(int argc, char **argv) {
     if (argc != 2) return 2;
     dir = argv[1];
@@ -255,11 +266,25 @@ int main(int argc, char **argv) {
     CHECK(cJSON_GetArraySize(json) == MUSE_APPS_MAX);
     cJSON_Delete(json);
 
+    /* The owner's order: an app takes another's place, those between shift by one, and it lasts. */
+    CHECK(muse_apps_catalog_move("app1", 4, err, sizeof(err)) == NULL && order_is("app0 app2 app3 app4 app1 app5"));
+    CHECK(muse_apps_catalog_move("app1", 0, err, sizeof(err)) == NULL && order_is("app1 app0 app2 app3 app4 app5"));
+    CHECK(muse_apps_catalog_move("app1", 0, err, sizeof(err)) == NULL && order_is("app1 app0 app2"));
+    muse_apps_catalog_open(dir);
+    CHECK(muse_apps_catalog_count() == MUSE_APPS_MAX && order_is("app1 app0 app2 app3 app4 app5"));
+    CHECK(install("app0", "Renamed", "t0", NULL, ROOM, &changed) == NULL && changed && order_is("app1 app0 app2"));
+    CHECK(!strcmp(muse_apps_catalog_move("nope", 0, err, sizeof(err)), "not_installed"));
+    CHECK(!strcmp(muse_apps_catalog_move("app0", MUSE_APPS_MAX, err, sizeof(err)), "bad_place"));
+    CHECK(!strcmp(muse_apps_catalog_move("app0", -1, err, sizeof(err)), "bad_place"));
+    CHECK(muse_apps_catalog_move("app1", 1, err, sizeof(err)) == NULL && order_is("app0 app1 app2 app3"));
+
     /* A write that fails leaves everything as it was. */
     if (geteuid() != 0) {
         chmod(dir, 0500);
         CHECK(!strcmp(install("app0", NULL, "new", NULL, ROOM, &changed), "storage_failed"));
+        CHECK(!strcmp(muse_apps_catalog_move("app0", 3, err, sizeof(err)), "storage_failed"));
         chmod(dir, 0700);
+        CHECK(order_is("app0 app1 app2 app3"));
         CHECK(muse_apps_catalog_count() == MUSE_APPS_MAX && has_module("t0"));
         muse_apps_catalog_open(dir);
         CHECK(muse_apps_catalog_count() == MUSE_APPS_MAX);

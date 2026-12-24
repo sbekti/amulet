@@ -666,7 +666,7 @@ class WasmAppsTest(unittest.TestCase):
         # Every glyph and colour the launcher knows, for the manifest's icon and color.
         design = guide[guide.index("## Design\n"):guide.index("### Style\n")]
         icons = read("components/muse_apps/muse_apps_icons.c")
-        glyphs = re.findall(r"GLYPH\((\w+)\)", icons[icons.index("muse_apps_glyphs[] = {"):])
+        glyphs = re.findall(r"GLYPH\((\w+), \"", icons[icons.index("muse_apps_glyphs[] = {"):])
         colors = re.findall(r'\{"(\w+)", 0x[0-9A-F]{6},', icons)
         self.assertTrue(glyphs and colors)
         for name in glyphs + colors:

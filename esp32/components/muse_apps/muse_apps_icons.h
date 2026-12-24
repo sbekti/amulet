@@ -19,7 +19,8 @@
 
 /*
  * How an app looks in the launcher (muse_apps_icons.c): a glyph from the
- * firmware's set, white on a disc of one of its colours. Muse picks both when
+ * firmware's set, white on a disc of one of its colours. The charm draws
+ * the glyph's Material icon (muse_charm_ui.h), other boards its strokes. Muse picks both when
  * it installs an app; an app without them shows its initial on a colour its
  * id picks. Plain C, so the host tests run it.
  */
@@ -38,7 +39,8 @@ enum { G_END, G_LINE, G_RING, G_ARC, G_DOT, G_BOX, G_BLOCK };
 
 typedef struct {
     const char *name;
-    const int16_t *strokes;
+    const int16_t *strokes;  /* NULL on the charm */
+    const char *symbol;  /* the Material icon's character, UTF-8 */
 } muse_apps_glyph_t;
 
 typedef struct {

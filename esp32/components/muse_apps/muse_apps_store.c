@@ -86,7 +86,7 @@ static const char *TAG = "muse_apps_store";
 #define READER_QUEUE_LEN 4
 
 typedef enum {
-    ST_INSTALL, ST_REMOVE, ST_OPEN, ST_FORGET, ST_CHECKPOINT, ST_FILE_PUT, ST_FILE_REMOVE, ST_FILE_LIST,
+    ST_INSTALL, ST_REMOVE, ST_MOVE, ST_OPEN, ST_FORGET, ST_CHECKPOINT, ST_FILE_PUT, ST_FILE_REMOVE, ST_FILE_LIST,
 #if CONFIG_MUSE_APPS_ONLINE
     ST_ONLINE_LIST, ST_ONLINE_USAGE,
 #endif
@@ -103,6 +103,7 @@ typedef struct {
     char file[MUSE_APPS_FLASH_NAME_MAX];  // ST_FILE_*: the file's name in the partition
     uint8_t *bytes;  // ST_INSTALL, ST_FILE_PUT from the console's upload: no download; owned by the request
     size_t len;      // also an App Store app's, not downloaded yet
+    int to;          // ST_MOVE: its new place
     int32_t op;  // ST_CHECKPOINT, ST_ONLINE_USAGE; 0 for the rest
     uint32_t epoch;  // s_epoch when it was asked
 } st_req_t;
@@ -354,6 +355,15 @@ static void remove_app(const st_req_t *r) {
     cJSON *result = cJSON_CreateObject();
     cJSON_AddBoolToObject(result, "ok", true);
     cJSON_AddBoolToObject(cJSON_AddObjectToObject(result, "payload"), "removed", removed);
+    muse_apps_reply(&r->o, result);
+}
+
+static void move_app(const st_req_t *r) {
+    char err[160] = "";
+    const char *code = muse_apps_catalog_move(r->id, r->to, err, sizeof(err));
+    publish();   // also when it failed: the grid shows the new order already
+    cJSON *result = code ? muse_apps_error(code, err) : cJSON_CreateObject();
+    if (!code) cJSON_AddBoolToObject(result, "ok", true);
     muse_apps_reply(&r->o, result);
 }
 
@@ -615,6 +625,7 @@ static void store_task(void *arg) {
         case ST_ONLINE_USAGE: muse_apps_online_usage(r.op); break;
 #endif
         case ST_REMOVE: remove_app(&r); break;
+        case ST_MOVE: move_app(&r); break;
         case ST_OPEN: open_app(&r); break;
         case ST_FORGET: break;
         case ST_CHECKPOINT:
@@ -779,6 +790,13 @@ bool muse_apps_store_online_install(const muse_apps_entry_t *app) {
 bool muse_apps_store_remove(const muse_apps_origin_t *o, const char *id) {
     st_req_t r = {.kind = ST_REMOVE, .o = *o};
     if (strlen(id) >= sizeof(r.id)) return false;   // cut short, it could name another app
+    snprintf(r.id, sizeof(r.id), "%s", id);
+    return post(&r);
+}
+
+bool muse_apps_store_move(const muse_apps_origin_t *o, const char *id, int to) {
+    st_req_t r = {.kind = ST_MOVE, .o = *o, .to = to};
+    if (strlen(id) >= sizeof(r.id)) return false;
     snprintf(r.id, sizeof(r.id), "%s", id);
     return post(&r);
 }
