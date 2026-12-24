@@ -164,7 +164,7 @@ Left to the builder: the ring's and the dimming's exact look, within the charm's
 
 - **Host tests:** in `test_app_store.py`, moving an app forward, back, to its own place and to a place that doesn't
   exist; the order after a restart, an update, a removal and a failed save.
-- **Screens:** `apps` (nine), `apps-many` (scrolled), `apps-long` (a cut name), `apps-options` and `apps-move`.
+- **Screens:** `apps` (nine), `apps-many` (scrolled, with a cut name), `apps-options` and `apps-move`.
 - **On the charm:** `hil navigation activity store`, and a new `apps` test: open an app from the grid and come back, cancel
   Move both ways, move an app and move it back. It installs nothing and restores the order.
 - **By hand:** names near the glass's rounded corners, and reading them at arm's length.
