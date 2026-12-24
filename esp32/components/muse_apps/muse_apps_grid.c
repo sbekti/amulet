@@ -28,6 +28,7 @@
 #include "muse_state.h"
 #include "muse_text.h"
 #include "muse_ui.h"
+#include "src/misc/lv_area_private.h"   /* lv_area_is_in */
 
 #define NOTE_MS 3500
 #define IDLE_CLOSE_S 30   /* as Settings' (MENU_IDLE_CLOSE_MS) */
@@ -264,6 +265,16 @@ static void hide_cells(bool hide)
     lv_obj_report_style_change(&s_cell_style);
 }
 
+/* LVGL takes an image without a background for see-through, and would fill the screen black behind it in every frame. */
+static void on_picture_cover(lv_event_t *e)
+{
+    lv_area_t picture;
+    lv_obj_get_coords(lv_event_get_target_obj(e), &picture);
+    if (lv_area_is_in(lv_event_get_cover_area(e), &picture, 0)) {
+        lv_event_stop_processing(e);   /* the answer stays "covered" */
+    }
+}
+
 static void on_picture_deleted(lv_event_t *e)
 {
     lv_draw_buf_destroy(lv_event_get_user_data(e));
@@ -317,6 +328,7 @@ static void take_picture(void)
     lv_draw_buf_clear(pixels, NULL);
     s->picture = lv_image_create(s->grid);
     lv_obj_add_event_cb(s->picture, on_picture_deleted, LV_EVENT_DELETE, pixels);
+    lv_obj_add_event_cb(s->picture, on_picture_cover, LV_EVENT_COVER_CHECK | LV_EVENT_PREPROCESS, NULL);
     lv_obj_remove_flag(s->picture, LV_OBJ_FLAG_SNAPPABLE);
     lv_obj_move_to_index(s->picture, 0);
     lv_image_set_src(s->picture, pixels);

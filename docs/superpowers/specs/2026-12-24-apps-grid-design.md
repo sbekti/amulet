@@ -106,11 +106,14 @@ same family. The apps' icons were 37 stroke drawings of this firmware's own, thi
 
 ## Speed
 
-On the charm, a grid that draws its icons and names for every frame scrolls at 26 fps, as the list did at 28: drawing takes
-32 ms a frame, and the display link would need only 17.
+The time of a frame goes into memory, not into icons: every pixel is filled, drawn, and copied out through PSRAM. A profile on
+the charm showed what to leave out. With all three below, the grid scrolls at 33 fps; the list did at 28.
 
 - **One picture.** The cells are drawn once, into an image behind them, and then hidden. A scroll copies the image. The cells keep
   their touch and their names, and a pressed one draws itself over the image.
+- **Nothing behind it.** The image tells LVGL that it covers what is below, which LVGL otherwise paints black first: 7 ms a frame.
+- **One window for each band.** The display takes a band's pieces one after the other (Write Memory Continue, 3Ch) instead of a new
+  window for each. This speeds up every screen: Settings scrolls at 31 fps instead of 28.
 - **Memory for speed.** The image takes 115 KB of PSRAM for each row of apps, while the grid is open. It goes before an app opens.
   Without that memory, and while an app is being moved, the cells draw themselves and look the same.
 - **Three bands.** The display is drawn 57,600 px at a time. The grid is 416 x 414 px, so it takes three bands, each a row. Its edges are
