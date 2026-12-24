@@ -1203,7 +1203,7 @@ void M_DrawOptions(void)
     V_DrawPatchDirect(OptionsDef.x + 175, OptionsDef.y + LINEHEIGHT * detail,
 		      W_CacheLumpName(DEH_String(detailNames[detailLevel]),
 			              PU_CACHE));
-#else
+#elif USE_PICO_NET
     // "Game" for Network
     V_DrawPatchDirect(OptionsDef.x + 105, OptionsDef.y + LINEHEIGHT * networkgame,
                       VPATCH_HANDLE(VPATCH_NAME(M_GAME)));
@@ -2300,6 +2300,7 @@ boolean M_Responder (event_t* ev)
 	    itemOn = currentMenu->lastOn;
 	    S_StartUnpositionedSound( sfx_swtchn);
 	}
+	else M_ClearMenus ();
 	return true;
     }
 

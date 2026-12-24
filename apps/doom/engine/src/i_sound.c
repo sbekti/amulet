@@ -32,6 +32,7 @@
 #include "i_sound.h"
 #include "i_video.h"
 #include "m_argv.h"
+#include "port.h"
 #include "m_config.h"
 
 // Sound sample rate to use for digital output (Hz)
@@ -447,7 +448,9 @@ void I_SetMusicVolume(int volume)
 {
     if (active_music_module != NULL)
     {
+        doom_sound_lock();
         active_music_module->SetMusicVolume(volume);
+        doom_sound_unlock();
     }
 }
 
@@ -455,7 +458,9 @@ void I_PauseSong(void)
 {
     if (active_music_module != NULL)
     {
+        doom_sound_lock();
         active_music_module->PauseMusic();
+        doom_sound_unlock();
     }
 }
 
@@ -463,7 +468,9 @@ void I_ResumeSong(void)
 {
     if (active_music_module != NULL)
     {
+        doom_sound_lock();
         active_music_module->ResumeMusic();
+        doom_sound_unlock();
     }
 }
 
@@ -503,7 +510,9 @@ void I_UnRegisterSong(void *handle)
 {
     if (active_music_module != NULL)
     {
+        doom_sound_lock();
         active_music_module->UnRegisterSong(handle);
+        doom_sound_unlock();
     }
 }
 
@@ -511,7 +520,9 @@ void I_PlaySong(void *handle, boolean looping)
 {
     if (active_music_module != NULL)
     {
+        doom_sound_lock();
         active_music_module->PlaySong(handle, looping);
+        doom_sound_unlock();
     }
 }
 
@@ -519,7 +530,9 @@ void I_StopSong(void)
 {
     if (active_music_module != NULL)
     {
+        doom_sound_lock();
         active_music_module->StopSong();
+        doom_sound_unlock();
     }
 }
 

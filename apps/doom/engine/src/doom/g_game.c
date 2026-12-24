@@ -43,6 +43,7 @@
 
 #include "p_setup.h"
 #include "p_saveg.h"
+#include "port.h"
 #include "p_tick.h"
 
 #include "d_main.h"
@@ -1028,6 +1029,7 @@ void G_Ticker (void)
 #endif
 #if DOOM_TINY
     case ga_deferredquit:
+        remove(P_SaveGameFile(AUTOSAVE));   // left for good: the next start is the title
         I_Quit();
         break;
 #endif
@@ -1798,6 +1800,8 @@ void G_DoLoadGame (void) {
     if (!P_ReadSaveGameEOF())
 	I_Error ("Bad savegame");
 
+    if (!gametic) wipegamestate = gamestate;   // the first picture: there is nothing to melt
+
 #if !NO_FILE_ACCESS
     fclose(save_stream);
 #endif
@@ -1942,7 +1946,6 @@ void G_DoSaveGame (void)
     // Now rename the temporary savegame file to the actual savegame
     // file, overwriting the old savegame if there was one there.
 
-    remove(savegame_file);
     rename(temp_savegame_file, savegame_file);
 #endif
 

@@ -11,8 +11,9 @@
 #include "pico/sem.h"
 #include "hardware/gpio.h"
 #include "pico/divider.h"
+#include "hardware/sync.h"
 #include "image_decoder.h"
-#include <set>
+#include <algorithm>
 extern "C" {
 #include "doom/d_main.h"
 #include "doom/r_data.h"
@@ -32,7 +33,7 @@ extern "C" {
 }
 // todo compare with and without
 #define USE_XIPCPY 0
-#if PICO_ON_DEVICE
+#if DOOM_TWO_CORES
 #define USE_CORE1_FOR_FLATS 1
 #endif
 #define USE_CORE1_FOR_REGULAR 1
@@ -67,13 +68,6 @@ extern uint8_t restart_song_state;
 //CU_SELECT_DEBUG_PINS(full_render)
 //CU_SELECT_DEBUG_PINS(start_end)
 
-#if !PICO_ON_DEVICE
-#include "../whd_gen/statsomizer.h"
-
-std::set<int> textures, patches;
-statsomizer tex_count("texcount"), patch_count("patchcount");
-statsomizer patch_decoder_size("patch decoder size");
-#endif
 
 #if PICO_ON_DEVICE
 
@@ -774,10 +768,6 @@ void pd_begin_frame() {
     sem_release(&core1_wake);
 
     reset_framedrawables();
-#if !PICO_ON_DEVICE
-    textures.clear();
-    patches.clear();
-#endif
 #if DUMP_SORTING
     if (0) printf("BEGIN FRAME\n");
 #endif
@@ -902,15 +892,6 @@ void pd_add_column(pd_column_type type) {
     render_cols[rc_index].fd_num = dc_source.fd_num;
     render_cols[rc_index].col_hi = TO_COL_HI(dc_source.col);
     render_cols[rc_index].col_lo = TO_COL_LO(dc_source.col);
-#if !PICO_ON_DEVICE
-    if (dc_source.real_id < 0) {
-        // patch
-        patches.insert(-dc_source.real_id);
-    } else {
-        assert(dc_source.real_id < numtextures);
-        textures.insert(dc_source.real_id);
-    }
-#endif
     push_down_x(dc_x, rc_index);
 
 #if SHOW_COLUMN_STATS
@@ -1003,15 +984,6 @@ void pd_add_masked_columns(uint8_t *ys, int seg_count) {
     render_cols[rc_index].fd_num = dc_source.fd_num;
     render_cols[rc_index].col_hi = TO_COL_HI(dc_source.col);
     render_cols[rc_index].col_lo = TO_COL_LO(dc_source.col);
-#if !PICO_ON_DEVICE
-    if (dc_source.real_id < 0) {
-        // patch
-        patches.insert(-dc_source.real_id);
-    } else {
-        assert(dc_source.real_id < numtextures);
-        textures.insert(dc_source.real_id);
-    }
-#endif
     fixed_t texturemid = dc_texturemid - (ys[2] << FRACBITS);
     if (texturemid < MINI) texturemid = MINI;
     if (texturemid > MAXI) texturemid = MAXI;
@@ -1507,7 +1479,7 @@ static void draw_visplanes(int16_t fr_list) {
             if (bit == 8) {
                 vp++;
                 bit = 0;
-                if (*vp == 255 && *p == plane_num) {
+                if (vp < vp_end && *vp == 255 && *p == plane_num) {
                     uint fourx = plane_num * 0x1010101;
                     assert(!(((uintptr_t) p) & 0x3));
                     while (vp < vp_end && *vp == 255 && ((uint32_t *) p)[0] == fourx && ((uint32_t *) p)[1] == fourx) {
@@ -1744,7 +1716,8 @@ static void get_patch_decoder(int patch_num, patch_decode_info* pdis, int pdi_po
                 assert(false);
         }
         assert(pos - pdi.decoder <= space_needed  - PATCH_HASH_ENTRY_HEADER_HWORDS);
-        assert(pos <= patch_decoder_circular_buf + patch_decoder_circular_buf_write_limit);
+        assert(pos <= (simple_path ? flat_decoder_buf + count_of(flat_decoder_buf)
+                                   : patch_decoder_circular_buf + patch_decoder_circular_buf_write_limit));
         if (!simple_path) {
             // we may have trashed some of our decoder tmp tables
             patch_decoder_tmp_table_patch_numbers[0] = 0;
@@ -1759,9 +1732,6 @@ static void get_patch_decoder(int patch_num, patch_decode_info* pdis, int pdi_po
             }
             assert(pos <= patch_decoder_circular_buf + PATCH_DECODER_CIRCULAR_BUFFER_SIZE - 1);
             header->size = pos + PATCH_HASH_ENTRY_HEADER_HWORDS - pdi.decoder;
-#if !PICO_ON_DEVICE
-            patch_decoder_size.record(header->size);
-#endif
             patch_decoder_circular_buf_write_pos += header->size;
             patch_decoder_circular_buf[patch_decoder_circular_buf_write_pos] = 0; // we need a zero patch number to follow
         }
@@ -2595,12 +2565,6 @@ static void uh_oh_discard_columns(int render_col_limit) {
 }
 void pd_end_frame(int wipe_start) {
     DEBUG_PINS_SET(start_end, 2);
-#if !PICO_ON_DEVICE
-//    tex_count.record_print(textures.size());
-//    patch_count.record_print(patches.size());
-//    patch_decoder_size.print_summary();
-//    patch_decoder_size.reset();
-#endif
     // these were only clipped as they were inserted (so may be more obscured)
     reclip_fuzz_columns();
 #if PICO_ON_DEVICE
@@ -2963,7 +2927,7 @@ void pd_end_frame(int wipe_start) {
 }
 
 void pd_core1_loop() {
-#if PICO_ON_DEVICE
+#if DOOM_TWO_CORES
     sem_acquire_blocking(&core1_wake);
 #if USE_CORE1_FOR_FLATS
     while (!sem_acquire_timeout_ms(&core1_do_flats, 1)) {

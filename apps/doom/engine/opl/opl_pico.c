@@ -221,6 +221,7 @@ void OPL_Pico_Mix_callback(audio_buffer_t *audio_buffer)
 
                 nsamples = (next_callback_time - current_time) * PICO_SOUND_SAMPLE_FREQ;
                 nsamples = (nsamples + OPL_SECOND - 1) / OPL_SECOND;
+                nsamples += nsamples & 1;   // slot_render.cpp works in pairs
 
                 if (nsamples > buffer_samples - filled) {
                     nsamples = buffer_samples - filled;

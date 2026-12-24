@@ -303,7 +303,7 @@ template<bool PM> uint32_t advance_phase(SLOT_RENDER *slot, uint32_t &pm_phase) 
 #if !PICO_ON_DEVICE
         // todo if we do this with interpolator, then we can just skip the if
         // todo PM_DPHASE == 512
-        pm_phase = (pm_phase + PM_DPHASE) & (PM_DP_WIDTH - 1);
+        pm_phase = (pm_phase + 2 * PM_DPHASE) & (PM_DP_WIDTH - 1);
         pm = slot->efix_pm_table[pm_phase >> (PM_DP_BITS - PM_PG_BITS)];
 #else
         interp1->add_raw[1] = 1;
@@ -398,9 +398,12 @@ template <bool PM> void alg1_am0_fn(SLOT_RENDER *slot, uint32_t& pm_phase, uint3
 extern "C" uint32_t test_slot_asm(SLOT_RENDER *slot, uint32_t nsamples, uint32_t eg_counter, uint fn);
 #endif
 
-template <int F_NUM, typename F> uint32_t slot_envelope_loop(F&& fn, SLOT_RENDER *slot, uint32_t nsamples, uint32_t eg_counter, uint32_t pm_phase) {
+template <int F_NUM, typename F> uint32_t slot_envelope_loop(F&& every, SLOT_RENDER *slot, uint32_t nsamples, uint32_t eg_counter, uint32_t pm_phase) {
+    // Waves are worked out for every other sample only, two steps at a time: that is still 24,858 a second, and the
+    // charm plays 16,000. OPL_calc_buffer_linear fills in the rest.
+    auto fn = [&every](SLOT_RENDER *slot, uint32_t &pm_phase, uint32_t s) { if (!(s & 1)) every(slot, pm_phase, s); };
     // factored out as it is constant per call
-    slot->efix_pg_phase_multiplier = ml_table[slot->patch->ML] << slot->blk;
+    slot->efix_pg_phase_multiplier = ml_table[slot->patch->ML] << slot->blk << 1;
     uint32_t efix_pg_pm_x_fnum3ff = (slot->fnum & 0x3ff) * slot->efix_pg_phase_multiplier;
     // pm = pm_table[(slot->fnum >> 7) & 7][pm_phase >> (PM_DP_BITS - PM_PG_BITS)];
     // pm >>= (slot->pm_mode ? 0 : 1);

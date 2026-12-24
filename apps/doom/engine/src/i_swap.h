@@ -21,9 +21,6 @@
 #ifndef __I_SWAP__
 #define __I_SWAP__
 
-#if !PICO_ON_DEVICE
-#include "SDL_endian.h"
-#else
 #define SDL_SwapLE16(x) (x)
 #define SDL_SwapLE32(x) (x)
 #define SDL_SwapBE16(x) __builtin_bswap16(x)
@@ -31,7 +28,6 @@
 #define SDL_BYTEORDER 0
 #define SDL_LITTLE_ENDIAN 0
 #define SDL_BIG_ENDIAN 1
-#endif
 
 // Endianess handling.
 // WAD files are stored little endian.

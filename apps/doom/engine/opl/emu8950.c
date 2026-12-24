@@ -1845,6 +1845,7 @@ void OPL_calc_buffer_linear(OPL *opl, int32_t *buffer, uint32_t nsamples) {
 #endif
         }
     }
+    for (uint32_t s = 1; s < nsamples; s += 2) buffer[s] = buffer[s - 1];   // slot_render.cpp's every other sample
     opl->pm_phase = (opl->pm_phase + opl->pm_dphase * nsamples) & (PM_DP_WIDTH - 1);
     opl->eg_counter += nsamples;
 

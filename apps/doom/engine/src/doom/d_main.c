@@ -52,6 +52,7 @@
 #include "m_misc.h"
 #include "m_menu.h"
 #include "p_saveg.h"
+#include "port.h"
 
 #include "i_endoom.h"
 #include "i_input.h"
@@ -2112,6 +2113,13 @@ void D_DoomMain (void)
     {
         M_StringCopy(file, P_SaveGameFile(startloadgame), sizeof(file));
 	G_LoadGame(file);
+    }
+#else
+    FILE *left = fopen(P_SaveGameFile(AUTOSAVE), "rb");
+    if (left)
+    {
+        fclose(left);
+        G_LoadGame(P_SaveGameFile(AUTOSAVE));
     }
 #endif
 

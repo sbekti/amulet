@@ -420,7 +420,7 @@ static inline angle_t mobj_angle(mobj_t *mobj) {
 static_assert(sizeof(mobj_t)==0x20, "");
 static_assert(sizeof(mobjfull_t)==0x54, "");
 #else
-static_assert(sizeof(mobj_t)==0x38, "");
+static_assert(sizeof(mobj_t) == (sizeof(void *) == 8 ? 0x38 : 0x28), "");
 #endif
 #endif
 
