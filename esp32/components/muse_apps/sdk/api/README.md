@@ -37,7 +37,7 @@ example to check that the header's imports match the signatures. Then run
 `python3 components/muse_apps/sdk/muse_brief.py`: `components/muse_apps/sdk/MUSE.md`, the guide Muse gets, carries
 `gadget.h` whole.
 
-The firmware serves 1.13 (`components/muse_apps`, built with `MUSE_APPS=1`;
+The firmware serves 1.14 (`components/muse_apps`, built with `MUSE_APPS=1`;
 [component instructions](../../AGENTS.md)). LVGL's own functions (module
 `lvgl`, [LVGL.md](../LVGL.md)) aren't part of this API: `gen_lvgl.py`
 generates them from the headers of the LVGL release the firmware pins, and
@@ -46,6 +46,13 @@ whose immediate-mode canvas and raw VM requests are gone.
 
 1.4 added `sys_ambient` and `EV_SCREEN` 2 (dim): the always-on dim look, on
 gadgets built with `CONFIG_MUSE_AMBIENT`.
+
+1.14 includes everything in the Muse SDK's own 1.4, and nothing of its 1.5.
+It added `UI_ANIM_FAILED`: an animation whose step can't be set (past the
+memory budget, say) stops there and sends it, without `ui_on`, instead of
+`UI_ANIM_DONE`. For apps written for earlier versions the step is skipped and
+the animation goes on, as before. The error lists now name every error each
+`ui_` function returns.
 
 1.13 added `sys_zone` and `sys_zone_offset`, on gadgets built with `CONFIG_MUSE_CHARM_UI`: the time in other places.
 
@@ -82,6 +89,20 @@ gadget is at a diagonal then, the first pose it settles in now sends one
   property or function keeps its number, unused.
 - Adding a function, widget, property, constant, event or sensor kind is a
   minor version (1.1). Removing or changing one is a major version.
+- The number is Amulet's own and only goes up: apps in use compare it
+  (`INFO_API_VERSION`). The Muse SDK, where this API began, gave 1.4 and later
+  numbers other meanings.
+- The gadget refuses an app written for a later version than its own, and one
+  that calls a function it lacks, which it names. So an app gives the lowest
+  version that has what it uses.
+- What only Amulet has gets a number that the SDK won't soon reach: constants
+  from 1000, properties from 900 to 999, widgets from 255 down, `UI_` bits
+  from the top down. The lower ones in use stay (`INFO_CLOCK_24H`,
+  `FONT_DISPLAY` to `FONT_SMALL`, `W_PLOT`). If the SDK uses one of those, its
+  own gets a new number here.
+- Code from the SDK that checks which version an app was written for
+  (`muse_apps_api_minor()`) checks for the Amulet version that brought the
+  change, not the SDK's.
 - A widget property is an entry in `props`, not a new function: `ui_set`,
   `ui_get`, `ui_set_text` and `ui_get_text` take them all. Add a function only
   for what a property can't carry (arrays, images, a chart's series).
