@@ -40,6 +40,9 @@ after a restart in `amulet-history.txt` on a FAT32 card, which `amulet history F
 The date on Home stays a date without Wi-Fi. The Wi-Fi icon says it: its arcs fill while it connects and are dim without a
 network.
 
+Apps can play short sounds, and their lists have the scroll indicator that Settings has. Sampler, a new app in the App Store,
+is a board of pads that play a horn, a rimshot and other sounds. It needs this version.
+
 Pairing, settings and installed apps stay.
 
 ## Amulet 1.4.0
