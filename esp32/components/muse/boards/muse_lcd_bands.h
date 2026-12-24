@@ -54,6 +54,12 @@
 lv_display_t *muse_lcd_bands_register(esp_lv_adapter_display_config_t cfg, int lines, size_t chunk_bytes);
 
 /*
+ * Each band as one window of the panel, its pieces written on from one another, rather than a window for each piece: the
+ * wire is idle half as long between pieces. For a panel with the CO5300's QSPI framing. Call it before the first band.
+ */
+void muse_lcd_bands_one_window(void);
+
+/*
  * Runs fn(arg) on the task that sends, between bands, and returns once it
  * has. Any other use of the panel or its IO once registered goes through
  * this, whichever core it's called from.

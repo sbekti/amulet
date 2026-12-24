@@ -239,21 +239,30 @@ esp_err_t esp_lcd_panel_draw_bitmap(esp_lcd_panel_handle_t p, int x1, int y1, in
     return ESP_OK;
 }
 
+/* The panel's memory: each row's first byte, and the row the next pixels go to. */
+static uint8_t s_glass[480];
+static int s_glass_row, s_windows;
 esp_err_t esp_lcd_panel_io_tx_param(esp_lcd_panel_io_handle_t io, int cmd, const void *param, size_t n)
 {
-    (void)io; (void)cmd; (void)param; (void)n;
+    (void)io; (void)n;
+    if ((cmd >> 8 & 0xFF) == 0x2B) {
+        const uint8_t *rows = param;
+        s_glass_row = rows[0] << 8 | rows[1];
+        s_windows++;
+    }
     return ESP_OK;
 }
 
 static int64_t s_first_tx;   /* "vstart": when a write's first pixels went */
-static int s_fail_tx;        /* "vfail": the next transfers refused */
+static int s_fail_tx, s_fail_after;   /* the next transfers refused, after so many that aren't */
 esp_err_t esp_lcd_panel_io_tx_color(esp_lcd_panel_io_handle_t io, int cmd, const void *data, size_t n)
 {
-    (void)io; (void)cmd; (void)data; (void)n;
-    if (s_fail_tx > 0) {
+    (void)io; (void)cmd;
+    if (s_fail_tx > 0 && s_fail_after-- <= 0) {
         s_fail_tx--;
         return ESP_FAIL;
     }
+    for (size_t at = 0; at < n; at += 466 * 2) s_glass[s_glass_row++ % 480] = ((const uint8_t *)data)[at];
     if (!s_first_tx) s_first_tx = fake_now_us;
     wire_send();
     return ESP_OK;
@@ -684,6 +693,25 @@ int main(int argc, char **argv)
         }
         muse_lcd_bands_video_met(&f1, &m1, &g1, &gm1);
         printf("vfail frames=%u\n", (unsigned)(f1 - f0));
+    } else if (!strcmp(t, "window")) {
+        /* A band as one window, then one whose second piece the panel refuses. */
+        muse_lcd_bands_one_window();
+        for (int y = 0; y < ROWS; y++) s_band[y * W * 2] = (uint8_t)(y + 1);
+        for (int refused = 0; refused < 2; refused++) {
+            memset(s_glass, 0, sizeof s_glass);
+            s_windows = 0, s_fail_tx = refused, s_fail_after = 1;
+            lvgl_flush();
+            send_step();
+            wire_drain();
+            long wait = lvgl_wait();
+            int right = 0, wrong = 0;
+            for (int y = 0; y < ROWS; y++) {
+                right += s_glass[y] == y + 1;
+                wrong += s_glass[y] && s_glass[y] != y + 1;
+            }
+            printf("%s wait=%ld windows=%d right=%d wrong=%d flush_ready=%d\n", refused ? "refused" : "whole", wait,
+                   s_windows, right, wrong, s_flush_ready);
+        }
     } else if (!strcmp(t, "frame")) {
         s_lose_piece = 1;
         frame_job_t j = { 0, 0, W, ROWS, 32, fill, NULL };

@@ -213,6 +213,7 @@ static lv_display_t *display_start(lv_indev_t **touch)
         },
         .tear_avoid_mode = ESP_LV_ADAPTER_TEAR_AVOID_MODE_NONE,
     };
+    muse_lcd_bands_one_window();
     lv_display_t *disp = muse_lcd_bands_register(disp_cfg, DRAW_BUF_LINES, LCD_CHUNK_BYTES);
     if (!disp) {
         return NULL;

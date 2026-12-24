@@ -155,6 +155,12 @@ class LcdBandsRecoveryTest(unittest.TestCase):
         self.assertEqual(lines["band"]["async"], 0)
         self.assertEqual(log, "")
 
+    def test_a_band_in_one_window_lands_in_place_even_after_a_refused_piece(self):
+        lines, _ = self.run_case("window")
+        self.assertEqual(lines["whole"], {"wait": 0, "windows": 1, "right": 116, "wrong": 0, "flush_ready": 1})
+        # The refused piece's 32 rows are missing, and the next piece opens a window of its own.
+        self.assertEqual(lines["refused"], {"wait": 0, "windows": 2, "right": 84, "wrong": 0, "flush_ready": 2})
+
     def test_a_lost_piece_gives_the_band_up_and_redraws(self):
         lines, log = self.run_case("lost")
         lost = lines["lost"]

@@ -712,6 +712,27 @@ static void te_band(int y1, int y2, size_t bytes)
     s_band_bytes = bytes;
 }
 
+/* QSPI framing of the CO5300 family (and most QSPI AMOLED controllers):
+ * opcode 0x02 for a command, 0x32 for pixels on four lines. */
+#define QSPI_CMD(c) ((0x02 << 24) | ((c) << 8))
+#define QSPI_PIXELS(c) ((0x32 << 24) | ((c) << 8))
+
+static bool s_one_window;
+
+void muse_lcd_bands_one_window(void)
+{
+    s_one_window = true;
+}
+
+/* The panel's window, (x1, y1)-(x2, y2) with the end exclusive: Memory Write (2Ch) starts it, Write Continue (3Ch) goes on. */
+static esp_err_t open_window(int x1, int y1, int x2, int y2)
+{
+    x1 += s_gap_x, x2 += s_gap_x - 1, y1 += s_gap_y, y2 += s_gap_y - 1;
+    esp_err_t err = esp_lcd_panel_io_tx_param(s_io, QSPI_CMD(0x2A), (uint8_t[]){ x1 >> 8, x1, x2 >> 8, x2 }, 4);
+    return err != ESP_OK ? err
+                         : esp_lcd_panel_io_tx_param(s_io, QSPI_CMD(0x2B), (uint8_t[]){ y1 >> 8, y1, y2 >> 8, y2 }, 4);
+}
+
 /*
  * The panel's draw waits for the piece before to finish, so each piece is
  * copied while the one before is on the wire. Even row counts keep every
@@ -747,6 +768,7 @@ static void send_band_pieces(const band_t *b, int *k)
     /* LVGL sends no more until this band is done, so nothing is still
      * counting down. */
     s_chunks_out = (b->y2 - b->y1 + rows - 1) / rows;
+    bool open = false;   /* the window takes the next piece */
     for (int y = b->y1; y < b->y2; y += rows) {
         int h = b->y2 - y < rows ? b->y2 - y : rows;
         SEND_AT("waiting for a free buffer");
@@ -774,8 +796,17 @@ static void send_band_pieces(const band_t *b, int *k)
         if (!wire_idle(1)) {
             return;
         }
-        SEND_AT("in esp_lcd_panel_draw_bitmap");
-        esp_err_t err = esp_lcd_panel_draw_bitmap(s_panel, b->x1, y, b->x2, y + h, s_chunk[*k]);
+        SEND_AT("handing a piece to the panel");
+        esp_err_t err;
+        if (s_one_window) {
+            err = open ? ESP_OK : open_window(b->x1, y, b->x2, b->y2);
+            if (err == ESP_OK) {
+                err = esp_lcd_panel_io_tx_color(s_io, QSPI_PIXELS(open ? 0x3C : 0x2C), s_chunk[*k], h * row);
+            }
+            open = err == ESP_OK;
+        } else {
+            err = esp_lcd_panel_draw_bitmap(s_panel, b->x1, y, b->x2, y + h, s_chunk[*k]);
+        }
         if (err != ESP_OK) {
             xSemaphoreGive(s_chunk_free);
             if (chunk_done()) {
@@ -903,11 +934,6 @@ void muse_lcd_bands_set_gap(int x, int y)
     s_gap_y = y;
 }
 
-/* QSPI framing of the CO5300 family (and most QSPI AMOLED controllers):
- * opcode 0x02 for a command, 0x32 for pixels on four lines. */
-#define QSPI_CMD(c) ((0x02 << 24) | ((c) << 8))
-#define QSPI_PIXELS(c) ((0x32 << 24) | ((c) << 8))
-
 /*
  * On the send task: one window for the whole frame, then the pieces as
  * Memory Write and Memory Write Continue (2Ch, 3Ch), each filled straight
@@ -940,14 +966,12 @@ static void send_frame(void *arg)
     if ((size_t)rows * row > s_chunk_bytes) {
         rows = (int)(s_chunk_bytes / row) & ~1;
     }
-    int x1 = j->x1 + s_gap_x, x2 = j->x2 - 1 + s_gap_x, y1 = j->y1 + s_gap_y, y2 = j->y2 - 1 + s_gap_y;
     /* The mic ring as it is now, for the whole picture: a capture starting or
      * stopping mid-picture left it on only part of the screen (the rows
      * after the change) until the next picture, which on a still stream might
      * not come for a while (muse_video draws the last one again then). */
     bool ring = muse_mic_ring_on();
-    bool ok = esp_lcd_panel_io_tx_param(s_io, QSPI_CMD(0x2A), (uint8_t[]){ x1 >> 8, x1, x2 >> 8, x2 }, 4) == ESP_OK &&
-              esp_lcd_panel_io_tx_param(s_io, QSPI_CMD(0x2B), (uint8_t[]){ y1 >> 8, y1, y2 >> 8, y2 }, 4) == ESP_OK;
+    bool ok = open_window(j->x1, j->y1, j->x2, j->y2) == ESP_OK;
     int k = 0;
     for (int y = j->y1; ok && y < j->y2; y += rows) {
         int h = j->y2 - y < rows ? j->y2 - y : rows;
@@ -1240,11 +1264,7 @@ static void send_windows(void *arg)
             }
             if (y == 0) {
                 s_gt[i - first] = esp_timer_get_time();   /* (its top row goes with its first piece) */
-                int x1 = px + s_gap_x, x2 = px + w->w - 1 + s_gap_x, y1 = py + s_gap_y, y2 = py + w->h - 1 + s_gap_y;
-                ok = esp_lcd_panel_io_tx_param(s_io, QSPI_CMD(0x2A), (uint8_t[]){ x1 >> 8, x1, x2 >> 8, x2 }, 4) ==
-                         ESP_OK &&
-                     esp_lcd_panel_io_tx_param(s_io, QSPI_CMD(0x2B), (uint8_t[]){ y1 >> 8, y1, y2 >> 8, y2 }, 4) ==
-                         ESP_OK;
+                ok = open_window(px, py, px + w->w, py + w->h) == ESP_OK;
                 if (!ok) {
                     xSemaphoreGive(s_chunk_free);
                     break;
