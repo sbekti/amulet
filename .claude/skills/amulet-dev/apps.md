@@ -62,14 +62,14 @@ Design every state: first run, loading, empty, failed, can't be used now, muted,
 - A drag isn't a swipe: ignore `EV_GESTURE` while a slider or a marker is held (`seeking` in `music`).
 - Check the limit where the value changes, not only by disabling the button: a second quick tap may be on its way.
 - An alarm that rings takes the first press, and the press does nothing else.
-- Ask before losing what can't be had back, and only then.
+- Ask only before something is lost for good, as Pomodoro's reset is. Leaving a page or moving something to a list needs no question.
 
 ## Life of an app
 
 - `on_start` draws at once, then loads. Until the saved state is there, change nothing and save nothing.
 - **State:** a struct with a `version`, at most 256 bytes, through `state_local_save()`. Check its size, version and every value before use.
-- **Each save wears the flash.** Save when something is done, paused or closed (`on_stop`), only if it changed, never for each tap or tick.
-  A crash or an empty battery skips `on_stop`: save at once what would hurt to lose.
+- **Each save wears the flash.** Save only what changed, when something is finished or paused, when the screen goes off, and in `on_stop`, not for
+  each tap or tick. A crash or an empty battery skips `on_stop`, so it then loses only what came after the last of these.
 - Calls that finish later (`EV_DONE`) need their buffer to stay: make it `static`. Compare the operation's number, and start no second one.
 - Compare times by subtracting `uint32_t`s from `sys_millis()`.
 - Time that goes on after closing is `sys_keep()`. Never count ticks.
@@ -99,7 +99,7 @@ slow, profile before you change anything.
 - An app gets what is free less 1 MB: about 768 KB on this charm, not the 2 MB in the reference. Calculator takes 124 KB, Music 246 KB with a cover.
 - The app's own memory comes in steps of 64 KB, its 8 KB stack included. Big buffers are `static` and shared between uses.
 - **One screen's objects at a time:** `ui_clean(UI_ROOT)`, then build the next. All objects together: 256. A row takes two or three, so limit a list and say
-  so ("First 100 of 130"), or put plain lines in one label (`stopwatch`'s laps).
+  so ("First 100 of 130"), or put plain lines in one label (`stopwatch`'s laps), inside a `charm_list()` if it's a page.
 - Styles shared by rows, not set on each (`charm_row_style()`).
 - Pictures and canvases together have at most one screen of pixels, 2 bytes each. Pack pictures as PNG and sounds as Opus.
 - No `printf` and no heap for text: the helpers above.
@@ -109,7 +109,7 @@ slow, profile before you change anything.
 
 ## What else a new app needs
 
-1. A complete `GADGET_MANIFEST`: the lowest `api` that has what it uses, an `icon` and `color` from the end of `esp32/components/muse_apps/sdk/api/REFERENCE.md`, a `description` of 60 characters or less,
+1. A complete `GADGET_MANIFEST`: the lowest `api` that has what it uses (`esp32/components/muse_apps/sdk/api/README.md` says what each added; 1.8 suits most), an `icon` and `color` from the end of `esp32/components/muse_apps/sdk/api/REFERENCE.md`, a `description` of 60 characters or less,
    and each device in `requires` or `uses`.
 2. A walk through every state in a harness (`esp32/simulator/tests/*_app*_harness.c`, `flow`), and in `esp32/simulator/CMakeLists.txt` and the `test-ui` targets of
    `tools/amulet/amulet`.
