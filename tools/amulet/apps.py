@@ -8,6 +8,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -16,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SDK = ROOT / "esp32/components/muse_apps/sdk"
 ICONS = SDK.parent / "muse_apps_icons.c"
 CATALOG = "apps.json"
+NATIVE = {"doom"}   # built and signed by `amulet NAME`, into their build-charm
 # What the charm takes: muse_apps_catalog.h and muse_apps_online.h.
 MAX_APPS, MAX_CATALOG = 24, 8192
 MAX_BYTES = {"id": 31, "name": 47, "description": 95}
@@ -62,20 +64,34 @@ def catalog(apps):
     return text
 
 
+def add(name, module, out):
+    app = entry(name, module)
+    (out / f"{app['sha256']}.wasm").write_bytes(module)
+    return app
+
+
 def build(sources, out):
     out.mkdir(parents=True, exist_ok=True)
-    for old in [*out.glob("*.wasm"), out / CATALOG]:
+    for old in [*out.glob("*.wasm"), *out.glob("*.data"), out / CATALOG]:
         old.unlink(missing_ok=True)
     apps = []
     for folder in sorted(p for p in sources.iterdir() if p.is_dir()):
+        if folder.name in NATIVE:
+            built = folder / "build-charm"
+            if not (built / f"{folder.name}.wasm").exists():
+                print(f"Left out {folder.name}: run `amulet {folder.name}` first")
+                continue
+            module = (built / f"{folder.name}.wasm").read_bytes()
+            for data in built.glob("*.data"):
+                shutil.copy(data, out)
+            apps.append(add(folder.name, module, out))
+            continue
         with tempfile.TemporaryDirectory() as tmp:
             wasm = Path(tmp) / folder.name / "app.wasm"
             wasm.parent.mkdir()
             subprocess.run([sys.executable, SDK / "build.py", folder, "-o", wasm], check=True)
             module = wasm.read_bytes()
-        app = entry(folder.name, module)
-        (out / f"{app['sha256']}.wasm").write_bytes(module)
-        apps.append(app)
+        apps.append(add(folder.name, module, out))
     (out / CATALOG).write_bytes(catalog(apps))
     print(f"{len(apps)} apps in {out}")
 

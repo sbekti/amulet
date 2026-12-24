@@ -28,7 +28,7 @@ so connecting never resets the board. The server's log is `~/.cache/amulet/bench
 ## Commands
 
 Run from the repository root as `tools/amulet/amulet COMMAND`. With a charm paired over Wi-Fi, `amulet --wifi COMMAND`
-does the same without the cable for `console`, `log`, `heap`, `tap`, `press`, `key`, `shot`, `app`, `clawd`, `sampler`, `hil`, `fps`,
+does the same without the cable for `console`, `log`, `heap`, `tap`, `press`, `key`, `shot`, `app`, `clawd`, `sampler`, `doom`, `hil`, `fps`,
 `history`, `mem`, `ota` and `doctor`.
 
 | Command | What it does |
@@ -52,6 +52,7 @@ does the same without the cable for `console`, `log`, `heap`, `tap`, `press`, `k
 | `power check\|run\|compare\|chart` | Timed battery measurements with a PPK2, and their live chart (`tools/amulet/WIRELESS.md`) |
 | `clawd [--install]` | Clawdmeter with the official Clawd and Codex pet, as an app of its own (`clawd`). For the owner's charm only: never commit or publish that art |
 | `sampler [--install]` | Sampler with the owner's recordings and images from `~/.local/share/amulet/sampler`, as an app of its own (`mysampler`). For the owner's charm only: never commit or publish them |
+| `doom [--install]` | Doom (`apps/doom`), signed as the firmware is, with the game data `doom1.whx` from `~/.local/share/amulet/doom`. It downloads the data when it first opens, from the App Store's server |
 | `usage install\|status\|hooks\|uninstall` | The service on this computer that gives Clawdmeter its numbers (`tools/amulet/usage/README.md`) |
 | `backup` | The whole flash, kept privately on both machines |
 
@@ -85,7 +86,7 @@ Lines starting with `>` are commands (`esp32/components/muse/muse_input.c`); a s
   `{"timeout":true,...}` with what kept it busy.
 - `>press=X,Y[,X2,Y2,MS]`: a raw touch, for gestures. Prefer the words above for anything on the screen.
 - `>tap=set.*`, `>tap=home.*`, `>tap=pass.N`, `>tap=pass.swipe.*`: the SDK's named controls.
-- `>key=aux`: left, Back. `>key=power`: middle, Home (on Home, the screen off). `>key=talk[,MS]`: right, held for MS (400):
+- `>key=aux`: left, Back. `>key=power`: middle, Home (on Home, the screen off); `power,hold`: held. `>key=talk[,MS]`: right, held for MS (400):
   on Home it starts a voice turn, elsewhere from 500 ms.
 - `>app.status|list|stop|launcher`, `>app.run=ID`, `>app.press=talk|second,down|up`, `>app.logs`: apps.
 - `>motion`, `>motion.accel=X,Y,Z` (3 s, the screen's upright frame), `>ambient`, `>pass`, `>pass lock`,
@@ -146,4 +147,4 @@ Never run host tests during a firmware build: both rewrite `esp32/managed_compon
   `esp32/devices/waveshare-s3-216.md`.
 - Updates, recovery and releases: `tools/amulet/OTA.md`.
 - Design decisions: `docs/superpowers/specs/`.
-- Apps: `apps/` (Pomodoro, Timer, Stopwatch, Music, Clawdmeter, Calculator, Sampler, Spectrum); SDK in `esp32/components/muse_apps/sdk`.
+- Apps: `apps/` (Pomodoro, Timer, Stopwatch, Music, Clawdmeter, Calculator, Sampler, Spectrum), and Doom, a native app (`muse_apps/include/muse_native_api.h`); SDK in `esp32/components/muse_apps/sdk`.

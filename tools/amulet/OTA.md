@@ -144,6 +144,8 @@ Don't delete the `app-store` release. This repository's releases are [immutable]
 
 To try apps before publishing them, run `tools/amulet/amulet apps --serve` and turn on **Custom Update Server** as described below. It serves the apps only, so Software Update finds nothing there.
 
+Doom is machine code with the firmware's signature, which the workflow can't give it. `amulet apps` takes it, and its data, from the last `amulet doom`, and leaves it out if there is none. So the workflow's list has no Doom: after each run, upload its `.wasm` and `.data`, and then `apps.json`, from `build/apps` by hand.
+
 ## Local development
 
 Run `tools/amulet/amulet ota` with Docker and the matching key at `~/.config/amulet/signing.pem`. `amulet build` only builds and signs; `amulet flash` also installs over USB into the slot the charm isn't running. The image is `esp32/build-amulet/amulet-s3-216.bin`, and `amulet ota` serves only that file on port 8080. Use a trusted LAN. The build is the released one but for its version, `x.y.z+gCOMMIT`.

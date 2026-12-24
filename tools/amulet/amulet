@@ -15,6 +15,7 @@
 #                                  tools/amulet/hil/build/; --install puts it on the board
 #   amulet clawd [--install]           Clawdmeter with the official characters, for your own charm only
 #   amulet sampler [--install]         Sampler with your own recordings (~/.local/share/amulet/sampler), for your own charm only
+#   amulet doom [--install]            Doom, signed as the firmware is, with doom1.whx from ~/.local/share/amulet/doom
 #   amulet apps [--serve]              the App Store's list and apps, to build/apps/; --serve offers
 #                                  them to the charm's Custom Update Server over HTTP
 #   amulet shell [ARGS...]             a shell (bash ARGS) in the container
@@ -38,7 +39,7 @@
 #   amulet pair HOST | connect [HOST] | devices | disconnect | forget    wireless bench
 #   amulet --wifi doctor               check the paired bridge and running firmware without USB
 #   amulet tailnet [IP]                check Tailscale peer visibility and path
-#   amulet --wifi console|log|heap|tap|press|key|shot|app|clawd|sampler|hil|fps|history|mem|ota|doctor ...   the same over Wi-Fi
+#   amulet --wifi console|log|heap|tap|press|key|shot|app|clawd|sampler|doom|hil|fps|history|mem|ota|doctor ...   the same over Wi-Fi
 #   amulet power check|run|compare|chart ...  board readiness, guarded battery-only measurements, live chart
 #
 # The container runs as you (user amulet), with the repository at its own path and
@@ -104,10 +105,15 @@ build() {
     local b=$root/esp32/build-amulet
     [[ -r $key ]] || { echo "Missing $key" >&2; exit 1; }
     run python ../tools/amulet/firmware.py >&2
+    sign "$b" muse-gadget.bin amulet-s3-216.bin
+    echo "$b/amulet-s3-216.bin"
+}
+
+# sign DIR IN OUT
+sign() {
     docker run --rm --network none -u "$(id -u):$(id -g)" -e HOME=/tmp \
         -v "$key:/signing.pem:ro" -v "$root/tools/amulet/sign.sh:/sign.sh:ro" \
-        -v "$b:/build" "$image" bash /sign.sh /signing.pem /build/muse-gadget.bin /build/amulet-s3-216.bin >&2
-    echo "$b/amulet-s3-216.bin"
+        -v "$1:/build" "$image" bash /sign.sh /signing.pem "/build/$2" "/build/$3" >&2
 }
 
 # A shell command on the bench host, in its esp32/ copy with the venv first on PATH.
@@ -168,7 +174,7 @@ if [[ ${1:-} == --wifi ]]; then
     transport=wifi
     url=bench://wifi
     case ${1:-} in
-        console | log | heap | tap | press | key | shot | app | clawd | sampler | hil | fps | history | mem | ota | doctor) ;;
+        console | log | heap | tap | press | key | shot | app | clawd | sampler | doom | hil | fps | history | mem | ota | doctor) ;;
         *) usage ;;
     esac
 fi
@@ -272,6 +278,14 @@ sampler)
     run python ../tools/amulet/sampler/convert.py "$sounds" /home/amulet/sampler/mysampler
     sdk_python components/muse_apps/sdk/build.py /home/amulet/sampler/mysampler
     [ $# -eq 0 ] || console install "$home/sampler/mysampler/app.wasm" mysampler Sampler
+    ;;
+doom)
+    [ $# -eq 0 ] || { [ $# -eq 1 ] && [ "$1" = --install ]; } || usage
+    d=$root/apps/doom/build-charm
+    run python ../apps/doom/charm/build.py link
+    sign "$d" doom.mod doom.signed
+    python3 "$root/apps/doom/charm/build.py" pack "$d/doom.signed" "$HOME/.local/share/amulet/doom/doom1.whx"
+    [ $# -eq 0 ] || console install "$d/doom.wasm" doom Doom
     ;;
 apps)
     [ $# -eq 0 ] || { [ $# -eq 1 ] && [ "$1" = --serve ]; } || usage
