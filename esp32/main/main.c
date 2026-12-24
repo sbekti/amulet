@@ -167,8 +167,9 @@ void app_main(void) {
 #endif
     }
 #if CONFIG_MUSE_SPECTRUM
-    if (muse_spectrum_mode() && !planned) {
-        muse_restart(MUSE_RESTART_OTHER);   // the restart into it crashed: back online instead
+    // esp_restart() can stall, and its own watchdog then ends the restart. After any other reset, back online.
+    if (muse_spectrum_mode() && !planned && esp_reset_reason() != ESP_RST_WDT) {
+        muse_restart(MUSE_RESTART_OTHER);
     }
 #endif
 #if CONFIG_MUSE_ENABLED
