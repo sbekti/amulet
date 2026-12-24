@@ -13,7 +13,13 @@ static muse_spectrum_sweep_t s_sweep;
 static double level_mhz(int level) { return 2404.5 + level * 0.3125; }
 static int level_at(double mhz) { return (int)lround((mhz - 2404.5) / 0.3125); }
 
-static void add(double offset) { muse_spectrum_add(&s_spectrum, band_heard(offset), BAND_SAMPLES); }
+static void hear(const uint32_t *words, int count)
+{
+    muse_spectrum_snapshot_t heard;
+    if (muse_spectrum_hear(&s_spectrum, words, count, &heard)) muse_spectrum_add(&s_spectrum, &heard);
+}
+
+static void add(double offset) { hear(band_heard(offset), BAND_SAMPLES); }
 static void take(void) { CHECK(muse_spectrum_take(&s_spectrum, &s_sweep), "nothing to take"); }
 /* Knows the noise, as after a moment on the air. */
 static void start(void)
@@ -40,7 +46,7 @@ static void test_noise(void)
 {
     muse_spectrum_init(&s_spectrum);
     CHECK(!muse_spectrum_take(&s_spectrum, &s_sweep), "took nothing");
-    muse_spectrum_add(&s_spectrum, band_words, 1000);   /* too short to tell */
+    hear(band_words, 1000);   /* too short to tell */
     CHECK(!muse_spectrum_take(&s_spectrum, &s_sweep), "took nothing");
     start();
     CHECK(s_sweep.level[loudest()] <= 3, "noise at %d dB", s_sweep.level[loudest()]);
@@ -164,7 +170,7 @@ static void test_extremes(void)
     static uint32_t same[BAND_SAMPLES + 5000];
     for (int i = 0; i < BAND_SAMPLES + 5000; i++) same[i] = band_word(7, -300);
     start();
-    muse_spectrum_add(&s_spectrum, same, BAND_SAMPLES + 5000);   /* a capture that failed says nothing, */
+    hear(same, BAND_SAMPLES + 5000);   /* a capture that failed says nothing, */
     CHECK(!muse_spectrum_take(&s_spectrum, &s_sweep), "took it");
     band_quiet(), add(0), take();                                /* and does no harm */
     CHECK(s_sweep.level[loudest()] <= 3, "noise at %d dB after it", s_sweep.level[loudest()]);

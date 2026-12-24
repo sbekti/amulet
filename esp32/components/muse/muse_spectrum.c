@@ -95,11 +95,12 @@ void muse_spectrum_register(void)
 static bool hear(void)
 {
     const uint32_t *samples = muse_spectrum_radio_capture();
-    if (!samples) return false;
-    xSemaphoreTake(s_lock, portMAX_DELAY);
-    bool heard = muse_spectrum_add(s_heard, samples, MUSE_SPECTRUM_SAMPLES);
+    muse_spectrum_snapshot_t heard;
+    if (!samples || !muse_spectrum_hear(s_heard, samples, MUSE_SPECTRUM_SAMPLES, &heard)) return false;
+    xSemaphoreTake(s_lock, portMAX_DELAY);   /* only now: the app doesn't wait for the maths */
+    muse_spectrum_add(s_heard, &heard);
     xSemaphoreGive(s_lock);
-    return heard;
+    return true;
 }
 
 static void listen(void *arg)

@@ -36,7 +36,8 @@ static void hear(int n)
     }
     if (s_air == HOME && n % 3 == 0) band_tone(2406 + (int)(band_chance() * 72), 26, 160, 0, BAND_SAMPLES);   /* a Bluetooth speaker hops */
     if (s_air == OVEN && n % 3) band_oven(2455 + 4 * sin(n / 60.0), 9, 50);                       /* half of each cycle of the mains */
-    muse_spectrum_add(&s_spectrum, band_heard(3), BAND_SAMPLES);
+    muse_spectrum_snapshot_t heard;
+    if (muse_spectrum_hear(&s_spectrum, band_heard(3), BAND_SAMPLES, &heard)) muse_spectrum_add(&s_spectrum, &heard);
 }
 
 /* Four seconds of each, over and over: the signals take long to make. */

@@ -41,18 +41,19 @@ void muse_spectrum_init(muse_spectrum_t *s)
 
 /* A tenth of the bins are quieter than this. That is the noise, wherever the signals are, unless they fill the band: then
  * it is what it was. False if the snapshot is of nothing: a radio that works always has some noise. */
-static bool follow_noise(muse_spectrum_t *s, const float power[LEVELS])
+static bool follow_noise(float was, muse_spectrum_snapshot_t *heard)
 {
     float sorted[LEVELS];
-    memcpy(sorted, power, sizeof(sorted));
+    memcpy(sorted, heard->power, sizeof(sorted));
     qsort(sorted, LEVELS, sizeof(sorted[0]), by_size);
     float quiet = sorted[LEVELS / 10];
-    if (quiet < STEPS) return s->noise && sorted[LEVELS - 1] > STEPS;   /* a signal past the converter's ends hides the noise */
-    s->noise = s->noise && s->noise * NOISE_RISE < quiet ? s->noise * NOISE_RISE : quiet;
+    heard->noise = was;
+    if (quiet < STEPS) return was && sorted[LEVELS - 1] > STEPS;   /* a signal past the converter's ends hides the noise */
+    heard->noise = was && was * NOISE_RISE < quiet ? was * NOISE_RISE : quiet;
     return true;
 }
 
-bool muse_spectrum_add(muse_spectrum_t *s, const uint32_t *samples, int count)
+bool muse_spectrum_hear(const muse_spectrum_t *s, const uint32_t *samples, int count, muse_spectrum_snapshot_t *heard)
 {
     int slices = count / (N * SLICE);
     if (slices > MAX_SLICES) slices = MAX_SLICES;
@@ -62,7 +63,8 @@ bool muse_spectrum_add(muse_spectrum_t *s, const uint32_t *samples, int count)
     for (int i = 0; i < count; i++) i_sum += i_of(samples[i]), q_sum += q_of(samples[i]);
     const float i_mean = (float)i_sum / count, q_mean = (float)q_sum / count;   /* the receiver's own offset */
 
-    float power[LEVELS] = { 0 }, channels[MAX_SLICES][MUSE_SPECTRUM_CHANNELS];
+    float channels[MAX_SLICES][MUSE_SPECTRUM_CHANNELS];   /* sums, as in_slice: divided once, at the end */
+    *heard = (muse_spectrum_snapshot_t){ .slices = slices };
     for (int slice = 0; slice < slices; slice++) {
         float in_slice[LEVELS] = { 0 };
         for (int t = 0; t < SLICE; t++, samples += N) {
@@ -73,25 +75,33 @@ bool muse_spectrum_add(muse_spectrum_t *s, const uint32_t *samples, int count)
             muse_fft(z, N);
             for (int i = 0; i < LEVELS; i++) {   /* the radio mirrors the band: the transform's first half is the lower one */
                 muse_complex_t bin = z[(LEVELS / 2 - i) & (N - 1)];
-                in_slice[i] += (bin.re * bin.re + bin.im * bin.im) / SLICE;
+                in_slice[i] += bin.re * bin.re + bin.im * bin.im;
             }
         }
-        for (int i = 0; i < LEVELS; i++) power[i] += in_slice[i] / slices;
+        for (int i = 0; i < LEVELS; i++) heard->power[i] += in_slice[i];
         for (int c = 0; c < MUSE_SPECTRUM_CHANNELS; c++) {
             int middle = channel_level(c + 1), from = middle - CHANNEL_HALF, to = middle + CHANNEL_HALF;
             if (from < 0) from = 0;
             if (to > LEVELS - 1) to = LEVELS - 1;
-            channels[slice][c] = 0;
-            for (int i = from; i <= to; i++) channels[slice][c] += in_slice[i] / (to - from + 1);
+            float sum = 0;
+            for (int i = from; i <= to; i++) sum += in_slice[i];
+            channels[slice][c] = sum / (SLICE * (to - from + 1));
         }
     }
-    if (!follow_noise(s, power)) return false;
-    for (int i = 0; i < LEVELS; i++) s->strongest[i] = fmaxf(s->strongest[i], power[i]);
+    for (int i = 0; i < LEVELS; i++) heard->power[i] *= 1.0f / (SLICE * slices);
+    if (!follow_noise(s->noise, heard)) return false;
     for (int slice = 0; slice < slices; slice++) {
-        for (int c = 0; c < MUSE_SPECTRUM_CHANNELS; c++) s->busy[c] += channels[slice][c] > s->noise * BUSY;
+        for (int c = 0; c < MUSE_SPECTRUM_CHANNELS; c++) heard->busy[c] += channels[slice][c] > heard->noise * BUSY;
     }
-    s->slices += slices;
     return true;
+}
+
+void muse_spectrum_add(muse_spectrum_t *s, const muse_spectrum_snapshot_t *heard)
+{
+    s->noise = heard->noise;
+    for (int i = 0; i < LEVELS; i++) if (s->strongest[i] < heard->power[i]) s->strongest[i] = heard->power[i];
+    for (int c = 0; c < MUSE_SPECTRUM_CHANNELS; c++) s->busy[c] += heard->busy[c];
+    s->slices += heard->slices;
 }
 
 bool muse_spectrum_take(muse_spectrum_t *s, muse_spectrum_sweep_t *sweep)

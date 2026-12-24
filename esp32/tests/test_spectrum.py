@@ -48,7 +48,11 @@ bool muse_keep_first(muse_keep_t *out) { (void)out; return timer; }
 bool muse_spectrum_updating(void) { return update; }
 static void muse_restart_soon(int why) { assert(why == MUSE_RESTART_SPECTRUM); restarts++; }
 static const uint32_t *muse_spectrum_radio_capture(void) { captures++; return radio ? samples : NULL; }
-bool muse_spectrum_add(muse_spectrum_t *s, const uint32_t *words, int count) { return s && words && count && captures % 50; }
+bool muse_spectrum_hear(const muse_spectrum_t *s, const uint32_t *words, int count, muse_spectrum_snapshot_t *heard) {
+    assert(!s_lock);                                /* the app never waits for this */
+    return s && words && count && heard && captures % 50;
+}
+void muse_spectrum_add(muse_spectrum_t *s, const muse_spectrum_snapshot_t *heard) { assert(s && heard && s_lock); }
 bool muse_spectrum_take(muse_spectrum_t *s, muse_spectrum_sweep_t *sweep) { memset(sweep, 7, sizeof(*sweep)); return s && looks++; }
 #define MUSE_SPECTRUM_SAMPLES 1
 @SOURCES@
