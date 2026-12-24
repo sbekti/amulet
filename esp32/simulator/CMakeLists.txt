@@ -650,6 +650,7 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_simulator.py
     add_test(NAME amulet_apps_flow COMMAND amulet_apps flow)
     set_tests_properties(amulet_apps_flow PROPERTIES TIMEOUT 60)
     # The charm's apps (apps/) with the firmware's app widgets, and their screens for amulet test-ui.
+    add_custom_target(amulet_screens DEPENDS amulet_apps)   # what tools/amulet/test_ui.py runs
     foreach(harness time_apps music_app clawdmeter_app sampler_app spectrum_app)
         add_executable(amulet_${harness} tests/${harness}_harness.c ${charm_fonts}
             "${MUSE_COMPONENT_DIR}/fonts/charm/muse_font_charm_digit_480.c"
@@ -680,6 +681,7 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_simulator.py
             target_compile_options(amulet_${harness} PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
             target_link_options(amulet_${harness} PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
         endif()
+        add_dependencies(amulet_screens amulet_${harness})
         add_test(NAME amulet_${harness}_flow COMMAND amulet_${harness} flow)
         set_tests_properties(amulet_${harness}_flow PROPERTIES TIMEOUT 60)
     endforeach()
@@ -826,6 +828,7 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_simulator.py
     target_compile_definitions(amulet_settings PRIVATE CONFIG_MUSE_CHARM_UI=1 CONFIG_MUSE_CHARM_OTA=1 CONFIG_MUSE_ENTERPRISE_WIFI=1
         CONFIG_MUSE_CHARM_TAILNET=1 CONFIG_MUSE_APP_VIEW=1 CONFIG_MUSE_APPS_NAV=1 CONFIG_MUSE_APPS_ONLINE=1
         CONFIG_MUSE_MUSIC=1)
+    add_dependencies(amulet_screens amulet_settings)
     target_sources(amulet_settings PRIVATE "${MUSE_COMPONENT_DIR}/muse_status_bar.c"
         "${MUSE_COMPONENT_DIR}/muse_quick_ui.c" "${MUSE_COMPONENT_DIR}/muse_timing.c")
     # charm_settings.inc shows it on the battery and Tailscale pages only.

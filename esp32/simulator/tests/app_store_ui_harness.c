@@ -1,64 +1,22 @@
 /* The charm's apps grid and App Store (muse_apps_grid.c, muse_apps_online_ui.c) on this LVGL, worked by a finger
  * like the charm's. The store's task, Wi-Fi and the app view are stand-ins. "flow" walks through the screens and what
  * each tap asks for; any other scene draws one screen to a PPM and answers >ui? on stdin (tools/amulet/test_ui.py). */
-#undef NDEBUG
-#include <assert.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
+#include "charm_sim.h"
+
 #include <time.h>
 
-#include "lvgl.h"
 #include "src/draw/lv_draw_buf_private.h"
 #include "muse_app_view.h"
 #include "muse_apps_online.h"
 #include "muse_apps_priv.h"
-#include "muse_board.h"
 #include "muse_state.h"
-#include "muse_ui_query.h"
 
-#define SIZE 480
 #define OLD "1111"
 #define NEW "2222"
 
-static const muse_board_t BOARD = { .width = SIZE, .height = SIZE, .touch = true };
-const muse_board_t *muse_board = &BOARD;
-
-static uint8_t s_draw[SIZE * 64 * 2];
-static uint16_t s_frame[SIZE * SIZE];
-static uint32_t s_now;
 static lv_obj_t *s_root;
-static lv_point_t s_finger;
-static bool s_down;
-
-/* ---- The clock, the panel, the finger ---- */
-
-static uint32_t now(void) { return s_now; }
-int64_t esp_timer_get_time(void) { return s_now * 1000LL; }
-
-static void flush(lv_display_t *d, const lv_area_t *a, uint8_t *px)
-{
-    int w = lv_area_get_width(a);
-    for (int y = a->y1; y <= a->y2; y++, px += w * 2) {
-        memcpy(&s_frame[y * SIZE + a->x1], px, (size_t)w * 2);
-    }
-    lv_display_flush_ready(d);
-}
-
-static void read_finger(lv_indev_t *indev, lv_indev_data_t *data)
-{
-    (void)indev;
-    data->point = s_finger;
-    data->state = s_down ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
-}
 
 /* ---- What the screens stand on ---- */
-
-size_t muse_sim_strlcpy(char *dst, const char *src, size_t cap)
-{
-    int n = snprintf(dst, cap, "%s", src);
-    return (size_t)n;
-}
 
 bool muse_clock_local(struct tm *out) { *out = (struct tm){ .tm_hour = 9, .tm_min = 41 }; return true; }
 bool muse_clock_24h(void) { return true; }
@@ -231,46 +189,6 @@ static void run(int ms)
         s_event_count = 0;
         if (s_now % 250 == 0) muse_apps_launcher_frame(s_now);
     }
-}
-
-static bool shows(const char *text)
-{
-    char selector[128];
-    int x, y;
-    snprintf(selector, sizeof(selector), "text=%s", text);
-    return muse_ui_query_point(selector, &x, &y);
-}
-
-static void see(const char *text)
-{
-    if (!shows(text)) {
-        fprintf(stderr, "not on the screen: %s\n", text);
-        muse_ui_query_print("");
-        abort();
-    }
-}
-
-static void press(int x, int y, int x2, int y2)
-{
-    s_finger = (lv_point_t){ x, y };
-    s_down = true;
-    run(40);
-    for (int i = 1; i <= 8 && (x != x2 || y != y2); i++) {
-        s_finger = (lv_point_t){ x + (x2 - x) * i / 8, y + (y2 - y) * i / 8 };
-        run(20);
-    }
-    s_down = false;
-    run(600);
-}
-
-static void tap(const char *text)
-{
-    char selector[128];
-    int x, y;
-    see(text);
-    snprintf(selector, sizeof(selector), "text=%s", text);
-    assert(muse_ui_query_point(selector, &x, &y));
-    press(x, y, x, y);
 }
 
 static void hold(const char *text)
@@ -697,20 +615,6 @@ static void flow(void)
     assert(s_closed && !strcmp(s_went, "settings for clawdmeter"));
 }
 
-static void screenshot(const char *path)
-{
-    FILE *f = fopen(path, "wb");
-    assert(f);
-    fprintf(f, "P6\n%d %d\n255\n", SIZE, SIZE);
-    for (int i = 0; i < SIZE * SIZE; i++) {
-        uint16_t p = s_frame[i];
-        uint8_t rgb[3] = { (uint8_t)((p >> 11) * 255 / 31), (uint8_t)(((p >> 5) & 63) * 255 / 63),
-                           (uint8_t)((p & 31) * 255 / 31) };
-        fwrite(rgb, 1, sizeof(rgb), f);
-    }
-    assert(fclose(f) == 0);
-}
-
 static void scene(const char *name)
 {
     if (!strncmp(name, "apps", 4)) {
@@ -756,15 +660,7 @@ static void scene(const char *name)
 int main(int argc, char **argv)
 {
     assert(argc == 2 || argc == 3);
-    lv_init();
-    lv_tick_set_cb(now);
-    lv_display_t *d = lv_display_create(SIZE, SIZE);
-    lv_display_set_color_format(d, LV_COLOR_FORMAT_RGB565);
-    lv_display_set_buffers(d, s_draw, NULL, sizeof s_draw, LV_DISPLAY_RENDER_MODE_PARTIAL);
-    lv_display_set_flush_cb(d, flush);
-    lv_indev_t *finger = lv_indev_create();
-    lv_indev_set_type(finger, LV_INDEV_TYPE_POINTER);
-    lv_indev_set_read_cb(finger, read_finger);
+    glass_on();
     s_root = lv_obj_create(lv_screen_active());
     lv_obj_remove_style_all(s_root);
     lv_obj_set_size(s_root, SIZE, SIZE);
@@ -781,14 +677,7 @@ int main(int argc, char **argv)
         assert(argc == 3);
         scene(argv[1]);
         run(600);
-        lv_refr_now(d);
-        screenshot(argv[2]);
-        char command[256];
-        while (fgets(command, sizeof(command), stdin)) {
-            command[strcspn(command, "\r\n")] = 0;
-            assert(!strncmp(command, ">ui?", 4));
-            muse_ui_query_print(command + 4);
-        }
+        view_answer(argv[2]);
     }
     lv_obj_delete(s_root);
     lv_deinit();
