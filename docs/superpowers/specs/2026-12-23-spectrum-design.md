@@ -39,8 +39,8 @@ The ESP32-S3 has an undocumented debug path that copies the Wi-Fi receiver's raw
 - **Memory:** `main.c` already keeps 64 KB of internal RAM as a heap for DMA (`CONFIG_HOMEHUB_DMA_RESERVE_KB`), carved from wherever there is room. It gets
   the capture region instead, held back with `SOC_RESERVE_MEMORY_REGION`. In radio mode the region stays out of the heap, and only the capture uses it. A linker
   assertion keeps static data out of it.
-- `start` makes a planned restart with a reason of its own (`muse_restart.c`), whose marker is checked and used up as it is read. So a crash, a watchdog
-  or a power loss always ends in a normal start.
+- `start` makes a planned restart with a reason of its own (`muse_restart.c`), whose marker is checked and used up as it is read. So a crash, a hang
+  or a power loss always ends in a normal start. One reset still opens the mode: `esp_restart()`'s own watchdog, when its last step stalls.
 - Radio mode keeps the board, charger, low-battery shutdown, passcode, buttons, screens and app runtime. It leaves out Wi-Fi, Bluetooth, Muse, voice and
   Tailscale. SAFE mode and charging while off come first. With a passcode the charm starts locked, as after any restart.
 - It never starts during an update or an update's trial, and naps wait while it runs.
@@ -53,8 +53,10 @@ The ESP32-S3 has an undocumented debug path that copies the Wi-Fi receiver's raw
 The existing device interface, as for Music.
 
 - A `spectrum` device with one reading, `state` (off, running, failed, or what keeps it from starting: a call, a timer, music, a voice note or an update), and one action, `start`.
-- `file_read("/spectrum/sweep")` returns 253 bytes: 240 levels from 2404.5 MHz in steps of 312.5 kHz, each the strongest since the last read in
-  dB above noise, then how busy each of the 13 Wi-Fi channels was, in percent.
+- `file_read("/spectrum/sweep")` returns 509 bytes. First come 240 levels from 2404.5 MHz in steps of 312.5 kHz, each the strongest since the last read in
+  dB above noise. Then come the 240 average levels, and how busy each of the 13 Wi-Fi and 16 Zigbee channels was, in percent.
+- `/spectrum/density` returns 60 rows of 240 bytes: how often each level occurred at each frequency.
+- `/spectrum/ssids` returns up to 24 networks, the strongest first: signal strength, channel and name, 35 bytes each.
 - **Signal maths** (pure C, tested on the host): a Hann window and 256-point FFTs over the snapshot. The noise floor is a low percentile of the bins. A channel is
   busy in a slice when the power in its middle 16 MHz is 12 dB or more over the noise.
   At 6 dB, a strong router's spill made the channels past it look busy.
@@ -102,8 +104,9 @@ Similar tools: [Gqrx](https://github.com/gqrx-sdr/gqrx) draws average, peak hold
 ## Speed
 
 - The signal maths runs on the chip's vector unit, on the core that LVGL doesn't use, and holds no lock the app waits for.
-- One canvas serves all pages. Two calls of the apps API draw it without a loop over pixels in the app: `cv_levels` stretches a grid of bytes over an area through
-  a color table (the waterfall and the density), and `cv_bars` fills columns (the traces and the channels).
+- The average, the peaks, the waterfall and the density are plots, a widget of the apps API. It keeps the app's numbers and works out its pixels as LVGL draws,
+  in the panel's byte order. A canvas takes each pixel through PSRAM twice, which was most of a frame's time. Channels changes slowly and stays a canvas.
+- In the mode the app runs beside LVGL, which leaves the other core to the radio, and LVGL draws into internal RAM.
 
 ## Limits
 
