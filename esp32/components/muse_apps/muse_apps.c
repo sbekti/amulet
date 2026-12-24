@@ -50,7 +50,9 @@
 #include "muse_keep.h"
 #include "capabilities_registry.h"
 #include "muse_link.h"
+#include "muse_mem.h"
 #include "muse_settings.h"
+#include "muse_spectrum.h"
 #if CONFIG_MUSE_APPS_NAV
 #include "muse_settings_ui.h"
 #endif
@@ -1944,6 +1946,9 @@ void muse_apps_start(muse_apps_result_fn send_result)
     cfg.stack_size = TASK_STACK_BYTES;
     cfg.prio = TASK_PRIORITY;
     cfg.thread_name = "muse_apps";
+#if CONFIG_MUSE_SPECTRUM
+    if (muse_spectrum_mode()) cfg.pin_to_core = MUSE_UI_CORE;   /* the other one listens */
+#endif
     cfg.stack_alloc_caps = MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT;
     esp_pthread_set_cfg(&cfg);
     pthread_t t;

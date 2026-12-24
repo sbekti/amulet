@@ -47,7 +47,7 @@ whose immediate-mode canvas and raw VM requests are gone.
 1.4 added `sys_ambient` and `EV_SCREEN` 2 (dim): the always-on dim look, on
 gadgets built with `CONFIG_MUSE_AMBIENT`.
 
-1.11 added `FONT_SMALL`, `cv_levels` and `cv_bars`, which draw heat maps and bars on a canvas in one call, and the `spectrum` device on gadgets built with `CONFIG_MUSE_SPECTRUM`.
+1.11 added `FONT_SMALL`, the `plot` widget, which draws bars or a heat map anew with each frame, and the `spectrum` device on gadgets built with `CONFIG_MUSE_SPECTRUM`.
 
 1.10 raised the largest app from 256 to 384 KB, and added `sound_play` and `sound_stop`: short .opus files from the app's memory, on gadgets built with `CONFIG_MUSE_CLIP`. `SCROLLBAR_ON` shows
 the charm's own scroll indicator on gadgets built with `CONFIG_MUSE_CHARM_UI`.

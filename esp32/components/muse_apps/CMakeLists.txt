@@ -26,7 +26,7 @@ if(CONFIG_MUSE_WASM_APPS)
         "muse_apps_tjpgd.c")   # LVGL's TJpgDec under private names, for ui.c's JPEG images
     # The installed apps (store, catalog), the gadget's own files (flash) and
     # the launcher (launcher, icons) beside the API's modules.
-    foreach(module ui text lvgl lvgl_cb lvgl_draw canvas chat files dev store catalog launcher icons flash capabilities charm_theme)
+    foreach(module ui text lvgl lvgl_cb lvgl_draw canvas plot chat files dev store catalog launcher icons flash capabilities charm_theme)
         if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/muse_apps_${module}.c")
             list(APPEND srcs "muse_apps_${module}.c")
         endif()
@@ -55,6 +55,7 @@ idf_component_register(
 )
 
 if(CONFIG_MUSE_WASM_APPS)
+    set_source_files_properties("muse_apps_plot.c" PROPERTIES COMPILE_OPTIONS "-O2")   # its loops over pixels
     # WAMR 2.4's ESP-IDF port on IDF v6, interpreter only. Its file layer is
     # for WASI (off) and wants newlib's *at() calls, which picolibc lacks; its
     # platform file wants <sys/stat.h>. Instruction metering gives each call

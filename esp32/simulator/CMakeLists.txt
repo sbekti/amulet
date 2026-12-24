@@ -547,7 +547,8 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_simulator.py
     # ui_* text (components/muse_apps/muse_apps_ui.c) against this LVGL: whole
     # UTF-8 characters, and what LVGL keeps charged to the app's budget.
     add_executable(muse_apps_ui_text_test tests/apps_ui_text_harness.c
-        "${MUSE_COMPONENT_DIR}/../muse_apps/muse_apps_text.c")
+        "${MUSE_COMPONENT_DIR}/../muse_apps/muse_apps_text.c"
+        "${MUSE_COMPONENT_DIR}/../muse_apps/muse_apps_plot.c")
     target_include_directories(muse_apps_ui_text_test BEFORE PRIVATE tests/apps_ui_fakes tests/apps_lvgl_fakes)
     target_include_directories(muse_apps_ui_text_test PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/compat"
@@ -657,6 +658,7 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_simulator.py
             "${MUSE_COMPONENT_DIR}/fonts/charm/muse_font_charm_face_time_480.c"
             "${MUSE_COMPONENT_DIR}/fonts/charm/muse_font_charm_face_date_480.c"
             "${MUSE_COMPONENT_DIR}/../muse_apps/muse_apps_text.c"
+            "${MUSE_COMPONENT_DIR}/../muse_apps/muse_apps_plot.c"
             "${MUSE_COMPONENT_DIR}/../muse_apps/muse_apps_charm_theme.c"
             "${MUSE_COMPONENT_DIR}/muse_charm_ui.c" "${MUSE_COMPONENT_DIR}/muse_type.c" ${MUSE_TYPE_FONTS}
             "${MUSE_COMPONENT_DIR}/muse_ui_query.c" ../tests/link_fakes/cJSON.c)

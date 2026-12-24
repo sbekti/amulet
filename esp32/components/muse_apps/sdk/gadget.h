@@ -485,6 +485,7 @@
 #define W_CHART 17  /* Line or bar series (ui_chart_series, ui_chart_set, ui_chart_push). */
 #define W_TABLE 18  /* Rows and columns of text (ui_table_cell). */
 #define W_CANVAS 19  /* Pixels to draw on with the cv_ calls. Its buffer is RGB565 and counts against the budget; P_WIDTH and P_HEIGHT size it, up to the screen. */
+#define W_PLOT 20  /* Bars or a grid of levels, fast enough to change with each frame: ui_plot_bars and ui_plot_levels. It keeps no pixels, so it has no pixel limit. API 1.11. */
 
 /* Properties, for ui_set, ui_get, ui_set_text, ui_style and ui_animate. */
 #define P_X 1  /* coord, any object. Left edge, from the parent's content area, or the offset from P_ALIGN. */
@@ -999,6 +1000,22 @@ GADGET_IMPORT(ui_chart_series) int32_t ui_chart_series(int32_t chart, int32_t co
 GADGET_IMPORT(ui_chart_set) int32_t ui_chart_set(int32_t chart, int32_t series, const void *values, int32_t values_len);
 
 /*
+ * Shows bars without gaps, from the plot's bottom, over all its width. The
+ * numbers are copied. API 1.11. plot: A W_PLOT. columns: In a layer. heights:
+ * uint16_t heights in pixels: up to 7 layers of columns, the lowest layer
+ * first. colors: int32_t 0xRRGGBB: the background's, then each layer's.
+ */
+GADGET_IMPORT(ui_plot_bars) int32_t ui_plot_bars(int32_t plot, int32_t columns, const void *heights, int32_t heights_len, const void *colors, int32_t colors_len);
+
+/*
+ * Shows a grid of levels stretched over the whole plot: a heat map or a
+ * waterfall. The numbers are copied. API 1.11. plot: A W_PLOT. columns: In a
+ * row of levels. levels: uint8_t levels, row by row, the top row first.
+ * colors: uint16_t RGB565 colors: 256, one for each level.
+ */
+GADGET_IMPORT(ui_plot_levels) int32_t ui_plot_levels(int32_t plot, int32_t columns, const void *levels, int32_t levels_len, const void *colors, int32_t colors_len);
+
+/*
  * Adds a point to a series, as P_UPDATE_MODE says.
  */
 GADGET_IMPORT(ui_chart_push) int32_t ui_chart_push(int32_t chart, int32_t series, int32_t value);
@@ -1136,21 +1153,6 @@ GADGET_IMPORT(cv_text) int32_t cv_text(int32_t canvas, int32_t x, int32_t y, int
  * row, little-endian.
  */
 GADGET_IMPORT(cv_pixels) int32_t cv_pixels(int32_t canvas, int32_t x, int32_t y, int32_t w, int32_t h, const void *data, int32_t data_len);
-
-/*
- * Stretches a grid of levels over an area, which must be inside the canvas: a
- * heat map or a waterfall. API 1.11. columns: In a row of levels. levels: A
- * byte each, row by row, the top row first. colors: RGB565, little-endian: 256
- * of them, one for each level.
- */
-GADGET_IMPORT(cv_levels) int32_t cv_levels(int32_t canvas, int32_t x, int32_t y, int32_t w, int32_t h, int32_t columns, const void *levels, int32_t levels_len, const void *colors, int32_t colors_len);
-
-/*
- * Fills bars without gaps from the bottom of an area, which must be inside the
- * canvas, and leaves what is above them. API 1.11. heights: 16 bits each,
- * little-endian: a bar's height in pixels, up to h.
- */
-GADGET_IMPORT(cv_bars) int32_t cv_bars(int32_t canvas, int32_t x, int32_t y, int32_t w, int32_t h, const void *heights, int32_t heights_len, int32_t color);
 
 /* == Muse == */
 /*

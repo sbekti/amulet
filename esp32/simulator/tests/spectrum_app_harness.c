@@ -107,14 +107,13 @@ int32_t state_local_load(void *buf, int32_t size)
 }
 int32_t sys_frame_rate(int32_t fps) { s_fps = fps; return 0; }
 void sys_keep_awake(int32_t on) { s_kept_awake = on; }
-int32_t cv_levels(int32_t c, int32_t x, int32_t y, int32_t w, int32_t h, int32_t columns, const void *levels, int32_t levels_len,
-                  const void *colors, int32_t colors_len)
+int32_t ui_plot_bars(int32_t o, int32_t columns, const void *heights, int32_t len, const void *colors, int32_t colors_len)
 {
-    return gadget_cv_levels(NULL, c, x, y, w, h, columns, levels, (uint32_t)levels_len, colors, (uint32_t)colors_len);
+    return gadget_ui_plot_bars(NULL, o, columns, heights, (uint32_t)len, colors, (uint32_t)colors_len);
 }
-int32_t cv_bars(int32_t c, int32_t x, int32_t y, int32_t w, int32_t h, const void *heights, int32_t heights_len, int32_t color)
+int32_t ui_plot_levels(int32_t o, int32_t columns, const void *levels, int32_t len, const void *colors, int32_t colors_len)
 {
-    return gadget_cv_bars(NULL, c, x, y, w, h, heights, (uint32_t)heights_len, color);
+    return gadget_ui_plot_levels(NULL, o, columns, levels, (uint32_t)len, colors, (uint32_t)colors_len);
 }
 int32_t cv_fill(int32_t c, int32_t color) { return gadget_cv_fill(NULL, c, color); }
 int32_t cv_opa(int32_t c, int32_t opa) { return gadget_cv_opa(NULL, c, opa); }
@@ -402,42 +401,46 @@ static void scene(const char *name)
     run(1100);
 }
 
-/* ---- The canvas calls it draws with, a pixel at a time ---- */
+/* ---- The plots it draws with, a pixel at a time ---- */
 
-static void canvas_calls(void)
+static void plots(void)
 {
-    enum { W = 61, H = 47 };
-    static uint8_t levels[W * H];
-    static uint16_t colors[256], heights[W], want[H][W];
-    int canvas = ui_create(GADGET_W_CANVAS, GADGET_UI_ROOT);
-    ui_set(canvas, GADGET_P_WIDTH, W);
-    ui_set(canvas, GADGET_P_HEIGHT, H);
-    void *ext;
-    const lv_draw_buf_t *buf = lv_canvas_get_draw_buf(muse_apps_ui_canvas(canvas, &ext));
+    enum { W = 61, H = 47, X = 33, Y = 21 };
+    static uint8_t levels[W * 60];
+    static uint16_t colors[256], heights[7 * W];
+    static const uint32_t LAYERS[8] = { 0x000000, 0xff0000, 0x00ff00, 0x0000ff, 0xffffff, 0xff0000, 0x00ff00, 0x0000ff };
+    static const uint16_t FILLS[8] = { 0, 0xf800, 0x07e0, 0x001f, 0xffff, 0xf800, 0x07e0, 0x001f };
+    ui_clean(GADGET_UI_ROOT);
+    int plot = ui_create(GADGET_W_PLOT, GADGET_UI_ROOT), over = ui_create(GADGET_W_OBJ, GADGET_UI_ROOT);
+    ui_align(plot, GADGET_ALIGN_TOP_LEFT, X, Y);
+    ui_align(over, GADGET_ALIGN_TOP_LEFT, X + 10, Y + 10);   /* what is over it, and drawn alone at times */
+    ui_set(over, GADGET_P_WIDTH, 7), ui_set(over, GADGET_P_HEIGHT, 5), ui_set(over, GADGET_P_RADIUS, 0), ui_set(over, GADGET_P_BORDER_WIDTH, 0);
     srand(3);
     for (int i = 0; i < 256; i++) colors[i] = (uint16_t)rand();
-    for (int n = 0; n < 2000; n++) {
-        int x = rand() % W, y = rand() % H, w = 1 + rand() % (W - x), h = 1 + rand() % (H - y), columns = 1 + rand() % w, rows = 1 + rand() % H;
+    for (int n = 0; n < 300; n++) {
+        int w = 20 + rand() % (W - 19), h = 20 + rand() % (H - 19), columns = 1 + rand() % w, rows = 1 + rand() % 60, count = 1 + rand() % 7;
+        bool bars = n % 2;
+        ui_set(plot, GADGET_P_WIDTH, w), ui_set(plot, GADGET_P_HEIGHT, h);
         for (int i = 0; i < columns * rows; i++) levels[i] = (uint8_t)rand();
-        assert(!cv_levels(canvas, x, y, w, h, columns, levels, columns * rows, colors, sizeof colors));
-        for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) want[y + j][x + i] = colors[levels[j * rows / h * columns + i * columns / w]];
-        for (int i = 0; i < columns; i++) heights[i] = (uint16_t)(rand() % (h + 3));   /* a little too high, too */
-        assert(!cv_bars(canvas, x, y, w, h, heights, columns * 2, 0xff0000));
-        for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) if (heights[i * columns / w] >= h - j) want[y + j][x + i] = 0xf800;
-        for (int j = 0; j < H; j++) assert(!memcmp(want[j], buf->data + j * buf->header.stride, W * 2));
+        for (int i = 0; i < columns * count; i++) heights[i] = (uint16_t)(rand() % (h + 3));   /* a little too high, too */
+        assert(!(bars ? ui_plot_bars(plot, columns, heights, columns * count * 2, LAYERS, (count + 1) * 4) :
+                        ui_plot_levels(plot, columns, levels, columns * rows, colors, sizeof colors)));
+        run(40);
+        ui_set(over, GADGET_P_BG_COLOR, n % 3 ? 0xffffff : 0xff0000);
+        run(40);
+        uint16_t top = n % 3 ? 0xffff : 0xf800;
+        for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) {
+            uint16_t want = colors[levels[j * rows / h * columns + i * columns / w]];
+            if (bars) want = 0;
+            for (int k = 0; bars && k < count; k++) if (heights[k * columns + i * columns / w] >= h - j) want = FILLS[k + 1];
+            if (i >= 10 && i < 17 && j >= 10 && j < 15) want = top;
+            assert(s_frame[(Y + j) * SIZE + X + i] == want);
+        }
     }
-    const int bad[][4] = { { -1, 0, 5, 5 }, { 0, -1, 5, 5 }, { 0, 0, W + 1, 5 }, { 0, 0, 5, H + 1 }, { W - 2, 0, 5, 5 }, { 0, 0, 0, 5 }, { INT32_MAX, 0, 5, 5 } };
-    for (int i = 0; i < 7; i++) {
-        const int *b = bad[i];
-        assert(cv_levels(canvas, b[0], b[1], b[2], b[3], 1, levels, 1, colors, sizeof colors) == GADGET_ERR_ARG);
-        assert(cv_bars(canvas, b[0], b[1], b[2], b[3], heights, 2, 0) == GADGET_ERR_ARG);
-    }
-    assert(cv_levels(canvas, 0, 0, 5, 5, 6, levels, 6, colors, sizeof colors) == GADGET_ERR_ARG);
-    assert(cv_levels(canvas, 0, 0, 5, 5, 2, levels, 3, colors, sizeof colors) == GADGET_ERR_ARG);
-    assert(cv_levels(canvas, 0, 0, 5, 5, 2, levels, 4, colors, 510) == GADGET_ERR_ARG);
-    assert(cv_bars(canvas, 0, 0, 5, 5, heights, 3, 0) == GADGET_ERR_ARG);
-    assert(cv_levels(999, 0, 0, 5, 5, 1, levels, 1, colors, sizeof colors) == GADGET_ERR_HANDLE);
-    ui_clean(GADGET_UI_ROOT);
+    assert(ui_plot_levels(plot, 0, levels, 4, colors, 512) == GADGET_ERR_ARG && ui_plot_levels(plot, 3, levels, 4, colors, 512) == GADGET_ERR_ARG);
+    assert(ui_plot_levels(plot, 2, levels, 0, colors, 512) == GADGET_ERR_ARG && ui_plot_levels(plot, 2, levels, 4, colors, 510) == GADGET_ERR_ARG);
+    assert(ui_plot_bars(plot, 2, heights, 4, LAYERS, 4) == GADGET_ERR_ARG && ui_plot_bars(plot, 2, heights, 4, LAYERS, 12) == GADGET_ERR_ARG);
+    assert(ui_plot_bars(plot, 1, heights, 16, LAYERS, 36) == GADGET_ERR_ARG && ui_plot_bars(over, 2, heights, 4, LAYERS, 8) == GADGET_ERR_HANDLE);
 }
 
 int main(int argc, char **argv)
@@ -454,8 +457,7 @@ int main(int argc, char **argv)
         view_answer(argv[2]);
         return 0;
     }
-    reopen(RUNNING);
-    canvas_calls();
+    plots();
     reopen(RUNNING);
     live();
     pages();

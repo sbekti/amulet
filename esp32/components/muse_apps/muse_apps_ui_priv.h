@@ -224,6 +224,13 @@ int32_t muse_apps_canvas_get_size(void *ext, bool width);
 /* The canvas object is being deleted: frees its buffer. */
 void muse_apps_canvas_free(void *ext);
 
+/* ---- muse_apps_plot.c gives the object table ---- */
+
+/* A new plain object becomes a plot: ext holds what the plot shows, one block of the app's memory, and must stay where it is. */
+void muse_apps_plot_init(lv_obj_t *obj, void **ext);
+int32_t muse_apps_plot_bars(lv_obj_t *obj, void **ext, int32_t columns, const void *heights, uint32_t len, const void *colors, uint32_t colors_len);
+int32_t muse_apps_plot_levels(lv_obj_t *obj, void **ext, int32_t columns, const void *levels, uint32_t len, const void *colors, uint32_t colors_len);
+
 #if CONFIG_MUSE_CHARM_UI
 /* Makes the display's theme give the widgets apps make Wear's styles (muse_apps_charm_theme.c). Once; under
  * the app view's lock. */

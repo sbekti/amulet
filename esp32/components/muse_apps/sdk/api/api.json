@@ -692,6 +692,36 @@
       "doc": "Sets a series' points."
     },
     {
+      "name": "ui_plot_bars",
+      "group": "ui",
+      "args": [
+        ["plot", "handle", "A W_PLOT."],
+        ["columns", "int", "In a layer."],
+        [
+          "heights",
+          "bytes",
+          "uint16_t heights in pixels: up to 7 layers of columns, the lowest layer first."
+        ],
+        ["colors", "bytes", "int32_t 0xRRGGBB: the background's, then each layer's."]
+      ],
+      "ret": ["result", ""],
+      "errors": ["HANDLE", "ARG", "NO_MEMORY"],
+      "doc": "Shows bars without gaps, from the plot's bottom, over all its width. The numbers are copied. API 1.11."
+    },
+    {
+      "name": "ui_plot_levels",
+      "group": "ui",
+      "args": [
+        ["plot", "handle", "A W_PLOT."],
+        ["columns", "int", "In a row of levels."],
+        ["levels", "bytes", "uint8_t levels, row by row, the top row first."],
+        ["colors", "bytes", "uint16_t RGB565 colors: 256, one for each level."]
+      ],
+      "ret": ["result", ""],
+      "errors": ["HANDLE", "ARG", "NO_MEMORY"],
+      "doc": "Shows a grid of levels stretched over the whole plot: a heat map or a waterfall. The numbers are copied. API 1.11."
+    },
+    {
       "name": "ui_chart_push",
       "group": "ui",
       "args": [["chart", "handle", ""], ["series", "int", ""], ["value", "int", ""]],
@@ -936,39 +966,6 @@
       "ret": ["result", ""],
       "errors": ["HANDLE", "ARG"],
       "doc": "Copies pixels in, clipped to the canvas."
-    },
-    {
-      "name": "cv_levels",
-      "group": "canvas",
-      "args": [
-        ["canvas", "handle", ""],
-        ["x", "int", ""],
-        ["y", "int", ""],
-        ["w", "int", ""],
-        ["h", "int", ""],
-        ["columns", "int", "In a row of levels."],
-        ["levels", "bytes", "A byte each, row by row, the top row first."],
-        ["colors", "bytes", "RGB565, little-endian: 256 of them, one for each level."]
-      ],
-      "ret": ["result", ""],
-      "errors": ["HANDLE", "ARG"],
-      "doc": "Stretches a grid of levels over an area, which must be inside the canvas: a heat map or a waterfall. API 1.11."
-    },
-    {
-      "name": "cv_bars",
-      "group": "canvas",
-      "args": [
-        ["canvas", "handle", ""],
-        ["x", "int", ""],
-        ["y", "int", ""],
-        ["w", "int", ""],
-        ["h", "int", ""],
-        ["heights", "bytes", "16 bits each, little-endian: a bar's height in pixels, up to h."],
-        ["color", "rgb", ""]
-      ],
-      "ret": ["result", ""],
-      "errors": ["HANDLE", "ARG"],
-      "doc": "Fills bars without gaps from the bottom of an area, which must be inside the canvas, and leaves what is above them. API 1.11."
     },
     {
       "name": "muse_mode",
@@ -1612,6 +1609,13 @@
       "canvas",
       "lv_canvas",
       "Pixels to draw on with the cv_ calls. Its buffer is RGB565 and counts against the budget; P_WIDTH and P_HEIGHT size it, up to the screen.",
+      ["MAIN"]
+    ],
+    [
+      20,
+      "plot",
+      "lv_obj",
+      "Bars or a grid of levels, fast enough to change with each frame: ui_plot_bars and ui_plot_levels. It keeps no pixels, so it has no pixel limit. API 1.11.",
       ["MAIN"]
     ]
   ],

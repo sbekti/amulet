@@ -182,6 +182,7 @@ static const uint16_t s_cost[] = {
     [GADGET_W_SWITCH] = 224,   [GADGET_W_CHECKBOX] = 224, [GADGET_W_ROLLER] = 512,  [GADGET_W_DROPDOWN] = 384,
     [GADGET_W_TEXTAREA] = 640, [GADGET_W_KEYBOARD] = 2048, [GADGET_W_SCALE] = 384,  [GADGET_W_SPINNER] = 288,
     [GADGET_W_CHART] = 384,    [GADGET_W_TABLE] = 384,    [GADGET_W_CANVAS] = 224,
+    [GADGET_W_PLOT] = 224,
 };
 
 static int32_t handle_of(int idx)
@@ -2117,6 +2118,7 @@ static lv_obj_t *create(int type, lv_obj_t *parent)
     case GADGET_W_CHART: return lv_chart_create(parent);
     case GADGET_W_TABLE: return lv_table_create(parent);
     case GADGET_W_CANVAS: return lv_canvas_create(parent);
+    case GADGET_W_PLOT: return lv_obj_create(parent);
     default: return NULL;
     }
 }
@@ -2150,7 +2152,7 @@ int32_t gadget_ui_create(wasm_exec_env_t env, int32_t type, int32_t parent)
 {
     (void)env;
     slot_t *p = obj_arg(parent);
-    if (type < GADGET_W_OBJ || type > GADGET_W_CANVAS) {
+    if (type < GADGET_W_OBJ || type > GADGET_W_PLOT) {
         return GADGET_ERR_ARG;
     }
     if (!p) {
@@ -2187,6 +2189,9 @@ int32_t gadget_ui_create(wasm_exec_env_t env, int32_t type, int32_t parent)
     slot_t *s = &s_ui->slots[idx];
     uint32_t gen = s->gen ? s->gen : 1;
     *s = (slot_t){.obj = o, .gen = gen, .charged = s_cost[type], .type = (uint8_t)type};
+    if (type == GADGET_W_PLOT) {
+        muse_apps_plot_init(o, &s->ext);
+    }
     s_ui->next = idx;
     s_ui->n_objects++;
     lv_obj_set_user_data(o, (void *)(uintptr_t)idx);
@@ -2769,6 +2774,28 @@ int32_t gadget_ui_chart_set(wasm_exec_env_t env, int32_t chart, int32_t series, 
     lv_chart_set_x_start_point(s->obj, ser, 0);
     lv_chart_refresh(s->obj);
     return 0;
+}
+
+int32_t gadget_ui_plot_bars(wasm_exec_env_t env, int32_t plot, int32_t columns, const void *heights, uint32_t heights_len,
+                            const void *colors, uint32_t colors_len)
+{
+    (void)env;
+    slot_t *s = obj_arg(plot);
+    if (!s || s->type != GADGET_W_PLOT) {
+        return GADGET_ERR_HANDLE;
+    }
+    return muse_apps_plot_bars(s->obj, &s->ext, columns, heights, heights_len, colors, colors_len);
+}
+
+int32_t gadget_ui_plot_levels(wasm_exec_env_t env, int32_t plot, int32_t columns, const void *levels, uint32_t levels_len,
+                              const void *colors, uint32_t colors_len)
+{
+    (void)env;
+    slot_t *s = obj_arg(plot);
+    if (!s || s->type != GADGET_W_PLOT) {
+        return GADGET_ERR_HANDLE;
+    }
+    return muse_apps_plot_levels(s->obj, &s->ext, columns, levels, levels_len, colors, colors_len);
 }
 
 int32_t gadget_ui_chart_push(wasm_exec_env_t env, int32_t chart, int32_t series, int32_t value)
