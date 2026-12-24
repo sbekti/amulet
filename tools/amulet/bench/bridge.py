@@ -58,7 +58,7 @@ def usb(host):
     """The board on HOST's USB, unless a flash or backup has it. The last pipe can outlive a lost connection, so it is
     stopped first. A computer that stops answering ends the connection after 15 s."""
     pipe = ["systemd-run", "--user", "--quiet", "--collect", "--wait", "--pipe", "--expand-environment=no",
-            f"--unit={UNIT}", "/usr/bin/python3", "-c", PIPE.read_text()]
+            f"--unit={UNIT}", "--description=The charm's USB link", "/usr/bin/python3", "-c", PIPE.read_text()]
     return through("ssh", "-o", "BatchMode=yes", "-o", "ControlPath=none", "-o", "ConnectTimeout=10",
                    "-o", "ServerAliveInterval=5", host,
                    f"systemctl --user is-active --quiet {FLASH_UNIT} && exit 1; "
