@@ -101,11 +101,6 @@ void app_auth_release(void);
 bool app_discover_claim(void);
 void app_discover_release(void);
 
-// From app.c: whether the bootloader could still roll the running image
-// back (a Wi-Fi or Bluetooth update awaiting its health check). An error
-// means it can't be told, which the daily wake treats as "yes".
-esp_err_t app_image_rollback_pending(bool *pending);
-
 // From app.c: whether an unpair, a setup reset or a revoked token's reset is
 // queued for the app loop (run_deferred_resets()) and hasn't run yet.
 bool app_reset_pending(void);

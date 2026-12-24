@@ -191,10 +191,10 @@ const uint32_t *muse_spectrum_radio_capture(void)
     REG_SET_FIELD(SENSITIVE_INTERNAL_SRAM_USAGE_3_REG, SENSITIVE_INTERNAL_SRAM_MAC_DUMP_USAGE, 1 << BANK);
     REG_WRITE(DUMP_CTRL_REG, DUMP_RING | DUMP_RUN);
     esp_rom_delay_us((MUSE_SPECTRUM_SAMPLES + MARGIN) / (MUSE_SPECTRUM_RATE_KHZ / 1000));
+    int taken = REG_READ(DUMP_INDEX_REG) & (RING - 1);   /* stopping clears it */
     REG_WRITE(DUMP_CTRL_REG, DUMP_RING);
     esp_rom_delay_us(1);
     REG_SET_FIELD(SENSITIVE_INTERNAL_SRAM_USAGE_3_REG, SENSITIVE_INTERNAL_SRAM_MAC_DUMP_USAGE, 0);
     portEXIT_CRITICAL(&s_lock);
-    int taken = REG_READ(DUMP_INDEX_REG) & (RING - 1);
     return taken >= MUSE_SPECTRUM_SAMPLES ? (const uint32_t *)MUSE_SPECTRUM_RAM : NULL;
 }

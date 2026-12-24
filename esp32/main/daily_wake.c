@@ -15,6 +15,7 @@
  */
 
 #include "daily_wake.h"
+#include "app.h"
 
 #if CONFIG_HOMEHUB_DAILY_WAKE
 

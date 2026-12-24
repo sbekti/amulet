@@ -1324,7 +1324,8 @@ const char *muse_chat_node_id(void) {
 #if CONFIG_MUSE_SPECTRUM
 bool muse_spectrum_updating(void)
 {
-    return charm_busy() || ota_owner() != OTA_OWNER_NONE || charm_trial();
+    bool trial;   // charm_trial() maps flash, which an app's task mustn't
+    return charm_busy() || ota_owner() != OTA_OWNER_NONE || app_image_rollback_pending(&trial) != ESP_OK || trial;
 }
 
 void muse_glue_run_spectrum(void)

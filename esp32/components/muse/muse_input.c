@@ -1090,6 +1090,7 @@ static int check_sleep(void)
         set_asleep(false, "pairing");
         return 0;
     }
+    if (muse_spectrum_mode() && muse_app_view_app_running()) return 0;   /* watched without touching; it closes itself */
     if (muse_voice_in_call()) return 0;
 #if CONFIG_MUSE_GADGET_BLE_LIVE_CALL
     /* The owner's Live call holds the screen until the hang-up; on battery it dims at the timeout. */

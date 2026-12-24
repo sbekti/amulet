@@ -3068,9 +3068,9 @@ static esp_err_t running_image_rollback_pending(bool *pending) {
     return ESP_OK;
 }
 
-#if CONFIG_HOMEHUB_DAILY_WAKE
-// daily_wake.h: the daily wake never deep-sleeps while the bootloader could
-// still roll the running image back, nor when that can't be told.
+#if CONFIG_HOMEHUB_DAILY_WAKE || CONFIG_MUSE_SPECTRUM
+// The daily wake's deep sleep and Spectrum's restart wait while the bootloader could still roll the running image back,
+// and while that can't be told.
 esp_err_t app_image_rollback_pending(bool *pending) {
     return running_image_rollback_pending(pending);
 }

@@ -20,6 +20,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "esp_err.h"
 #include "sdkconfig.h"
 #include "ota.h"
 
@@ -163,6 +164,11 @@ bool app_vm_credentials(const char *want_vm, char *vm_id, size_t id_cap,
 // why nothing was.
 const char *app_console_pair_confirm(void);
 #endif
+
+// Whether the bootloader could still roll the running image back (a Wi-Fi or
+// Bluetooth update awaiting its health check). An error means it can't be
+// told: take it as "yes". Any task, also with its stack in PSRAM.
+esp_err_t app_image_rollback_pending(bool *pending);
 
 #ifdef __cplusplus
 }

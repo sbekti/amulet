@@ -541,6 +541,7 @@ elseif(CONFIG_MUSE_ENABLED)
 endif()
 
 if(CONFIG_MUSE_SPECTRUM)
+    set_source_files_properties("muse_fft.c" "muse_spectrum_dsp.c" PROPERTIES COMPILE_OPTIONS "-O2")   # the more it hears
     target_linker_script(${COMPONENT_LIB} INTERFACE "muse_spectrum.ld")
 endif()
 
