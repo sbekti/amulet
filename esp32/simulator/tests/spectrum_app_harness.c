@@ -12,7 +12,7 @@ void on_frame(int32_t now_ms);
 enum { OFF, RUNNING, FAILED, IN_CALL, TIMER_RUNS, MUSIC_PLAYS, NOTE_WAITS, UPDATING };
 static int s_state = RUNNING, s_seen, s_fps, s_starts, s_sweeps;
 static bool s_kept_awake, s_saving, s_refuse, s_deaf;
-static void *s_seen_into, *s_sweep_into;
+static void *s_seen_into, *s_sweep_into, *s_density_into, *s_ssids_into;
 
 /* ---- The band, through the firmware's signal maths ---- */
 
@@ -73,9 +73,26 @@ int32_t dev_call(int32_t dev, int32_t action, const void *params, int32_t len, c
     s_starts++;
     return 0;
 }
+typedef struct { signed char rssi; unsigned char channel; char name[33]; } ssid_t;
+static const ssid_t SSIDS[] = {
+    { -47, 6, "Maple" }, { -58, 1, "Home" }, { -63, 6, "Studio" }, { -66, 4, "Printer" }, { -70, 1, "Cedar" }, { -74, 11, "Lakeview" }, { -80, 6, "" }, { -84, 9, "Attic" },
+};
 int32_t file_read(const char *path, int32_t offset, void *buf, int32_t size)
 {
-    assert(!strcmp(path, "/spectrum/sweep") && !offset && size == sizeof(muse_spectrum_sweep_t) && size == 253);
+    assert(!offset);
+    if (!strcmp(path, "/spectrum/density")) {
+        assert(size == sizeof(muse_spectrum_density_t));
+        s_density_into = buf;
+        muse_apps_post(GADGET_EV_DONE, 10, size);
+        return 10;
+    }
+    if (!strcmp(path, "/spectrum/ssids")) {
+        assert(size == 24 * sizeof(ssid_t));
+        s_ssids_into = buf;
+        muse_apps_post(GADGET_EV_DONE, 11, sizeof SSIDS);
+        return 11;
+    }
+    assert(!strcmp(path, "/spectrum/sweep") && size == sizeof(muse_spectrum_sweep_t) && size == 509);
     s_sweep_into = buf;
     muse_apps_post(GADGET_EV_DONE, 9, s_state == FAILED ? GADGET_ERR_ARG : s_deaf ? 0 : size);
     return 9;
@@ -90,11 +107,22 @@ int32_t state_local_load(void *buf, int32_t size)
 }
 int32_t sys_frame_rate(int32_t fps) { s_fps = fps; return 0; }
 void sys_keep_awake(int32_t on) { s_kept_awake = on; }
-int32_t cv_pixels(int32_t c, int32_t x, int32_t y, int32_t w, int32_t h, const void *data, int32_t len)
+int32_t cv_levels(int32_t c, int32_t x, int32_t y, int32_t w, int32_t h, int32_t columns, const void *levels, int32_t levels_len,
+                  const void *colors, int32_t colors_len)
 {
-    int32_t e = gadget_cv_pixels(NULL, c, x, y, w, h, data, (uint32_t)len);
-    assert(!e);
-    return e;
+    return gadget_cv_levels(NULL, c, x, y, w, h, columns, levels, (uint32_t)levels_len, colors, (uint32_t)colors_len);
+}
+int32_t cv_bars(int32_t c, int32_t x, int32_t y, int32_t w, int32_t h, const void *heights, int32_t heights_len, int32_t color)
+{
+    return gadget_cv_bars(NULL, c, x, y, w, h, heights, (uint32_t)heights_len, color);
+}
+int32_t cv_fill(int32_t c, int32_t color) { return gadget_cv_fill(NULL, c, color); }
+int32_t cv_opa(int32_t c, int32_t opa) { return gadget_cv_opa(NULL, c, opa); }
+int32_t cv_rect(int32_t c, int32_t x, int32_t y, int32_t w, int32_t h, int32_t r, int32_t color) { return gadget_cv_rect(NULL, c, x, y, w, h, r, color); }
+int32_t cv_line(int32_t c, int32_t x1, int32_t y1, int32_t x2, int32_t y2, int32_t w, int32_t color) { return gadget_cv_line(NULL, c, x1, y1, x2, y2, w, color); }
+int32_t cv_triangle(int32_t c, int32_t x1, int32_t y1, int32_t x2, int32_t y2, int32_t x3, int32_t y3, int32_t color)
+{
+    return gadget_cv_triangle(NULL, c, x1, y1, x2, y2, x3, y3, color);
 }
 
 static void app_event(int type, int a, int b)
@@ -105,6 +133,8 @@ static void app_event(int type, int a, int b)
         memcpy(s_sweep_into, next_sweep(), sizeof(muse_spectrum_sweep_t));
         s_sweeps++;
     }
+    if (type == GADGET_EV_DONE && a == 10) muse_spectrum_take_density(&s_spectrum, s_density_into);
+    if (type == GADGET_EV_DONE && a == 11) memcpy(s_ssids_into, SSIDS, sizeof SSIDS);
     on_event(type, a, b);
 }
 static void app_passes(int ms)
@@ -138,9 +168,19 @@ static int number_before(const char *ending)
     char text[32];
     for (int n = 0; n < 3000; n++) {
         snprintf(text, sizeof(text), "%d%s", n, ending);
-        if (shows(text)) return n;
+        if (shows(text) && !(!strcmp(ending, " dB") && (n == 20 || n == 40))) return n;   /* not the scale's */
     }
     fprintf(stderr, "no number before %s\n", ending);
+    abort();
+}
+static int number_after(const char *before, const char *ending)
+{
+    char text[48];
+    for (int n = 0; n <= 100; n++) {
+        snprintf(text, sizeof(text), "%s%d%s", before, n, ending);
+        if (shows(text)) return n;
+    }
+    fprintf(stderr, "no number after %s\n", before);
     abort();
 }
 static void near_to(int value, int expected, int most)
@@ -152,11 +192,11 @@ static void near_to(int value, int expected, int most)
 static void live(void)
 {
     run(3000);
-    assert(s_kept_awake && s_fps == 20);
-    see("Strongest, Wi-Fi 6");
+    assert(s_kept_awake && s_fps == 30);
+    see("Wi-Fi channel 6");
     near_to(number_before(" MHz"), 2437, 1);
     near_to(number_before(" dB"), 36, 2);   /* 35 to 38 on the air */
-    press(368, 300, 368, 300);   /* on channel 11, in the waterfall */
+    press(368, 340, 368, 340);   /* on channel 11, in the waterfall */
     see("2462 MHz");
     see("Wi-Fi channel 11");
     press(48, 200, 48, 200);     /* and on channel 1, in the trace */
@@ -172,73 +212,83 @@ static void live(void)
     see("2479 MHz");
     see("Wi-Fi channel 13");
     press(100, 40, 100, 40);     /* on the frequency */
-    see("Strongest, Wi-Fi 6");
+    see("Wi-Fi channel 6");
 
     key(GADGET_BUTTON_PRIMARY);
     see("Paused");
     int sweeps = s_sweeps;
     run(2000);
     assert(!s_fps && s_sweeps == sweeps);
-    press(368, 300, 368, 300);   /* the marker still reads the held picture */
+    press(368, 340, 368, 340);   /* the marker still reads the held picture */
     see("2462 MHz");
     see("Paused");
     screen(0), screen(1);        /* sleep doesn't end a pause */
     assert(!s_fps);
     key(GADGET_BUTTON_PRIMARY);
-    assert(!shows("Paused") && s_fps == 20);
+    assert(!shows("Paused") && s_fps == 30);
     screen(0);
     sweeps = s_sweeps;
     run(1000);
     assert(!s_fps && s_sweeps == sweeps);
     screen(1);
     run(200);
-    assert(s_fps == 20 && s_sweeps > sweeps);
+    assert(s_fps == 30 && s_sweeps > sweeps);
+}
+
+/* The canvas has this color in this area of the screen. */
+static bool drawn(uint32_t color, int x1, int y1, int x2, int y2)
+{
+    uint16_t want = lv_color_to_u16(lv_color_hex(color));
+    for (int y = y1; y <= y2; y++) for (int x = x1; x <= x2; x++) if (s_frame[y * SIZE + x] == want) return true;
+    return false;
 }
 
 static void pages(void)
 {
-    press(368, 300, 368, 300);
+    enum { PRIMARY = 0xe9ddff, OVERLAP = 0xf2b8b5 };
+    press(368, 340, 368, 340);
     press(376, 420, 76, 420);    /* a swipe that starts beside the marker */
-    see("Share of time in use");
-    run(8000);
-    see("Channel 11\nis the clearest");
-    see("6");
-    near_to(number_before("%"), 10, 5);   /* the least comes first */
+    see("Often");
+    run(500);
+    assert(s_frame[SIZE * 383 + 230]);      /* the noise is there most of the time */
+    assert(!s_frame[SIZE * 130 + 230]);     /* and nothing is 57 dB strong */
+    swipe_next();
+    run(9000);
+    see("Use channel 11");
+    see("Lakeview");
+    assert(drawn(PRIMARY, 290, 200, 404, 320) && drawn(OVERLAP, 230, 270, 300, 328));   /* its shape, and channel 9's over it */
+    press(213, 250, 213, 250);   /* channel 6 */
+    see("Channel 6");
+    see("Maple, Studio, Hidden");
+    press(213, 250, 213, 250);   /* again: back to the best */
+    see("Use channel 11");
+    press(388, 44, 388, 44);     /* the switch: bars */
+    run(600);
+    near_to(number_after("Busy ", "% of the time"), 10, 5);
+    assert(drawn(PRIMARY, 338, 300, 356, 328) && !drawn(OVERLAP, 0, 110, 479, 328));
     s_air = TIED;
     run(60000);
-    see("Channels 1 and 11\nare the clearest");
-    s_air = NOTHING;
-    run(80000);
-    see("Channels 1, 6 and 11\nare equally clear");
+    see("Use channel 11");       /* channel 1 is as clear: the first stays */
+    tap("Zigbee");
+    see("Use channel 25");
+    press(150, 250, 150, 250);
+    see("Channel 15");
+    press(388, 44, 388, 44);     /* there is no switch here */
+    tap("Wi-Fi");
+    see("Use channel 11");
+    near_to(number_after("Busy ", "% of the time"), 30, 5);   /* still the bars */
+    press(388, 44, 388, 44);
+    see("Lakeview");
     s_air = HOME;
     key(GADGET_BUTTON_PRIMARY);
     see("Paused");
     assert(!s_fps);
-    swipe_back();                /* Live has the picture of the pause, not of when it was left */
-    see("Paused");
-    assert(!s_frame[SIZE * 200 + 230]);   /* channel 6 is off the air now */
-    swipe_next();
-    swipe_next();                /* Find is always live */
-    see("dB above noise");
-    assert(s_fps == 20);
-    see("2462 MHz");
-    run(1000);
-    near_to(number_before(""), 17, 3);
-    s_air = NOTHING;
-    run(3000);
-    assert(number_before("") <= 3);
-    char strongest[32];
-    bool kept = false;
-    for (int db = 14; db <= 20; db++) snprintf(strongest, sizeof(strongest), "Strongest %d dB", db), kept |= shows(strongest);
-    assert(kept);
-    key(GADGET_BUTTON_PRIMARY);  /* starts the strongest over */
-    kept = false;
-    for (int db = 0; db <= 3; db++) snprintf(strongest, sizeof(strongest), "Strongest %d dB", db), kept |= shows(strongest);
-    assert(kept);
     swipe_next();                /* there is no page after it */
-    see("dB above noise");
+    see("Use channel 11");
     swipe_back();
-    see("Share of time in use");
+    see("Often");
+    see("Paused");
+    key(GADGET_BUTTON_PRIMARY);
     key(GADGET_BUTTON_SECONDARY);
     see("2462 MHz");
     assert(!s_exited);
@@ -272,9 +322,9 @@ static void messages(void)
     }
     s_state = OFF;
     tap("Try Again");            /* no longer, and the note hasn't been read yet */
-    see("Spectrum takes your charm offline. Muse, Bluetooth and Wi-Fi come back when you close it.");
+    see("Go offline\nto listen?");
     assert(!s_starts);
-    tap("Open");
+    tap("Start");
     see("Opening Spectrum...");
     assert(s_starts == 1 && s_seen);
     reopen(OFF);                 /* only once */
@@ -294,7 +344,7 @@ static void messages(void)
     s_deaf = true;               /* nothing yet from the radio, then it stops for good */
     reopen(RUNNING);
     run(1000);
-    see("5 s");
+    see("10 s ago");
     s_deaf = false;
     run(1000);
     s_state = FAILED;
@@ -332,33 +382,27 @@ static void scene(const char *name)
 {
     static const struct { const char *name; int state, air; } STARTS[] = {
         { "spectrum-first", OFF, HOME }, { "spectrum-failed", FAILED, HOME }, { "spectrum-note", NOTE_WAITS, HOME },
-        { "spectrum-oven", RUNNING, OVEN }, { "spectrum-tied", RUNNING, TIED },
+        { "spectrum-oven", RUNNING, OVEN },
     };
     s_state = RUNNING;
     for (size_t i = 0; i < sizeof(STARTS) / sizeof(STARTS[0]); i++) {
         if (!strcmp(name, STARTS[i].name)) s_state = STARTS[i].state, s_air = STARTS[i].air;
     }
     on_start();
-    if (!strcmp(name, "spectrum-listening")) run(1500), swipe_next();
-    else run(11000);
-    if (!strcmp(name, "spectrum-marker")) press(368, 300, 368, 300);
+    const bool listening = !strcmp(name, "spectrum-listening"), usage = !strcmp(name, "spectrum-usage") || listening, picked = !strcmp(name, "spectrum-picked");
+    const bool zigbee = !strcmp(name, "spectrum-zigbee"), density = !strcmp(name, "spectrum-density"), channels = usage || picked || zigbee || !strcmp(name, "spectrum-ssids");
+    run(listening ? 1500 : 11000);
+    if (!strcmp(name, "spectrum-marker")) press(368, 340, 368, 340);
     if (!strcmp(name, "spectrum-paused")) key(GADGET_BUTTON_PRIMARY);
-    if (!strcmp(name, "spectrum-channels") || !strcmp(name, "spectrum-tied") || !strcmp(name, "spectrum-find")) swipe_next();
-    if (!strcmp(name, "spectrum-find")) swipe_next();
+    if (density || channels) swipe_next();
+    if (channels) swipe_next();
+    if (usage) press(388, 44, 388, 44);
+    if (picked) press(213, 250, 213, 250);
+    if (zigbee) tap("Zigbee");
     run(1100);
 }
 
 /* ---- The canvas calls it draws with, a pixel at a time ---- */
-
-int32_t cv_levels(int32_t c, int32_t x, int32_t y, int32_t w, int32_t h, int32_t columns, const void *levels, int32_t levels_len,
-                  const void *colors, int32_t colors_len)
-{
-    return gadget_cv_levels(NULL, c, x, y, w, h, columns, levels, (uint32_t)levels_len, colors, (uint32_t)colors_len);
-}
-int32_t cv_bars(int32_t c, int32_t x, int32_t y, int32_t w, int32_t h, const void *heights, int32_t heights_len, int32_t color)
-{
-    return gadget_cv_bars(NULL, c, x, y, w, h, heights, (uint32_t)heights_len, color);
-}
 
 static void canvas_calls(void)
 {

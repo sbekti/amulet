@@ -8,43 +8,59 @@ GADGET_MANIFEST("{\"api\":\"1.11\",\"name\":\"spectrum\",\"title\":\"Spectrum\",
 enum { OFF, RUNNING, FAILED, IN_CALL, TIMER_RUNS, MUSIC_PLAYS, NOTE_WAITS, UPDATING };
 enum { START };
 /* Pages, in the order they are swiped through. */
-enum { NONE = -1, LIVE, CHANNELS, FIND, PAGES };
+enum { NONE = -1, LIVE, DENSITY, CHANNELS, PAGES };
 /* A level is 1 dp wide: 312.5 kHz, from 2404.5 MHz. */
-enum { BINS = 240, WIFI_CHANNELS = 13, FIRST_KHZ = 2404500, BIN_HZ = 312500 };
-enum { FPS = 20, HOLD_FRAMES = FPS, LISTEN_FRAMES = 10 * FPS, IDLE_MS = 5 * 60 * 1000, TICK = 1, TICK_MS = 500 };
-enum { SIDE = 16, TRACE_TOP = 56, TRACE = 62, WATER_TOP = 134, WATER = 92, HANDLE = 10, MARKER_TOP = TRACE_TOP - HANDLE };
-enum { BAR_PITCH = 16, BAR_TOP = 80, BARS = 100 };
-enum { SIGNAL = 0xa48fd6, QUIET = 0x6f5aa8 };   /* the trace; a bar behind the one that counts */
+enum { BINS = 240, WIFI = 13, ZIGBEE = 16, DENSITY_DB = 60, FIRST_KHZ = 2404500, BIN_HZ = 312500 };
+enum { FPS = 30, HOLD_MS = 1000, FALL_DB = 20 /* a second */, LISTEN_MS = 10 * 1000, IDLE_MS = 5 * 60 * 1000, TICK = 1, TICK_MS = 500 };
+/* In dp. One canvas under the pages' words holds every plot. */
+enum { SIDE = 16, PLOT_TOP = 52, PLOT = 176, HANDLE = 10 };
+enum { TRACE = 80, WATER_TOP = 98, WATER = 78, AXIS_TOP = PLOT_TOP + TRACE + 1 };   /* on Live, from the canvas's top */
+enum { MAP_TOP = 6, MAP = 135 };                                                     /* the density */
+enum { BASE = 113, NUMBERS_TOP = PLOT_TOP + BASE + 2, SWITCH_X = 166, SWITCH_Y = 5, SWITCH_WIDTH = 60, SWITCH_HEIGHT = 24 };   /* Channels */
+enum { ROWS = WATER * 2, ROW_MS = 10 * 1000 / ROWS };
+enum { SIGNAL = 0xa48fd6, SHADE = 0x3d315e, QUIET = 0x6f5aa8, GRID = 0x332e3c };
 
 static int32_t device;
-static int state, page = NONE, pages[PAGES], paused, asleep;
-static int seen, load_op, save_op, sweep_op;   /* the first-time note was read; what is under way */
+static int state, page = NONE, pages[PAGES], canvas, paused, asleep;
+static int seen, load_op, save_op, sweep_op, density_op, ssids_op;   /* the first-time note was read; what is under way */
 static charm_action_t button;
-static uint32_t touched;
+static uint32_t touched, swept;
+static int swiped;   /* since a button was pressed */
 
 static struct {
-    unsigned char level[BINS], busy[WIFI_CHANNELS];
+    unsigned char level[BINS], average[BINS], wifi[WIFI], zigbee[ZIGBEE];
 } sweep;
-static float hold[BINS], top;   /* each level's falling peak, and the scale's end, in dB */
-static int held[BINS];          /* the frames left before it falls */
+static float hold[BINS], average[BINS], top;   /* each level's falling peak and its average, and the scale's end, in dB */
+static uint32_t held[BINS];                    /* when it was at its peak */
 
 static struct {
     int bin, following, dragging;   /* following the strongest signal */
-    int line, frequency, channel, level, paused;
+    int line, frequency, what, level, paused;
 } marker;
-static int trace[2], series[2];
 static struct {
-    int canvas[2], front, shown, height;   /* the upper canvas, and how many of its rows show */
+    unsigned char row[ROWS][BINS], next[BINS];   /* a ring: the newest is at `first` */
+    int first;
+    uint32_t at;
+    unsigned short colors[256];
 } water;
-static unsigned short colors[256];
 static struct {
-    int title, about, bar[WIFI_CHANNELS], percent[WIFI_CHANNELS], frames;
-    float busy[WIFI_CHANNELS];
+    unsigned char map[DENSITY_DB][BINS];
+    unsigned short colors[256];
+    int paused;
+} density;
+static unsigned short palette[256];
+static int scale[2];   /* Live's 20 and 40 dB */
+
+typedef struct { signed char rssi; unsigned char channel; char name[33]; } ssid_t;
+static struct {
+    ssid_t ssid[24];   /* the strongest first */
+    int ssids, zigbee, usage;      /* how many; which radio; which picture of Wi-Fi */
+    int picked[2];                 /* a tapped channel for each radio, else 0: the best one */
+    float busy[WIFI + ZIGBEE];
+    uint32_t heard_ms;
+    int title, about, number[4], chip, chosen, picture;
+    charm_action_t radio[2];
 } channels;
-static struct {
-    int frequency, channel, level, now, best, strongest_label;
-    float strongest;
-} find;
 
 /* ---- Small helpers ---- */
 
@@ -97,20 +113,44 @@ static int text(int parent, int font, int color, int align, int x, int y, int wi
     return l;
 }
 
-static int bin_mhz(int bin) { return (FIRST_KHZ + bin * (BIN_HZ / 100) / 10 + 500) / 1000; }
-static int channel_mhz(int channel) { return 2407 + 5 * channel; }
-static int channel_x(int channel) { return (channel_mhz(channel) * 1000 - FIRST_KHZ) * 10 / (BIN_HZ / 100); }
-
-static int bin_channel(int bin)
+/* Small words on a plot. */
+static int tag(int parent, int x, int y, int width, const char *words)
 {
-    int channel = (bin_mhz(bin) - 2407 + 2) / 5;
-    return channel < 1 ? 1 : channel > WIFI_CHANNELS ? WIFI_CHANNELS : channel;
+    int l = text(parent, FONT_SMALL, MUSE_CHARM_ON_SURFACE, TEXT_ALIGN_CENTER, x, y, width);
+    ui_set(l, P_BG_COLOR, MUSE_CHARM_BACKGROUND);
+    ui_set(l, P_BG_OPA, 165);
+    ui_set(l, P_RADIUS, charm_px(4));
+    ui_set_text(l, P_TEXT, words);
+    return l;
 }
 
-/* ---- Live ---- */
+static int make_canvas(int parent, int x, int y, int width, int height)
+{
+    int c = ui_create(W_CANVAS, parent);
+    ui_set(c, P_WIDTH, charm_px(width));
+    ui_set(c, P_HEIGHT, charm_px(height));
+    ui_set(c, P_CLICKABLE, 0);
+    ui_align(c, ALIGN_TOP_LEFT, charm_px(x), charm_px(y));
+    return c;
+}
+
+/* One bar on the canvas, in pixels: a plain rectangle that redraws only itself. */
+static void block(int x, int y, int width, int height, int color)
+{
+    unsigned short high = (unsigned short)height;
+    if (width > 0 && height > 0) cv_bars(canvas, x, y, width, height, &high, 2, color);
+}
+
+static int least(int a, int b) { return a < b ? a : b; }
+static int most(int a, int b) { return a > b ? a : b; }
+static int bin_mhz(int bin) { return (FIRST_KHZ + bin * (BIN_HZ / 100) / 10 + 500) / 1000; }
+static int wifi_mhz(int channel) { return 2407 + 5 * channel; }
+static int mhz_bin(int mhz) { return (mhz * 1000 - FIRST_KHZ) * 10 / (BIN_HZ / 100); }
+
+/* ---- Colors ---- */
 
 /* The usual waterfall: black, blue, light blue, yellow, red, white. */
-static void make_colors(void)
+static void make_palette(void)
 {
     static const struct { short at, r, g, b; } STOPS[] = {
         { 0, 0, 0, 0 }, { 60, 0, 0, 150 }, { 115, 30, 140, 255 }, { 165, 255, 230, 0 }, { 225, 255, 30, 0 }, { 255, 255, 255, 255 },
@@ -121,184 +161,246 @@ static void make_colors(void)
         int r = STOPS[s].r + (STOPS[s + 1].r - STOPS[s].r) * along / span;
         int g = STOPS[s].g + (STOPS[s + 1].g - STOPS[s].g) * along / span;
         int b = STOPS[s].b + (STOPS[s + 1].b - STOPS[s].b) * along / span;
-        colors[i] = (unsigned short)(r >> 3 << 11 | g >> 2 << 5 | b >> 3);
+        palette[i] = (unsigned short)(r >> 3 << 11 | g >> 2 << 5 | b >> 3);
     }
+    for (int i = 0; i < 256; i++) density.colors[i] = i ? palette[least(40 + i * 3 / 2, 236)] : 0;   /* what was there once is seen, too */
 }
 
-static void place_waterfall(void)
+/* The scale's end, and with it a color for each level. */
+static void set_top(float db)
 {
-    ui_set(water.canvas[water.front], P_Y, water.shown - water.height);
-    ui_set(water.canvas[!water.front], P_Y, water.shown);
+    top = db;
+    for (int i = 0; i < 256; i++) water.colors[i] = palette[least((int)(i * 255 / top), 255)];
+    for (int i = 0; i < 2; i++) ui_set(scale[i], P_Y, charm_px(PLOT_TOP + TRACE - 7) - (int)((i + 1) * 20 * charm_px(TRACE) / top));
 }
 
-/* One more row at the top: the two canvases move down a pixel, and take turns above. */
-static void pour(void)
-{
-    static unsigned short row[BINS * 4];
-    int wide = charm_px(1);
-    for (int i = 0, x = 0; i < BINS; i++) {
-        int shade = (int)(sweep.level[i] * 255 / top);
-        unsigned short color = colors[shade > 255 ? 255 : shade];
-        for (int k = 0; k < wide; k++) row[x++] = color;
-    }
-    if (water.shown == water.height) water.shown = 0, water.front = !water.front;
-    water.shown++;
-    cv_pixels(water.canvas[water.front], 0, water.height - water.shown, BINS * wide, 1, row, BINS * wide * 2);
-    place_waterfall();
-}
+/* ---- Live ---- */
 
 static void draw_trace(void)
 {
-    static int values[2][BINS];
-    int high = charm_px(TRACE);
+    static unsigned short peak[BINS], inside[BINS], usual[BINS];
+    int wide = charm_px(BINS), high = charm_px(TRACE);
     for (int i = 0; i < BINS; i++) {
-        values[0][i] = (int)(hold[i] * high / top);
-        values[1][i] = (int)(sweep.level[i] * high / top);
+        peak[i] = (unsigned short)(hold[i] * high / top);
+        usual[i] = (unsigned short)(average[i] * high / top);
     }
-    for (int i = 0; i < 2; i++) ui_chart_set(trace[i], series[i], values[i], sizeof values[i]);
+    for (int i = 0; i < BINS; i++) inside[i] = (unsigned short)most(least(peak[i], least(peak[most(i - 1, 0)], peak[least(i + 1, BINS - 1)])) - 2, 0);
+    block(0, 0, wide, high, MUSE_CHARM_BACKGROUND);
+    for (int db = 20; db <= 40; db += 20) block(0, high - 1 - (int)(db * high / top), wide, 1, GRID);
+    cv_bars(canvas, 0, 0, wide, high, peak, sizeof peak, MUSE_CHARM_PRIMARY);
+    cv_bars(canvas, 0, 0, wide, high, inside, sizeof inside, SHADE);
+    cv_bars(canvas, 0, 0, wide, high, usual, sizeof usual, SIGNAL);
 }
 
-/* The trace is bars without gaps: a filled shape. The falling peaks are the same behind it. */
-static void make_trace(int i, int color)
+static void draw_water(void)
 {
-    int chart = ui_create(W_CHART, pages[LIVE]);
-    ui_set(chart, P_WIDTH, charm_px(BINS));
-    ui_set(chart, P_HEIGHT, charm_px(TRACE));
-    ui_set(chart, P_BG_OPA, 0);
-    ui_set(chart, P_BORDER_WIDTH, 0);
-    ui_set(chart, P_RADIUS, 0);
-    ui_set(chart, P_PAD_ALL, 0);
-    ui_set(chart, P_PAD_COLUMN, 0);
-    ui_set(chart, P_CLICKABLE, 0);
-    ui_set(chart, P_CHART_TYPE, CHART_BAR);
-    ui_set(chart, P_POINT_COUNT, BINS);
-    ui_set(chart, P_MAX_VALUE, charm_px(TRACE));
-    ui_set(chart, P_HOR_DIV_LINES, 0);
-    ui_set(chart, P_VER_DIV_LINES, 0);
-    ui_style(chart, PART_ITEMS, P_RADIUS, 0);
-    ui_align(chart, ALIGN_TOP_LEFT, 0, charm_px(TRACE_TOP));
-    trace[i] = chart;
-    series[i] = ui_chart_series(chart, color);
+    int wide = charm_px(BINS), high = charm_px(WATER), y = charm_px(WATER_TOP), upper = high * (ROWS - water.first) / ROWS;
+    cv_levels(canvas, 0, y, wide, upper, BINS, water.row[water.first], (ROWS - water.first) * BINS, water.colors, sizeof water.colors);
+    if (water.first) cv_levels(canvas, 0, y + upper, wide, high - upper, BINS, water.row[0], water.first * BINS, water.colors, sizeof water.colors);
+}
+
+/* A row holds the most of what came in during its time. */
+static int pour(uint32_t now)
+{
+    for (int i = 0; i < BINS; i++) if (water.next[i] < sweep.level[i]) water.next[i] = sweep.level[i];
+    if (now - water.at < ROW_MS) return 0;
+    water.at = now - water.at < 2 * ROW_MS ? water.at + ROW_MS : now;
+    water.first = (water.first + ROWS - 1) % ROWS;
+    for (int i = 0; i < BINS; i++) water.row[water.first][i] = water.next[i], water.next[i] = 0;
+    return 1;
+}
+
+static void make_axis(int parent, int y)
+{
+    for (int c = 1; c <= WIFI; c++) {
+        int x = mhz_bin(wifi_mhz(c));
+        if (c % 5 != 1) box(parent, x, y + 5, 1, 4, MUSE_CHARM_OUTLINE);
+        else show_number(text(parent, FONT_BODY, MUSE_CHARM_ON_SURFACE_VARIANT, TEXT_ALIGN_CENTER, x - 15, y, 30), "", c, "");
+    }
 }
 
 static void make_live(void)
 {
     int live = pages[LIVE];
-    marker.frequency = text(live, FONT_HEADLINE, MUSE_CHARM_ON_SURFACE, TEXT_ALIGN_LEFT, SIDE, 11, 120);
-    marker.level = text(live, FONT_HEADLINE, MUSE_CHARM_ON_SURFACE, TEXT_ALIGN_RIGHT, BINS - SIDE - 70, 11, 70);
-    marker.channel = text(live, FONT_BODY, MUSE_CHARM_ON_SURFACE_VARIANT, TEXT_ALIGN_LEFT, SIDE, 33, 150);
-    marker.paused = text(live, FONT_BODY, MUSE_CHARM_PRIMARY, TEXT_ALIGN_RIGHT, BINS - SIDE - 56, 33, 56);
-    make_trace(0, MUSE_CHARM_PRIMARY_CONTAINER);
-    make_trace(1, SIGNAL);
-    for (int c = 1; c <= WIFI_CHANNELS; c++) {
-        if (c % 5 != 1) {
-            box(live, channel_x(c), TRACE_TOP + TRACE + 2, 1, 4, MUSE_CHARM_OUTLINE);
-            continue;
-        }
-        ui_set_text(text(live, FONT_BODY, MUSE_CHARM_ON_SURFACE_VARIANT, TEXT_ALIGN_CENTER, channel_x(c) - 15, TRACE_TOP + TRACE, 30),
-                    P_TEXT, c == 1 ? "1" : c == 6 ? "6" : "11");
-    }
-    int window = box(live, 0, WATER_TOP, BINS, WATER, MUSE_CHARM_BACKGROUND);
-    water.height = charm_px(WATER);
-    for (int i = 0; i < 2; i++) {
-        water.canvas[i] = ui_create(W_CANVAS, window);
-        ui_set(water.canvas[i], P_WIDTH, charm_px(BINS));
-        ui_set(water.canvas[i], P_HEIGHT, water.height);
-        ui_set(water.canvas[i], P_CLICKABLE, 0);
-    }
-    place_waterfall();
-    int age = text(window, FONT_BODY, MUSE_CHARM_ON_SURFACE, TEXT_ALIGN_CENTER, BINS - 34, 5 * FPS / charm_px(1) - 8, 28);
-    ui_set(age, P_BG_COLOR, MUSE_CHARM_BACKGROUND);
-    ui_set(age, P_BG_OPA, 160);
-    ui_set(age, P_RADIUS, charm_px(4));
-    ui_set_text(age, P_TEXT, "5 s");
-    marker.line = box(live, 0, MARKER_TOP, HANDLE, WATER_TOP + WATER - MARKER_TOP, MUSE_CHARM_BACKGROUND);
+    marker.frequency = text(live, FONT_HEADLINE, MUSE_CHARM_ON_SURFACE, TEXT_ALIGN_LEFT, SIDE, 8, 120);
+    marker.level = text(live, FONT_HEADLINE, MUSE_CHARM_ON_SURFACE, TEXT_ALIGN_RIGHT, BINS - SIDE - 70, 8, 70);
+    marker.what = text(live, FONT_BODY, MUSE_CHARM_ON_SURFACE_VARIANT, TEXT_ALIGN_LEFT, SIDE, 31, 130);
+    marker.paused = text(live, FONT_BODY, MUSE_CHARM_PRIMARY, TEXT_ALIGN_RIGHT, BINS - SIDE - 56, 31, 56);
+    make_axis(live, AXIS_TOP);
+    for (int i = 0; i < 2; i++) scale[i] = tag(live, BINS - 42, 0, 38, i ? "40 dB" : "20 dB");
+    tag(live, BINS - 54, PLOT_TOP + WATER_TOP + WATER - 17, 50, "10 s ago");
+    marker.line = box(live, 0, PLOT_TOP - HANDLE / 2, HANDLE, PLOT + HANDLE / 2, MUSE_CHARM_BACKGROUND);
     ui_set(marker.line, P_BG_OPA, 0);
-    box(marker.line, HANDLE / 2, 0, 1, WATER_TOP + WATER - MARKER_TOP, MUSE_CHARM_ON_BACKGROUND);
+    box(marker.line, HANDLE / 2, 0, 1, PLOT + HANDLE / 2, MUSE_CHARM_ON_BACKGROUND);
     ui_set(box(marker.line, 0, 0, HANDLE, HANDLE, MUSE_CHARM_ON_BACKGROUND), P_RADIUS, RADIUS_CIRCLE);
+}
+
+/* ---- Density ---- */
+
+static void draw_density(void)
+{
+    cv_levels(canvas, 0, charm_px(MAP_TOP), charm_px(BINS), charm_px(MAP), BINS, density.map, sizeof density.map, density.colors, sizeof density.colors);
+}
+
+static void make_density(void)
+{
+    static unsigned char along[100];
+    int parent = pages[DENSITY];
+    ui_set_text(text(parent, FONT_HEADLINE, MUSE_CHARM_ON_SURFACE, TEXT_ALIGN_LEFT, SIDE, 8, 120), P_TEXT, "Density");
+    density.paused = text(parent, FONT_BODY, MUSE_CHARM_PRIMARY, TEXT_ALIGN_RIGHT, BINS - SIDE - 56, 13, 56);
+    ui_set_text(text(parent, FONT_SMALL, MUSE_CHARM_ON_SURFACE_VARIANT, TEXT_ALIGN_LEFT, SIDE, 35, 30), P_TEXT, "Rare");
+    ui_set_text(text(parent, FONT_SMALL, MUSE_CHARM_ON_SURFACE_VARIANT, TEXT_ALIGN_LEFT, SIDE + 114, 35, 40), P_TEXT, "Often");
+    int key = make_canvas(parent, SIDE + 32, 39, 75, 6);
+    for (int i = 0; i < 100; i++) along[i] = (unsigned char)(1 + i * 13 / 10);
+    cv_levels(key, 0, 0, charm_px(75), charm_px(6), 100, along, sizeof along, density.colors, sizeof density.colors);
+    make_axis(parent, PLOT_TOP + MAP_TOP + MAP + 4);
+    for (int db = 20; db <= 40; db += 20) tag(parent, BINS - 42, PLOT_TOP + MAP_TOP + MAP - 7 - db * MAP / DENSITY_DB, 38, db == 20 ? "20 dB" : "40 dB");
 }
 
 /* ---- Channels ---- */
 
-static void make_channels(void)
+/* All of the band, 2400 to 2484 MHz, between margins of 8 dp: in pixels. */
+static int band_x(int khz) { return charm_px(8) + (khz - 2400000) / 100 * charm_px(BINS - 16) / 840; }
+static int count(void) { return channels.zigbee ? ZIGBEE : WIFI; }
+static int name(int i) { return i + (channels.zigbee ? 11 : 1); }
+static int khz(int i) { return channels.zigbee ? 2405000 + 5000 * i : 2412000 + 5000 * i; }
+static int busy(int i) { return (int)(channels.busy[channels.zigbee ? WIFI + i : i] + 0.5f); }
+
+/* The clearest of the channels that don't overlap (1, 6 and 11), or that lie between those (15, 20 and 25). Closer than it can tell, the first stays. */
+static int best(void)
 {
-    channels.title = text(pages[CHANNELS], FONT_HEADLINE, MUSE_CHARM_ON_SURFACE, TEXT_ALIGN_LEFT, SIDE, 11, BINS - 2 * SIDE);
-    channels.about = text(pages[CHANNELS], FONT_BODY, MUSE_CHARM_ON_SURFACE_VARIANT, TEXT_ALIGN_LEFT, SIDE, 56, BINS - 2 * SIDE);
-    for (int i = 0; i < WIFI_CHANNELS; i++) {
-        int x = SIDE + i * BAR_PITCH, middle = x + BAR_PITCH / 2;
-        channels.bar[i] = box(pages[CHANNELS], x + 2, 0, BAR_PITCH - 4, 0, QUIET);
-        ui_set(channels.bar[i], P_RADIUS, charm_px(2));
-        if (i % 5) continue;
-        int number = text(pages[CHANNELS], FONT_BODY, MUSE_CHARM_ON_SURFACE, TEXT_ALIGN_CENTER, middle - 20, BAR_TOP + BARS + 4, 40);
-        show_number(number, "", i + 1, "");
-        channels.percent[i] = text(pages[CHANNELS], FONT_BODY, MUSE_CHARM_ON_SURFACE_VARIANT, TEXT_ALIGN_CENTER, middle - 20, BAR_TOP + BARS + 20, 40);
+    static const signed char OF[2][3] = { { 10, 5, 0 }, { 14, 9, 4 } };
+    int found = OF[channels.zigbee][0];
+    for (int i = 1; i < 3; i++) if (busy(OF[channels.zigbee][i]) < busy(found) - 5) found = OF[channels.zigbee][i];
+    return found;
+}
+
+static int on_channel(int i) { return channels.picked[channels.zigbee] ? channels.picked[channels.zigbee] - 1 == i : best() == i; }
+
+/* A network over the 22 MHz it takes: flat over the 16.6 MHz it fills. */
+static void draw_ssid(const ssid_t *n, int color, int width, int opa)
+{
+    int middle = (2407 + 5 * n->channel) * 1000, base = charm_px(BASE), y = base - most(n->rssi + 95, 4) * charm_px(BASE - 6) / 70;
+    int a = band_x(middle - 11000), b = band_x(middle - 8300), c = band_x(middle + 8300), d = band_x(middle + 11000);
+    if (y < charm_px(4)) y = charm_px(4);
+    if (opa) {
+        cv_opa(canvas, opa);
+        cv_rect(canvas, b, y, c - b, base - y, 0, color);
+        cv_triangle(canvas, a, base, b, y, b, base, color);
+        cv_triangle(canvas, c, base, c, y, d, base, color);
+        cv_opa(canvas, 255);
     }
+    cv_line(canvas, a, base, b, y, width, color);
+    cv_line(canvas, b, y, c, y, width, color);
+    cv_line(canvas, c, y, d, base, width, color);
+}
+
+static void draw_ssids(int chosen)
+{
+    for (int pass = 0; pass < 3; pass++) {   /* gray, then what overlaps, then the channel's own */
+        for (int i = 0; i < channels.ssids; i++) {
+            const ssid_t *n = &channels.ssid[i];
+            int apart = n->channel - chosen, kind = channels.zigbee ? 0 : !apart ? 2 : apart > -5 && apart < 5;
+            if (kind != pass) continue;
+            if (kind == 2) draw_ssid(n, MUSE_CHARM_PRIMARY, 3, 70);
+            else if (kind) draw_ssid(n, MUSE_CHARM_ERROR, 3, 40);
+            else draw_ssid(n, 0x7d7787, 2, 0);
+        }
+    }
+}
+
+static void draw_bars(void)
+{
+    int wide = charm_px(channels.zigbee ? 6 : 10), base = charm_px(BASE);
+    for (int i = 0; i < count(); i++) {
+        int high = most(busy(i) * charm_px(BASE - 20) / 100, 4), x = band_x(khz(i)) - wide / 2;
+        block(most(x, 0), base - high, wide, high, on_channel(i) ? MUSE_CHARM_PRIMARY : channels.zigbee ? SIGNAL : QUIET);
+    }
+}
+
+/* The switch between the pictures: a network's shape, or bars. */
+static void draw_picture(void)
+{
+    int c = channels.picture, h = charm_px(SWITCH_HEIGHT), half = charm_px(SWITCH_WIDTH / 2), u = charm_px(1), on = channels.usage;
+    int inks[2] = { on ? MUSE_CHARM_ON_SURFACE_VARIANT : MUSE_CHARM_ON_PRIMARY, on ? MUSE_CHARM_ON_PRIMARY : MUSE_CHARM_ON_SURFACE_VARIANT };
+    cv_fill(c, MUSE_CHARM_BACKGROUND);
+    cv_rect(c, 0, 0, 2 * half, h, RADIUS_CIRCLE, MUSE_CHARM_SURFACE);
+    cv_rect(c, on * half, 0, half, h, RADIUS_CIRCLE, MUSE_CHARM_PRIMARY);
+    cv_line(c, 9 * u, 17 * u, 12 * u, 7 * u, 3, inks[0]);
+    cv_line(c, 12 * u, 7 * u, 18 * u, 7 * u, 3, inks[0]);
+    cv_line(c, 18 * u, 7 * u, 21 * u, 17 * u, 3, inks[0]);
+    for (int i = 0; i < 3; i++) cv_rect(c, half + (9 + i * 5) * u, (7 + i * 3) * u, 3 * u, (11 - i * 3) * u, 2, inks[1]);
+}
+
+/* The channel's networks, the strongest first. */
+static void name_ssids(int chosen)
+{
+    char names[80], *end = names;
+    for (int i = 0; i < channels.ssids; i++) {
+        const ssid_t *n = &channels.ssid[i];
+        if (n->channel != chosen || end - names > 40) continue;
+        if (end != names) end = append(end, ", ");
+        end = append(end, n->name[0] ? n->name : "Hidden");
+    }
+    ui_set_text(channels.about, P_TEXT, end == names ? "No SSIDs" : names);
 }
 
 static void draw_channels(void)
 {
-    int percent[WIFI_CHANNELS], least = 100, ready = channels.frames >= LISTEN_FRAMES;
-    for (int i = 0; i < WIFI_CHANNELS; i++) percent[i] = (int)(channels.busy[i] + 0.5f);
-    for (int i = 0; i < WIFI_CHANNELS; i += 5) if (percent[i] < least) least = percent[i];
-    int clear[3], count = 0;
-    for (int i = 0; i < WIFI_CHANNELS; i++) {
-        int high = percent[i] * BARS / 100, best = ready && i % 5 == 0 && percent[i] <= least + 5;   /* closer than it can tell */
-        if (best) clear[count++] = i + 1;
-        if (high < 2) high = 2;
-        ui_set(channels.bar[i], P_HEIGHT, charm_px(high));
-        ui_set(channels.bar[i], P_Y, charm_px(BAR_TOP + BARS - high));
-        ui_set(channels.bar[i], P_BG_COLOR, best ? MUSE_CHARM_PRIMARY : QUIET);
-        if (i % 5 == 0) show_number(channels.percent[i], "", percent[i], "%");
+    static const signed char MARKS[2][4] = { { 1, 6, 11, 0 }, { 11, 15, 20, 25 } };
+    int chosen = 0, picked = channels.picked[channels.zigbee], ready = picked || channels.heard_ms >= LISTEN_MS;
+    while (chosen < count() - 1 && !on_channel(chosen)) chosen++;
+    block(0, 0, charm_px(BINS), charm_px(PLOT), MUSE_CHARM_BACKGROUND);
+    if (channels.zigbee || !channels.usage) draw_ssids(name(chosen));
+    if (channels.zigbee || channels.usage) draw_bars();
+    block(0, charm_px(BASE), charm_px(BINS), 2, MUSE_CHARM_OUTLINE);
+    if (ready) show_number(channels.title, picked ? "Channel " : "Use channel ", name(chosen), "");
+    else ui_set_text(channels.title, P_TEXT, "Listening...");
+    if (paused) ui_set_text(channels.about, P_TEXT, "Paused");
+    else if (channels.zigbee || channels.usage) show_number(channels.about, "Busy ", busy(chosen), "% of the time");
+    else name_ssids(name(chosen));
+    for (int i = 0; i < 4; i++) {
+        int mark = MARKS[channels.zigbee][i];
+        ui_set(channels.number[i], P_HIDDEN, !mark || mark == name(chosen));
+        show_number(channels.number[i], "", mark, "");
+        ui_set(channels.number[i], P_X, band_x(khz(mark - name(0))) - charm_px(15));
     }
-    if (!ready) ui_set_text(channels.title, P_TEXT, "Listening...");
-    else if (count == 3) ui_set_text(channels.title, P_TEXT, "Channels 1, 6 and 11\nare equally clear");
-    else if (count == 1) show_number(channels.title, "Channel ", clear[0], "\nis the clearest");
-    else {
-        char both[48];
-        append(digits(append(digits(append(both, "Channels "), clear[0]), " and "), clear[1]), "\nare the clearest");
-        ui_set_text(channels.title, P_TEXT, both);
+    ui_set(channels.chip, P_X, most(band_x(khz(chosen)) - charm_px(14), 0));
+    show_number(channels.chosen, "", name(chosen), "");
+}
+
+static void set_radio(int zigbee)
+{
+    channels.zigbee = zigbee;
+    for (int i = 0; i < 2; i++) {
+        ui_set(channels.radio[i].button, P_BG_COLOR, i == zigbee ? MUSE_CHARM_PRIMARY : MUSE_CHARM_SURFACE);
+        ui_set(channels.radio[i].label, P_TEXT_COLOR, i == zigbee ? MUSE_CHARM_ON_PRIMARY : MUSE_CHARM_ON_SURFACE);
     }
+    ui_set(channels.picture, P_HIDDEN, zigbee);
 }
 
-/* ---- Find ---- */
-
-static int gauge(int color, int track)
+static void make_channels(void)
 {
-    int arc = ui_create(W_ARC, pages[FIND]);
-    ui_set(arc, P_WIDTH, charm_px(220));
-    ui_set(arc, P_HEIGHT, charm_px(220));
-    ui_set(arc, P_CLICKABLE, 0);
-    ui_set(arc, P_ROTATION, 135);
-    ui_set(arc, P_BG_START_ANGLE, 0);
-    ui_set(arc, P_BG_END_ANGLE, 270);
-    ui_set(arc, P_MAX_VALUE, 700);
-    ui_set(arc, P_ARC_COLOR, MUSE_CHARM_SURFACE);
-    ui_set(arc, P_ARC_OPA, track ? 255 : 0);
-    ui_set(arc, P_ARC_WIDTH, charm_px(10));
-    ui_style(arc, PART_INDICATOR, P_ARC_WIDTH, charm_px(10));
-    ui_style(arc, PART_INDICATOR, P_ARC_COLOR, color);
-    ui_style(arc, PART_KNOB, P_OPA, 0);
-    ui_align(arc, ALIGN_TOP_LEFT, charm_px(10), charm_px(10));
-    return arc;
-}
-
-static void make_find(void)
-{
-    int parent = pages[FIND];
-    find.best = gauge(QUIET, 1);
-    find.now = gauge(MUSE_CHARM_PRIMARY, 0);
-    find.frequency = text(parent, FONT_HEADLINE, MUSE_CHARM_ON_SURFACE, TEXT_ALIGN_CENTER, 40, 46, 160);
-    find.channel = text(parent, FONT_BODY, MUSE_CHARM_ON_SURFACE_VARIANT, TEXT_ALIGN_CENTER, 40, 68, 160);
-    find.level = text(parent, FONT_DISPLAY, MUSE_CHARM_ON_SURFACE, TEXT_ALIGN_CENTER, 40, 98, 160);
-    ui_set_text(text(parent, FONT_BODY, MUSE_CHARM_ON_SURFACE_VARIANT, TEXT_ALIGN_CENTER, 40, 136, 160), P_TEXT, "dB above noise");
-    find.strongest_label = text(parent, FONT_BODY, MUSE_CHARM_ON_SURFACE, TEXT_ALIGN_CENTER, 40, 190, 160);
-}
-
-static void draw_find(void)
-{
-    if (find.strongest < hold[marker.bin]) find.strongest = hold[marker.bin];
-    ui_set(find.now, P_VALUE, (int)(hold[marker.bin] * 10));
-    ui_set(find.best, P_VALUE, (int)(find.strongest * 10));
+    int parent = pages[CHANNELS];
+    channels.title = text(parent, FONT_HEADLINE, MUSE_CHARM_ON_SURFACE, TEXT_ALIGN_LEFT, SIDE, 8, 146);
+    channels.about = text(parent, FONT_BODY, MUSE_CHARM_ON_SURFACE_VARIANT, TEXT_ALIGN_LEFT, SIDE, 31, BINS - 2 * SIDE);
+    ui_set(channels.about, P_HEIGHT, charm_px(18));
+    ui_set(channels.about, P_LONG_MODE, LONG_DOTS);
+    for (int i = 0; i < 4; i++) channels.number[i] = text(parent, FONT_BODY, MUSE_CHARM_ON_SURFACE_VARIANT, TEXT_ALIGN_CENTER, 0, NUMBERS_TOP, 30);
+    channels.chip = box(parent, 0, NUMBERS_TOP - 1, 28, 18, MUSE_CHARM_PRIMARY);
+    ui_set(channels.chip, P_RADIUS, RADIUS_CIRCLE);
+    channels.chosen = text(channels.chip, FONT_BODY, MUSE_CHARM_ON_PRIMARY, TEXT_ALIGN_CENTER, 0, 2, 28);
+    channels.picture = make_canvas(parent, SWITCH_X, SWITCH_Y, SWITCH_WIDTH, SWITCH_HEIGHT);
+    for (int i = 0; i < 2; i++) {
+        channels.radio[i] = charm_action(0, 0, 86, 0);
+        ui_set_parent(channels.radio[i].button, parent);
+        ui_set(channels.radio[i].button, P_HEIGHT, charm_px(32));
+        ui_align(channels.radio[i].button, ALIGN_TOP_LEFT, charm_px(32 + i * 90), charm_px(191));
+        ui_set_text(channels.radio[i].label, P_TEXT, i ? "Zigbee" : "Wi-Fi");
+        ui_on(channels.radio[i].button, UI_PRESSED | UI_CLICKED);
+    }
+    draw_picture();
+    set_radio(0);
 }
 
 /* ---- The marker and the numbers ---- */
@@ -308,34 +410,38 @@ static void draw_marker(void)
     ui_set(marker.line, P_X, charm_px(marker.bin - HANDLE / 2));
 }
 
+/* How far a signal's levels within 6 dB of its peak go. */
+static void extent(int bin, int *from, int *to)
+{
+    for (*from = bin; *from > 0 && hold[*from - 1] > hold[bin] - 6;) --*from;
+    for (*to = bin; *to < BINS - 1 && hold[*to + 1] > hold[bin] - 6;) ++*to;
+}
+
 static void draw_numbers(void)
 {
-    int level = (int)(hold[marker.bin] + 0.5f), channel = bin_channel(marker.bin);
-    show_number(marker.frequency, "", bin_mhz(marker.bin), " MHz");
-    show_number(marker.level, "", level, " dB");
-    show_number(marker.channel, marker.following ? "Strongest, Wi-Fi " : "Wi-Fi channel ", channel, "");
-    show_number(find.frequency, "", bin_mhz(marker.bin), " MHz");
-    show_number(find.channel, "Wi-Fi channel ", channel, "");
-    show_number(find.level, "", level, "");
-    show_number(find.strongest_label, "Strongest ", (int)(find.strongest + 0.5f), " dB");
+    int from, to, mhz = bin_mhz(marker.bin), channel = (mhz - 2407 + 2) / 5, at = marker.bin;
+    for (int i = most(at - 1, 0), end = least(at + 1, BINS - 1); i <= end; i++) if (hold[i] > hold[at]) at = i;   /* Wi-Fi leaves its middle empty */
+    extent(at, &from, &to);
+    show_number(marker.frequency, "", mhz, " MHz");
+    show_number(marker.level, "", (int)(hold[at] + 0.5f), " dB");
+    /* A narrow signal where Bluetooth devices announce themselves. */
+    if (hold[at] > 9 && to - from < 12 && ((mhz >= 2425 && mhz <= 2427) || mhz >= 2479)) ui_set_text(marker.what, P_TEXT, "Bluetooth");
+    else show_number(marker.what, "Wi-Fi channel ", most(least(channel, WIFI), 1), "");
 }
 
 static void move_marker(int bin)
 {
-    marker.bin = bin < 0 ? 0 : bin >= BINS ? BINS - 1 : bin;
-    find.strongest = 0;
+    marker.bin = most(least(bin, BINS - 1), 0);
     draw_marker();
     draw_numbers();
 }
 
-/* To the middle of the strongest signal: it is as wide as what is within 6 dB of its peak. */
+/* To the middle of the strongest signal. */
 static void follow(void)
 {
-    int best = 0;
-    for (int i = 0; i < BINS; i++) if (hold[i] > hold[best]) best = i;
-    int from = best, to = best;
-    while (from > 0 && hold[from - 1] > hold[best] - 6) from--;
-    while (to < BINS - 1 && hold[to + 1] > hold[best] - 6) to++;
+    int loudest = 0, from, to;
+    for (int i = 0; i < BINS; i++) if (hold[i] > hold[loudest]) loudest = i;
+    extent(loudest, &from, &to);
     marker.bin = (from + to) / 2;
     draw_marker();
 }
@@ -344,21 +450,30 @@ static void follow(void)
 
 static void take_sweep(void)
 {
-    float loudest = 24;
+    uint32_t now = sys_millis(), ms = now - swept;
+    if (ms > 200) ms = 200;   /* the first, or after a pause */
+    swept = now;
+    float loudest = 44, fall = FALL_DB * ms / 1000.0f, part = ms / (ms + 400.0f);
     for (int i = 0; i < BINS; i++) {
-        if (sweep.level[i] >= hold[i]) hold[i] = sweep.level[i], held[i] = HOLD_FRAMES;
-        else if (held[i]) held[i]--;
-        else hold[i] = hold[i] > 1 ? hold[i] - 1 : 0;
+        if (sweep.level[i] >= hold[i]) hold[i] = sweep.level[i], held[i] = now;
+        else if (now - held[i] > HOLD_MS) hold[i] = hold[i] > fall ? hold[i] - fall : 0;
+        average[i] += (sweep.average[i] - average[i]) * part;
         if (loudest < hold[i]) loudest = hold[i];
     }
     loudest += 6;   /* room above it */
-    top = top * 0.98f < loudest ? loudest : top * 0.98f;
-    if (channels.frames < LISTEN_FRAMES) channels.frames++;
-    for (int i = 0; i < WIFI_CHANNELS; i++) channels.busy[i] += (sweep.busy[i] - channels.busy[i]) / channels.frames;
-    pour();
+    float end = top - (top - loudest) * ms / 2500.0f;
+    if (end < loudest) end = loudest;
+    int rescaled = end > top + 0.25f || end < top - 0.25f, poured = pour(now);
+    if (rescaled) set_top(end);
+    channels.heard_ms += ms;
+    part = ms / (float)least(channels.heard_ms, LISTEN_MS);
+    for (int i = 0; i < WIFI; i++) channels.busy[i] += (sweep.wifi[i] - channels.busy[i]) * part;
+    for (int i = 0; i < ZIGBEE; i++) channels.busy[WIFI + i] += (sweep.zigbee[i] - channels.busy[WIFI + i]) * part;
     if (marker.following) follow();
-    if (page == LIVE) draw_trace();
-    if (page == FIND) draw_find();
+    if (page == LIVE) {
+        draw_trace();
+        if (poured || rescaled) draw_water();
+    }
 }
 
 /* ---- Moving around ---- */
@@ -368,7 +483,7 @@ static void show_message(const char *message, const char *action)
     ui_clean(UI_ROOT);
     page = NONE;
     int l = charm_label(UI_ROOT, FONT_BODY, 0);
-    ui_set(l, P_WIDTH, charm_px(180));
+    ui_set(l, P_WIDTH, charm_px(196));
     ui_set(l, P_TEXT_ALIGN, TEXT_ALIGN_CENTER);
     ui_set(l, P_TEXT_COLOR, MUSE_CHARM_ON_SURFACE);
     ui_set_text(l, P_TEXT, message);
@@ -379,11 +494,26 @@ static void show_message(const char *message, const char *action)
     ui_set_text(button.label, P_TEXT, action);
 }
 
+/* What it takes, before the first time. */
+static void show_note(void)
+{
+    show_message("", "Start");
+    int title = charm_label(UI_ROOT, FONT_HEADLINE, -68), l = charm_label(UI_ROOT, FONT_BODY, -5);
+    ui_set(title, P_TEXT_ALIGN, TEXT_ALIGN_CENTER);
+    ui_set(title, P_TEXT_COLOR, MUSE_CHARM_ON_SURFACE);
+    ui_set_text(title, P_TEXT, "Go offline\nto listen?");
+    ui_set(l, P_WIDTH, charm_px(196));
+    ui_set(l, P_TEXT_ALIGN, TEXT_ALIGN_CENTER);
+    ui_set(l, P_TEXT_COLOR, MUSE_CHARM_ON_SURFACE_VARIANT);
+    ui_set_text(l, P_TEXT, "Muse, Wi-Fi and Bluetooth pause until you close Spectrum.");
+}
+
 static void set_paused(int on)
 {
     paused = on;
     ui_set_text(marker.paused, P_TEXT, on ? "Paused" : "");
-    ui_set_text(channels.about, P_TEXT, on ? "Paused" : "Share of time in use");
+    ui_set_text(density.paused, P_TEXT, on ? "Paused" : "");
+    if (page == CHANNELS) draw_channels();
     sys_frame_rate(on || asleep ? 0 : FPS);
 }
 
@@ -391,29 +521,29 @@ static void show_page(int next)
 {
     page = next;
     for (int i = 0; i < PAGES; i++) ui_set(pages[i], P_HIDDEN, i != page);
-    if (page == FIND) {   /* one signal to walk to, live: its button does something else */
-        set_paused(0);
-        marker.following = 0;
-        find.strongest = 0;
-        draw_find();
-    }
-    draw_trace();   /* a pause may hold what came in meanwhile */
-    draw_channels();
-    draw_numbers();
+    block(0, 0, charm_px(BINS), charm_px(PLOT), MUSE_CHARM_BACKGROUND);
+    if (page == LIVE) draw_trace(), draw_water(), draw_numbers();
+    if (page == DENSITY) draw_density();
+    if (page == CHANNELS) draw_channels();
 }
 
 static void show_pages(void)
 {
     ui_clean(UI_ROOT);
-    make_colors();
-    for (int i = 0; i < PAGES; i++) pages[i] = box(UI_ROOT, 0, 0, BINS, BINS, MUSE_CHARM_BACKGROUND);
+    make_palette();
+    canvas = make_canvas(UI_ROOT, 0, PLOT_TOP, BINS, PLOT);
+    for (int i = 0; i < PAGES; i++) {
+        pages[i] = box(UI_ROOT, 0, 0, BINS, BINS, MUSE_CHARM_BACKGROUND);
+        ui_set(pages[i], P_BG_OPA, 0);
+    }
     make_live();
+    make_density();
     make_channels();
-    make_find();
     for (int i = 0; i < PAGES; i++) charm_page_dots(pages[i], PAGES, i);
-    top = 30;
+    set_top(50);
     marker.bin = BINS / 2;
     marker.following = 1;
+    ssids_op = file_read("/spectrum/ssids", 0, channels.ssid, sizeof channels.ssid);
     sys_keep_awake(1);
     set_paused(0);
     show_page(LIVE);
@@ -443,7 +573,7 @@ static void open(void)
     else if (state == UPDATING) show_message("Wait for the update to finish", "Try Again");
     else if (state == FAILED) fail();
     else if (seen) start();
-    else show_message("Spectrum takes your charm offline. Muse, Bluetooth and Wi-Fi come back when you close it.", "Open");
+    else show_note();
 }
 
 /* A message's button. */
@@ -466,7 +596,25 @@ static void back(void)
     else sys_exit();
 }
 
-/* A tap places the marker, and one on the frequency lets it follow again. A drag from its upper part, by the trace, moves it:
+/* A tap on Channels: the switch, or the nearest channel. The chosen one again is back to the best. */
+static void pick(int x, int y)
+{
+    if (!channels.zigbee && x >= SWITCH_X - 8 && y < PLOT_TOP - 4) {
+        channels.usage = !channels.usage;
+        draw_picture();
+    } else if (y >= PLOT_TOP && y < NUMBERS_TOP + 20) {
+        int near = 0, *picked = &channels.picked[channels.zigbee];
+        for (int i = 0, away = 1 << 30; i < count(); i++) {
+            int d = band_x(khz(i)) - charm_px(x);
+            if (d < 0) d = -d;
+            if (d < away) away = d, near = i;
+        }
+        *picked = *picked == near + 1 ? 0 : near + 1;
+    }
+    draw_channels();
+}
+
+/* On Live a tap places the marker, and one on the frequency lets it follow again. A drag from its upper part, by the trace, moves it:
  * lower down, swipes change the page. */
 static void touch(int type, int x, int y)
 {
@@ -476,16 +624,17 @@ static void touch(int type, int x, int y)
     if (type == EV_TOUCH_DOWN) {
         int off = x - marker.bin;
         down_x = x, down_y = y, moved = 0;
-        marker.dragging = page == LIVE && y >= MARKER_TOP && y < WATER_TOP && off > -24 && off < 24;
+        marker.dragging = page == LIVE && y >= PLOT_TOP - HANDLE && y < PLOT_TOP + WATER_TOP && off > -24 && off < 24;
         return;
     }
     if (x - down_x > 6 || down_x - x > 6 || y - down_y > 6 || down_y - y > 6) moved = 1;
+    if (page == CHANNELS && type == EV_TOUCH_UP && !moved) pick(x, y);
     if (page != LIVE) return;
     if (marker.dragging && moved) {
         marker.following = 0;
         move_marker(x);
     } else if (type == EV_TOUCH_UP && !moved) {
-        marker.following = y < MARKER_TOP;
+        marker.following = y < PLOT_TOP - HANDLE;
         if (marker.following) follow(), draw_numbers();
         else move_marker(x);
     }
@@ -509,11 +658,11 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
     if (up == BUTTON_SECONDARY) {
         back();
     } else if (up == BUTTON_PRIMARY) {
-        if (page == FIND) find.strongest = 0, draw_find(), draw_numbers();
-        else if (page != NONE) set_paused(!paused);
+        if (page != NONE) set_paused(!paused);
     } else if (type == EV_TIMER) {
         if ((state == RUNNING || state == FAILED) && sys_millis() - touched >= IDLE_MS) sys_exit();   /* back online */
-        else if (page != NONE && !paused && !asleep) page == CHANNELS ? draw_channels() : draw_numbers();
+        else if (page == LIVE && !paused && !asleep) draw_numbers();
+        else if (page == CHANNELS && !paused && !asleep) draw_channels();
     } else if (type == EV_DONE && a == load_op) {
         load_op = 0;
         if (b != sizeof seen) seen = 0;
@@ -525,21 +674,38 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
         sweep_op = 0;
         if (b < 0 && page != NONE) fail();
         else if (b == sizeof sweep && page != NONE && !paused) take_sweep();
+    } else if (type == EV_DONE && a == density_op) {
+        density_op = 0;
+        if (b == sizeof density.map && page == DENSITY && !paused) draw_density();
+    } else if (type == EV_DONE && a == ssids_op) {
+        ssids_op = 0;
+        channels.ssids = b > 0 ? b / (int)sizeof(ssid_t) : 0;
     } else if (type == EV_SCREEN) {
         asleep = a != 1;
         if (page != NONE) set_paused(paused);
     } else if (type == EV_UI && b == UI_CLICKED && a == button.button) {
         agree();
+    } else if (type == EV_UI && b == UI_PRESSED) {
+        swiped = 0;
+    } else if (type == EV_UI && b == UI_CLICKED && page == CHANNELS && !swiped) {
+        set_radio(a == channels.radio[1].button);
+        draw_channels();
     } else if (type >= EV_TOUCH_DOWN && type <= EV_TOUCH_UP) {
         if (page != NONE) touch(type, a, b);
     } else if (type == EV_GESTURE && !marker.dragging) {
+        swiped = 1;
         if (a == GESTURE_RIGHT) back();
-        else if (a == GESTURE_LEFT && page != NONE && page < FIND) show_page(page + 1);
+        else if (a == GESTURE_LEFT && page != NONE && page < PAGES - 1) show_page(page + 1);
     }
 }
 
 GADGET_EXPORT(on_frame) void on_frame(int32_t now_ms)
 {
-    if (page != NONE && !paused && !sweep_op) sweep_op = file_read("/spectrum/sweep", 0, &sweep, sizeof sweep);
+    (void)now_ms;
+    static int frame;
+    if (page == NONE || paused) return;
+    if (!sweep_op) sweep_op = file_read("/spectrum/sweep", 0, &sweep, sizeof sweep);
     if (sweep_op < 0) sweep_op = 0;
+    if (page == DENSITY && !density_op && ++frame % 3 == 0) density_op = file_read("/spectrum/density", 0, density.map, sizeof density.map);
+    if (density_op < 0) density_op = 0;
 }

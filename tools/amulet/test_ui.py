@@ -53,9 +53,9 @@ CLAWDMETER_SCENES = {
 }
 SAMPLER_SCENES = {"sampler": "DJ Horn", "sampler-playing": "Startup", "sampler-muted": "Muted", "sampler-end": "Whistle"}
 SPECTRUM_SCENES = {
-    "spectrum": "Strongest, Wi-Fi 6", "spectrum-marker": "Wi-Fi channel 11", "spectrum-paused": "Paused", "spectrum-oven": "5 s",
-    "spectrum-listening": "Listening...", "spectrum-channels": "Share of time in use", "spectrum-tied": "Share of time in use",
-    "spectrum-find": "dB above noise", "spectrum-first": "Open", "spectrum-failed": "Try Again", "spectrum-note": "Try Again",
+    "spectrum": "10 s ago", "spectrum-marker": "Wi-Fi channel 11", "spectrum-paused": "Paused", "spectrum-oven": "10 s ago", "spectrum-density": "Often",
+    "spectrum-ssids": "Zigbee", "spectrum-picked": "Channel 6", "spectrum-usage": "Zigbee", "spectrum-zigbee": "Use channel 25", "spectrum-listening": "Listening...",
+    "spectrum-first": "Start", "spectrum-failed": "Try Again", "spectrum-note": "Try Again",
 }
 SCENES |= APPS_SCENES | TIME_SCENES | MUSIC_SCENES | CLAWDMETER_SCENES | SAMPLER_SCENES | SPECTRUM_SCENES
 
