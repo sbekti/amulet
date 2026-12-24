@@ -55,6 +55,17 @@ typedef int portMUX_TYPE;
 extern int64_t fake_now_us;
 static inline int64_t esp_timer_get_time(void) { return fake_now_us; }
 
+/* Power management. */
+typedef struct fake_pm_lock *esp_pm_lock_handle_t;
+typedef enum { ESP_PM_CPU_FREQ_MAX } esp_pm_lock_type_t;
+static inline esp_err_t esp_pm_lock_create(esp_pm_lock_type_t type, int arg, const char *name, esp_pm_lock_handle_t *out)
+{
+    (void)type; (void)arg; (void)name; (void)out;
+    return ESP_FAIL;
+}
+static inline esp_err_t esp_pm_lock_acquire(esp_pm_lock_handle_t lock) { (void)lock; return ESP_FAIL; }
+static inline esp_err_t esp_pm_lock_release(esp_pm_lock_handle_t lock) { (void)lock; return ESP_FAIL; }
+
 /* Logs, kept for the test to read. */
 extern char fake_log[16384];
 void fake_logf(char level, const char *tag, const char *fmt, ...);

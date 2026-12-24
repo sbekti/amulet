@@ -30,6 +30,7 @@
 #include "esp_lcd_panel_io.h"
 #include "esp_lcd_panel_ops.h"
 #include "esp_log.h"
+#include "esp_pm.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/semphr.h"
@@ -841,18 +842,22 @@ static void send_bands(void *arg)
     (void)arg;
     int k = 0;
     band_t b;
+    esp_pm_lock_handle_t fast = NULL;   /* the CPU idles between pieces, and slowed down it takes twice as long to start one */
+    esp_pm_lock_create(ESP_PM_CPU_FREQ_MAX, 0, "lcd_send", &fast);
     for (;;) {
         SEND_AT("idle");
         xQueueReceive(s_bands, &b, portMAX_DELAY);
+        esp_pm_lock_acquire(fast);
         if (!b.data) {
             SEND_AT("running a job");
             if (wire_idle(0)) {
                 s_call(s_call_arg);
             }
             xSemaphoreGive(s_call_done);
-            continue;
+        } else {
+            send_band(&b, &k);
         }
-        send_band(&b, &k);
+        esp_pm_lock_release(fast);
     }
 }
 
