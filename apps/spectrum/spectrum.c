@@ -383,8 +383,8 @@ static void make_channels(void)
     for (int i = 0; i < 2; i++) {
         channels.radio[i] = charm_action(0, 0, 86, 0);
         ui_set_parent(channels.radio[i].button, parent);
-        ui_set(channels.radio[i].button, P_HEIGHT, charm_px(32));
-        ui_align(channels.radio[i].button, ALIGN_TOP_LEFT, charm_px(32 + i * 90), charm_px(191));
+        ui_set(channels.radio[i].button, P_HEIGHT, charm_px(40));
+        ui_align(channels.radio[i].button, ALIGN_TOP_LEFT, charm_px(32 + i * 90), charm_px(188));
         ui_set_text(channels.radio[i].label, P_TEXT, i ? "Zigbee" : "Wi-Fi");
     }
     draw_picture();

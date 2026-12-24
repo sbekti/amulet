@@ -25,7 +25,7 @@ sensors and other devices.
 
 ## The API
 
-Version 1.6, a draft. `api/api.json` defines it, and everything else is
+`api/api.json` defines it and its version, and everything else is
 generated from it (`api/README.md` has the design):
 
 - `gadget.h`, here: what apps include, every function, event and constant

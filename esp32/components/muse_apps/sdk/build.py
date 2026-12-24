@@ -36,7 +36,7 @@ any, runs before on_start).
 Then it checks the module as the gadget will, and deletes it if the gadget would
 refuse it: an import from any module but "gadget", or one the API doesn't have or
 with another signature; no on_start export; a manifest (GADGET_MANIFEST) that
-isn't JSON or has a wrong api or name; more than 256 KB. It warns when there's no
+isn't JSON or has a wrong api or name; more than 384 KB. It warns when there's no
 manifest (the app then gets no permissions and no devices) and when the app calls
 something whose permission the manifest doesn't ask for.
 
