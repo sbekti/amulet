@@ -52,7 +52,12 @@ CLAWDMETER_SCENES = {
     "clawdmeter-waits": "Needs you", "clawdmeter-connect": "Enter Address", "clawdmeter-unreachable": "Try Again",
 }
 SAMPLER_SCENES = {"sampler": "DJ Horn", "sampler-playing": "Startup", "sampler-muted": "Muted", "sampler-end": "Whistle"}
-SCENES |= APPS_SCENES | TIME_SCENES | MUSIC_SCENES | CLAWDMETER_SCENES | SAMPLER_SCENES
+SPECTRUM_SCENES = {
+    "spectrum": "Strongest, Wi-Fi 6", "spectrum-marker": "Wi-Fi channel 11", "spectrum-paused": "Paused", "spectrum-oven": "5 s",
+    "spectrum-listening": "Listening...", "spectrum-channels": "Share of time in use", "spectrum-tied": "Share of time in use",
+    "spectrum-find": "dB above noise", "spectrum-first": "Open", "spectrum-failed": "Try Again", "spectrum-note": "Try Again",
+}
+SCENES |= APPS_SCENES | TIME_SCENES | MUSIC_SCENES | CLAWDMETER_SCENES | SAMPLER_SCENES | SPECTRUM_SCENES
 
 
 def check(scene, text, update):
@@ -65,6 +70,7 @@ def check(scene, text, update):
                    [BUILD / "amulet_music_app", scene, frame] if scene in MUSIC_SCENES else
                    [BUILD / "amulet_clawdmeter_app", scene, frame] if scene in CLAWDMETER_SCENES else
                    [BUILD / "amulet_sampler_app", scene, frame] if scene in SAMPLER_SCENES else
+                   [BUILD / "amulet_spectrum_app", scene, frame] if scene in SPECTRUM_SCENES else
                    [BUILD / "amulet_settings", "480", "480", "0", "2.16", scene, frame])
         with subprocess.Popen(command,
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as proc:

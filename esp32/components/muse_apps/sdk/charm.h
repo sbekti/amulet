@@ -74,10 +74,10 @@ static inline void charm_toggle(charm_action_t a, int on)
 }
 
 /* Which of a few pages this is, at the screen's foot (Wear's HorizontalPageIndicator). */
-static inline void charm_page_dots(int pages, int page)
+static inline void charm_page_dots(int parent, int pages, int page)
 {
     for (int i = 0; i < pages; i++) {
-        int dot = ui_create(W_OBJ, UI_ROOT);
+        int dot = ui_create(W_OBJ, parent);
         ui_set(dot, P_WIDTH, charm_px(4));
         ui_set(dot, P_HEIGHT, charm_px(4));
         ui_set(dot, P_RADIUS, RADIUS_CIRCLE);

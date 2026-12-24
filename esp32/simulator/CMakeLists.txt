@@ -650,7 +650,7 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_simulator.py
     add_test(NAME amulet_apps_flow COMMAND amulet_apps flow)
     set_tests_properties(amulet_apps_flow PROPERTIES TIMEOUT 60)
     # The charm's apps (apps/) with the firmware's app widgets, and their screens for amulet test-ui.
-    foreach(harness time_apps music_app clawdmeter_app sampler_app)
+    foreach(harness time_apps music_app clawdmeter_app sampler_app spectrum_app)
         add_executable(amulet_${harness} tests/${harness}_harness.c ${charm_fonts}
             "${MUSE_COMPONENT_DIR}/fonts/charm/muse_font_charm_digit_480.c"
             "${MUSE_COMPONENT_DIR}/fonts/charm/muse_font_charm_number_480.c"
@@ -687,6 +687,8 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_simulator.py
         "${MUSE_COMPONENT_DIR}/../muse_apps/muse_apps_canvas.c")
     target_sources(amulet_sampler_app PRIVATE ../../apps/sampler/sampler.c
         "${MUSE_COMPONENT_DIR}/../muse_apps/muse_apps_canvas.c")
+    target_sources(amulet_spectrum_app PRIVATE ../../apps/spectrum/spectrum.c
+        "${MUSE_COMPONENT_DIR}/../muse_apps/muse_apps_canvas.c" "${MUSE_COMPONENT_DIR}/muse_spectrum_dsp.c" "${MUSE_COMPONENT_DIR}/muse_fft.c")
     set(CLAWD_ART "" CACHE FILEPATH "art.h of a private Clawdmeter (amulet clawd), to see it here")
     if(CLAWD_ART)
         target_compile_definitions(amulet_clawdmeter_app PRIVATE "ART=\"${CLAWD_ART}\"")

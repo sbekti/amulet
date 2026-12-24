@@ -344,7 +344,7 @@ static void show_bars(void)
         charts[i].series = ui_chart_series(charts[i].chart, COLORS[i]);
     }
     bars_chart(190, BAR_ROWS + 1);   /* a line ends a pixel early */
-    charm_page_dots(2, 1);
+    charm_page_dots(UI_ROOT, 2, 1);
     for (int i = 0; i < BAR_COUNT; i++) bars.now[i] = 0, bars.level[i] = bars.peak[i] = bars.speed[i] = 0;
     draw_bars();
     sys_frame_rate(BARS_FPS);
@@ -384,7 +384,7 @@ static void show_player(void)
     ui_set(one, P_BG_OPA, 0);
     stroke(one, 2, 0, 3, 12);
     stroke(one, -1, -3, 3, 2);
-    charm_page_dots(2, 0);
+    charm_page_dots(UI_ROOT, 2, 0);
     update();
 }
 

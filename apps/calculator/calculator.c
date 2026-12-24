@@ -302,7 +302,7 @@ static void show_keys(void)
     ui_set(number, P_TEXT_COLOR, MUSE_CHARM_ON_SURFACE);
     for (int i = 0; i < KEY_COUNT; i++) keys[i] = make_key(i);
     for (int i = COLUMNS - 1; i < KEY_COUNT - 1; i += COLUMNS) paint_operator(i, KEYS[i] == lit);
-    charm_page_dots(2, 0);
+    charm_page_dots(UI_ROOT, 2, 0);
     show_typed();
 }
 
@@ -370,7 +370,7 @@ static void show_tips(void)
     ui_set_text(fewer.label, P_TEXT, CHARM_ICON_REMOVE);
     ui_set_text(more.label, P_TEXT, CHARM_ICON_ADD);
     party = charm_label(UI_ROOT, FONT_BODY, 80);
-    charm_page_dots(2, 1);
+    charm_page_dots(UI_ROOT, 2, 1);
     draw_tips();
 }
 

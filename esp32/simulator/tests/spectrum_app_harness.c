@@ -1,0 +1,359 @@
+/* The Spectrum app (apps/spectrum/spectrum.c) on this LVGL (charm_app_sim.h), with simulated signals
+ * through the firmware's own maths. "flow" walks through the app with a finger; any other scene draws one screen to a PPM and answers >ui? on stdin (tools/amulet/test_ui.py). */
+#undef NDEBUG
+#define CHARM_APP_CANVAS
+#include "charm_app_sim.h"
+#include "../../tests/spectrum_band.h"
+
+void on_start(void);
+void on_event(int32_t type, int32_t a, int32_t b);
+void on_frame(int32_t now_ms);
+
+enum { OFF, RUNNING, FAILED, IN_CALL, TIMER_RUNS, MUSIC_PLAYS, NOTE_WAITS };
+static int s_state = RUNNING, s_seen, s_fps, s_starts, s_sweeps;
+static bool s_kept_awake, s_saving, s_refuse;
+static void *s_seen_into, *s_sweep_into;
+
+/* ---- The band, through the firmware's signal maths ---- */
+
+static enum { HOME, OVEN, TIED, NOTHING, AIRS } s_air;
+static const struct { int channel, db, busy; } NETWORKS[AIRS][3] = {
+    [HOME] = { { 1, 24, 60 }, { 6, 38, 80 }, { 11, 18, 10 } },
+    [OVEN] = { { 1, 24, 40 }, { 6, 30, 40 } },
+    [TIED] = { { 1, 25, 30 }, { 6, 25, 80 }, { 11, 25, 30 } },
+};
+static muse_spectrum_t s_spectrum;
+
+static void hear(int n)
+{
+    static double due[3];   /* each network's share of the time, evenly */
+    band_quiet();
+    for (int i = 0; i < 3; i++) {
+        due[i] += NETWORKS[s_air][i].busy / 100.0;
+        if (due[i] < 1) continue;
+        due[i]--;
+        band_wifi(NETWORKS[s_air][i].channel, NETWORKS[s_air][i].db - 3 * band_chance(), 0, BAND_SAMPLES);
+    }
+    if (s_air == HOME && n % 3 == 0) band_tone(2406 + (int)(band_chance() * 72), 26, 160, 0, BAND_SAMPLES);   /* a Bluetooth speaker hops */
+    if (s_air == OVEN && n % 3) band_oven(2455 + 4 * sin(n / 60.0), 9, 50);                       /* half of each cycle of the mains */
+    muse_spectrum_add(&s_spectrum, band_heard(3), BAND_SAMPLES);
+}
+
+/* Four seconds of each, over and over: the signals take long to make. */
+static const muse_spectrum_sweep_t *next_sweep(void)
+{
+    enum { SWEEPS = 80 };
+    static muse_spectrum_sweep_t made[AIRS][SWEEPS];
+    static int count[AIRS];
+    int n = count[s_air]++;
+    if (n < SWEEPS) {
+        hear(2 * n), hear(2 * n + 1);
+        assert(muse_spectrum_take(&s_spectrum, &made[s_air][n]));
+    }
+    return &made[s_air][n % SWEEPS];
+}
+
+/* ---- The app's calls ---- */
+
+int32_t dev_find(const char *name) { assert(!strcmp(name, "spectrum")); return 1; }
+int32_t dev_read(int32_t dev, void *out, int32_t size)
+{
+    assert(dev == 1 && size >= 12);
+    ((int32_t *)out)[1] = 1;
+    ((float *)out)[2] = (float)s_state;
+    return 1;
+}
+int32_t dev_call(int32_t dev, int32_t action, const void *params, int32_t len, const char *text)
+{
+    assert(dev == 1 && !action && !params && !len && !*text);
+    assert(!s_saving);
+    if (s_refuse) return GADGET_ERR_BUSY;
+    s_starts++;
+    return 0;
+}
+int32_t file_read(const char *path, int32_t offset, void *buf, int32_t size)
+{
+    assert(!strcmp(path, "/spectrum/sweep") && !offset && size == sizeof(muse_spectrum_sweep_t) && size == 253);
+    s_sweep_into = buf;
+    muse_apps_post(GADGET_EV_DONE, 9, size);
+    return 9;
+}
+int32_t state_local_save(const void *data, int32_t size) { assert(size == 4); memcpy(&s_seen, data, 4); s_saving = true; muse_apps_post(GADGET_EV_DONE, 7, size); return 7; }
+int32_t state_local_load(void *buf, int32_t size)
+{
+    assert(size == 4);
+    s_seen_into = buf;
+    muse_apps_post(GADGET_EV_DONE, 8, s_seen ? size : GADGET_ERR_NOT_FOUND);
+    return 8;
+}
+int32_t sys_frame_rate(int32_t fps) { s_fps = fps; return 0; }
+void sys_keep_awake(int32_t on) { s_kept_awake = on; }
+int32_t cv_pixels(int32_t c, int32_t x, int32_t y, int32_t w, int32_t h, const void *data, int32_t len)
+{
+    int32_t e = gadget_cv_pixels(NULL, c, x, y, w, h, data, (uint32_t)len);
+    assert(!e);
+    return e;
+}
+
+static void app_event(int type, int a, int b)
+{
+    if (type == GADGET_EV_DONE && a == 7) s_saving = false;
+    if (type == GADGET_EV_DONE && a == 8 && b > 0) memcpy(s_seen_into, &s_seen, 4);
+    if (type == GADGET_EV_DONE && a == 9) {
+        memcpy(s_sweep_into, next_sweep(), sizeof(muse_spectrum_sweep_t));
+        s_sweeps++;
+    }
+    on_event(type, a, b);
+}
+static void app_passes(int ms)
+{
+    static int since;
+    since += ms;
+    if (s_fps && since >= 1000 / s_fps) {
+        since = 0;
+        on_frame((int32_t)s_now);
+    }
+}
+
+/* The root's touches, as muse_app_view.c sends them. */
+static void on_touch(lv_event_t *e)
+{
+    lv_point_t p;
+    lv_indev_get_point(lv_indev_active(), &p);
+    lv_event_code_t code = lv_event_get_code(e);
+    muse_apps_post(code == LV_EVENT_PRESSED ? GADGET_EV_TOUCH_DOWN : code == LV_EVENT_PRESSING ? GADGET_EV_TOUCH_MOVE :
+                   GADGET_EV_TOUCH_UP, p.x, p.y);
+}
+
+static void swipe_next(void) { press(400, 420, 100, 420); }
+
+static void swipe_back(void) { press(100, 420, 400, 420); }
+static void screen(int on) { muse_apps_post(GADGET_EV_SCREEN, on, 0); run(100); }
+
+/* What the big label with this ending says. */
+static int number_before(const char *ending)
+{
+    char text[32];
+    for (int n = 0; n < 3000; n++) {
+        snprintf(text, sizeof(text), "%d%s", n, ending);
+        if (shows(text)) return n;
+    }
+    fprintf(stderr, "no number before %s\n", ending);
+    abort();
+}
+static void near_to(int value, int expected, int most)
+{
+    if (abs(value - expected) > most) fprintf(stderr, "%d isn't within %d of %d\n", value, most, expected);
+    assert(abs(value - expected) <= most);
+}
+
+static void live(void)
+{
+    run(3000);
+    assert(s_kept_awake && s_fps == 20);
+    see("Strongest, Wi-Fi 6");
+    near_to(number_before(" MHz"), 2437, 1);
+    near_to(number_before(" dB"), 36, 2);   /* 35 to 38 on the air */
+    press(368, 300, 368, 300);   /* on channel 11, in the waterfall */
+    see("2462 MHz");
+    see("Wi-Fi channel 11");
+    press(48, 200, 48, 200);     /* and on channel 1, in the trace */
+    see("2412 MHz");
+    press(56, 150, 200, 150);    /* a drag near it moves it, and isn't a swipe */
+    see("Wi-Fi channel 6");
+    near_to(number_before(" MHz"), 2436, 2);
+    press(200, 150, 470, 150);
+    press(0, 200, 0, 200);       /* the ends */
+    see("2405 MHz");
+    see("Wi-Fi channel 1");
+    press(479, 200, 479, 200);
+    see("2479 MHz");
+    see("Wi-Fi channel 13");
+    press(100, 40, 100, 40);     /* on the frequency */
+    see("Strongest, Wi-Fi 6");
+
+    key(GADGET_BUTTON_PRIMARY);
+    see("Paused");
+    int sweeps = s_sweeps;
+    run(2000);
+    assert(!s_fps && s_sweeps == sweeps);
+    press(368, 300, 368, 300);   /* the marker still reads the held picture */
+    see("2462 MHz");
+    see("Paused");
+    screen(0), screen(1);        /* sleep doesn't end a pause */
+    assert(!s_fps);
+    key(GADGET_BUTTON_PRIMARY);
+    assert(!shows("Paused") && s_fps == 20);
+    screen(0);
+    sweeps = s_sweeps;
+    run(1000);
+    assert(!s_fps && s_sweeps == sweeps);
+    screen(1);
+    run(200);
+    assert(s_fps == 20 && s_sweeps > sweeps);
+}
+
+static void pages(void)
+{
+    press(368, 300, 368, 300);
+    press(376, 420, 76, 420);    /* a swipe that starts beside the marker */
+    see("Share of time in use");
+    run(8000);
+    see("Channel 11\nis the clearest");
+    see("6");
+    near_to(number_before("%"), 10, 5);   /* the least comes first */
+    s_air = TIED;
+    run(60000);
+    see("Channels 1 and 11\nare the clearest");
+    s_air = NOTHING;
+    run(80000);
+    see("Channels 1, 6 and 11\nare equally clear");
+    s_air = HOME;
+    key(GADGET_BUTTON_PRIMARY);
+    see("Paused");
+    assert(!s_fps);
+    swipe_back();                /* Live has the picture of the pause, not of when it was left */
+    see("Paused");
+    assert(!s_frame[SIZE * 200 + 230]);   /* channel 6 is off the air now */
+    swipe_next();
+    swipe_next();                /* Find is always live */
+    see("dB above noise");
+    assert(s_fps == 20);
+    see("2462 MHz");
+    run(1000);
+    near_to(number_before(""), 17, 3);
+    s_air = NOTHING;
+    run(3000);
+    assert(number_before("") <= 3);
+    char strongest[32];
+    bool kept = false;
+    for (int db = 14; db <= 20; db++) snprintf(strongest, sizeof(strongest), "Strongest %d dB", db), kept |= shows(strongest);
+    assert(kept);
+    key(GADGET_BUTTON_PRIMARY);  /* starts the strongest over */
+    kept = false;
+    for (int db = 0; db <= 3; db++) snprintf(strongest, sizeof(strongest), "Strongest %d dB", db), kept |= shows(strongest);
+    assert(kept);
+    swipe_next();                /* there is no page after it */
+    see("dB above noise");
+    swipe_back();
+    see("Share of time in use");
+    key(GADGET_BUTTON_SECONDARY);
+    see("2462 MHz");
+    assert(!s_exited);
+    swipe_back();
+    assert(s_exited);
+}
+
+/* Opened anew, as the charm does after each restart. */
+static void reopen(int state)
+{
+    s_state = state;
+    s_starts = 0;
+    s_exited = false;
+    on_start();
+    run(300);
+}
+
+static void messages(void)
+{
+    static const struct { int state; const char *text; } WAITS[] = {
+        { IN_CALL, "End your call first" }, { TIMER_RUNS, "Stop the timer first" }, { MUSIC_PLAYS, "Stop the music first" },
+        { NOTE_WAITS, "Connect your phone to send your voice note first" },
+    };
+    s_seen = 0;
+    for (size_t i = 0; i < sizeof(WAITS) / sizeof(WAITS[0]); i++) {
+        reopen(WAITS[i].state);
+        see(WAITS[i].text);
+        tap("Try Again");        /* still so */
+        see(WAITS[i].text);
+        assert(!s_starts && !s_seen);
+    }
+    s_state = OFF;
+    tap("Try Again");            /* no longer, and the note hasn't been read yet */
+    see("Spectrum takes your charm offline. Muse, Bluetooth and Wi-Fi come back when you close it.");
+    assert(!s_starts);
+    tap("Open");
+    see("Opening Spectrum...");
+    assert(s_starts == 1 && s_seen);
+    reopen(OFF);                 /* only once */
+    see("Opening Spectrum...");
+    assert(s_starts == 1);
+    reopen(FAILED);
+    see("The radio didn't start");
+    tap("Try Again");
+    see("Opening Spectrum...");
+    assert(s_starts == 1);
+    s_refuse = true;
+    reopen(OFF);
+    see("The radio didn't start");
+    s_refuse = false;
+    tap("Try Again");
+    see("Opening Spectrum...");
+}
+
+static void minutes(int n) { s_now += (uint32_t)n * 60 * 1000 - 600; run(1200); }
+
+/* Nobody is there: online again after 5 minutes, with the picture running, paused or never there. */
+static void left_alone(void)
+{
+    reopen(RUNNING);
+    minutes(4);
+    press(200, 300, 200, 300);
+    minutes(4);
+    assert(!s_exited);
+    key(GADGET_BUTTON_PRIMARY);
+    minutes(5);
+    assert(s_exited);
+    reopen(FAILED);
+    minutes(5);
+    assert(s_exited);
+    reopen(IN_CALL);             /* the charm is online: its own timeout does */
+    minutes(5);
+    assert(!s_exited);
+    swipe_back();
+    assert(s_exited);
+}
+
+static void scene(const char *name)
+{
+    static const struct { const char *name; int state, air; } STARTS[] = {
+        { "spectrum-first", OFF, HOME }, { "spectrum-failed", FAILED, HOME }, { "spectrum-note", NOTE_WAITS, HOME },
+        { "spectrum-oven", RUNNING, OVEN }, { "spectrum-tied", RUNNING, TIED },
+    };
+    s_state = RUNNING;
+    for (size_t i = 0; i < sizeof(STARTS) / sizeof(STARTS[0]); i++) {
+        if (!strcmp(name, STARTS[i].name)) s_state = STARTS[i].state, s_air = STARTS[i].air;
+    }
+    on_start();
+    if (!strcmp(name, "spectrum-listening")) run(1500), swipe_next();
+    else run(11000);
+    if (!strcmp(name, "spectrum-marker")) press(368, 300, 368, 300);
+    if (!strcmp(name, "spectrum-paused")) key(GADGET_BUTTON_PRIMARY);
+    if (!strcmp(name, "spectrum-channels") || !strcmp(name, "spectrum-tied") || !strcmp(name, "spectrum-find")) swipe_next();
+    if (!strcmp(name, "spectrum-find")) swipe_next();
+    run(1100);
+}
+
+int main(int argc, char **argv)
+{
+    assert(argc == 2 || argc == 3);
+    muse_spectrum_init(&s_spectrum);
+    view_open();
+    lv_obj_add_event_cb(s_root, on_touch, LV_EVENT_PRESSED, NULL);
+    lv_obj_add_event_cb(s_root, on_touch, LV_EVENT_PRESSING, NULL);
+    lv_obj_add_event_cb(s_root, on_touch, LV_EVENT_RELEASED, NULL);
+    if (strcmp(argv[1], "flow")) {
+        assert(argc == 3);
+        scene(argv[1]);
+        view_answer(argv[2]);
+        return 0;
+    }
+    reopen(RUNNING);
+    live();
+    pages();
+    messages();
+    left_alone();
+    view_close();
+    printf("ok\n");
+    return 0;
+}
