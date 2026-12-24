@@ -19,6 +19,7 @@
 #include <stdint.h>
 
 #include "lvgl.h"
+#include "muse_charm_move.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -69,11 +70,11 @@ typedef struct {
  * before the UI is up), close deletes it and everything under it. */
 bool muse_app_view_open(const muse_app_view_cbs_t *cbs);
 void muse_app_view_close(void);
-/* Takes the apps list off the screen now (any task), ahead of a close from the
+/* Takes it off the screen now (any task), ahead of a close from the
  * app's task: what shows next draws once, and the close then redraws nothing. */
 void muse_app_view_hide(void);
-/* An app has drawn its screen: it slides in (muse_charm_slide_in). */
-void muse_app_view_enter(void);
+/* An app has drawn its screen, or a panel over it goes: it slides in (muse_charm_slide_in). False if it isn't on show. */
+bool muse_app_view_enter(muse_charm_move_t move);
 bool muse_app_view_is_open(void);
 
 /* LVGL's lock, for building under the root from the app's task. */

@@ -5,6 +5,7 @@ def test_open_from_apps_and_go_back(board):
     board.ui(text="CPU 1").wait()
     board.ui(text="-").wait_gone()   # each core's share, from the second reading on
     board.swipe("back")
-    board.ui(text="Apps").wait()
+    board.ui(text="Activity Monitor").wait_gone()
+    board.ui(text="App Store").wait()   # the list, where it was
     board.swipe("back")
     assert board.ask(">page?", r"@page (\S+)\r?\n").group(1) == "face"

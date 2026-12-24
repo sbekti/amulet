@@ -21,6 +21,7 @@
 #include <stdint.h>
 
 #include "esp_err.h"
+#include "muse_charm_move.h"
 #include "sdkconfig.h"
 
 /*
@@ -109,12 +110,18 @@ bool muse_ui_run_in_lvgl(void (*fn)(const char *arg), const char *arg);
 
 /* Slide back to the face (e.g. when a talk starts). */
 void muse_ui_show_face(void);
-/* The apps list (list) or an app left the screen: the face, if nothing else covers it, slides in. */
-void muse_ui_uncovered(bool list);
+/* An app or the apps list went: the face, unless a panel covers it, slides in. */
+void muse_ui_uncovered(muse_charm_move_t move);
+/* Settings and Quick Settings go. */
+void muse_ui_close_panels(muse_charm_move_t move);
 #if CONFIG_MUSE_CHARM_UI
-/* Settings, over the face (from the apps list, or Quick Settings' gear). LVGL task.
+/* Settings, over what shows (from the apps list, or Quick Settings' gear). LVGL task.
  * muse_ui_show_face() closes it. */
 void muse_ui_open_settings(void);
+/* Home from an app, the apps list or a panel. LVGL task. */
+void muse_ui_go_home(void);
+/* Settings or Quick Settings shows, over an app too. Any task. */
+bool muse_ui_panel_shown(void);
 #endif
 /* The passcode keypad came up or went (its own module, LVGL's task): a touch already down then presses nothing on
  * what's shown now, and one that goes down after does (the frame's own check would come a frame late). */

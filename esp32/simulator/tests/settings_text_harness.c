@@ -151,6 +151,7 @@ void muse_state_set_asleep(bool v) { (void)v; abort(); }
 void muse_ui_preview_brightness(int v) { if (!sliding && v >= 0) abort(); previewed = v; }   /* < 0: ends one */
 static bool face_expected;
 void muse_ui_show_face(void) { assert(face_expected); }
+void muse_ui_go_home(void) { abort(); }
 #if CONFIG_MUSE_CHARM_UI
 bool muse_ui_text_size_applies(void) { return false; }
 #else

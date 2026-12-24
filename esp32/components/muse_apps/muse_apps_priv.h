@@ -256,14 +256,13 @@ void muse_apps_launcher_event(int type, int a, int b);
 void muse_apps_launcher_frame(uint32_t now_ms);
 /* Its Close row (or Esc): back to the face, as the power key does. In muse_apps.c. */
 void muse_apps_launcher_close(void);
-/* What it shares with the App Store. The events: a is 1 to remove, 0 to keep; a tap (muse_apps_online_ui.c); a swipe
- * back. The parts, with LVGL's lock held: a black screen over the view's root, an app's glyph on its disc, the question
- * before removing an app (its name's label), and a list's swipe back, for touches its rows pass up. */
-enum { MUSE_APPS_EV_ANSWER = 102, MUSE_APPS_EV_ONLINE, MUSE_APPS_EV_BACK };
+/* What it shares with the App Store. The events: a is 1 to remove, 0 to keep; a tap (muse_apps_online_ui.c). The
+ * parts, with LVGL's lock held: a black screen over the view's root, an app's glyph on its disc, and the question
+ * before removing an app (its name's label). */
+enum { MUSE_APPS_EV_ANSWER = 102, MUSE_APPS_EV_ONLINE };
 struct _lv_obj_t *muse_apps_screen(struct _lv_obj_t *root);
 void muse_apps_disc(struct _lv_obj_t *parent, int size, const muse_apps_entry_t *app);
 struct _lv_obj_t *muse_apps_ask_remove(struct _lv_obj_t *parent, const char *app);
-void muse_apps_list_swipes(struct _lv_obj_t *list);
 
 /* ---- The App Store (muse_apps_online_ui.c), on the app task with LVGL's lock held ---- */
 

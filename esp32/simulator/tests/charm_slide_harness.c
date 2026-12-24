@@ -78,8 +78,8 @@ int main(void)
     lv_display_set_buffers(d, s_draw, NULL, sizeof s_draw, LV_DISPLAY_RENDER_MODE_PARTIAL);
     lv_display_set_flush_cb(d, flush);
 
-    static const struct { lv_dir_t from; int dx, dy; } SIDES[] = {
-        { LV_DIR_LEFT, -SLID, 0 }, { LV_DIR_RIGHT, SLID, 0 }, { LV_DIR_TOP, 0, -SLID }, { LV_DIR_BOTTOM, 0, SLID },
+    static const struct { muse_charm_move_t move; int dx, dy; } MOVES[] = {
+        { MUSE_CHARM_BACK, -SLID, 0 }, { MUSE_CHARM_OPEN, SLID, 0 }, { MUSE_CHARM_DOWN, 0, -SLID }, { MUSE_CHARM_UP, 0, SLID },
     };
     for (int rows = 1; rows <= 20; rows += 19) {   /* content shorter and longer than the screen */
         for (int i = 0; i < 4; i++) {
@@ -89,9 +89,9 @@ int main(void)
             lv_obj_delete(still.screen);
 
             screen_t s = screen(rows);
-            muse_charm_slide_in(s.screen, SIDES[i].from);
+            muse_charm_slide_in(s.screen, MOVES[i].move);
             run(30);   /* its first frame */
-            assert_moved(s.list, list, SIDES[i].dx, SIDES[i].dy);
+            assert_moved(s.list, list, MOVES[i].dx, MOVES[i].dy);
             run(60);   /* on its way */
             int left = LV_ABS(at(s.list).x1 - list.x1) + LV_ABS(at(s.list).y1 - list.y1);
             assert(left > 0 && left < SLID);
@@ -102,17 +102,17 @@ int main(void)
             assert_moved(s.list, list, 0, 0);
 
             /* Interrupted halfway by one along the other axis. */
-            muse_charm_slide_in(s.screen, SIDES[i].from);
+            muse_charm_slide_in(s.screen, MOVES[i].move);
             run(100);
             int j = (i + 2) % 4;
-            muse_charm_slide_in(s.screen, SIDES[j].from);
-            assert_moved(s.list, list, SIDES[j].dx, SIDES[j].dy);
-            muse_charm_slide_in(s.screen, LV_DIR_NONE);
+            muse_charm_slide_in(s.screen, MOVES[j].move);
+            assert_moved(s.list, list, MOVES[j].dx, MOVES[j].dy);
+            muse_charm_slide_in(s.screen, MUSE_CHARM_STAY);
             assert_moved(s.list, list, 0, 0);
             run(300);
             assert_moved(s.list, list, 0, 0);
 
-            muse_charm_slide_in(s.screen, SIDES[i].from);
+            muse_charm_slide_in(s.screen, MOVES[i].move);
             run(70);
             lv_obj_delete(s.screen);   /* closed halfway */
             run(300);
@@ -123,7 +123,7 @@ int main(void)
     screen_t s = screen(20);
     lv_obj_update_layout(s.screen);
     lv_obj_scroll_to_y(s.list, 100, LV_ANIM_OFF);
-    muse_charm_slide_in(s.screen, LV_DIR_LEFT);
+    muse_charm_slide_in(s.screen, MUSE_CHARM_BACK);
     run(300);
     assert(lv_obj_get_scroll_y(s.list) == 100);
     printf("ok  a list comes back where it was scrolled\n");

@@ -1390,7 +1390,7 @@ static muse_charm_on_t charm_showing(void)
     if (muse_link_state() == MUSE_LINK_CONFIRM || muse_ui_prompt_shown()) return MUSE_CHARM_ON_PROMPT;
     if (muse_ui_card_shown()) return MUSE_CHARM_ON_KEYPAD;
     if (muse_app_view_talking()) return MUSE_CHARM_ON_TALK;
-    if (muse_app_view_app_running()) return MUSE_CHARM_ON_APP;
+    if (muse_app_view_app_running() && !muse_ui_panel_shown()) return MUSE_CHARM_ON_APP;
     return muse_ui_face_active() ? MUSE_CHARM_ON_HOME : MUSE_CHARM_ON_PANEL;
 }
 
@@ -1436,8 +1436,7 @@ static unsigned charm_buttons(unsigned own, unsigned *typed)
     if ((does & MUSE_CHARM_DO_CONFIRM) && !talk_typed) ev |= charm_prompt(true);   /* only a real press confirms */
     if (does & MUSE_CHARM_DO_CANCEL) (void)charm_prompt(false);
     if (does & MUSE_CHARM_DO_TALK) muse_app_view_talk();
-    if (does & MUSE_CHARM_DO_HOME) (void)muse_app_view_power();
-    if ((does & MUSE_CHARM_DO_BACK) && on == MUSE_CHARM_ON_PANEL && muse_app_view_is_open()) {
+    if ((does & MUSE_CHARM_DO_BACK) && on == MUSE_CHARM_ON_PANEL && !muse_ui_panel_shown()) {
         ev |= MUSE_BTN_AUX_PRESS;   /* the Apps list goes back by itself and sounds, as an app */
     } else {
         muse_ui_button(does & (MUSE_CHARM_DO_BACK | MUSE_CHARM_DO_HOME | MUSE_CHARM_DO_DISMISS));

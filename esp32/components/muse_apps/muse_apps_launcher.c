@@ -47,7 +47,6 @@
 #include "muse_board.h"
 #include "muse_text.h"
 #if CONFIG_MUSE_APPS_NAV
-#include "muse_nav_core.h"
 #include "muse_settings_ui.h"
 #include "muse_ui.h"
 #include "muse_state.h"
@@ -98,6 +97,7 @@ static int s_down_view = -1; /* where the talk button went down: its release act
 static bool s_held;          /* its long press asked to remove: the release does nothing */
 static char s_ask_id[MUSE_APPS_ID_MAX];
 static char s_last_id[MUSE_APPS_ID_MAX];   /* the app opened last: selected when the launcher comes back */
+static int s_scroll;         /* the list's, as it last opened something */
 static uint32_t s_note_until;   /* ms; 0: no note */
 
 /* Sizes, from the screen (layout()). */
@@ -335,9 +335,6 @@ static void add_row(int i, const char *name, const muse_apps_entry_t *app, const
 #else
     lv_obj_t *r = plain_row();
 #endif
-    if (LIST_NAV) {
-        lv_obj_set_event_bubble(r, true);   /* its presses reach the list's swipe */
-    }
     if (L.touch) {
         lv_obj_add_flag(r, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_add_event_cb(r, on_row, LV_EVENT_SHORT_CLICKED, (void *)(intptr_t)i);
@@ -550,38 +547,6 @@ static void build_ask(void)
     }
 }
 
-#if CONFIG_MUSE_APPS_NAV
-static muse_nav_touch_t s_list_swipe;
-
-/* A swipe right, or down from the list's top, goes back (muse_nav_core.h); rows pass their presses up. */
-static void on_list_press(lv_event_t *e)
-{
-    lv_obj_t *list = lv_event_get_current_target(e);
-    lv_indev_t *indev = lv_indev_active();
-    if (!indev) return;
-    lv_point_t p;
-    lv_indev_get_point(indev, &p);
-    if (lv_event_get_code(e) == LV_EVENT_PRESSED) {
-        muse_nav_down(&s_list_swipe, MUSE_NAV_MENU, p.x, p.y, L.h, lv_obj_get_scroll_y(list) <= 0);
-    } else if (muse_nav_move(&s_list_swipe, p.x, p.y, 0, 0) == MUSE_NAV_CLOSE) {
-        lv_indev_wait_release(indev);   /* the rest of this touch reaches no row */
-        if (list == s_list) {
-            muse_apps_launcher_close();
-#if CONFIG_MUSE_APPS_ONLINE
-        } else {
-            muse_apps_post(MUSE_APPS_EV_BACK, 0, 0);
-#endif
-        }
-    }
-}
-
-void muse_apps_list_swipes(lv_obj_t *list)
-{
-    lv_obj_add_event_cb(list, on_list_press, LV_EVENT_PRESSED, NULL);
-    lv_obj_add_event_cb(list, on_list_press, LV_EVENT_PRESSING, NULL);
-}
-#endif
-
 /* The classic list under its "Apps" title. */
 static lv_obj_t *titled_list(int hint_h)
 {
@@ -649,11 +614,6 @@ bool muse_apps_launcher_show(bool back)
 #else
         s_list = titled_list(hint_h);
 #endif
-#if CONFIG_MUSE_APPS_NAV
-        if (LIST_NAV) {
-            muse_apps_list_swipes(s_list);
-        }
-#endif
         build_rows();
 
         build_ask();
@@ -689,8 +649,10 @@ bool muse_apps_launcher_show(bool back)
         lv_obj_align(s_note, LV_ALIGN_BOTTOM_MID, 0, -(L.round ? L.inset / 3 : hint_h + L.pad));
         lv_obj_add_flag(s_note, LV_OBJ_FLAG_HIDDEN);
 
+        lv_obj_update_layout(s_list);
+        lv_obj_scroll_to_y(s_list, back ? s_scroll : 0, LV_ANIM_OFF);
         show_selection();
-        muse_charm_slide_in(s_screen, back ? LV_DIR_LEFT : LV_DIR_BOTTOM);
+        muse_charm_slide_in(s_screen, back ? MUSE_CHARM_BACK : MUSE_CHARM_UP);
     }
     muse_app_view_unlock();
     return s_screen != NULL;
@@ -754,6 +716,7 @@ static void select_row(int row)
 
 static void open_row(int row)
 {
+    s_scroll = lv_obj_get_scroll_y(s_list);
 #if CONFIG_MUSE_APPS_ONLINE
     if (row == s_count + 1 && row != last_row()) {
         lv_obj_delete(s_screen);
@@ -764,8 +727,9 @@ static void open_row(int row)
     if (row >= s_count) {
 #if CONFIG_MUSE_APPS_NAV
         if (LIST_NAV) {
-            muse_ui_open_settings();   /* before the list goes: never the face between */
+            muse_ui_open_settings();   /* over the list */
             if (row == s_count) muse_settings_ui_open("activity");
+            return;
         }
 #endif
         muse_apps_launcher_close();
@@ -925,8 +889,16 @@ void muse_apps_launcher_event(int type, int a, int b)
     case MUSE_APP_EV_BUTTON:
         on_button(a, b);
         break;
+#if CONFIG_MUSE_APPS_NAV
+    case MUSE_APP_EV_GESTURE:
+        if (LIST_NAV && a == MUSE_APP_GESTURE_RIGHT) {
+            if (s_view == VIEW_ASK) answer(false);
+            else muse_apps_launcher_close();
+        }
+        break;
+#endif
     default:
-        break;   /* touches on the background, gestures */
+        break;   /* touches on the background */
     }
     muse_app_view_unlock();
 }

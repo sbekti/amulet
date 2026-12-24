@@ -14,6 +14,7 @@
 #include <stdbool.h>
 
 #include "lvgl.h"
+#include "muse_charm_move.h"
 #include "sdkconfig.h"
 
 #include "../muse_apps/sdk/charm_colors.h"
@@ -136,15 +137,15 @@ lv_obj_t *muse_charm_time(lv_obj_t *parent);
  * right, both on one line, its y muse_charm_top_bar_mid(). */
 void muse_charm_top_bar(lv_obj_t *parent);
 int muse_charm_top_bar_mid(void);
-/* Slides a screen just shown into place from a side, the one it is swiped back towards: its children move, over its
- * background, but for the top bar and the scroll indicator (LV_OBJ_FLAG_FLOATING). LV_DIR_NONE: it's there at once. */
+/* Slides a screen just shown into place: its children move, over its background, but for the top bar and the scroll
+ * indicator (LV_OBJ_FLAG_FLOATING). */
 #if CONFIG_MUSE_CHARM_UI
-void muse_charm_slide_in(lv_obj_t *screen, lv_dir_t from);
+void muse_charm_slide_in(lv_obj_t *screen, muse_charm_move_t move);
 #else
-static inline void muse_charm_slide_in(lv_obj_t *screen, lv_dir_t from)
+static inline void muse_charm_slide_in(lv_obj_t *screen, muse_charm_move_t move)
 {
     (void)screen;
-    (void)from;
+    (void)move;
 }
 #endif
 /* A title where a list's header has it, on a screen that isn't a list. */

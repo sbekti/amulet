@@ -99,15 +99,14 @@ Without it:
 - **BOOT** is the aux button: a press turns the screen off, two toggle phone setup, and a hold powers off.
 
 - **Apps** (`CONFIG_MUSE_APPS_NAV`; amulet builds with `devices/sdkconfig.muse-apps`): swipe up
-  on Home for Apps or down for Quick. Swipe right to close either. A downward swipe at
-  the top of Apps or an upward swipe on Quick also closes it. From Apps or an app,
-  swipe up from the bottom 40 px or hold BOOT for 2 s to go Home.
+  on Home for Apps. On every screen, swipe down from the top 40 px for Quick Settings, which opens over an app and
+  leaves it running, and up from the bottom 40 px for Home. Swipe right to go back to the screen it was opened from.
+  An upward swipe also closes Quick Settings. In an app, holding BOOT for 2 s goes Home too.
   Closing an app stops it. The list closes itself after 30 s. Run apps starts on. `amulet app SRC.c` builds an
   app (the SDK's `build.py` and its pinned Zig) for the device tests.
 - **Charm UI** (`CONFIG_MUSE_CHARM_UI`): Wear OS's layout and elements. Settings is last in Apps
   and opens at the top. Swipe right to return one level, keeping your place in the
-  parent list. At the top level this goes Home. Swipe up from the bottom 40 px to
-  go Home from any Settings page. Settings includes Bluetooth, Battery, Sound and About.
+  parent list. At the top level this returns to Apps, an app or Home, whichever Settings opened over. Settings includes Bluetooth, Battery, Sound and About.
 - **Always-on dim look** (`CONFIG_MUSE_AMBIENT`): at the screen's timeout (a minute when
   it's "Never"), an app that called `sys_ambient(1)` stays visible in its own dim look at
   the lowest brightness instead of going dark; an app that only keeps the screen awake

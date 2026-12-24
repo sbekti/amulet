@@ -1028,12 +1028,6 @@ static void show_launcher(const char *note, bool back)
         if (!shown) {
             muse_app_view_close();
         }
-#if CONFIG_MUSE_APPS_NAV
-        if (shown) {   /* under the list: going home finds the face, not the Activity Monitor */
-            muse_settings_ui_go_home();
-            muse_ui_show_face();
-        }
-#endif
     }
     muse_app_view_unlock();
     if (!shown) {
@@ -1055,7 +1049,6 @@ static void hide_launcher(void)
         return;
     }
     s_launcher = false;
-    muse_app_view_hide();
     muse_app_view_close();
 }
 
@@ -1536,7 +1529,7 @@ static void run(req_t *r)
     bool inited = !init || wasm_runtime_call_wasm(s_app.env, init, 0, NULL);
     bool started = inited && wasm_runtime_call_wasm(s_app.env, on_start, 0, NULL);
     if (started) {
-        muse_app_view_enter();
+        muse_app_view_enter(MUSE_CHARM_OPEN);
     }
     ui_release();
     if (!started) {

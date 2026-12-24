@@ -378,13 +378,13 @@ static void slide_y(void *screen, int32_t offset)
     slide_by(screen, 0, offset + lv_obj_get_scroll_y(screen));
 }
 
-void muse_charm_slide_in(lv_obj_t *screen, lv_dir_t from)
+void muse_charm_slide_in(lv_obj_t *screen, muse_charm_move_t move)
 {
     lv_anim_delete(screen, slide_x);
     lv_anim_delete(screen, slide_y);
     slide_x(screen, 0);
     slide_y(screen, 0);
-    if (from == LV_DIR_NONE) {
+    if (move == MUSE_CHARM_STAY) {
         return;
     }
     lv_obj_update_layout(screen);   /* a layout still due would take the offset back */
@@ -392,8 +392,8 @@ void muse_charm_slide_in(lv_obj_t *screen, lv_dir_t from)
     lv_anim_t a;
     lv_anim_init(&a);
     lv_anim_set_var(&a, screen);
-    lv_anim_set_exec_cb(&a, from & LV_DIR_HOR ? slide_x : slide_y);
-    lv_anim_set_values(&a, from & (LV_DIR_LEFT | LV_DIR_TOP) ? -offset : offset, 0);
+    lv_anim_set_exec_cb(&a, move == MUSE_CHARM_OPEN || move == MUSE_CHARM_BACK ? slide_x : slide_y);
+    lv_anim_set_values(&a, move == MUSE_CHARM_BACK || move == MUSE_CHARM_DOWN ? -offset : offset, 0);
     lv_anim_set_duration(&a, SLIDE_MS);
     lv_anim_set_delay(&a, SLIDE_DELAY_MS);
     lv_anim_set_path_cb(&a, lv_anim_path_ease_out);

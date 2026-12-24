@@ -1381,7 +1381,7 @@ static void drop_all_but(lv_obj_t *keep)
     }
 }
 
-static void show_from(lv_obj_t *p, lv_dir_t from)
+static void show_from(lv_obj_t *p, muse_charm_move_t move)
 {
     lv_obj_t *prev = s_current;
     if (prev == p) {
@@ -1410,14 +1410,14 @@ static void show_from(lv_obj_t *p, lv_dir_t from)
     } else if (prev && prev != s_home && (prev == s_text || s_going_back)) {
         drop(prev);
     }
-    muse_charm_slide_in(p, from);
+    muse_charm_slide_in(p, move);
 }
 
 /* A page opens from the right; the one under it comes back from the left. */
 static void show(lv_obj_t *p)
 {
     bool back = s_going_back || p == s_home || s_current == s_text;
-    show_from(p, back ? LV_DIR_LEFT : LV_DIR_RIGHT);
+    show_from(p, back ? MUSE_CHARM_BACK : MUSE_CHARM_OPEN);
 }
 
 static void open_page(const page_t *page)
@@ -1443,9 +1443,8 @@ static void go_back(void)
         show(s_network ? s_network : s_wifi);
 #if CONFIG_MUSE_APPS_NAV
     } else if (s_current == s_activity) {
-        if (!muse_app_view_home(NULL)) {   /* the Apps menu it opened from, which then drops this page */
-            muse_ui_show_face();
-        }
+        muse_settings_ui_go_home();
+        muse_ui_show_face();   /* and the apps list it opened from, which is still under it */
 #endif
     } else if (s_page && s_page->parent && s_current == *s_page->obj) {
         open_page(s_page->parent);
@@ -3961,7 +3960,7 @@ static void pass_rebuild(bool changed)
     lv_obj_t *old = s_passp;
     s_passp = NULL;
     build_pass_page(s_tile);
-    show_from(s_passp, LV_DIR_NONE);   /* the same page: no slide */
+    show_from(s_passp, MUSE_CHARM_STAY);   /* the same page: no slide */
     drop(old);
 }
 
@@ -6394,9 +6393,9 @@ void muse_settings_ui_open(const char *name)
     }
 }
 
-void muse_settings_ui_enter(void)
+void muse_settings_ui_enter(muse_charm_move_t move)
 {
-    muse_charm_slide_in(s_current, LV_DIR_RIGHT);
+    muse_charm_slide_in(s_current, move);
 }
 
 void muse_settings_ui_back(void)

@@ -122,9 +122,8 @@ bool muse_call_controls_at(int x, int y) { (void)x; (void)y; abort(); }
 void muse_call_end_touch(const char *why, int x, int y, uint32_t ms) { (void)why; (void)x; (void)y; (void)ms; abort(); }
 void muse_call_start_touch(const char *why, int x, int y, uint32_t ms) { (void)why; (void)x; (void)y; (void)ms; abort(); }
 #endif
-static bool went_to_apps;
 static const char *opened = "";
-bool muse_app_view_home(const char *app) { opened = app ? app : ""; return went_to_apps = true; }
+bool muse_app_view_home(const char *app) { opened = app ? app : ""; return true; }
 static muse_keep_t kept = {.app="pomodoro", .name="Pomodoro", .text="Focus done", .kind=MUSE_KEEP_COUNTDOWN};
 static int kept_ms = 753001;
 bool muse_keep_first(muse_keep_t *out) { *out = kept; return kept.kind != MUSE_KEEP_NONE; }
@@ -344,10 +343,8 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
     screenshot(path);
     if (!strcmp(scenario, "activity")) {
         assert(sensors == 1);
+        face_expected = true;   /* to the apps list under it */
         go_back();
-        assert(went_to_apps);
-        assert(s_current == s_activity);   /* until the Apps menu covers it */
-        muse_settings_ui_go_home();
         assert(!s_activity && !sensors);
         open_page(&ACTIVITY);
         s_act.shown_us = 0;

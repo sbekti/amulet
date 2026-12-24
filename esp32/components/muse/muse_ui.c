@@ -318,34 +318,74 @@ static bool panel_shown(void)
     return settings_shown() || quick_shown();
 }
 
-void muse_ui_uncovered(bool list)
+#if CONFIG_MUSE_CHARM_UI
+static void drop_held_touch(void);
+
+static void enter_what_shows(muse_charm_move_t move)
 {
-    if (s_face && !panel_shown()) {
-        muse_charm_slide_in(s_face, list ? LV_DIR_TOP : LV_DIR_LEFT);
+    if (settings_shown()) {
+        muse_settings_ui_enter(move);
+    } else if (!muse_app_view_enter(move)) {
+        muse_charm_slide_in(s_face, move);
     }
 }
 
-/* Settings, Quick Settings (the charm UI's), or NULL: the face. */
+void muse_ui_uncovered(muse_charm_move_t move)
+{
+    if (s_face && !panel_shown()) {
+        drop_held_touch();   /* a finger still down isn't for the screen that comes */
+        enter_what_shows(move);
+    }
+}
+
+void muse_ui_close_panels(muse_charm_move_t move)
+{
+    if (!panel_shown()) {
+        return;
+    }
+    lv_obj_add_flag(s_quick, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_flag(s_settings, LV_OBJ_FLAG_HIDDEN);
+    s_face_active = true;
+    enter_what_shows(move);
+}
+
+static void close_quick(muse_charm_move_t move)
+{
+    lv_obj_add_flag(s_quick, LV_OBJ_FLAG_HIDDEN);
+    s_face_active = !settings_shown();
+    enter_what_shows(move);
+}
+
+bool muse_ui_panel_shown(void) { return !s_face_active; }
+#else
+void muse_ui_uncovered(muse_charm_move_t move) { (void)move; }
+void muse_ui_close_panels(muse_charm_move_t move) { (void)move; }
+#endif
+
+/* Settings, Quick Settings (the charm UI's: over whatever shows, an app too), or NULL: neither. */
 static void show_panel(lv_obj_t *panel)
 {
 #if CONFIG_MUSE_CHARM_UI
-    lv_obj_t *was = settings_shown() ? s_settings : quick_shown() ? s_quick : NULL;
-    lv_tileview_set_tile(s_tv, s_face, LV_ANIM_OFF);
-    lv_obj_set_flag(s_settings, LV_OBJ_FLAG_HIDDEN, panel != s_settings);
-    lv_obj_set_flag(s_quick, LV_OBJ_FLAG_HIDDEN, panel != s_quick);
+    lv_obj_t *was = quick_shown() ? s_quick : settings_shown() ? s_settings : NULL;
+    if (!panel) {
+        muse_ui_close_panels(MUSE_CHARM_BACK);
+        return;
+    }
     if (panel == s_quick) {
         muse_quick_ui_refresh();
+    } else {
+        lv_obj_add_flag(s_quick, LV_OBJ_FLAG_HIDDEN);
     }
-    s_face_active = !panel;
+    lv_obj_move_foreground(panel);
+    lv_obj_remove_flag(panel, LV_OBJ_FLAG_HIDDEN);
+    s_face_active = false;
     if (panel == was) {
         return;
     }
-    if (panel == s_settings) {
-        muse_settings_ui_enter();
-    } else if (panel == s_quick) {
-        muse_charm_slide_in(s_quick, LV_DIR_TOP);
+    if (panel == s_quick) {
+        muse_charm_slide_in(s_quick, MUSE_CHARM_DOWN);
     } else {
-        muse_charm_slide_in(s_face, was == s_quick ? LV_DIR_BOTTOM : LV_DIR_LEFT);
+        muse_settings_ui_enter(MUSE_CHARM_OPEN);
     }
 #else
     lv_tileview_set_tile(s_tv, panel ? panel : s_face, LV_ANIM_OFF);
@@ -2949,6 +2989,9 @@ static void image_sync(void)
         muse_menu_close();
         lv_image_set_src(s_image, &s_image_dsc);
         lv_obj_remove_flag(s_image, LV_OBJ_FLAG_HIDDEN);
+#if CONFIG_MUSE_CHARM_UI
+        if (!muse_app_view_is_open()) lv_obj_move_foreground(s_image);   /* a panel that opened came to the front */
+#endif
         if (!muse_passcode_ui_locked_face()) {
             muse_state_set_asleep(false);
         }
@@ -3202,67 +3245,66 @@ static void swipe_down(void)
 
 #if CONFIG_MUSE_APPS_NAV
 static bool passcode_busy(void);
-static muse_nav_touch_t s_apps_swipe;
+static muse_nav_touch_t s_system_swipe;
 
-/* The home screen as it is when nothing else owns a vertical drag, unlocked and
- * between turns and calls. LVGL task. */
-static bool face_swipe_allowed(void)
+/* What the system's swipes do on the screen that shows (muse_nav_core.h). False: none, it's locked, asleep or asking
+ * something, or the face is in a turn or a call. LVGL task. */
+static bool system_swipes(muse_nav_mode_t *mode)
 {
-    return s_home && volume_swipe_allowed() && !muse_passcode_locked() && !muse_passcode_ui_covering() &&
-           !passcode_busy() && !muse_app_view_is_open();
+    if (muse_state_asleep() || muse_passcode_locked() || muse_passcode_ui_covering()) {
+        return false;
+    }
+    *mode = quick_shown() ? MUSE_NAV_SHADE : settings_shown() || muse_app_view_tick() ? MUSE_NAV_APP : MUSE_NAV_FACE;
+    return *mode != MUSE_NAV_FACE || (s_home && volume_swipe_allowed() && !passcode_busy() && !muse_app_view_is_open());
 }
 
-/* The home screen's swipes (muse_nav_core.h): up, the apps list; down, Quick Settings; and up on
- * Quick Settings closes it. LVGL sends an indev its presses and lifts but not the moves between:
- * swipe_tick samples those. */
-static void on_apps_press(lv_event_t *e)
+/* LVGL sends an indev its presses and lifts but not the moves between: swipe_tick samples those. */
+static void on_system_press(lv_event_t *e)
 {
+    s_system_swipe.armed = false;
+    lv_obj_t *pressed = lv_event_get_param(e);   /* not a card or keypad over the screen */
+    muse_nav_mode_t mode;
+    if (lv_event_get_code(e) != LV_EVENT_PRESSED || !pressed || lv_obj_get_screen(pressed) == lv_layer_top() ||
+        lv_obj_get_screen(pressed) == lv_layer_sys() || !system_swipes(&mode)) {
+        return;
+    }
     lv_point_t p;
     lv_indev_get_point(s_indev, &p);
-    if (lv_event_get_code(e) == LV_EVENT_PRESSED) {
-        lv_obj_t *pressed = lv_event_get_param(e);   /* not a card or keypad over the face */
-        bool shade = quick_shown();
-        bool settings = settings_shown() && !passcode_busy() && !muse_passcode_ui_covering();
-        muse_nav_mode_t mode = settings ? MUSE_NAV_APP : shade ? MUSE_NAV_SHADE : MUSE_NAV_FACE;
-        muse_nav_down(&s_apps_swipe, mode, p.x, p.y, s_h, false);
-        s_apps_swipe.armed = s_apps_swipe.armed && pressed && lv_obj_get_screen(pressed) != lv_layer_top() &&
-                             lv_obj_get_screen(pressed) != lv_layer_sys() && (shade || settings || face_swipe_allowed());
-    } else {
-        s_apps_swipe.armed = false;
-    }
+    muse_nav_down(&s_system_swipe, mode, p.x, p.y, s_h);
 }
 
-static void apps_swipe_sample(void)
+static void system_swipe_sample(void)
 {
     lv_point_t p;
     lv_indev_get_point(s_indev, &p);
     int held, late;
     muse_touch_timing(&held, &late);
-    muse_nav_result_t swipe = muse_nav_move(&s_apps_swipe, p.x, p.y, held, late);
-    if (swipe == MUSE_NAV_HOME && settings_shown()) {
-        drop_held_touch();
-        muse_settings_ui_go_home();
-        muse_ui_show_face();
+    muse_nav_result_t swipe = muse_nav_move(&s_system_swipe, p.x, p.y, held, late);
+    muse_nav_mode_t mode;
+    /* Again as it fires: a talk turn, a call or the lock may have started since the touch went down. */
+    if (swipe == MUSE_NAV_NONE || !system_swipes(&mode) || mode != s_system_swipe.mode) {
         return;
     }
-    if (swipe == MUSE_NAV_CLOSE) {
-        drop_held_touch();   /* no click on the button the swipe started on */
-        ESP_LOGI(TAG, "touch: Quick Settings closes");
-        show_panel(NULL);
-        return;
-    }
-    /* Again as it fires: a talk turn or a call may have started since the touch went down. */
-    if (swipe == MUSE_NAV_NONE || !face_swipe_allowed()) {
-        return;
-    }
-    if (swipe == MUSE_NAV_QUICK) {
-        drop_held_touch();   /* the hold region and the pages let go of it, with no click */
+    drop_held_touch();   /* the screen it started on lets go of it, with no click */
+    switch (swipe) {
+    case MUSE_NAV_QUICK:
         ESP_LOGI(TAG, "touch: swipe down, Quick Settings");
         show_panel(s_quick);
-    } else if (swipe == MUSE_NAV_OPEN && muse_settings_apps_on()) {
-        drop_held_touch();
-        ESP_LOGI(TAG, "touch: swipe up, the apps list");
-        muse_app_view_home(NULL);
+        break;
+    case MUSE_NAV_CLOSE:
+    case MUSE_NAV_BACK:
+        ESP_LOGI(TAG, "touch: Quick Settings closes");
+        close_quick(swipe == MUSE_NAV_BACK ? MUSE_CHARM_BACK : MUSE_CHARM_UP);
+        break;
+    case MUSE_NAV_HOME:
+        ESP_LOGI(TAG, "touch: swipe up from the bottom edge, home (first read %d ms late)", late);
+        muse_ui_go_home();
+        break;
+    default:
+        if (muse_settings_apps_on()) {
+            ESP_LOGI(TAG, "touch: swipe up, the apps list");
+            muse_app_view_home(NULL);
+        }
     }
 }
 #endif
@@ -3273,7 +3315,7 @@ static void swipe_tick(lv_timer_t *t)
     if (s_indev && lv_indev_get_state(s_indev) == LV_INDEV_STATE_PRESSED) {
         swipe_sample();
 #if CONFIG_MUSE_APPS_NAV
-        apps_swipe_sample();
+        system_swipe_sample();
 #endif
     }
 }
@@ -3827,8 +3869,8 @@ static void build_overlays(void)
         lv_indev_add_event_cb(s_indev, on_tap_sound, LV_EVENT_CLICKED, NULL);
 #endif
 #if CONFIG_MUSE_APPS_NAV
-        lv_indev_add_event_cb(s_indev, on_apps_press, LV_EVENT_PRESSED, NULL);
-        lv_indev_add_event_cb(s_indev, on_apps_press, LV_EVENT_RELEASED, NULL);
+        lv_indev_add_event_cb(s_indev, on_system_press, LV_EVENT_PRESSED, NULL);
+        lv_indev_add_event_cb(s_indev, on_system_press, LV_EVENT_RELEASED, NULL);
 #endif
     }
 
@@ -4003,9 +4045,9 @@ static void enter_dim(muse_dim_look_t look)
         muse_passcode_ui_screen_off();
     }
     muse_menu_close();
+    if (look != MUSE_DIM_CLOCK && s_tv) show_panel(NULL);
     if (look == MUSE_DIM_HOME) {
         if (muse_app_view_is_open()) muse_app_view_preempt(MUSE_APP_STOP_USER);   /* the apps list goes */
-        if (s_tv) show_panel(NULL);
         muse_home_set_idle(true);
     } else if (look == MUSE_DIM_CLOCK) {
         dim_clock_show(true);
@@ -5224,6 +5266,13 @@ static atomic_uint s_buttons;
 
 void muse_ui_button(unsigned does) { atomic_fetch_or(&s_buttons, does); }
 
+void muse_ui_go_home(void)
+{
+    (void)muse_app_view_power();
+    if (settings_shown()) muse_settings_ui_go_home();
+    muse_ui_close_panels(MUSE_CHARM_UP);
+}
+
 static void button_tick(void)
 {
     unsigned does = atomic_exchange(&s_buttons, 0);
@@ -5236,12 +5285,13 @@ static void button_tick(void)
         muse_app_view_talk_end();
     } else if (back && muse_passcode_ui_covering()) {
         muse_passcode_ui_back();
+    } else if (back && quick_shown()) {
+        close_quick(MUSE_CHARM_UP);
     } else if (back && settings_shown()) {
         muse_settings_ui_back();
-    } else if (back || home) {
+    } else if (home) {
         if (muse_passcode_ui_covering()) muse_passcode_ui_back();
-        if (settings_shown()) muse_settings_ui_go_home();
-        muse_ui_show_face();
+        muse_ui_go_home();
     }
 }
 

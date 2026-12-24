@@ -31,10 +31,6 @@
 #include "muse_ui.h"
 #include "muse_voice.h"
 #include "muse_charm_ui.h"
-#if CONFIG_MUSE_APPS_NAV
-#include "muse_nav_core.h"
-#include "muse_touch.h"
-#endif
 #if CONFIG_MUSE_VIDEO
 #include "muse_video.h"
 #endif
@@ -50,6 +46,7 @@ static atomic_bool s_talk_to_muse;  /* the talk key records for Muse, not the ap
 static atomic_bool s_talking;       /* so too, with Muse's face over the app */
 static muse_app_view_cbs_t s_cbs;
 static lv_obj_t *s_root;            /* under LVGL's lock */
+static atomic_int s_leaves;         /* how what it covers comes in as it goes, a muse_charm_move_t: up for home */
 static lv_obj_t *s_close;
 static bool s_touch_down;           /* LVGL's task */
 static esp_timer_handle_t s_long_timer;
@@ -136,67 +133,10 @@ static void on_exit_hold(void *arg)
     if (atomic_load(&s_open) && s_cbs.exit) {
         atomic_store(&s_exit_swallow, true);
         atomic_store(&s_long_button, 0);
+        atomic_store(&s_leaves, MUSE_CHARM_UP);
         s_cbs.exit(MUSE_APP_STOP_USER);
     }
 }
-
-#if CONFIG_MUSE_APPS_NAV
-/* The bottom-edge swipe home (muse_nav_core.h), over an app and the list alike. LVGL sends an indev
- * its presses and lifts but not the moves between: a timer samples those. LVGL task. */
-static muse_nav_touch_t s_home_swipe;
-static lv_indev_t *s_home_indev;
-
-static void on_home_press(lv_event_t *e)
-{
-    lv_indev_t *indev = lv_indev_active();
-    if (lv_event_get_code(e) != LV_EVENT_PRESSED || !indev || !atomic_load(&s_open)) {
-        s_home_swipe.armed = false;
-        return;
-    }
-    lv_point_t p;
-    lv_indev_get_point(indev, &p);
-    s_home_indev = indev;
-    muse_nav_down(&s_home_swipe, MUSE_NAV_APP, p.x, p.y, muse_board->height, false);
-    /* Only a touch on the app's own screen, awake: not the keypad, the sleep cover or a card over it. */
-    lv_obj_t *pressed = lv_event_get_param(e);
-    s_home_swipe.armed = s_home_swipe.armed && pressed && s_root &&
-                         lv_obj_get_screen(pressed) == lv_obj_get_screen(s_root) && !muse_state_asleep();
-}
-
-static void home_swipe_tick(lv_timer_t *t)
-{
-    (void)t;
-    if (!s_home_swipe.armed) return;
-    if (!atomic_load(&s_open) || lv_indev_get_state(s_home_indev) != LV_INDEV_STATE_PRESSED) {
-        s_home_swipe.armed = false;
-        return;
-    }
-    lv_point_t p;
-    lv_indev_get_point(s_home_indev, &p);
-    int held, late;
-    muse_touch_timing(&held, &late);
-    if (muse_nav_move(&s_home_swipe, p.x, p.y, held, late) == MUSE_NAV_HOME) {
-        lv_indev_wait_release(s_home_indev);   /* the rest of this touch reaches nothing */
-        ESP_LOGI(TAG, "touch: swipe up from the bottom edge, home (first read %d ms late)", late);
-        if (s_cbs.exit) s_cbs.exit(MUSE_APP_STOP_USER);
-    }
-}
-
-/* Once, with LVGL's lock held. */
-static void home_swipe_start(void)
-{
-    static bool started;
-    if (started || !muse_board->touch) return;
-    started = true;
-    for (lv_indev_t *i = lv_indev_get_next(NULL); i; i = lv_indev_get_next(i)) {
-        if (lv_indev_get_type(i) == LV_INDEV_TYPE_POINTER) {
-            lv_indev_add_event_cb(i, on_home_press, LV_EVENT_PRESSED, NULL);
-            lv_indev_add_event_cb(i, on_home_press, LV_EVENT_RELEASED, NULL);
-        }
-    }
-    lv_timer_create(home_swipe_tick, LV_DEF_REFR_PERIOD, NULL);
-}
-#endif
 
 int muse_app_view_exit_button(void)
 {
@@ -249,7 +189,9 @@ bool muse_app_view_open(const muse_app_view_cbs_t *cbs)
     }
     muse_app_view_lock();
     remove_close();
+    int32_t place = -1;   /* the last one's, under a panel that covers it */
     if (s_root) {
+        place = lv_obj_get_index(s_root);
         lv_obj_delete(s_root);
     }
     s_root = lv_obj_create(lv_screen_active());
@@ -284,7 +226,8 @@ bool muse_app_view_open(const muse_app_view_cbs_t *cbs)
         lv_obj_add_event_cb(s_root, on_touch, LV_EVENT_RELEASED, NULL);
         lv_obj_add_event_cb(s_root, on_touch, LV_EVENT_PRESS_LOST, NULL);
         lv_obj_add_event_cb(s_root, on_gesture, LV_EVENT_GESTURE, NULL);
-        lv_obj_move_foreground(s_close ? s_close : s_root);
+        if (s_close) lv_obj_move_foreground(s_close);
+        if (place >= 0) lv_obj_move_to_index(s_root, place);
         s_touch_down = false;
         s_cbs = *cbs;
         atomic_store(&s_talk_to_muse, false);
@@ -296,10 +239,9 @@ bool muse_app_view_open(const muse_app_view_cbs_t *cbs)
         esp_timer_stop(s_long_timer);
         esp_timer_stop(s_exit_timer);
         muse_app_view_set_app(false, false, false);
+        atomic_store(&s_leaves, MUSE_CHARM_BACK);
         atomic_store(&s_open, true);
-#if CONFIG_MUSE_APPS_NAV
-        home_swipe_start();
-#endif
+        if (place < 0) muse_ui_close_panels(MUSE_CHARM_STAY);
         /* A call or the video view that started meanwhile found no view to
          * stop (each checks after it's on, we after we are): a call's hang-up
          * buttons stay its own, and the video keeps the screen. */
@@ -341,7 +283,7 @@ void muse_app_view_close(void)
         s_root = NULL;
         if (shown) {
             lv_obj_invalidate(lv_screen_active());
-            muse_ui_uncovered(false);
+            muse_ui_uncovered(atomic_load(&s_leaves));
         }
     }
     muse_app_view_unlock();
@@ -352,19 +294,21 @@ void muse_app_view_hide(void)
     muse_app_view_lock();
     if (s_root && !lv_obj_has_flag(s_root, LV_OBJ_FLAG_HIDDEN)) {
         lv_obj_add_flag(s_root, LV_OBJ_FLAG_HIDDEN);
-        muse_ui_uncovered(true);
+        muse_ui_uncovered(atomic_load(&s_leaves));
     }
     muse_app_view_unlock();
 }
 
-void muse_app_view_enter(void)
+bool muse_app_view_enter(muse_charm_move_t move)
 {
     muse_app_view_lock();
+    bool shown = s_root && !lv_obj_has_flag(s_root, LV_OBJ_FLAG_HIDDEN);
     /* An app that has scrolled its screen already keeps it where it put it. */
-    if (s_root && !lv_obj_get_scroll_x(s_root) && !lv_obj_get_scroll_y(s_root)) {
-        muse_charm_slide_in(s_root, LV_DIR_RIGHT);
+    if (shown && !lv_obj_get_scroll_x(s_root) && !lv_obj_get_scroll_y(s_root)) {
+        muse_charm_slide_in(s_root, move);
     }
     muse_app_view_unlock();
+    return shown;
 }
 
 bool muse_app_view_is_open(void)
@@ -409,8 +353,7 @@ void muse_app_view_talk(void)
 
 void muse_app_view_talk_end(void)
 {
-    atomic_store(&s_talking, false);
-    if (s_root) lv_obj_remove_flag(s_root, LV_OBJ_FLAG_HIDDEN);
+    if (atomic_exchange(&s_talking, false) && s_root) lv_obj_remove_flag(s_root, LV_OBJ_FLAG_HIDDEN);
 }
 
 void muse_app_view_talk_tick(void)
@@ -655,6 +598,10 @@ bool muse_app_view_power(void)
     if (!atomic_load(&s_open)) {
         return false;
     }
+#if CONFIG_MUSE_APPS_NAV
+    atomic_store(&s_leaves, MUSE_CHARM_UP);
+    muse_app_view_hide();
+#endif
     if (s_cbs.exit) {
         s_cbs.exit(MUSE_APP_STOP_USER);
     }

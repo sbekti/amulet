@@ -24,6 +24,7 @@ bool muse_settings_private_screen(void);
 #endif
 
 #include "lvgl.h"
+#include "muse_charm_move.h"
 #include "muse_state.h"
 #include "muse_touch.h"
 
@@ -45,7 +46,7 @@ void muse_settings_ui_go_home(void);
 /* As a swipe right: a page up, and from the top out of Settings. */
 void muse_settings_ui_back(void);
 /* Settings comes on screen: its page slides in (muse_charm_slide_in). */
-void muse_settings_ui_enter(void);
+void muse_settings_ui_enter(muse_charm_move_t move);
 /* Opens a page by name ("sound", "display", "talk", "about"...): bench and renderer. */
 void muse_settings_ui_open(const char *name);
 #if CONFIG_MUSE_APPS_ONLINE

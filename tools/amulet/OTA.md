@@ -26,6 +26,10 @@ Settings > Developer. Wireless debugging also needs a computer paired with a six
 Once the charm is set up, commands over USB need Developer on and the charm unlocked. Before, a computer on the cable could
 change its networks and accounts at any time. Turning Developer off forgets the paired computer.
 
+Swipe down from the top edge for Quick Settings on any screen, over an app too. On Home, a swipe that starts lower no longer
+opens it. Going back returns to where you were, and the apps list keeps its place. The charm also retries less often while
+Muse can't be reached.
+
 Pairing, settings and installed apps stay.
 
 ## Amulet 1.4.0

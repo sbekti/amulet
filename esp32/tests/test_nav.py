@@ -1,4 +1,4 @@
-"""The apps menu's swipes (muse_nav_core.c): edge, distance, angle, direction, the list's top."""
+"""The system's swipes (muse_nav_core.c): edge, distance, angle, direction."""
 import os
 import shlex
 import subprocess
@@ -26,11 +26,11 @@ class NavTests(unittest.TestCase):
             self.assertEqual(built.returncode, 0, built.stderr)
             run = subprocess.run([str(binary)], capture_output=True, text=True)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
-            for line in ("the home swipe needs the edge, the distance and the angle", "edge tap stays the app's",
-                         "a swipe seen late counts from where it landed",
-                         "mid-screen drag up is nothing", "the list closes only from its top, downward",
-                         "the face opens on a swipe up, not sideways",
-                         "a swipe down on the face is Quick Settings", "Quick Settings closes on a swipe up"):
+            for line in ("the home swipe needs the edge, the distance and the angle",
+                         "Quick Settings comes down from the top edge, on the face as in an app",
+                         "a swipe seen late counts from where it landed", "edge tap stays the app's",
+                         "the face opens the apps on a swipe up, not sideways",
+                         "Quick Settings closes on a swipe up, or right as back"):
                 self.assertIn(line, run.stdout)
 
 

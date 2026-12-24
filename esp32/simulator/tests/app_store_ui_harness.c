@@ -275,6 +275,9 @@ static void answer(muse_apps_online_result_t result)
     run(300);
 }
 
+/* The apps list, the first thing on the screen over the view's root. */
+static lv_obj_t *apps_list(void) { return lv_obj_get_child(lv_obj_get_child(muse_app_view_root(), 0), 0); }
+
 static void open_store(void)
 {
     tap("App Store");
@@ -298,7 +301,7 @@ static void flow(void)
     answer(MUSE_APPS_ONLINE_NO_WIFI);
     see("Your charm isn't connected to Wi-Fi. Connect to see the apps.");
     tap("Wi-Fi Settings");
-    assert(s_closed && !strcmp(s_went, "settings/wifi"));
+    assert(!s_closed && !strcmp(s_went, "settings/wifi"));   /* over the store, which back returns to */
     swipe_back();
     see("Activity");
     assert(s_closes == 1);
@@ -419,7 +422,19 @@ static void flow(void)
     see("Clawdmeter");
     assert(!shows("Pomodoro") && s_closes == 3);
     tap("Activity");
-    assert(!strcmp(s_went, "activity"));
+    assert(!s_closed && !strcmp(s_went, "activity"));
+
+    /* Back from what it opened, the list is where it was; opened afresh, at its top. */
+    scroll_down();
+    int scrolled = lv_obj_get_scroll_y(apps_list());
+    assert(scrolled > 0);
+    open_store();
+    swipe_back();
+    see("Activity");
+    assert(lv_obj_get_scroll_y(apps_list()) == scrolled);
+    lv_obj_clean(muse_app_view_root());
+    muse_apps_launcher_show(false);
+    assert(lv_obj_get_scroll_y(apps_list()) == 0);
 
     /* Clawdmeter asks for its computer: the keyboard is up before the app goes. */
     s_closed = false;
