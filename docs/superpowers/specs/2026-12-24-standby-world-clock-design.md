@@ -1,4 +1,4 @@
-# Standby clock, charge ring, faster lists and World Clock: design
+# Standby clock, charge ring and World Clock: design
 
 For the Waveshare ESP32-S3-Touch-AMOLED-2.16 charm (`sdkconfig.amulet`). It changes the
 [always-on dim look](2026-12-18-always-on-design.md) and the charging screen of the
@@ -9,7 +9,6 @@ For the Waveshare ESP32-S3-Touch-AMOLED-2.16 charm (`sdkconfig.amulet`). It chan
 - A dimmed clock on the charger, readable across a room, that its owner can turn off or keep on battery too.
 - No part of it stays on the same pixels for long.
 - Plugging in shows the charge level with a short movement.
-- Settings, the App Store and apps' lists scroll and open faster, measured on the charm.
 - An app for the time in other cities, now or at another hour.
 
 ## Non-goals
@@ -60,12 +59,19 @@ the ring that was added. The screen closes after 3 s or a tap, as before.
 
 ## Faster lists
 
-Each change is measured with `amulet fps`, medians of three, and stays only if it gains.
+Tried on the charm and left out: none gained the 3 fps that a change has to. `amulet fps` on `main`: Settings scrolls at 31 fps, with 28 ms to
+draw a frame and 4 ms to move the widgets. A page's first frame comes 220 to 240 ms after the finger goes down.
 
-- `muse_charm_list()` scrolls as one picture, as the apps grid does, with the same code. The picture is drawn while the page is
-  still and goes when a row changes. Without 1 MB of PSRAM left over, the rows draw themselves.
-- Opening a page: what takes longest of building, layout and drawing.
-- Lists in apps: what a profile of Music's list shows.
+| Change | Measured |
+|---|---|
+| Fill the background only where no row covers it | Settings 31.1 to 32.3 fps, an app's list 29.9 to 30.4 |
+| Draw only a button's round ends through LVGL's corner mask | Slower: 29.1 for 29.8 |
+| Draw the scroll indicator's thumb without a widget | No gain |
+| Refresh a new page's styles once instead of after each property | Slower: 64 ms for 56 |
+
+A page takes about 45 ms to build, 42 to lay out and 22 to draw. The top bar is 9 of them, and asking for Wi-Fi's status 0.3. While a list scrolls, the
+core that draws idles for half the time, waiting for LVGL's bookkeeping on the other. More speed needs less of that: draw only the rows that come
+into view, and send the rest from the last frame, as slides do.
 
 ## World Clock
 
@@ -99,5 +105,5 @@ asked for. The app saves a hash of each name, since a number may change with a n
 - Host: the dim rule, the clock's movement over a day (on the screen, 5 % lit at most, no pixel lit over a quarter of the time), and the zone calls
   across a daylight saving change.
 - Screens: each state above, looked at.
-- Charm: `hil display passcode navigation activity store worldclock`, `fps` before and after, `mem`. At least 40 KB of internal RAM and
+- Charm: `hil display passcode navigation activity store worldclock` and `mem`. At least 40 KB of internal RAM and
   512 KB of the slot stay free.
