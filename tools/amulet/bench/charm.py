@@ -85,8 +85,8 @@ class Charm:
 
     def swipe(self, direction: str, ms: int = SWIPE_MS):
         """A gesture by name: up across the whole screen, down from the top edge, back (from the left edge), next (left,
-        to the page on the right), home (up from the bottom edge), or nudge (a short drag up the middle: a picker's
-        wheel on by an option or two)."""
+        to the page on the right), home (up from the bottom edge), pull (down from under the top bar: the apps list
+        closes), or nudge (a short drag up the middle: a picker's wheel on by an option or two)."""
         w, h = self.size
         strokes = {
             "up": (w // 2, h * 3 // 4, w // 2, h // 4),
@@ -94,6 +94,7 @@ class Charm:
             "back": (w // 16, h // 3, w * 5 // 6, h // 3),
             "next": (w * 5 // 6, h // 3, w // 6, h // 3),
             "home": (w // 2, h - 10, w // 2, h * 5 // 8),
+            "pull": (w // 2, h // 3, w // 2, h * 3 // 4),
             "nudge": (w // 2, h * 9 // 16, w // 2, h * 3 // 8),
         }
         self.press(*strokes[direction], ms=ms)

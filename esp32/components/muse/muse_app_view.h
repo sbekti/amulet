@@ -140,6 +140,13 @@ void muse_app_view_preempt(int reason);
 bool muse_app_view_tick(void);
 unsigned muse_app_view_buttons(unsigned ev);
 bool muse_app_view_power(void);
+/* The same from a swipe: what it covers comes in that way. */
+bool muse_app_view_leave(muse_charm_move_t move);
+/* Whether pulling the view down leaves it (muse_nav_core.h), asked on the LVGL task as a finger lands, and again once it has
+ * pulled far enough: what it landed on may have changed. Without fn, never. Opening and closing the view clear it. */
+typedef bool (*muse_app_view_pull_fn)(bool landing);
+void muse_app_view_set_pull(muse_app_view_pull_fn fn);
+bool muse_app_view_pulls(bool landing);
 
 #ifdef __cplusplus
 }

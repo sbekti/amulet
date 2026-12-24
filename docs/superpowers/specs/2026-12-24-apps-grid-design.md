@@ -1,7 +1,7 @@
 # Apps grid: design
 
 The apps screen of the Waveshare ESP32-S3-Touch-AMOLED-2.16 charm becomes a grid of named icons in the owner's order.
-It replaces the list in `2026-12-18-apps-menu-design.md`. The gestures that open and close the screen stay as they are.
+It replaces the list in `2026-12-18-apps-menu-design.md`. The gestures that open and close the screen stay as they are, and a pull down closes it too.
 
 ## Why
 
@@ -85,8 +85,26 @@ installed. Activity and App Store have no options.
 | Muse removes the app that is being moved, or whose options show | The normal grid is back |
 | Left button, or a swipe right | Closes the options or cancels Move. On the normal grid, goes Home |
 | Middle button, or a swipe up from the bottom edge | Home, which also cancels Move |
+| A pull down that starts with the grid at its top | Home |
 | Right button | Nothing. Held, it talks to Muse |
 | 30 s without a touch | Home, as today |
+
+## Pulling down to close
+
+As in Android's launcher, whose [source](https://android.googlesource.com/platform/packages/apps/Launcher3/+/refs/heads/main/src/com/android/launcher3/touch/AllAppsSwipeController.java)
+sets the rules: whether a drag can close the drawer is decided as the finger lands, by the
+[list's scroll offset being 0](https://android.googlesource.com/platform/packages/apps/Launcher3/+/refs/heads/main/src/com/android/launcher3/FastScrollRecyclerView.java),
+and the status bar's touches are the shade's. Wear OS has no such gesture: it closes with a swipe right, which stays.
+
+| The finger lands | A swipe down |
+|---|---|
+| In the top 40 px | Quick Settings, as on every screen |
+| Lower in the top bar and just under it, to 90 px | Nothing: it may have been meant for either |
+| On the grid, scrolled | Scrolls, even if it reaches the top on the way |
+| On the grid at its top | Closes it after 80 px (6.5 mm), at least twice as far down as sideways. A finger that went up first scrolls |
+| On the grid, 0.3 s or less after it moved | Nothing: flicks to the top come in a row, and one too many would close it, as it does on Android |
+
+Move, the options and the App Store don't close this way.
 
 ## Icons
 

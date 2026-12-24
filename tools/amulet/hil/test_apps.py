@@ -1,8 +1,11 @@
 """The apps' order is the owner's: hold an app, choose Move, tap the app whose place it takes."""
+import time
+
 import pytest
 
 from charm import until
 
+REST_S = 0.5   # REST_MS in muse_apps_grid.c: sooner than that, a drag down is another flick through the grid
 SAVED_S = 5   # the grid shows a move at once, and the store writes it after
 
 
@@ -47,3 +50,28 @@ def test_move_an_app_and_back(board):
         title.wait_gone()
     until(lambda: names(board) == before, SAVED_S, "the old order saved")
     board.swipe("home")
+
+
+def test_a_pull_down_closes_the_apps_only_from_their_top(board):
+    first = board.ui(text=names(board)[0])
+    w, h = board.size
+    board.swipe("up")
+    top = first.wait()["y"]
+    board.press(w // 2, h // 3, w // 2, h // 3 + 60, 300)   # too short
+    assert first.wait()["y"] == top
+
+    board.scroll("up")
+    if first.exists() and first.wait()["y"] == top:
+        pytest.skip("needs more apps than a screen holds")
+    time.sleep(REST_S)
+    board.swipe("pull")   # it began lower: this only scrolls
+    assert first.wait()["y"] == top
+
+    board.swipe("down")   # from the edge: Quick Settings
+    board.ui(name="quick.settings").wait()
+    board.swipe("up")
+    assert first.wait()["y"] == top
+
+    time.sleep(REST_S)
+    board.swipe("pull")
+    first.wait_gone()

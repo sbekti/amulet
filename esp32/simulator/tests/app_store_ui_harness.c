@@ -73,6 +73,8 @@ lv_obj_t *muse_status_bar_create(lv_obj_t *parent, int mid, int clock_w, bool mu
 void muse_app_view_lock(void) {}
 void muse_app_view_unlock(void) {}
 lv_obj_t *muse_app_view_root(void) { return s_root; }
+static muse_app_view_pull_fn s_pulls;
+void muse_app_view_set_pull(muse_app_view_pull_fn fn) { s_pulls = fn; }
 void muse_app_view_size(int *w, int *h, bool *round) { *w = *h = SIZE; *round = false; }
 
 static float s_idle;
@@ -369,6 +371,7 @@ static void options(void)
 {
     hold("Pomodoro");
     see("Remove");
+    assert(!s_pulls(true) && !s_pulls(false));
     assert(!shows("Move") && !s_opened[0]);   /* the only app has nowhere to go */
     swipe_back();
     nine_apps();
@@ -659,8 +662,16 @@ static void flow(void)
     assert(scrolled > 0 && scrolled % 138 == 0);
     press(240, 10, 240, 360);   /* the system's swipe for Quick Settings: not the grid's */
     assert(lv_obj_get_scroll_y(apps_grid()) == scrolled);
+    assert(!s_pulls(true));         /* scrolled, a pull down doesn't close it */
     press(20, 200, 20, 440);    /* a drag beside the cells is */
     assert(lv_obj_get_scroll_y(apps_grid()) == 0);
+    run(400);
+    assert(s_pulls(true));          /* at its top, at rest, it does; just come there, not yet */
+    scroll_down();
+    lv_obj_scroll_to_y(apps_grid(), 0, LV_ANIM_OFF);
+    assert(!s_pulls(true) && s_pulls(false));
+    run(400);
+    assert(s_pulls(true));
     scroll_down();
     assert(lv_obj_get_scroll_y(apps_grid()) == scrolled);
     open_store();

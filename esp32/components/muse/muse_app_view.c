@@ -55,6 +55,7 @@ static atomic_int s_long_button;    /* the button whose long press is pending, 0
 static esp_timer_handle_t s_exit_timer;
 static atomic_bool s_exit_swallow;  /* the hold closed the app: its release goes to nobody */
 static _Atomic(muse_app_view_nav_fn) s_nav;  /* the app's keypad navigation, if on */
+static _Atomic(muse_app_view_pull_fn) s_pull;
 
 void muse_app_view_lock(void)
 {
@@ -242,6 +243,7 @@ bool muse_app_view_open(const muse_app_view_cbs_t *cbs)
         lv_obj_set_flag(s_root, LV_OBJ_FLAG_HIDDEN, covered());
         s_touch_down = false;
         s_cbs = *cbs;
+        atomic_store(&s_pull, NULL);
         atomic_store(&s_talk_to_muse, false);
         atomic_store(&s_talking, false);
         /* A press held from before (another app's) is no longer this view's:
@@ -277,6 +279,7 @@ void muse_app_view_close(void)
     atomic_store(&s_talking, false);
     muse_app_view_set_app(false, false, false);
     atomic_store(&s_nav, NULL);
+    atomic_store(&s_pull, NULL);
     atomic_store(&s_long_button, 0);
     if (s_long_timer) {
         esp_timer_stop(s_long_timer);
@@ -325,6 +328,17 @@ bool muse_app_view_enter(muse_charm_move_t move)
 bool muse_app_view_is_open(void)
 {
     return atomic_load(&s_open);
+}
+
+void muse_app_view_set_pull(muse_app_view_pull_fn fn)
+{
+    atomic_store(&s_pull, fn);
+}
+
+bool muse_app_view_pulls(bool landing)
+{
+    muse_app_view_pull_fn pulls = atomic_load(&s_pull);
+    return pulls && pulls(landing);
 }
 
 void muse_app_view_set_nav(muse_app_view_nav_fn fn)
@@ -619,12 +633,19 @@ unsigned muse_app_view_buttons(unsigned ev)
 
 bool muse_app_view_power(void)
 {
+    return muse_app_view_leave(MUSE_CHARM_UP);
+}
+
+bool muse_app_view_leave(muse_charm_move_t move)
+{
     if (!atomic_load(&s_open)) {
         return false;
     }
 #if CONFIG_MUSE_APPS_NAV
-    atomic_store(&s_leaves, MUSE_CHARM_UP);
+    atomic_store(&s_leaves, move);
     muse_app_view_hide();
+#else
+    (void)move;
 #endif
     if (s_cbs.exit) {
         s_cbs.exit(MUSE_APP_STOP_USER);

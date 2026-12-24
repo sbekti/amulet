@@ -3272,7 +3272,7 @@ static void on_system_press(lv_event_t *e)
     }
     lv_point_t p;
     lv_indev_get_point(s_indev, &p);
-    muse_nav_down(&s_system_swipe, mode, p.x, p.y, s_h);
+    muse_nav_down(&s_system_swipe, mode, mode == MUSE_NAV_APP && !settings_shown() && muse_app_view_pulls(true), p.x, p.y, s_h);
 }
 
 static void system_swipe_sample(void)
@@ -3287,6 +3287,7 @@ static void system_swipe_sample(void)
     if (swipe == MUSE_NAV_NONE || !system_swipes(&mode) || mode != s_system_swipe.mode) {
         return;
     }
+    if (swipe == MUSE_NAV_PULL && !muse_app_view_pulls(false)) return;
     if (muse_spectrum_mode() && swipe != MUSE_NAV_HOME) return;   /* only that app, with nothing to connect */
     drop_held_touch();   /* the screen it started on lets go of it, with no click */
     switch (swipe) {
@@ -3302,6 +3303,10 @@ static void system_swipe_sample(void)
     case MUSE_NAV_HOME:
         ESP_LOGI(TAG, "touch: swipe up from the bottom edge, home (first read %d ms late)", late);
         go_home();
+        break;
+    case MUSE_NAV_PULL:
+        ESP_LOGI(TAG, "touch: pulled down, home");
+        (void)muse_app_view_leave(MUSE_CHARM_DOWN);
         break;
     default:
         if (muse_settings_apps_on()) {

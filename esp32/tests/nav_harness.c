@@ -9,7 +9,14 @@
 static muse_nav_result_t swipe(muse_nav_mode_t mode, int x0, int y0, int x, int y, int held, int late)
 {
     muse_nav_touch_t t;
-    muse_nav_down(&t, mode, x0, y0, H);
+    muse_nav_down(&t, mode, false, x0, y0, H);
+    return muse_nav_move(&t, x, y, held, late);
+}
+
+static muse_nav_result_t pull(int x, int y0, int y, int held, int late)
+{
+    muse_nav_touch_t t;
+    muse_nav_down(&t, MUSE_NAV_APP, true, x, y0, H);
     return muse_nav_move(&t, x, y, held, late);
 }
 
@@ -18,7 +25,7 @@ int main(void)
     muse_nav_touch_t t;
     static const muse_nav_mode_t COVERED[] = { MUSE_NAV_FACE, MUSE_NAV_APP };
 
-    muse_nav_down(&t, MUSE_NAV_APP, 240, 470, H);
+    muse_nav_down(&t, MUSE_NAV_APP, false, 240, 470, H);
     assert(muse_nav_move(&t, 240, 400, 0, 0) == MUSE_NAV_NONE);   /* 70 px */
     assert(muse_nav_move(&t, 240, 390, 0, 0) == MUSE_NAV_HOME);   /* 80 px */
     assert(muse_nav_move(&t, 240, 300, 0, 0) == MUSE_NAV_NONE);   /* once */
@@ -29,7 +36,7 @@ int main(void)
     printf("the home swipe needs the edge, the distance and the angle\n");
 
     for (int i = 0; i < 2; i++) {
-        muse_nav_down(&t, COVERED[i], 240, 10, H);
+        muse_nav_down(&t, COVERED[i], false, 240, 10, H);
         assert(muse_nav_move(&t, 240, 89, 0, 0) == MUSE_NAV_NONE);
         assert(muse_nav_move(&t, 240, 90, 0, 0) == MUSE_NAV_QUICK);
         assert(muse_nav_move(&t, 240, 300, 0, 0) == MUSE_NAV_NONE);   /* once */
@@ -57,10 +64,10 @@ int main(void)
 
     assert(swipe(MUSE_NAV_FACE, 240, 300, 240, 253, 0, 0) == MUSE_NAV_NONE);
     assert(swipe(MUSE_NAV_FACE, 240, 300, 240, 252, 0, 0) == MUSE_NAV_OPEN);
-    muse_nav_down(&t, MUSE_NAV_FACE, 240, 300, H);
+    muse_nav_down(&t, MUSE_NAV_FACE, false, 240, 300, H);
     assert(muse_nav_move(&t, 340, 290, 0, 0) == MUSE_NAV_NONE);   /* sideways first */
     assert(muse_nav_move(&t, 340, 180, 0, 0) == MUSE_NAV_NONE);
-    muse_nav_down(&t, MUSE_NAV_FACE, 240, 300, H);
+    muse_nav_down(&t, MUSE_NAV_FACE, false, 240, 300, H);
     assert(muse_nav_move(&t, 240, 304, 0, 0) == MUSE_NAV_NONE);   /* a jitter down first */
     assert(muse_nav_move(&t, 240, 220, 0, 0) == MUSE_NAV_OPEN);
     printf("the face opens the apps on a swipe up, not sideways\n");
@@ -68,10 +75,29 @@ int main(void)
     assert(swipe(MUSE_NAV_SHADE, 240, 400, 240, 352, 0, 0) == MUSE_NAV_CLOSE);
     assert(swipe(MUSE_NAV_SHADE, 240, 10, 240, 300, 0, 0) == MUSE_NAV_NONE);   /* down: nothing */
     assert(swipe(MUSE_NAV_SHADE, 50, 200, 129, 200, 0, 0) == MUSE_NAV_NONE);
-    muse_nav_down(&t, MUSE_NAV_SHADE, 50, 200, H);
+    muse_nav_down(&t, MUSE_NAV_SHADE, false, 50, 200, H);
     assert(muse_nav_move(&t, 100, 200, 0, 0) == MUSE_NAV_NONE);
     assert(muse_nav_move(&t, 130, 200, 0, 0) == MUSE_NAV_BACK);
     assert(swipe(MUSE_NAV_SHADE, 200, 200, 100, 200, 0, 0) == MUSE_NAV_NONE);
     printf("Quick Settings closes on a swipe up, or right as back\n");
+
+    /* The apps list at its top. */
+    assert(pull(240, 200, 279, 0, 0) == MUSE_NAV_NONE);   /* 79 px */
+    assert(pull(240, 200, 280, 0, 0) == MUSE_NAV_PULL);
+    assert(pull(240, 90, 170, 0, 0) == MUSE_NAV_PULL);    /* under the top bar */
+    assert(pull(240, 89, 300, 0, 0) == MUSE_NAV_NONE);    /* the bar's lower part: neither */
+    assert(pull(240, 40, 300, 0, 0) == MUSE_NAV_NONE);
+    assert(pull(240, 39, 119, 0, 0) == MUSE_NAV_QUICK);   /* the edge is still the system's */
+    assert(pull(240, 110, 190, 141, 48) == MUSE_NAV_NONE);   /* seen late: it began in the bar, */
+    assert(pull(240, 60, 140, 141, 48) == MUSE_NAV_QUICK);  /* in the edge, */
+    assert(pull(240, 120, 200, 141, 48) == MUSE_NAV_PULL);  /* on the list */
+    muse_nav_down(&t, MUSE_NAV_APP, true, 100, 200, H);
+    assert(muse_nav_move(&t, 145, 285, 0, 0) == MUSE_NAV_NONE);   /* 85 down, 45 across */
+    muse_nav_down(&t, MUSE_NAV_APP, true, 240, 200, H);
+    assert(muse_nav_move(&t, 240, 190, 0, 0) == MUSE_NAV_NONE);   /* up first: it scrolls */
+    assert(muse_nav_move(&t, 240, 400, 0, 0) == MUSE_NAV_NONE);
+    muse_nav_down(&t, MUSE_NAV_APP, true, 240, 470, H);
+    assert(muse_nav_move(&t, 240, 390, 0, 0) == MUSE_NAV_HOME);
+    printf("a pull down closes a list from its top, clear of Quick Settings and of scrolling\n");
     return 0;
 }

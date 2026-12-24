@@ -32,6 +32,7 @@
 #include "src/misc/lv_area_private.h"   /* lv_area_is_in */
 
 #define NOTE_MS 3500
+#define REST_MS 300    /* the grid still this long: a drag down is no longer one of a row of flicks */
 #define IDLE_CLOSE_S 30   /* as Settings' (MENU_IDLE_CLOSE_MS) */
 
 /* dp */
@@ -89,6 +90,7 @@ typedef struct {
     view_t view;
     char picked[MUSE_APPS_ID_MAX];   /* the app that was held; "" on the plain grid */
     uint32_t note_until;    /* ms; 0: no note */
+    uint32_t scrolled;      /* the tick the grid last moved at */
 } grid_t;
 
 static const muse_apps_origin_t s_origin = {.from = MUSE_APPS_FROM_LAUNCHER};
@@ -719,6 +721,19 @@ lv_obj_t *muse_apps_screen(lv_obj_t *root)
     return screen;
 }
 
+static void on_scroll(lv_event_t *e)
+{
+    (void)e;
+    s->scrolled = lv_tick_get();
+}
+
+/* From its top, at rest: flicks to the top come in a row, and one too many must not close it. */
+static bool can_pull(bool landing)
+{
+    return s && s->view == VIEW_GRID && lv_obj_get_scroll_y(s->grid) <= 0 &&
+           (!landing || lv_tick_elaps(s->scrolled) > REST_MS);
+}
+
 static void on_deleted(lv_event_t *e)
 {
     grid_t *gone = lv_event_get_user_data(e);   /* with the view's root: everything below it went too */
@@ -752,6 +767,8 @@ bool muse_apps_launcher_show(bool back)
     lv_obj_set_scroll_dir(s->grid, LV_DIR_VER);
     lv_obj_set_scroll_snap_y(s->grid, LV_SCROLL_SNAP_START);   /* whole rows */
     lv_obj_set_scrollbar_mode(s->grid, LV_SCROLLBAR_MODE_OFF);
+    lv_obj_add_event_cb(s->grid, on_scroll, LV_EVENT_SCROLL, NULL);
+    muse_app_view_set_pull(can_pull);
     muse_charm_top_bar(s->screen);
     muse_charm_scroll_indicator(s->grid, true);
     fill();
