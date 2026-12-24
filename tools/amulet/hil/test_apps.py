@@ -5,6 +5,7 @@ from charm import until
 
 SAVED_S = 5   # the grid shows a move at once, and the store writes it after
 
+
 def names(board):
     return [app["name"] for app in board.reply(">app.list", "app")["payload"]["apps"]]
 
