@@ -309,7 +309,8 @@ app)
     sdk_python components/muse_apps/sdk/build.py "$src" -o "$out/$(basename "${src%.c}").wasm"
     if [ "${2:-}" = --install ]; then
         id=$(basename "${src%.c}")
-        install_app "$out/$id.wasm" "$id" "${id^}"
+        title=$(sed -n 's/.*\\"title\\":\\"\([^"\\]*\)\\".*/\1/p' "$src")   # as the App Store shows it
+        install_app "$out/$id.wasm" "$id" "${title:-${id^}}"
     fi
     ;;
 clawd)
