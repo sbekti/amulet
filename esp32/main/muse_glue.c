@@ -1329,14 +1329,24 @@ bool muse_spectrum_updating(void)
     return charm_busy() || ota_owner() != OTA_OWNER_NONE || app_image_rollback_pending(&trial) != ESP_OK || trial;
 }
 
-void muse_glue_run_spectrum(void)
+bool muse_spectrum_app_open(void)
 {
     char app[32];
+    muse_apps_running_id(app, sizeof(app));
+    return !strcmp(app, MUSE_SPECTRUM_APP);
+}
+
+void muse_spectrum_scan(void (*each)(int8_t rssi, uint8_t channel, const char *ssid))
+{
+    wifi_mgr_scan_each(each);
+}
+
+void muse_glue_run_spectrum(void)
+{
     bool open = false;
     for (int waited = 0; waited < SPECTRUM_OPENS_MS; waited += SPECTRUM_LOOK_MS) {
         vTaskDelay(pdMS_TO_TICKS(SPECTRUM_LOOK_MS));
-        muse_apps_running_id(app, sizeof(app));
-        bool now = !strcmp(app, MUSE_SPECTRUM_APP);
+        bool now = muse_spectrum_app_open();
         if (open && !now) break;
         if (now) {
             // Under the app, for when it closes. Locked, the face is over it, and it waits.

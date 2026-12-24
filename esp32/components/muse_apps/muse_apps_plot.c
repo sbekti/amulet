@@ -76,30 +76,62 @@ static void draw_levels(const plot_t *p, const uint16_t *colors, const view_t *v
     }
 }
 
+static void paint(const plot_t *p, bool swapped, const view_t *view)
+{
+    uint16_t colors[COLORS];
+    for (int i = 0; i < COLORS; i++) colors[i] = swapped ? lv_color_swap_16(p->colors[i]) : p->colors[i];
+    (p->layers ? draw_bars : draw_levels)(p, colors, view);
+}
+
+/* Until all that was asked for so far is on the layer. Another layer may have to be done first, so every one is looked at. */
+static void finish(const lv_layer_t *layer)
+{
+    while (layer->draw_task_head) {
+        lv_draw_dispatch_wait_for_request();
+        lv_draw_dispatch();
+    }
+}
+
+/* Faded, or on a layer with transparency: LVGL blends a picture of it. */
+static void blend(const plot_t *p, lv_obj_t *obj, lv_layer_t *layer, const lv_area_t *area, view_t *view)
+{
+    lv_draw_buf_t *picture = lv_draw_buf_create(lv_area_get_width(area), lv_area_get_height(area), LV_COLOR_FORMAT_RGB565, LV_STRIDE_AUTO);
+    if (!picture) return;
+    view->out = (uint16_t *)picture->data;
+    view->stride = (int32_t)picture->header.stride / 2;
+    paint(p, false, view);
+    lv_draw_image_dsc_t image;
+    lv_draw_image_dsc_init(&image);
+    image.base.layer = layer;
+    lv_obj_init_draw_image_dsc(obj, LV_PART_MAIN, &image);   /* the layer's opacity */
+    image.src = picture;
+    lv_draw_image(layer, &image, area);
+    finish(layer);
+    lv_draw_buf_destroy(picture);
+}
+
 static void draw(lv_event_t *e)
 {
     const plot_t *p = *(plot_t **)lv_event_get_user_data(e);
     lv_layer_t *layer = lv_event_get_layer(e);
     const bool swapped = layer->color_format == LV_COLOR_FORMAT_RGB565_SWAPPED;
     lv_area_t all, area;
-    lv_obj_get_coords(lv_event_get_target_obj(e), &all);
-    if (!p || (!swapped && layer->color_format != LV_COLOR_FORMAT_RGB565) || !lv_area_intersect(&area, &all, &layer->_clip_area) ||
-        !lv_draw_layer_alloc_buf(layer)) {
-        return;
-    }
-    while (layer->draw_task_head) {   /* what is under it is still being drawn */
-        lv_draw_dispatch_wait_for_request();
-        lv_draw_dispatch_layer(layer->display, layer);
-    }
-    uint16_t colors[COLORS];
-    for (int i = 0; i < COLORS; i++) colors[i] = swapped ? lv_color_swap_16(p->colors[i]) : p->colors[i];
-    const view_t view = {
-        .out = lv_draw_layer_go_to_xy(layer, area.x1 - layer->buf_area.x1, area.y1 - layer->buf_area.y1),
-        .stride = (int32_t)layer->draw_buf->header.stride / 2,
+    lv_obj_t *obj = lv_event_get_target_obj(e);
+    lv_obj_get_coords(obj, &all);
+    if (!p || !lv_area_intersect(&area, &all, &layer->_clip_area)) return;
+    view_t view = {
         .x0 = area.x1 - all.x1, .y0 = area.y1 - all.y1, .x1 = area.x2 - all.x1, .y1 = area.y2 - all.y1,
         .w = lv_area_get_width(&all), .h = lv_area_get_height(&all),
     };
-    (p->layers ? draw_bars : draw_levels)(p, colors, &view);
+    if (layer->opa < LV_OPA_MAX || layer->recolor.alpha || (!swapped && layer->color_format != LV_COLOR_FORMAT_RGB565)) {
+        blend(p, obj, layer, &area, &view);
+        return;
+    }
+    if (!lv_draw_layer_alloc_buf(layer)) return;
+    finish(layer);
+    view.out = lv_draw_layer_go_to_xy(layer, area.x1 - layer->buf_area.x1, area.y1 - layer->buf_area.y1);
+    view.stride = (int32_t)layer->draw_buf->header.stride / 2;
+    paint(p, swapped, &view);
 }
 
 /* Nothing under it shows, so LVGL needn't draw that. */

@@ -437,6 +437,28 @@ static void plots(void)
             assert(s_frame[(Y + j) * SIZE + X + i] == want);
         }
     }
+    /* Faded, and on a layer of its own: LVGL blends it, with a neighbor on a layer before it. */
+    static const uint32_t WHITE[2] = { 0x000000, 0xffffff };
+    static const uint16_t FULL[1] = { H };
+    int before = ui_create(GADGET_W_OBJ, GADGET_UI_ROOT);
+    ui_align(before, GADGET_ALIGN_TOP_LEFT, X, Y);
+    ui_set(before, GADGET_P_WIDTH, W), ui_set(before, GADGET_P_HEIGHT, H);
+    lv_obj_set_style_opa_layered(find(before)->obj, LV_OPA_50, 0);
+    lv_obj_move_to_index(find(before)->obj, 0);
+    ui_set(over, GADGET_P_HIDDEN, 1);
+    ui_set(plot, GADGET_P_WIDTH, W), ui_set(plot, GADGET_P_HEIGHT, H);
+    ui_set(GADGET_UI_ROOT, GADGET_P_BG_COLOR, 0x000000);
+    ui_set(before, GADGET_P_BG_COLOR, 0x000000), ui_set(before, GADGET_P_BORDER_WIDTH, 0);
+    for (int way = 0; way < 3; way++) {
+        lv_obj_set_style_opa(find(plot)->obj, way == 1 ? LV_OPA_50 : LV_OPA_COVER, 0);
+        lv_obj_set_style_opa_layered(find(plot)->obj, way == 2 ? LV_OPA_50 : LV_OPA_COVER, 0);
+        assert(!ui_plot_bars(plot, 1, FULL, 2, WHITE, 8));
+        run(40);
+        for (int j = 0; j < H; j++) for (int i = 0; i < W; i++) {
+            int green = s_frame[(Y + j) * SIZE + X + i] >> 5 & 63;
+            assert(way ? green > 24 && green < 40 : green == 63);
+        }
+    }
     assert(ui_plot_levels(plot, 0, levels, 4, colors, 512) == GADGET_ERR_ARG && ui_plot_levels(plot, 3, levels, 4, colors, 512) == GADGET_ERR_ARG);
     assert(ui_plot_levels(plot, 2, levels, 0, colors, 512) == GADGET_ERR_ARG && ui_plot_levels(plot, 2, levels, 4, colors, 510) == GADGET_ERR_ARG);
     assert(ui_plot_bars(plot, 2, heights, 4, LAYERS, 4) == GADGET_ERR_ARG && ui_plot_bars(plot, 2, heights, 4, LAYERS, 12) == GADGET_ERR_ARG);

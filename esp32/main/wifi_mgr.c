@@ -56,6 +56,7 @@ static const char *TAG = "link.wifi";
 // SSID: the strongest, and the kept networks' however weak. Past it (a very
 // crowded place) the weakest others' records count for nothing.
 #define SCAN_READ_MAX 128
+#define SCAN_WAIT_MS 5000   // for the scan or join that runs
 // Records a scan reads at most. The driver keeps each in its own memory, a few
 // hundred at the most on any board; a count past this (a coprocessor's word
 // for it) reads this many, and the rest go with the list. Keeps a scan's
@@ -1192,6 +1193,18 @@ static int kept_index(const char *ssid, const char *const *keep, int n_keep) {
 int wifi_mgr_scan(wifi_scan_entry_t *out, int max_entries, uint8_t channel,
                   const char *target_ssid) {
     return wifi_mgr_scan_keeping(out, max_entries, channel, target_ssid, NULL, 0);
+}
+
+bool wifi_mgr_scan_each(void (*each)(int8_t rssi, uint8_t channel, const char *ssid)) {
+    if (!s_inited || xSemaphoreTake(s_scan_mutex, pdMS_TO_TICKS(SCAN_WAIT_MS)) != pdTRUE) return false;
+    const wifi_scan_config_t all = { .show_hidden = true };
+    atomic_store(&s_scanning, true);
+    bool scanned = esp_wifi_scan_start(&all, true) == ESP_OK;
+    atomic_store(&s_scanning, false);
+    wifi_ap_record_t ap;
+    while (scanned && esp_wifi_scan_get_ap_record(&ap) == ESP_OK) each(ap.rssi, ap.primary, (const char *)ap.ssid);
+    xSemaphoreGive(s_scan_mutex);
+    return scanned;
 }
 
 int wifi_mgr_scan_keeping(wifi_scan_entry_t *out, int max_entries, uint8_t channel,

@@ -16,6 +16,7 @@ MUSE = ROOT / "components/muse"
 DEVICE = r"""
 #include <assert.h>
 #include <setjmp.h>
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -23,6 +24,7 @@ DEVICE = r"""
 #include "capabilities_registry.h"
 #include "muse_keep.h"
 #include "muse_spectrum.h"
+static atomic_bool s_leaving;
 static bool call, timer, music, update, radio;
 static int notes, restarts, captures, looks;
 static jmp_buf ended;
@@ -42,17 +44,19 @@ static int s_lock;
 static muse_spectrum_t spectrum = { .counted = 1 }, *s_heard = &spectrum;
 #define RTC_NOINIT_ATTR
 #define SSID(s, ...) { .ssid = s, __VA_ARGS__ }
-typedef struct { uint8_t ssid[33], primary; int8_t rssi; } wifi_ap_record_t;
-typedef struct { bool show_hidden; } wifi_scan_config_t;
-enum { ESP_OK, pdPASS = 1 };
-static int aps = -1;   /* none to scan with */
-static int esp_wifi_scan_start(const wifi_scan_config_t *c, bool block) { assert(c->show_hidden && block && !restarts); return aps < 0; }
-static int esp_wifi_scan_get_ap_record(wifi_ap_record_t *ap) {   /* 40 of them, in no order */
-    if (aps == 40) return 1;
-    *ap = (wifi_ap_record_t){ .rssi = (int8_t)(-90 + aps * 7 % 40), .primary = (uint8_t)(1 + aps % 13) };
-    if (aps++) memset(ap->ssid, 'x', 32);
-    return ESP_OK;
+enum { pdPASS = 1 };
+static bool opened = true;
+bool muse_spectrum_app_open(void) { return opened; }
+static int aps;
+static void (*meanwhile)(void);                     /* what happens while it scans */
+void muse_spectrum_scan(void (*each)(int8_t rssi, uint8_t channel, const char *ssid)) {   /* in no order */
+    char name[33] = "";
+    assert(!restarts);
+    for (int i = 0; i < aps; i++, memset(name, 'x', 32)) each((int8_t)(-90 + i * 7 % 40), (uint8_t)(1 + i % 13), name);
+    if (meanwhile) meanwhile();
 }
+static void a_call_begins(void) { call = true; }
+static void the_app_closes(void) { opened = false; }
 static int xTaskCreate(void (*task)(void *), const char *n, int stack, void *arg, int prio, void *out) {
     (void)n, (void)stack, (void)prio, (void)out;
     if (!setjmp(ended)) task(arg);
@@ -92,10 +96,17 @@ int main(void) {
     assert(now() == 6 && start() == CAPABILITY_BUSY && !restarts);
     notes = 0;
     const muse_spectrum_ssid_t *list;
-    aps = 0;
+    aps = 40;
     s_ssids.count = 0x5a5a5a;                       /* as RTC memory is at power-on */
     mode = true;
     assert(!muse_spectrum_ssids(&list));
+    meanwhile = a_call_begins;
+    assert(!start() && !restarts && start() == CAPABILITY_BUSY);
+    call = false;
+    meanwhile = the_app_closes;
+    assert(!start() && !restarts);
+    opened = true;
+    meanwhile = NULL;
     assert(!start() && restarts == 1 && device_call(NULL, 1, NULL, 0, NULL) < 0);
     assert(!start() && restarts == 1);              /* once is enough */
     assert(muse_spectrum_ssids(&list) == 24 && list[0].rssi == -51 && list[23].rssi == -74 && !list[0].name[32]);
@@ -123,7 +134,7 @@ class SpectrumTest(unittest.TestCase):
         source = (MUSE / "muse_spectrum.c").read_text()
         parts = [re.search(r"^enum \{ OFF.*?\};\nenum .*?\};\n", source, re.M | re.S).group(), "static volatile int s_state = OFF;",
                  re.search(r"^static RTC_NOINIT_ATTR.*\n", source, re.M).group()]
-        for name in ("state", "device_read", "keep_ssid", "leave", "device_call", "muse_spectrum_ssids", "hear", "listen", "muse_spectrum_read", "muse_spectrum_read_density"):
+        for name in ("state", "device_read", "can_start", "keep_ssid", "leave", "device_call", "muse_spectrum_ssids", "hear", "listen", "muse_spectrum_read", "muse_spectrum_read_density"):
             parts.append(re.search(r"^[a-z][^\n;]*\b" + name + r"\([^;{]*\)\n\{.*?^\}\n", source, re.M | re.S).group())
         cc = shlex.split(os.environ.get("CC", "cc"))
         with tempfile.TemporaryDirectory() as tmp:

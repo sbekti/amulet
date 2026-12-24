@@ -1,5 +1,6 @@
 #include "muse_spectrum.h"
 
+#include <stdatomic.h>
 #include <string.h>
 
 #include "capabilities_registry.h"
@@ -8,7 +9,6 @@
 #include "esp_pm.h"
 #include "esp_attr.h"
 #include "esp_timer.h"
-#include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
@@ -29,6 +29,7 @@ enum { FAILED_CAPTURES = 100, LOGGED_CAPTURES = 1000, STACK = 8192, SCAN_STACK =
 
 static const char *TAG = "spectrum";
 static volatile int s_state = OFF;
+static atomic_bool s_leaving;
 static SemaphoreHandle_t s_lock;   /* of s_heard */
 static muse_spectrum_t *s_heard;
 static uint16_t (*s_density)[MUSE_SPECTRUM_LEVELS];
@@ -38,9 +39,7 @@ static RTC_NOINIT_ATTR struct { int count; muse_spectrum_ssid_t list[MUSE_SPECTR
 
 bool muse_spectrum_mode(void)
 {
-    static int mode = -1;
-    if (mode < 0) mode = muse_restart_boot_was(MUSE_RESTART_SPECTRUM);
-    return mode;
+    return muse_restart_boot_was(MUSE_RESTART_SPECTRUM);
 }
 
 /* ---- The device ---- */
@@ -64,26 +63,32 @@ static int device_read(const capability_t *dev, float *values)
     return 1;
 }
 
-static void keep_ssid(const wifi_ap_record_t *ap)
+static void keep_ssid(int8_t rssi, uint8_t channel, const char *ssid)
 {
     int at = s_ssids.count;
-    while (at > 0 && s_ssids.list[at - 1].rssi < ap->rssi) at--;
+    while (at > 0 && s_ssids.list[at - 1].rssi < rssi) at--;
     if (at == MUSE_SPECTRUM_SSIDS) return;
     if (s_ssids.count < MUSE_SPECTRUM_SSIDS) s_ssids.count++;
     memmove(&s_ssids.list[at + 1], &s_ssids.list[at], (s_ssids.count - at - 1) * sizeof(s_ssids.list[0]));
-    s_ssids.list[at] = (muse_spectrum_ssid_t){ .rssi = ap->rssi, .channel = ap->primary };
-    memcpy(s_ssids.list[at].name, ap->ssid, sizeof(s_ssids.list[at].name) - 1);
+    s_ssids.list[at] = (muse_spectrum_ssid_t){ .rssi = rssi, .channel = channel };
+    strlcpy(s_ssids.list[at].name, ssid, sizeof(s_ssids.list[at].name));
 }
 
-/* The networks' names, while there is Wi-Fi: without any, the restart goes on. */
+static bool can_start(void)
+{
+    int now = state();
+    return now == OFF || now == FAILED;
+}
+
+/* The networks' names, while there is Wi-Fi: without any, the restart goes on. The scan takes seconds, in which a call can begin
+ * or the app close. */
 static void leave(void *arg)
 {
     (void)arg;
-    wifi_ap_record_t ap;
-    if (esp_wifi_scan_start(&(wifi_scan_config_t){ .show_hidden = true }, true) == ESP_OK) {
-        while (esp_wifi_scan_get_ap_record(&ap) == ESP_OK) keep_ssid(&ap);
-    }
-    muse_restart_soon(MUSE_RESTART_SPECTRUM);
+    s_ssids.count = 0;
+    muse_spectrum_scan(keep_ssid);
+    if (can_start() && muse_spectrum_app_open()) muse_restart_soon(MUSE_RESTART_SPECTRUM);
+    else atomic_store(&s_leaving, false);
     vTaskDelete(NULL);
 }
 
@@ -91,14 +96,11 @@ static int device_call(const capability_t *dev, int action, const float *params,
 {
     (void)dev, (void)params, (void)n, (void)text;
     if (action != 0) return -1;
-    int now = state();
-    if (now != OFF && now != FAILED) return CAPABILITY_BUSY;
-    static bool leaving;
-    if (leaving) return 0;
-    leaving = true;
-    s_ssids.count = 0;
-    if (xTaskCreate(leave, TAG, SCAN_STACK, NULL, 1, NULL) != pdPASS) muse_restart_soon(MUSE_RESTART_SPECTRUM);
-    return 0;
+    if (!can_start()) return CAPABILITY_BUSY;
+    if (atomic_exchange(&s_leaving, true)) return 0;
+    if (xTaskCreate(leave, TAG, SCAN_STACK, NULL, 1, NULL) == pdPASS) return 0;
+    atomic_store(&s_leaving, false);
+    return CAPABILITY_BUSY;
 }
 
 static const capability_field_t FIELDS[] = { { "state", "", 0, STATES - 1 } };

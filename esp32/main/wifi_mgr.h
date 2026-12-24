@@ -134,6 +134,9 @@ int wifi_mgr_scan(wifi_scan_entry_t *out, int max_entries, uint8_t channel,
 int wifi_mgr_scan_keeping(wifi_scan_entry_t *out, int max_entries, uint8_t channel,
                           const char *target_ssid, const char *const *keep, int n_keep);
 
+// Scans every channel and hands over each access point heard, in no particular order. A hidden one's ssid is empty. False: no scan.
+bool wifi_mgr_scan_each(void (*each)(int8_t rssi, uint8_t channel, const char *ssid));
+
 // Run a scan and store the results in the internal cache. Returns count.
 int wifi_mgr_scan_and_cache(void);
 

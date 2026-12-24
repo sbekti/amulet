@@ -21,7 +21,7 @@ enum { ROWS = WATER * 2, ROW_MS = 10 * 1000 / ROWS };
 enum { SIGNAL = 0xa48fd6, SHADE = 0x3d315e, QUIET = 0x6f5aa8 };
 
 static int32_t device;
-static int state, page = NONE, pages[PAGES], paused, asleep;
+static int state, starting, page = NONE, pages[PAGES], paused, asleep;
 static int seen, load_op, save_op, sweep_op, density_op, ssids_op;   /* the first-time note was read; what is under way */
 static charm_action_t button;
 static uint32_t touched, swept;
@@ -571,14 +571,21 @@ static void fail(void)
 
 static void start(void)
 {
+    starting = 1;
     show_message("Opening Spectrum...", 0);
     if (dev_call(device, START, 0, 0, "") < 0) fail();   /* or the gadget restarts */
 }
 
-static void open(void)
+static int read_state(void)
 {
     gadget_reading_t now;
-    state = dev_read(device, &now, sizeof now) > 0 ? (int)now.v[0] : FAILED;
+    return dev_read(device, &now, sizeof now) > 0 ? (int)now.v[0] : FAILED;
+}
+
+static void open(void)
+{
+    starting = 0;
+    state = read_state();
     if (state == RUNNING) show_pages();
     else if (state == IN_CALL) show_message("End your call first", "Try Again");
     else if (state == TIMER_RUNS) show_message("Stop the timer first", "Try Again");
@@ -675,6 +682,7 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
         if (page != NONE) set_paused(!paused);
     } else if (type == EV_TIMER) {
         if ((state == RUNNING || state == FAILED) && sys_millis() - touched >= IDLE_MS) sys_exit();   /* back online */
+        else if (starting && read_state() > FAILED) open();   /* a call began, say, before the restart */
         else if (page == LIVE && !paused && !asleep) draw_numbers();
         else if (page == CHANNELS && !paused && !asleep) draw_channels();
     } else if (type == EV_DONE && a == load_op) {

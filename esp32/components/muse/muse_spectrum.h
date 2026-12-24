@@ -37,8 +37,10 @@ typedef struct {
 int muse_spectrum_ssids(const muse_spectrum_ssid_t **list);
 /* As muse_spectrum_read(), for how often each level occurs. */
 int muse_spectrum_read_density(muse_spectrum_density_t density);
-/* A restart would harm an update (main/muse_glue.c). */
+/* main/muse_glue.c: a restart would harm an update, the app is open, and each access point in reach. */
 bool muse_spectrum_updating(void);
+bool muse_spectrum_app_open(void);
+void muse_spectrum_scan(void (*each)(int8_t rssi, uint8_t channel, const char *ssid));
 #else
 static inline bool muse_spectrum_mode(void) { return false; }
 #endif
