@@ -81,12 +81,12 @@ static void draw(void)
     }
     ui_set(primary.button, P_HIDDEN, dim || confirm);
     ui_set(primary.button, P_BG_COLOR, color);
-    ui_set_text(primary.label, P_TEXT, running ? CHARM_ICON_PAUSE : CHARM_ICON_PLAY);
+    ui_set_text(primary.label, P_TEXT, running ? MUSE_CHARM_ICON_PAUSE : MUSE_CHARM_ICON_PLAY_ARROW);
     ui_set(reset.button, P_HIDDEN, dim);
     ui_set(skip.button, P_HIDDEN, dim);
     /* The question takes the buttons' places: cancel where reset is, the answer where skip is. */
-    ui_set_text(reset.label, P_TEXT, confirm ? CHARM_ICON_CLOSE : CHARM_ICON_RESET);
-    ui_set_text(skip.label, P_TEXT, confirm ? CHARM_ICON_CHECK : CHARM_ICON_SKIP);
+    ui_set_text(reset.label, P_TEXT, confirm ? MUSE_CHARM_ICON_CLOSE : MUSE_CHARM_ICON_RESTART_ALT);
+    ui_set_text(skip.label, P_TEXT, confirm ? MUSE_CHARM_ICON_CHECK : MUSE_CHARM_ICON_SKIP_NEXT);
     ui_set(skip.button, P_BG_COLOR, confirm ? color : MUSE_CHARM_SURFACE);
     ui_set(skip.label, P_TEXT_COLOR, confirm ? MUSE_CHARM_ON_PRIMARY : MUSE_CHARM_ON_SURFACE);
     countdown();

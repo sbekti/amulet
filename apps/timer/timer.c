@@ -40,8 +40,8 @@ static void draw(void)
     ui_set(left.button, P_HIDDEN, !lit);
     ui_set(right.button, P_HIDDEN, !lit);
     ui_set_text(face.title, P_TEXT, screen == OVER ? "Time's up" : running ? "Timer" : "Paused");
-    ui_set_text(left.label, P_TEXT, screen == OVER ? CHARM_ICON_RESET : CHARM_ICON_CLOSE);
-    ui_set_text(right.label, P_TEXT, screen == OVER ? CHARM_ICON_CHECK : running ? CHARM_ICON_PAUSE : CHARM_ICON_PLAY);
+    ui_set_text(left.label, P_TEXT, screen == OVER ? MUSE_CHARM_ICON_RESTART_ALT : MUSE_CHARM_ICON_CLOSE);
+    ui_set_text(right.label, P_TEXT, screen == OVER ? MUSE_CHARM_ICON_CHECK : running ? MUSE_CHARM_ICON_PAUSE : MUSE_CHARM_ICON_PLAY_ARROW);
     show_left();
 }
 
@@ -184,7 +184,7 @@ static void build_picker(void)
     confirm = charm_icon_action(0, 84, 48, 1);
     ui_set(confirm.button, P_WIDTH, charm_px(88));
     ui_set_parent(confirm.button, picker);
-    ui_set_text(confirm.label, P_TEXT, CHARM_ICON_CHECK);
+    ui_set_text(confirm.label, P_TEXT, MUSE_CHARM_ICON_CHECK);
 }
 
 /* Goes on from what was saved, and from the time the charm kept while the app was closed. */

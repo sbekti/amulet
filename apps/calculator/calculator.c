@@ -270,10 +270,10 @@ static charm_action_t make_key(int i)
     const char *text = digit;
     switch (key) {
     case '/':
-    case '-': text = CHARM_ICON_REMOVE; break;
-    case '*': text = CHARM_ICON_CLOSE; break;
-    case '+': text = CHARM_ICON_ADD; break;
-    case '<': text = CHARM_ICON_BACKSPACE; break;
+    case '-': text = MUSE_CHARM_ICON_REMOVE; break;
+    case '*': text = MUSE_CHARM_ICON_CLOSE; break;
+    case '+': text = MUSE_CHARM_ICON_ADD; break;
+    case '<': text = MUSE_CHARM_ICON_BACKSPACE; break;
     case 'C': text = "AC"; icon = 0; break;
     case '~': text = "+/-"; icon = 0; break;
     default: icon = 0;
@@ -365,8 +365,8 @@ static void show_tips(void)
     }
     fewer = charm_icon_action(-80, 80, 48, 0);
     more = charm_icon_action(80, 80, 48, 0);
-    ui_set_text(fewer.label, P_TEXT, CHARM_ICON_REMOVE);
-    ui_set_text(more.label, P_TEXT, CHARM_ICON_ADD);
+    ui_set_text(fewer.label, P_TEXT, MUSE_CHARM_ICON_REMOVE);
+    ui_set_text(more.label, P_TEXT, MUSE_CHARM_ICON_ADD);
     party = charm_label(UI_ROOT, FONT_BODY, 80);
     charm_page_dots(UI_ROOT, 2, 1);
     draw_tips();

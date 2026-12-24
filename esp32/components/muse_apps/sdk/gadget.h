@@ -294,8 +294,8 @@
 #define FONT_48 5  /* Digits, ':', '.', '-', '%' and the degree sign only. */
 #define FONT_DISPLAY 6  /* The home screen's time, at this gadget's size (64 px on a 480 px screen): digits, ':' and '-' only. */
 #define FONT_HEADLINE 7  /* The home screen's date line, at this gadget's size (40 px on a 480 px screen). */
-#define FONT_BODY 8  /* Settings' row labels, at this gadget's size (28 px on a 480 px screen). */
-#define FONT_ICON 9  /* The charm UI's Material icons, 48 px on a 480 px screen (CHARM_ICON_ in charm.h). UNSUPPORTED on gadgets without the charm UI. */
+#define FONT_BODY 8  /* Settings' row labels, at this gadget's size (30 px on a 480 px screen). */
+#define FONT_ICON 9  /* The charm UI's Material icons, 48 px on a 480 px screen (MUSE_CHARM_ICON_ in charm_icons.h). UNSUPPORTED on gadgets without the charm UI. */
 #define FONT_SMALL 10  /* The charm UI's smallest text, 24 px on a 480 px screen, for an axis or a scale. UNSUPPORTED on gadgets without the charm UI. API 1.11. */
 
 /*

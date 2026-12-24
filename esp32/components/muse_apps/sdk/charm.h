@@ -2,6 +2,7 @@
 
 #include "gadget.h"
 #include "charm_colors.h"
+#include "charm_icons.h"
 
 /* Wear controls in dp on a 240 dp charm. Positions are relative to the screen centre. */
 static inline int charm_px(int dp)
@@ -86,22 +87,6 @@ static inline void charm_enable(charm_action_t a, int on)
     ui_set(a.button, P_DISABLED, !on);
     ui_set(a.button, P_OPA, on ? 255 : 97);
 }
-
-/* Material icons for FONT_ICON (the charm UI's own set). */
-#define CHARM_ICON_PLAY "\xEE\x80\xB7"
-#define CHARM_ICON_PAUSE "\xEE\x80\xB4"
-#define CHARM_ICON_SKIP "\xEE\x81\x84"
-#define CHARM_ICON_PREVIOUS "\xEE\x81\x85"
-#define CHARM_ICON_RESET "\xEF\x81\x93"
-#define CHARM_ICON_CHECK "\xEE\x97\x8A"
-#define CHARM_ICON_CLOSE "\xEE\x97\x8D"
-#define CHARM_ICON_VOLUME "\xEE\x81\x90"
-#define CHARM_ICON_FOLDER "\xEE\x8B\x87"
-#define CHARM_ICON_SHUFFLE "\xEE\x81\x83"
-#define CHARM_ICON_REPEAT "\xEE\x81\x80"
-#define CHARM_ICON_ADD "\xEE\x85\x85"
-#define CHARM_ICON_REMOVE "\xEE\x85\x9B"
-#define CHARM_ICON_BACKSPACE "\xEE\x85\x8A"
 
 /* Wear's round icon button: 48 dp, or 60 for the one main action. Set its icon as its label's text. */
 static inline charm_action_t charm_icon_action(int x, int y, int size, int primary)

@@ -165,7 +165,7 @@ static void update(void)
         }
         if (value(PLAYING) != shown_playing) {
             shown_playing = value(PLAYING);
-            ui_set_text(play.label, P_TEXT, shown_playing ? CHARM_ICON_PAUSE : CHARM_ICON_PLAY);
+            ui_set_text(play.label, P_TEXT, shown_playing ? MUSE_CHARM_ICON_PAUSE : MUSE_CHARM_ICON_PLAY_ARROW);
         }
         if (!seeking) {
             charm_seek_show(seek, (int)(now.v[PROGRESS] * (STEPS / 100)));
@@ -212,7 +212,7 @@ static void show_list(void)
     if (value(SONG) && !value(HERE)) {   /* the way back to a song of another folder */
         current = charm_row(list, row_style, song);
         ui_set(current.button, P_BG_COLOR, MUSE_CHARM_PRIMARY_CONTAINER);
-        charm_row_icon(current, CHARM_ICON_PLAY);
+        charm_row_icon(current, MUSE_CHARM_ICON_PLAY_ARROW);
     }
     if (entries > count) {
         char text[32];
@@ -225,7 +225,7 @@ static void show_list(void)
     for (int i = 0; i < count; i++) {
         rows[i] = charm_row(list, row_style, titles[i]);
         if (i >= folders) continue;
-        charm_row_icon(rows[i], CHARM_ICON_FOLDER);
+        charm_row_icon(rows[i], MUSE_CHARM_ICON_FOLDER);
         if (same(titles[i], left)) from = i + 1;
     }
     left[0] = 0;
@@ -233,7 +233,7 @@ static void show_list(void)
     ui_set(mark, P_TEXT_FONT, FONT_ICON);
     ui_set(mark, P_TEXT_COLOR, MUSE_CHARM_PRIMARY);
     ui_set(mark, P_HIDDEN, 1);
-    ui_set_text(mark, P_TEXT, CHARM_ICON_PLAY);
+    ui_set_text(mark, P_TEXT, MUSE_CHARM_ICON_PLAY_ARROW);
     update();
     if (marked) from = marked;
     if (from) {   /* in view, and the one after it */
@@ -344,12 +344,12 @@ static void show_player(void)
     seek = charm_seek_bar(-37, 180, STEPS);
     elapsed = time_label(-65, TEXT_ALIGN_LEFT);
     total = time_label(65, TEXT_ALIGN_RIGHT);
-    previous = icon(CHARM_ICON_PREVIOUS, -68, 18, 48, 0);
-    play = icon(CHARM_ICON_PLAY, 0, 18, 72, 1);
-    next = icon(CHARM_ICON_SKIP, 68, 18, 48, 0);
-    shuffle = icon(CHARM_ICON_SHUFFLE, -68, 86, 48, 0);
-    volume = icon(CHARM_ICON_VOLUME, 0, 86, 48, 0);
-    repeat = icon(CHARM_ICON_REPEAT, 68, 86, 48, 0);
+    previous = icon(MUSE_CHARM_ICON_SKIP_PREVIOUS, -68, 18, 48, 0);
+    play = icon(MUSE_CHARM_ICON_PLAY_ARROW, 0, 18, 72, 1);
+    next = icon(MUSE_CHARM_ICON_SKIP_NEXT, 68, 18, 48, 0);
+    shuffle = icon(MUSE_CHARM_ICON_SHUFFLE, -68, 86, 48, 0);
+    volume = icon(MUSE_CHARM_ICON_VOLUME_UP, 0, 86, 48, 0);
+    repeat = icon(MUSE_CHARM_ICON_REPEAT, 68, 86, 48, 0);
     one = stroke(repeat.button, -1, 0, 6, 12);
     ui_set(one, P_BG_OPA, 0);
     stroke(one, 2, 0, 3, 12);
