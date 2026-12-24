@@ -267,6 +267,14 @@ static void check_standby_day(lv_display_t *display)
     assert(most * 20 <= 480 * 480 && longest * 4 <= DAY);
 }
 
+static void run_ms(int ms)
+{
+    for (int i = 0; i < ms; i += 10) {
+        lv_tick_inc(10);
+        lv_timer_handler();
+    }
+}
+
 static void charm_snapshot(lv_display_t *display, const char *scenario, const char *path)
 {
     sweep = true;
@@ -375,6 +383,12 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
     } else if (!strcmp(scenario, "plugged")) {
         power_now = (muse_power_t){.battery_pct=42, .battery_mv=3780, .usb=true, .charging=true, .charge_hot=true};
         muse_charm_charging(42, muse_settings_ui_charge_status(&power_now));
+        lv_obj_t *ring = lv_obj_get_child(lv_obj_get_child(lv_layer_top(), -1), -2);
+        int first = lv_arc_get_value(ring);
+        run_ms(450);
+        int half = lv_arc_get_value(ring);
+        run_ms(450);
+        assert(!first && half > 210 && half < 420 && lv_arc_get_value(ring) == 420);
     } else if (!strcmp(scenario, "plugged-full")) {
         power_now = (muse_power_t){.battery_pct=100, .battery_mv=4190, .usb=true, .charge_done=true};
         muse_charm_charging(100, muse_settings_ui_charge_status(&power_now));
@@ -439,10 +453,7 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
         } else abort();
         open_page(&UPDATE);
     }
-    for (int i = 0; i < 30; i++) {
-        lv_tick_inc(10);
-        lv_timer_handler();
-    }
+    run_ms(strncmp(scenario, "plugged", 7) ? 300 : 1000);   /* the ring full */
     lv_refr_now(display);
     if (crowded_bar) {
         lv_area_t clock, bar;

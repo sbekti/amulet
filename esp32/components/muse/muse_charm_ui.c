@@ -1150,7 +1150,8 @@ void muse_charm_alert(const char *title, const char *detail, const char *dismiss
     }
 }
 
-#define CHARGING_RING 136   /* dp */
+#define CHARGING_RING 136       /* dp */
+#define CHARGING_FILL_MS 900
 LV_FONT_DECLARE(muse_font_charm_face_time_480)
 
 static void ring_line(lv_obj_t *ring, lv_part_t part, uint32_t color)
@@ -1158,6 +1159,11 @@ static void ring_line(lv_obj_t *ring, lv_part_t part, uint32_t color)
     lv_obj_set_style_arc_width(ring, muse_charm_px(8), part);
     lv_obj_set_style_arc_rounded(ring, true, part);
     lv_obj_set_style_arc_color(ring, lv_color_hex(color), part);
+}
+
+static void set_ring(void *ring, int32_t permille)
+{
+    lv_arc_set_value(ring, permille);
 }
 
 void muse_charm_charging(int pct, const char *status)
@@ -1173,7 +1179,16 @@ void muse_charm_charging(int pct, const char *status)
     lv_obj_align(ring, LV_ALIGN_CENTER, 0, muse_charm_px(2));
     lv_arc_set_rotation(ring, 270);
     lv_arc_set_bg_angles(ring, 0, 360);
-    lv_arc_set_value(ring, pct);
+    lv_arc_set_range(ring, 0, 1000);   /* finer steps than the level's, to fill smoothly */
+    lv_arc_set_value(ring, 0);
+    lv_anim_t fill;   /* deleting the ring ends it */
+    lv_anim_init(&fill);
+    lv_anim_set_var(&fill, ring);
+    lv_anim_set_exec_cb(&fill, set_ring);
+    lv_anim_set_values(&fill, 0, pct * 10);
+    lv_anim_set_duration(&fill, CHARGING_FILL_MS);
+    lv_anim_set_path_cb(&fill, lv_anim_path_ease_out);
+    lv_anim_start(&fill);
     ring_line(ring, LV_PART_MAIN, MUSE_CHARM_SURFACE);
     ring_line(ring, LV_PART_INDICATOR, MUSE_CHARM_CHARGING);
 
