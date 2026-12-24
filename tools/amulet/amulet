@@ -14,6 +14,7 @@
 #   amulet app SRC.c [--install]       a WebAssembly app (the SDK's build.py), to
 #                                  tools/amulet/hil/build/; --install puts it on the board
 #   amulet clawd [--install]           Clawdmeter with the official characters, for your own charm only
+#   amulet sampler [--install]         Sampler with your own recordings (~/.local/share/amulet/sampler), for your own charm only
 #   amulet apps [--serve]              the App Store's list and apps, to build/apps/; --serve offers
 #                                  them to the charm's Custom Update Server over HTTP
 #   amulet shell [ARGS...]             a shell (bash ARGS) in the container
@@ -37,7 +38,7 @@
 #   amulet pair HOST | connect [HOST] | devices | disconnect | forget    wireless bench
 #   amulet --wifi doctor               check the paired bridge and running firmware without USB
 #   amulet tailnet [IP]                check Tailscale peer visibility and path
-#   amulet --wifi console|log|heap|tap|press|key|shot|app|clawd|hil|fps|history|mem|ota|doctor ...   the same over Wi-Fi
+#   amulet --wifi console|log|heap|tap|press|key|shot|app|clawd|sampler|hil|fps|history|mem|ota|doctor ...   the same over Wi-Fi
 #   amulet power check|run|compare|chart ...  board readiness, guarded battery-only measurements, live chart
 #
 # The container runs as you (user amulet), with the repository at its own path and
@@ -155,7 +156,7 @@ if [[ ${1:-} == --wifi ]]; then
     transport=wifi
     url=bench://wifi
     case ${1:-} in
-        console | log | heap | tap | press | key | shot | app | clawd | hil | fps | history | mem | ota | doctor) ;;
+        console | log | heap | tap | press | key | shot | app | clawd | sampler | hil | fps | history | mem | ota | doctor) ;;
         *) usage ;;
     esac
 fi
@@ -218,7 +219,7 @@ test-ui)
     if [ "$#" -eq 0 ]; then exec python3 "$root/tools/amulet/test_ui.py"; fi
     run bash -ec 'cmake -S simulator -B simulator/build -G Ninja -DCMAKE_BUILD_TYPE=Debug &&
         cmake --build simulator/build --target amulet_settings amulet_apps amulet_time_apps amulet_music_app \
-            amulet_clawdmeter_app &&
+            amulet_clawdmeter_app amulet_sampler_app &&
         python ../tools/amulet/test_ui.py "$@"' _ "$@"
     ;;
 sim)
@@ -250,6 +251,15 @@ clawd)
     run python ../tools/amulet/clawd.py /home/amulet/clawd/clawd --cache /home/amulet/clawd/art
     sdk_python components/muse_apps/sdk/build.py /home/amulet/clawd/clawd
     [ $# -eq 0 ] || console install "$home/clawd/clawd/app.wasm" clawd Clawdmeter
+    ;;
+sampler)
+    [ $# -eq 0 ] || { [ $# -eq 1 ] && [ "$1" = --install ]; } || usage
+    sounds=$HOME/.local/share/amulet/sampler   # like clawd, outside the repository
+    [ -d "$sounds" ] || { echo "Put your recordings in $sounds first." >&2; exit 1; }
+    mounts+=(-v "$sounds:$sounds:ro")
+    run python ../tools/amulet/sampler/convert.py "$sounds" /home/amulet/sampler/mysampler
+    sdk_python components/muse_apps/sdk/build.py /home/amulet/sampler/mysampler
+    [ $# -eq 0 ] || console install "$home/sampler/mysampler/app.wasm" mysampler Sampler
     ;;
 apps)
     [ $# -eq 0 ] || { [ $# -eq 1 ] && [ "$1" = --serve ]; } || usage

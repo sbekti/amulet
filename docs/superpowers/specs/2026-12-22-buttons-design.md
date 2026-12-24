@@ -30,6 +30,7 @@ Back, Home and a third key from left to right is also the order of Android's nav
 | Timer, Stopwatch, Pomodoro | Back | Home, the time keeps running | Start or pause |
 | Music | Back | Home, the music keeps playing | Play or pause. Twice: the next song |
 | Calculator | Back | Home | = |
+| Sampler | Back | Home | Stops the sound |
 | Clawdmeter | Back | Home | The other account, Claude or Codex |
 | Apps, Settings, Quick Settings | Back | Home | Nothing |
 | Pomodoro's "Reset?" and "Skip?" | Cancel | Home | Confirm |

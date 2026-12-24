@@ -51,7 +51,8 @@ CLAWDMETER_SCENES = {
     "clawdmeter-week": "12%", "clawdmeter-old": "Updated 25m ago", "clawdmeter-dim": "40%",
     "clawdmeter-waits": "Needs you", "clawdmeter-connect": "Enter Address", "clawdmeter-unreachable": "Try Again",
 }
-SCENES |= APPS_SCENES | TIME_SCENES | MUSIC_SCENES | CLAWDMETER_SCENES
+SAMPLER_SCENES = {"sampler": "DJ Horn", "sampler-playing": "Startup", "sampler-muted": "Muted", "sampler-end": "Whistle"}
+SCENES |= APPS_SCENES | TIME_SCENES | MUSIC_SCENES | CLAWDMETER_SCENES | SAMPLER_SCENES
 
 
 def check(scene, text, update):
@@ -63,6 +64,7 @@ def check(scene, text, update):
                    [BUILD / "amulet_time_apps", scene, frame] if scene in TIME_SCENES else
                    [BUILD / "amulet_music_app", scene, frame] if scene in MUSIC_SCENES else
                    [BUILD / "amulet_clawdmeter_app", scene, frame] if scene in CLAWDMETER_SCENES else
+                   [BUILD / "amulet_sampler_app", scene, frame] if scene in SAMPLER_SCENES else
                    [BUILD / "amulet_settings", "480", "480", "0", "2.16", scene, frame])
         with subprocess.Popen(command,
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as proc:

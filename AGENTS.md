@@ -27,7 +27,7 @@ so connecting never resets the board. The server's log is `~/.cache/amulet/bench
 ## Commands
 
 Run from the repository root as `tools/amulet/amulet COMMAND`. With a charm paired over Wi-Fi, `amulet --wifi COMMAND`
-does the same without the cable for `console`, `log`, `heap`, `tap`, `press`, `key`, `shot`, `app`, `clawd`, `hil`, `fps`,
+does the same without the cable for `console`, `log`, `heap`, `tap`, `press`, `key`, `shot`, `app`, `clawd`, `sampler`, `hil`, `fps`,
 `history`, `mem`, `ota` and `doctor`.
 
 | Command | What it does |
@@ -50,6 +50,7 @@ does the same without the cable for `console`, `log`, `heap`, `tap`, `press`, `k
 | `pair HOST`, `connect [HOST]`, `devices` | Pair with the charm's six-digit PIN, open the Wi-Fi link, list it. `HOST` can be `tailscale:100.x.y.z` |
 | `power check\|run\|compare\|chart` | Timed battery measurements with a PPK2, and their live chart (`tools/amulet/WIRELESS.md`) |
 | `clawd [--install]` | Clawdmeter with the official Clawd and Codex pet, as an app of its own (`clawd`). For the owner's charm only: never commit or publish that art |
+| `sampler [--install]` | Sampler with the owner's recordings and images from `~/.local/share/amulet/sampler`, as an app of its own (`mysampler`). For the owner's charm only: never commit or publish them |
 | `usage install\|status\|hooks\|uninstall` | The service on this computer that gives Clawdmeter its numbers (`tools/amulet/usage/README.md`) |
 | `backup` | The whole flash, kept privately on both machines |
 
@@ -144,4 +145,4 @@ Never run host tests during a firmware build: both rewrite `esp32/managed_compon
   `esp32/devices/waveshare-s3-216.md`.
 - Updates, recovery and releases: `tools/amulet/OTA.md`.
 - Design decisions: `docs/superpowers/specs/`.
-- Apps: `apps/` (Pomodoro, Timer, Stopwatch, Music, Clawdmeter, Calculator); SDK in `esp32/components/muse_apps/sdk`.
+- Apps: `apps/` (Pomodoro, Timer, Stopwatch, Music, Clawdmeter, Calculator, Sampler); SDK in `esp32/components/muse_apps/sdk`.
