@@ -36,8 +36,8 @@ if(CONFIG_MUSE_GADGET_BLE_AUDIO)
         list(APPEND srcs "mg_hogp.c")
     endif()
     if(CONFIG_MUSE_GADGET_BLE_OPUS)
-        # Opus (mg_opus.h) over libopus's CELT layer (components/libopus), and its check (>opus.bench).
-        list(APPEND srcs "mg_opus.c" "mg_opus_bench.c")
+        # The check of Opus (components/libopus) on a board (>opus.bench).
+        list(APPEND srcs "mg_opus_bench.c")
     endif()
     if(CONFIG_MUSE_GADGET_BLE_SMP)
         # Firmware updates over BLE (MCUmgr SMP): the SMP
@@ -64,14 +64,6 @@ idf_component_register(
     PRIV_REQUIRES bt nvs_flash mbedtls esp_partition esp_timer esp_app_format esp_bootloader_format bootloader_support app_update libsbc liblc3 libopus muse_restart muse_image_id log_tee
                  secure_random   # every security draw (op_random, unlock_rng)
 )
-if(CONFIG_MUSE_GADGET_BLE_OPUS)
-    # mg_opus.c calls libopus's CELT layer (celt.h, not part of its public API): built with the
-    # library's own configuration, which only this file sees, from the release components/libopus fetched.
-    include("${CMAKE_CURRENT_LIST_DIR}/../libopus/opus_config.cmake")
-    mg_opus_fetch()
-    set_source_files_properties(mg_opus.c PROPERTIES COMPILE_DEFINITIONS "${MG_OPUS_DEFS}"
-                                INCLUDE_DIRECTORIES "${MG_OPUS_INCLUDES}")
-endif()
 if(srcs)
     # mg_session_cap_sealed_clear in layer 2 too, as mg_ble.c's MG_SEALED_CLEAR.
     if(CONFIG_MUSE_GADGET_SEALED_CLEAR)

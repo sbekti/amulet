@@ -373,6 +373,7 @@ menu "Muse Gadget BLE audio (musegadgets protocol)"
         bool "Opus codec (CELT only)"
         # Its codec scratch is on the voice task's and the player's stacks, both in PSRAM.
         depends on SPIRAM && FREERTOS_TASK_CREATE_ALLOW_EXT_MEM
+        select MUSE_OPUS
         default n
         help
             Opus for capture and playback: CELT-only packets, 16 kHz

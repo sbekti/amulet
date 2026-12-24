@@ -17,8 +17,8 @@
 #pragma once
 
 /*
- * Opus for musegadgets BLE audio (mgcommands.h, audio_opus): CELT-only
- * packets (RFC 6716). A thin layer over the CELT encoder and decoder of
+ * Opus for musegadgets BLE audio (mgcommands.h, audio_opus) and for .opus
+ * files (ogg_opus.h): CELT-only packets (RFC 6716). A thin layer over the CELT encoder and decoder of
  * xiph.org's libopus 1.6.1 (the release, fetched at build time and checked
  * against its SHA-256; only its CELT files are built: components/libopus).
  *

@@ -35,6 +35,7 @@ from host_sanitizers import sanitizer_flags, sanitizers  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 MG = ROOT / "components/muse_gadget_ble"
+OPUS = ROOT / "components/libopus"
 PROTOCOLS = ROOT.parent / "protocols"
 PROOF_VECTORS = PROTOCOLS / "test-vectors/mg-token-proof-v1.json"
 # The sealed device session's shared seal and the credentials-only session
@@ -117,20 +118,20 @@ def lc3_build(fixed: bool) -> tuple[list[Path], list[str], list[Path]]:
 
 def opus_build() -> tuple[list[Path], list[str], list[Path]]:
     """libopus's CELT layer as components/libopus builds it: the sources and definitions of its
-    opus_config.cmake, which components/muse_gadget_ble builds mg_opus.c with too, from the same
+    opus_config.cmake, which that component builds mg_opus.c with too, from the same
     release (host_opus.py fetches it and checks its SHA-256)."""
     cfg = (ROOT / "components/libopus/opus_config.cmake").read_text()
     srcs = re.search(r"set\(MG_OPUS_CELT_SOURCES\s+([^)]*)\)", cfg).group(1).split()
     defs = re.search(r"set\(MG_OPUS_DEFS\s+([^)]*)\)", cfg).group(1).split()
     opus = opus_dir()
-    return [opus / s for s in srcs], defs, [opus / "include", opus / "celt", opus / "silk", opus]
+    return [opus / s for s in srcs], defs, [OPUS / "include", opus / "include", opus / "celt", opus / "silk", opus]
 
 
 def codec_build(lc3: bool, fixed: bool = False, lc3_24k: bool = True,
                 opus: bool = False) -> tuple[list[Path], list[str], list[Path]]:
     """Sources, defines and includes of the vendored codecs as the components build them.
     `fixed` picks the fixed-point LC3 (xplat/lc3fx) instead of liblc3. `opus` adds libopus's
-    CELT layer (MG_WITH_OPUS): the caller compiles MG / "mg_opus.c" with its own sources."""
+    CELT layer (MG_WITH_OPUS): the caller compiles OPUS / "mg_opus.c" with its own sources."""
     sbc = ROOT.parent / "xplat/libsbc"
     srcs = [sbc / "src/sbc.c", sbc / "src/bits.c"]
     defs = ["SBC_MAX_CHANNELS=1", "SBC_WITH_4SB=0", "SBC_SMALL_CRC=1", "SBC_FAST_DCT=1",
@@ -546,7 +547,7 @@ class MgBleTest(unittest.TestCase):
                     self,
                     [ROOT / "tests/mg_proto_harness.c", MG / "mg_proto.c", MG / "mg_linkpol.c", MG / "mg_session.c", MG / "mg_ui.c", MG / "mg_queue.c",
                      MG / "mg_route.c", MG / "mg_codec.c", MG / "mg_play.c", MG / "mg_resample.c",
-                     *([MG / "mg_opus.c"] if opus else []),
+                     *([OPUS / "mg_opus.c"] if opus else []),
                      ROOT / "components/muse_vstream/muse_vstream.c", ROOT / "tests/mg_token_proof_ref.c"],
                     defs, [Path(gen), MG, MG / "include", ROOT / "components/muse_vstream/include", PROTOCOLS, *incs], vendor=srcs,
                     args=["opus"] if opus else None)

@@ -27,7 +27,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_mg_ble import MG, PROTOCOLS, ROOT, codec_build, compile_and_run  # noqa: E402
+from test_mg_ble import MG, OPUS, PROTOCOLS, ROOT, codec_build, compile_and_run  # noqa: E402
 
 
 class MgPlayTest(unittest.TestCase):
@@ -37,7 +37,7 @@ class MgPlayTest(unittest.TestCase):
                 srcs, defs, incs = codec_build(lc3, opus=opus)
                 out = compile_and_run(
                     self, [ROOT / "tests/mg_play_harness.c", MG / "mg_play.c", MG / "mg_resample.c",
-                           *([MG / "mg_opus.c"] if opus else [])], defs,
+                           *([OPUS / "mg_opus.c"] if opus else [])], defs,
                     [MG, PROTOCOLS, *incs], vendor=srcs)
                 self.assertIn("PASS mg_play", out)
                 self.assertIn("resample reset: the tables kept, output as a fresh one's; none after a failed open", out)
@@ -86,7 +86,7 @@ class MgPlayTest(unittest.TestCase):
                 srcs, defs, incs = codec_build(lc3, fixed, opus=opus)
                 out = compile_and_run(
                     self, [ROOT / "tests/mg_play_harness.c", MG / "mg_play.c", MG / "mg_resample.c",
-                           *([MG / "mg_opus.c"] if opus else [])], defs,
+                           *([OPUS / "mg_opus.c"] if opus else [])], defs,
                     [MG, PROTOCOLS, *incs], vendor=srcs, args=["resync"])
                 self.assertIn("PASS mg_play resync", out)
                 names = (["SBC 16 kHz", "PCM 8 kHz"] + (["LC3 16 kHz", "LC3 24 kHz"] if lc3 else [])

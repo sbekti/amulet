@@ -38,9 +38,9 @@ import os
 import shlex
 
 import host_opus
-from test_mg_ble import MG, PROTOCOLS, ROOT, codec_build, compile_and_run, lc3_build, opus_build
+from test_mg_ble import MG, OPUS, PROTOCOLS, ROOT, codec_build, compile_and_run, lc3_build, opus_build
 
-OPUS_HARNESS = [ROOT / "tests/mg_codec_harness.c", MG / "mg_codec.c", MG / "mg_opus.c", MG / "mg_opus_bench.c"]
+OPUS_HARNESS = [ROOT / "tests/mg_codec_harness.c", MG / "mg_codec.c", OPUS / "mg_opus.c", MG / "mg_opus_bench.c"]
 
 
 def best_snr(ref: array.array, out: array.array) -> float:
@@ -197,8 +197,8 @@ class MgCodecsTest(unittest.TestCase):
         names = (listed("celt_sources.mk", "CELT_SOURCES") + listed("silk_sources.mk", "SILK_SOURCES")
                  + listed("silk_sources.mk", "SILK_SOURCES_FIXED") + listed("opus_sources.mk", "OPUS_SOURCES"))
         _, defs, _ = opus_build()
-        incs = [opus / d for d in ("include", "celt", "silk", "silk/fixed", "src")] + [opus, MG]
-        out = compile_and_run(self, [ROOT / "tests/mg_opus_interop.c", MG / "mg_opus.c"],
+        incs = [opus / d for d in ("include", "celt", "silk", "silk/fixed", "src")] + [opus, OPUS / "include"]
+        out = compile_and_run(self, [ROOT / "tests/mg_opus_interop.c", OPUS / "mg_opus.c"],
                               [*defs, 'PACKAGE_VERSION="1.6.1"'], incs, vendor=[opus / n for n in names])
         self.assertIn("PASS mg_opus interop", out)
         self.assertIn("200/200 of the firmware's packets decode alike, 200/200 of opus_encode's", out)

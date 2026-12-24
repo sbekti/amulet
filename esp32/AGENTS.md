@@ -3434,7 +3434,8 @@ its constants.
   `components/libopus` fetches xiph.org's BSD-3-Clause 1.6.1 release archive
   at build time, checks its SHA-256 (`opus_config.cmake` pins both; the host
   tests fetch it the same way, `tests/host_opus.py`), and builds only its
-  CELT files, which `components/muse_gadget_ble/mg_opus.c` calls. Third-party
+  CELT files and the wrappers over them (`mg_opus.c`, `ogg_opus.c`) where
+  something selects `CONFIG_MUSE_OPUS`. Third-party
   code nobody changes is pinned by version and hash like this, never copied
   into the tree.
 

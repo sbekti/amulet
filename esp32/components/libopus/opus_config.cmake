@@ -15,11 +15,8 @@
 # How the firmware builds libopus: xiph.org's libopus 1.6.1 release, fetched at
 # build time from its archive (not vendored) and checked against its SHA-256,
 # the one Xiph's SHA256SUMS.txt lists. Only its CELT layer is compiled, in
-# fixed point. This component compiles the library, and
-# components/muse_gadget_ble compiles mg_opus.c, which calls that layer
-# (celt.h, not part of libopus's public API, which is why the release is
-# pinned), with the same configuration, so both include this file. The host
-# tests fetch the same archive (tests/host_opus.py reads the pin from here).
+# fixed point. mg_opus.c calls that layer (celt.h, not part of libopus's public
+# API, which is why the release is pinned). The host tests fetch the same archive (tests/host_opus.py reads the pin from here).
 set(MG_OPUS_VERSION 1.6.1)
 set(MG_OPUS_URLS
     "https://downloads.xiph.org/releases/opus/opus-1.6.1.tar.gz"
