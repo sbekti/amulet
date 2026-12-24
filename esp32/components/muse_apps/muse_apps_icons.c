@@ -30,7 +30,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#if !CONFIG_MUSE_CHARM_UI
+#if !CONFIG_MUSE_APPS_NAV
 static const int16_t g_timer[] = {G_RING, 120, 135, 80, G_LINE, 2, 120, 135, 120, 95, G_LINE, 2, 100, 25, 140, 25, G_LINE, 2, 120, 25, 120, 55, G_LINE, 2, 182, 68, 196, 54, G_END};
 static const int16_t g_clock[] = {G_RING, 120, 120, 90, G_LINE, 3, 120, 70, 120, 120, 155, 140, G_END};
 static const int16_t g_calendar[] = {G_BOX, 30, 50, 180, 160, 30, G_LINE, 2, 30, 100, 210, 100, G_LINE, 2, 80, 30, 80, 70, G_LINE, 2, 160, 30, 160, 70, G_DOT, 80, 150, 13, G_DOT, 120, 150, 13, G_DOT, 160, 150, 13, G_END};

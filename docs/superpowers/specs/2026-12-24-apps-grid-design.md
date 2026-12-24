@@ -80,7 +80,7 @@ installed. Activity and App Store have no options.
 | An app is tapped | It opens. If the charm is busy, a note says "Busy: try again", as today |
 | No apps installed | Activity and App Store show |
 | Move: the app itself, Activity, App Store or an empty place is tapped | Nothing. Move goes on |
-| Move: the new order can't be saved | The old order stays, and a note says "Couldn't move Sampler" |
+| Move: the new order can't be saved | The old order stays, and a note says "Couldn't save the new order" |
 | Muse installs or removes another app during Move or the options | The grid updates, and Move or the options stay |
 | Muse removes the app that is being moved, or whose options show | The normal grid is back |
 | Left button, or a swipe right | Closes the options or cancels Move. On the normal grid, goes Home |

@@ -113,6 +113,8 @@ static SemaphoreHandle_t s_lock;  // the copy below
 static EXT_RAM_BSS_ATTR muse_apps_entry_t s_list[MUSE_APPS_MAX];
 static int s_list_n;
 static atomic_uint s_revision;  // moves with the copy
+static atomic_int s_moves;      // asked for and not done yet
+static atomic_bool s_move_failed;
 static bool s_persistent;
 static bool s_files;  // the "files" partition is mounted
 static atomic_bool s_forget;  // unpaired: remove everything before anything else
@@ -360,11 +362,11 @@ static void remove_app(const st_req_t *r) {
 
 static void move_app(const st_req_t *r) {
     char err[160] = "";
-    const char *code = muse_apps_catalog_move(r->id, r->to, err, sizeof(err));
+    if (muse_apps_catalog_move(r->id, r->to, err, sizeof(err))) {
+        ESP_LOGW(TAG, "%s not moved: %s", r->id, err);
+        atomic_store(&s_move_failed, true);
+    }
     publish();   // also when it failed: the grid shows the new order already
-    cJSON *result = code ? muse_apps_error(code, err) : cJSON_CreateObject();
-    if (!code) cJSON_AddBoolToObject(result, "ok", true);
-    muse_apps_reply(&r->o, result);
 }
 
 static void open_app(const st_req_t *r) {
@@ -610,6 +612,8 @@ static void store_task(void *arg) {
             // Asked before the gadget was unpaired: not for its next owner.
             if (r.op) {
                 muse_apps_op_finish(r.op, GADGET_ERR_FAILED, NULL, 0);
+            } else if (r.kind == ST_MOVE) {
+                atomic_fetch_sub(&s_moves, 1);
             } else if (r.kind == ST_OPEN) {
                 muse_apps_open_failed(&r.o, "unpaired", "the gadget was unpaired");
             } else {
@@ -625,7 +629,10 @@ static void store_task(void *arg) {
         case ST_ONLINE_USAGE: muse_apps_online_usage(r.op); break;
 #endif
         case ST_REMOVE: remove_app(&r); break;
-        case ST_MOVE: move_app(&r); break;
+        case ST_MOVE:
+            move_app(&r);
+            atomic_fetch_sub(&s_moves, 1);
+            break;
         case ST_OPEN: open_app(&r); break;
         case ST_FORGET: break;
         case ST_CHECKPOINT:
@@ -794,11 +801,22 @@ bool muse_apps_store_remove(const muse_apps_origin_t *o, const char *id) {
     return post(&r);
 }
 
-bool muse_apps_store_move(const muse_apps_origin_t *o, const char *id, int to) {
-    st_req_t r = {.kind = ST_MOVE, .o = *o, .to = to};
+bool muse_apps_store_move(const char *id, int to) {
+    st_req_t r = {.kind = ST_MOVE, .to = to};
     if (strlen(id) >= sizeof(r.id)) return false;
     snprintf(r.id, sizeof(r.id), "%s", id);
-    return post(&r);
+    atomic_fetch_add(&s_moves, 1);
+    if (post(&r)) return true;
+    atomic_fetch_sub(&s_moves, 1);
+    return false;
+}
+
+bool muse_apps_store_moving(void) {
+    return atomic_load(&s_moves) > 0;
+}
+
+bool muse_apps_store_move_failed(void) {
+    return atomic_exchange(&s_move_failed, false);
 }
 
 bool muse_apps_store_open(const muse_apps_origin_t *o, const char *id) {

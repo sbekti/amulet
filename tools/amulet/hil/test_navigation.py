@@ -45,5 +45,14 @@ def test_the_apps_list_keeps_its_place(board):
     store.tap()
     board.swipe("back")
     assert store.wait()["y"] == place
+    board.swipe("down")
+    assert page(board) == "quick"
+    board.swipe("back")
+    assert page(board) == "face" and store.wait()["y"] == place
+    last = board.reply(">app.list", "app")["payload"]["apps"][-1]   # beside Activity, so on the same screen
+    board.ui(text=last["name"]).tap()
+    assert app(board) == last["id"]
+    board.swipe("back")
+    assert app(board) is None and store.wait()["y"] == place
     board.swipe("home")
     store.wait_gone()

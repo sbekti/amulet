@@ -210,8 +210,11 @@ bool muse_apps_store_install(const muse_apps_origin_t *o, const char *id, const 
 bool muse_apps_store_install_bytes(const muse_apps_origin_t *o, const char *id, const char *name, const char *icon,
                                    const char *color, uint8_t *bytes, size_t len);
 bool muse_apps_store_remove(const muse_apps_origin_t *o, const char *id);
-/* To place to of the list, from 0. The revision moves whether or not it could be saved. */
-bool muse_apps_store_move(const muse_apps_origin_t *o, const char *id, int to);
+/* To place to of the list, from 0. Until every move is done, moving says so and the list may still have the old order.
+ * Then the revision has moved, and failed says, once, that one couldn't be saved. */
+bool muse_apps_store_move(const char *id, int to);
+bool muse_apps_store_moving(void);
+bool muse_apps_store_move_failed(void);
 /* The App Store's requests (muse_apps_online.c), answered through muse_apps_online_done(). */
 bool muse_apps_store_online_list(void);
 bool muse_apps_store_online_install(const muse_apps_entry_t *app);

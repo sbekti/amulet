@@ -161,11 +161,18 @@ bool muse_apps_store_remove(const muse_apps_origin_t *o, const char *id)
     return true;
 }
 
-static bool s_move_fails;
+static bool s_move_fails, s_moving;
 static int s_moves;
-bool muse_apps_store_move(const muse_apps_origin_t *o, const char *id, int to)
+bool muse_apps_store_moving(void) { return s_moving; }
+bool muse_apps_store_move_failed(void)
 {
-    assert(o->from == MUSE_APPS_FROM_LAUNCHER && to >= 0 && to < s_installed_count);
+    bool failed = s_move_fails;
+    s_move_fails = false;
+    return failed;
+}
+bool muse_apps_store_move(const char *id, int to)
+{
+    assert(to >= 0 && to < s_installed_count);
     if (s_store_full) return false;
     s_moves++;
     s_revision_now++;
@@ -406,10 +413,20 @@ static void options(void)
     see("Move Music");
     s_store_full = false;
     s_move_fails = true;
+    s_moving = true;   /* the store is busy with something else, which changes its revision */
     tap("Timer");
-    see("Couldn't move Music");
+    at("Music", 0, 0);
+    s_moving = false;
+    run(300);
+    see("Couldn't save the new order");
     at("Timer", 0, 0);
-    s_move_fails = false;
+
+    /* Taps the grid can't have meant: no such cell, or one from before the apps changed places. */
+    s_opened[0] = '\0';
+    muse_apps_post(100, -1, 0);
+    muse_apps_post(100, 0, -1);
+    run(300);
+    assert(!s_opened[0]);
 
     /* Other apps come and go meanwhile, then the held one goes. */
     hold("Music");
@@ -431,7 +448,11 @@ static void options(void)
     see("Remove App?");
     tap("Cancel");
     see("Move");
-    tap("Remove");
+    int ask = 2;
+    muse_apps_post(MUSE_APPS_EV_ANSWER, ask, 0);   /* a double tap only asks */
+    muse_apps_post(MUSE_APPS_EV_ANSWER, ask, 0);
+    run(600);
+    see("Remove App?");
     tap("Remove");
     see("Removed Calculator");
     assert(order_is("pomodoro stopwatch clawdmeter"));
@@ -593,6 +614,12 @@ static void flow(void)
     open_store();
     swipe_back();
     see("Activity");
+    assert(lv_obj_get_scroll_y(apps_grid()) == scrolled);
+    tap("Sampler");
+    assert(!strcmp(s_opened, "sampler"));
+    lv_obj_clean(muse_app_view_root());
+    muse_apps_launcher_show(true);   /* back from the app */
+    run(600);
     assert(lv_obj_get_scroll_y(apps_grid()) == scrolled);
     lv_obj_clean(muse_app_view_root());
     muse_apps_launcher_show(false);

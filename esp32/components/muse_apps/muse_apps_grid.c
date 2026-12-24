@@ -44,8 +44,8 @@
 #define DIM LV_OPA_40
 
 /* What LVGL's callbacks post, beside the view's own events (muse_app_view.h) and MUSE_APPS_EV_ANSWER. */
-enum { EV_TAP = 100, EV_HOLD };   /* a: the cell */
-enum { ANSWER_CANCEL, ANSWER_REMOVE, ANSWER_MOVE };   /* MUSE_APPS_EV_ANSWER's a */
+enum { EV_TAP = 100, EV_HOLD };   /* a: the cell, b: the layout it was in */
+enum { ANSWER_CANCEL, ANSWER_REMOVE, ANSWER_ASK, ANSWER_MOVE };   /* MUSE_APPS_EV_ANSWER's a */
 
 /* After the apps. */
 static const struct {
@@ -77,11 +77,10 @@ typedef struct {
     look_t looks[CELLS_MAX];
     muse_apps_entry_t apps[MUSE_APPS_MAX];
     int count;
+    int layout;             /* counts up when cells change apps: a tap on an older one is dropped */
     unsigned revision;      /* of the store's list, as shown */
     view_t view;
     char picked[MUSE_APPS_ID_MAX];   /* the app that was held; "" on the plain grid */
-    char moved[MUSE_APPS_ID_MAX];    /* shown at moved_to before the store has answered */
-    int moved_to;
     uint32_t note_until;    /* ms; 0: no note */
 } grid_t;
 
@@ -205,7 +204,7 @@ static void on_cell_draw(lv_event_t *e)
 static void on_cell(lv_event_t *e)
 {
     muse_apps_post(lv_event_get_code(e) == LV_EVENT_LONG_PRESSED ? EV_HOLD : EV_TAP,
-                   (int)(intptr_t)lv_event_get_user_data(e), 0);
+                   (int)(intptr_t)lv_event_get_user_data(e), s->layout);
 }
 
 static void init_styles(void)
@@ -401,7 +400,7 @@ static void build_options(lv_obj_t *parent, const muse_apps_entry_t *app)
     if (s->count > 1) {
         answer_button(list, MUSE_CHARM_ICON_OPEN_WITH, "Move", MUSE_CHARM_ON_SURFACE, ANSWER_MOVE);
     }
-    answer_button(list, MUSE_CHARM_ICON_DELETE, "Remove", MUSE_CHARM_ERROR, ANSWER_REMOVE);
+    answer_button(list, MUSE_CHARM_ICON_DELETE, "Remove", MUSE_CHARM_ERROR, ANSWER_ASK);
 }
 
 /* Over the top bar, which keeps its place under it. */
@@ -491,7 +490,7 @@ static void place(int to)
     if (to >= s->count || to == from) {
         return;
     }
-    if (!muse_apps_store_move(&s_origin, s->picked, to)) {
+    if (!muse_apps_store_move(s->picked, to)) {
         note("Busy: try again", "");
         return;
     }
@@ -501,8 +500,7 @@ static void place(int to)
         s->apps[i] = s->apps[i + step];
     }
     s->apps[to] = app;
-    snprintf(s->moved, sizeof(s->moved), "%s", app.id);
-    s->moved_to = to;
+    s->layout++;
     go(VIEW_GRID, MUSE_CHARM_STAY);
 }
 
@@ -520,11 +518,11 @@ static void answer(int a)
 {
     if (s->view == VIEW_OPTIONS && a == ANSWER_MOVE) {
         go(VIEW_MOVE, MUSE_CHARM_BACK);
-    } else if (s->view == VIEW_OPTIONS && a == ANSWER_REMOVE) {
+    } else if (s->view == VIEW_OPTIONS && a == ANSWER_ASK) {
         go(VIEW_ASK, MUSE_CHARM_OPEN);
     } else if (s->view == VIEW_ASK && a == ANSWER_REMOVE) {
         remove_picked();
-    } else if (s->view == VIEW_ASK) {
+    } else if (s->view == VIEW_ASK && a == ANSWER_CANCEL) {
         back();
     }
 }
@@ -543,16 +541,17 @@ void muse_apps_launcher_event(int type, int a, int b)
         muse_app_view_unlock();
         return;
     }
+    bool on_cell = b == s->layout && a >= 0 && a < s->count + SYSTEM_CELLS;
     switch (type) {
     case EV_TAP:
-        if (s->view == VIEW_GRID && a < s->count + SYSTEM_CELLS) {
+        if (on_cell && s->view == VIEW_GRID) {
             open_cell(a);
-        } else if (s->view == VIEW_MOVE) {
+        } else if (on_cell && s->view == VIEW_MOVE) {
             place(a);
         }
         break;
     case EV_HOLD:
-        if (s->view == VIEW_GRID && a < s->count) {
+        if (on_cell && s->view == VIEW_GRID && a < s->count) {
             snprintf(s->picked, sizeof(s->picked), "%s", s->apps[a].id);
             go(VIEW_OPTIONS, MUSE_CHARM_OPEN);
         }
@@ -581,11 +580,11 @@ static void refresh(unsigned revision)
 {
     s->revision = revision;
     s->count = muse_apps_store_list(s->apps, MUSE_APPS_MAX);
+    s->layout++;
     fill();
-    if (s->moved[0] && find(s->moved) >= 0 && find(s->moved) != s->moved_to) {
-        note("Couldn't move %s", s->apps[find(s->moved)].name);
+    if (muse_apps_store_move_failed()) {
+        note("Couldn't save the new order", "");
     }
-    s->moved[0] = '\0';
     if (s->view != VIEW_GRID && find(s->picked) < 0) {
         go(VIEW_GRID, MUSE_CHARM_BACK);   /* removed meanwhile */
     }
@@ -601,7 +600,7 @@ void muse_apps_launcher_frame(uint32_t now_ms)
         muse_apps_online_ui_frame();
     }
 #endif
-    if (s && revision != s->revision) {
+    if (s && revision != s->revision && !muse_apps_store_moving()) {   /* else the old order would flash up */
         refresh(revision);
     }
     if (s && s->note_until && (int32_t)(s->note_until - now_ms) <= 0) {
@@ -630,9 +629,11 @@ lv_obj_t *muse_apps_screen(lv_obj_t *root)
 
 static void on_deleted(lv_event_t *e)
 {
-    (void)e;   /* with the view's root: everything below it went too */
-    lv_free(s);
-    s = NULL;
+    grid_t *gone = lv_event_get_user_data(e);   /* with the view's root: everything below it went too */
+    if (s == gone) {
+        s = NULL;
+    }
+    lv_free(gone);
 }
 
 bool muse_apps_launcher_show(bool back)
@@ -648,7 +649,7 @@ bool muse_apps_launcher_show(bool back)
     s->revision = muse_apps_store_revision();
     s->count = muse_apps_store_list(s->apps, MUSE_APPS_MAX);
     s->screen = muse_apps_screen(root);
-    lv_obj_add_event_cb(s->screen, on_deleted, LV_EVENT_DELETE, NULL);
+    lv_obj_add_event_cb(s->screen, on_deleted, LV_EVENT_DELETE, s);
 
     int top = 2 * muse_charm_top_bar_mid(), side = muse_charm_px(COLUMNS * CELL);
     s->grid = lv_obj_create(s->screen);
