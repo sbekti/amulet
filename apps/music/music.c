@@ -329,7 +329,7 @@ static void show_bars(void)
     clear(BARS);
     show_title();
     show_song();
-    static const int COLORS[CHARTS] = { MUSE_CHARM_ON_SURFACE, MUSE_CHARM_BACKGROUND, MUSE_CHARM_PRIMARY, 0xa48fd6, 0x6f5aa8 };
+    static const int COLORS[CHARTS] = { MUSE_CHARM_ON_SURFACE, MUSE_CHARM_BACKGROUND, MUSE_CHARM_PRIMARY, MUSE_CHARM_PLOT, MUSE_CHARM_PLOT_LOW };
     for (int i = 0; i < CHARTS; i++) {
         charts[i].chart = bars_chart(188, 0);
         charts[i].series = ui_chart_series(charts[i].chart, COLORS[i]);

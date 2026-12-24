@@ -13,3 +13,8 @@
 #define MUSE_CHARM_PRIMARY_CONTAINER 0x4d3d76    /* a button that's on */
 #define MUSE_CHARM_ON_PRIMARY 0x210f48            /* an icon on Primary */
 #define MUSE_CHARM_ERROR 0xf2b8b5
+
+/* Apps' own additions. */
+#define MUSE_CHARM_DIM 0x6e6a80                  /* text on the dim screen, and numbers that are out of date */
+#define MUSE_CHARM_PLOT 0xa48fd6                 /* Primary's darker tones, for bars and curves */
+#define MUSE_CHARM_PLOT_LOW 0x6f5aa8

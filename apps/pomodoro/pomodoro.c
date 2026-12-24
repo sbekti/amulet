@@ -174,12 +174,7 @@ GADGET_EXPORT(on_start) void on_start(void)
     ring = charm_ring(360);
     face = charm_clock(-36);
     for (int i = 0; i < 4; i++) {
-        marks[i] = ui_create(W_OBJ, UI_ROOT);
-        ui_set(marks[i], P_WIDTH, charm_px(7));
-        ui_set(marks[i], P_HEIGHT, charm_px(7));
-        ui_set(marks[i], P_RADIUS, RADIUS_CIRCLE);
-        ui_set(marks[i], P_BG_OPA, 255);
-        ui_set(marks[i], P_BORDER_WIDTH, 0);
+        marks[i] = charm_shape(UI_ROOT, 7, 7, 4, MUSE_CHARM_SURFACE_HIGH);
         ui_align(marks[i], ALIGN_CENTER, charm_px(14 * i - 21), charm_px(-8));
     }
     primary = charm_icon_action(0, 44, 60, 1);

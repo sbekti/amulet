@@ -25,6 +25,20 @@ typedef struct {
     int button, label;
 } charm_action_t;
 
+/* A plain shape in one color, such as a dot, a bar or a card. Touches go through it. The caller aligns it. */
+static inline int charm_shape(int parent, int width, int height, int radius, int color)
+{
+    int o = ui_create(W_OBJ, parent);
+    ui_set(o, P_WIDTH, charm_px(width));
+    ui_set(o, P_HEIGHT, charm_px(height));
+    ui_set(o, P_RADIUS, charm_px(radius));
+    ui_set(o, P_PAD_ALL, 0);
+    ui_set(o, P_BG_COLOR, color);
+    ui_set(o, P_CLICKABLE, 0);
+    ui_set(o, P_SCROLLABLE, 0);
+    return o;
+}
+
 static inline charm_action_t charm_action(int x, int y, int width, int primary)
 {
     int b = ui_create(W_BUTTON, UI_ROOT);
@@ -80,11 +94,7 @@ static inline void charm_toggle(charm_action_t a, int on)
 static inline void charm_page_dots(int parent, int pages, int page)
 {
     for (int i = 0; i < pages; i++) {
-        int dot = ui_create(W_OBJ, parent);
-        ui_set(dot, P_WIDTH, charm_px(4));
-        ui_set(dot, P_HEIGHT, charm_px(4));
-        ui_set(dot, P_RADIUS, RADIUS_CIRCLE);
-        ui_set(dot, P_BG_COLOR, i == page ? MUSE_CHARM_ON_SURFACE : MUSE_CHARM_OUTLINE);
+        int dot = charm_shape(parent, 4, 4, 2, i == page ? MUSE_CHARM_ON_SURFACE : MUSE_CHARM_OUTLINE);
         ui_set(dot, P_BG_OPA, i == page ? 255 : 128);
         ui_align(dot, ALIGN_CENTER, charm_px(8) * i - charm_px(4) * (pages - 1), charm_px(115));
     }
@@ -194,7 +204,7 @@ static inline charm_clock_t charm_clock(int y)
     ui_set_text(c.title, P_TEXT, "");
     c.unit = charm_label(UI_ROOT, FONT_BODY, y + 30);
     ui_set_text(c.unit, P_TEXT, "min");
-    ui_set(c.unit, P_TEXT_COLOR, 0x6e6a80);
+    ui_set(c.unit, P_TEXT_COLOR, MUSE_CHARM_DIM);
     ui_set(c.unit, P_HIDDEN, 1);
     c.time = charm_label(UI_ROOT, FONT_DISPLAY, y);
     ui_set(c.time, P_TEXT_COLOR, MUSE_CHARM_ON_SURFACE);
@@ -205,7 +215,7 @@ static inline void charm_clock_dim(charm_clock_t *c, int dim)
 {
     c->dim = dim;
     c->shown = -1;
-    ui_set(c->time, P_TEXT_COLOR, dim ? 0x6e6a80 : MUSE_CHARM_ON_SURFACE);
+    ui_set(c->time, P_TEXT_COLOR, dim ? MUSE_CHARM_DIM : MUSE_CHARM_ON_SURFACE);
     ui_set(c->unit, P_HIDDEN, !dim);
     ui_set(c->title, P_HIDDEN, dim);
 }
@@ -369,11 +379,7 @@ typedef struct {
 
 static inline charm_seek_t charm_seek_bar(int y, int width, int max)
 {
-    int track = ui_create(W_OBJ, UI_ROOT);
-    ui_set(track, P_WIDTH, charm_px(width));
-    ui_set(track, P_HEIGHT, charm_px(6));
-    ui_set(track, P_RADIUS, RADIUS_CIRCLE);
-    ui_set(track, P_SCROLLABLE, 0);
+    int track = charm_shape(UI_ROOT, width, 6, 3, MUSE_CHARM_SURFACE);
     ui_align(track, ALIGN_CENTER, 0, charm_px(y));
     int bar = ui_create(W_SLIDER, UI_ROOT);
     ui_set(bar, P_WIDTH, charm_px(width + 22));
@@ -384,12 +390,7 @@ static inline charm_seek_t charm_seek_bar(int y, int width, int max)
     ui_style(bar, PART_KNOB, P_BG_OPA, 0);
     ui_align(bar, ALIGN_CENTER, 0, charm_px(y));
     ui_on(bar, UI_PRESSED | UI_VALUE_CHANGED | UI_RELEASED);
-    int dot = ui_create(W_OBJ, bar);
-    ui_set(dot, P_WIDTH, charm_px(16));
-    ui_set(dot, P_HEIGHT, charm_px(16));
-    ui_set(dot, P_RADIUS, RADIUS_CIRCLE);
-    ui_set(dot, P_BG_COLOR, MUSE_CHARM_ON_SURFACE);
-    ui_set(dot, P_CLICKABLE, 0);
+    int dot = charm_shape(bar, 16, 16, 8, MUSE_CHARM_ON_SURFACE);
     return (charm_seek_t){bar, dot, width, max};
 }
 

@@ -18,7 +18,7 @@ enum { TRACE = 80, WATER_TOP = 98, WATER = 78, AXIS_TOP = PLOT_TOP + TRACE + 1 }
 enum { MAP_TOP = 6, MAP = 135 };                                                     /* the density */
 enum { BASE = 113, NUMBERS_TOP = PLOT_TOP + BASE + 2, SWITCH_X = 166, SWITCH_Y = 5, SWITCH_WIDTH = 60, SWITCH_HEIGHT = 24 };   /* Channels */
 enum { ROWS = WATER * 2, ROW_MS = 10 * 1000 / ROWS };
-enum { SIGNAL = 0xa48fd6, SHADE = 0x3d315e, QUIET = 0x6f5aa8 };
+enum { SHADE = 0x3d315e };   /* under the trace */
 
 static int32_t device;
 static int state, starting, page = NONE, pages[PAGES], paused, asleep;
@@ -75,14 +75,7 @@ static void show_number(int label, const char *before, int n, const char *after)
 /* A box from the top left corner, in dp, that lets touches through. */
 static int box(int parent, int x, int y, int width, int height, int color)
 {
-    int o = ui_create(W_OBJ, parent);
-    ui_set(o, P_WIDTH, charm_px(width));
-    ui_set(o, P_HEIGHT, charm_px(height));
-    ui_set(o, P_RADIUS, 0);
-    ui_set(o, P_PAD_ALL, 0);
-    ui_set(o, P_BG_COLOR, color);
-    ui_set(o, P_CLICKABLE, 0);
-    ui_set(o, P_SCROLLABLE, 0);
+    int o = charm_shape(parent, width, height, 0, color);
     ui_align(o, ALIGN_TOP_LEFT, charm_px(x), charm_px(y));
     return o;
 }
@@ -161,7 +154,7 @@ static void set_top(float db)
 static void draw_trace(void)
 {
     enum { PEAK, UNDER, USUAL, LAYERS };
-    static const int COLORS[1 + LAYERS] = { MUSE_CHARM_BACKGROUND, MUSE_CHARM_PRIMARY, SHADE, SIGNAL };
+    static const int COLORS[1 + LAYERS] = { MUSE_CHARM_BACKGROUND, MUSE_CHARM_PRIMARY, SHADE, MUSE_CHARM_PLOT };
     static unsigned short bars[LAYERS][BINS];
     float each = charm_px(TRACE) / top;
     for (int i = 0; i < BINS; i++) {
@@ -308,7 +301,7 @@ static void draw_bars(int lit)
     int wide = charm_px(channels.zigbee ? 6 : 10), base = charm_px(BASE);
     for (int i = 0; i < count(); i++) {
         int high = most(busy(i) * charm_px(BASE - 20) / 100, 4), x = band_x(khz(i)) - wide / 2;
-        cv_rect(channels.canvas, x, base - high, wide, high, 0, i == lit ? MUSE_CHARM_PRIMARY : channels.zigbee ? SIGNAL : QUIET);
+        cv_rect(channels.canvas, x, base - high, wide, high, 0, i == lit ? MUSE_CHARM_PRIMARY : channels.zigbee ? MUSE_CHARM_PLOT : MUSE_CHARM_PLOT_LOW);
     }
 }
 

@@ -21,7 +21,7 @@ enum { TICK = 1 };
 /* Why there are no numbers, or no new ones. */
 enum { NOTHING, CONNECT, NO_WIFI, NO_ANSWER, STARTING, SIGN_IN };
 enum { ASK_MS = 5000, OLD_S = 900 };
-enum { GREEN = 0x97b975, AMBER = 0xffbb66, RED = 0xff8376, DIM = 0x6e6a80 };
+enum { GREEN = 0x97b975, AMBER = 0xffbb66, RED = 0xff8376 };
 enum { INSET = 10 };
 
 /* The service's answer, number by number. */
@@ -145,21 +145,6 @@ static void answered(int size)
 
 /* ---- The screen ---- */
 
-static int part(int parent, int w, int h, int radius, int color)
-{
-    int o = ui_create(W_OBJ, parent);
-    ui_set(o, P_WIDTH, charm_px(w));
-    ui_set(o, P_HEIGHT, charm_px(h));
-    ui_set(o, P_RADIUS, charm_px(radius));
-    ui_set(o, P_BORDER_WIDTH, 0);
-    ui_set(o, P_PAD_ALL, 0);
-    ui_set(o, P_BG_OPA, 255);
-    ui_set(o, P_BG_COLOR, color);
-    ui_set(o, P_SCROLLABLE, 0);
-    ui_set(o, P_CLICKABLE, 0);
-    return o;
-}
-
 static int text(int card, int font, int align, int x, int y)
 {
     int l = charm_label(card, font, 0);
@@ -187,15 +172,15 @@ static charm_action_t action(const char *label, int x, int primary)
 static struct meter meter(const char *period)
 {
     struct meter m;
-    m.card = part(UI_ROOT, 224, 74, 16, MUSE_CHARM_SURFACE);
+    m.card = charm_shape(UI_ROOT, 224, 74, 16, MUSE_CHARM_SURFACE);
     m.percent = text(m.card, FONT_48, ALIGN_LEFT_MID, INSET, -19);
     m.period = text(m.card, FONT_BODY, ALIGN_RIGHT_MID, -INSET, -19);
     ui_set_text(m.period, P_TEXT, period);
-    m.track = part(m.card, 224 - 2 * INSET, 7, 3, MUSE_CHARM_SURFACE_HIGH);
+    m.track = charm_shape(m.card, 224 - 2 * INSET, 7, 3, MUSE_CHARM_SURFACE_HIGH);
     ui_align(m.track, ALIGN_CENTER, 0, charm_px(4));
-    m.fill = part(m.track, 7, 7, 3, GREEN);
+    m.fill = charm_shape(m.track, 7, 7, 3, GREEN);
     ui_align(m.fill, ALIGN_LEFT_MID, 0, 0);
-    m.mark = part(m.card, 2, 13, 1, MUSE_CHARM_ON_SURFACE);
+    m.mark = charm_shape(m.card, 2, 13, 1, MUSE_CHARM_ON_SURFACE);
     m.note = text(m.card, FONT_BODY, ALIGN_LEFT_MID, INSET, 23);
     m.pace = text(m.card, FONT_BODY, ALIGN_RIGHT_MID, -INSET, 23);
     return m;
@@ -214,14 +199,14 @@ static void draw_meter(struct meter *m, period_t p, int length, const char *old)
     ui_set_text(m->note, P_TEXT, old && *old ? old : left ? line : "Not started yet");
     ui_set_text(m->pace, P_TEXT, gray ? "" : used >= 100 ? "Used up" : fast ? "Too fast" : "");
     ui_set(m->pace, P_TEXT_COLOR, color);
-    ui_set(m->percent, P_TEXT_COLOR, gray ? DIM : MUSE_CHARM_ON_SURFACE);
-    ui_set(m->period, P_TEXT_COLOR, gray ? DIM : MUSE_CHARM_ON_SURFACE);
-    ui_set(m->note, P_TEXT_COLOR, dim ? DIM : MUSE_CHARM_ON_SURFACE_VARIANT);
+    ui_set(m->percent, P_TEXT_COLOR, gray ? MUSE_CHARM_DIM : MUSE_CHARM_ON_SURFACE);
+    ui_set(m->period, P_TEXT_COLOR, gray ? MUSE_CHARM_DIM : MUSE_CHARM_ON_SURFACE);
+    ui_set(m->note, P_TEXT_COLOR, dim ? MUSE_CHARM_DIM : MUSE_CHARM_ON_SURFACE_VARIANT);
     ui_set(m->card, P_BG_OPA, dim ? 0 : 255);
     ui_set(m->track, P_HIDDEN, dim);
     ui_set(m->mark, P_HIDDEN, gray || !left);
     ui_set(m->fill, P_HIDDEN, !used);
-    ui_set(m->fill, P_BG_COLOR, old ? DIM : color);
+    ui_set(m->fill, P_BG_COLOR, old ? MUSE_CHARM_DIM : color);
     int width = charm_px(224 - 2 * INSET);
     ui_set(m->fill, P_WIDTH, charm_px(7) + (width - charm_px(7)) * used / 100);
     ui_align(m->mark, ALIGN_LEFT_MID, charm_px(INSET - 1) + width * passed / 100, charm_px(4));
@@ -248,16 +233,16 @@ static void draw(void)
     }
     *end = 0;
     ui_set_text(clock_label, P_TEXT, line);
-    ui_set(clock_label, P_TEXT_COLOR, dim ? DIM : MUSE_CHARM_ON_SURFACE);
+    ui_set(clock_label, P_TEXT_COLOR, dim ? MUSE_CHARM_DIM : MUSE_CHARM_ON_SURFACE);
     int waits = a->sessions == WAITS && !lost();
     ui_set(clock_label, P_HIDDEN, waits);
     ui_set(alert, P_HIDDEN, !waits);
     ui_set(alert, P_BG_OPA, dim ? 0 : 255);
     ui_set(alert, P_BG_COLOR, accents[shown]);
-    ui_set(alert_label, P_TEXT_COLOR, dim ? DIM : MUSE_CHARM_BACKGROUND);
+    ui_set(alert_label, P_TEXT_COLOR, dim ? MUSE_CHARM_DIM : MUSE_CHARM_BACKGROUND);
 
     ui_set_text(name.label, P_TEXT, names[shown]);
-    ui_set(name.label, P_TEXT_COLOR, dim ? DIM : accents[shown]);
+    ui_set(name.label, P_TEXT_COLOR, dim ? MUSE_CHARM_DIM : accents[shown]);
     for (int i = 0; i < ACCOUNTS; i++) {
         ui_set(dots[i], P_HIDDEN, dim);
         ui_set(dots[i], P_BG_COLOR, i == shown ? accents[shown] : MUSE_CHARM_OUTLINE);
@@ -285,8 +270,8 @@ static void draw(void)
     if (reason) {
         ui_set_text(title, P_TEXT, reasons[reason].title);
         ui_set_text(next, P_TEXT, reasons[reason].next);
-        ui_set(title, P_TEXT_COLOR, dim ? DIM : MUSE_CHARM_ON_SURFACE);
-        ui_set(next, P_TEXT_COLOR, dim ? DIM : MUSE_CHARM_ON_SURFACE_VARIANT);
+        ui_set(title, P_TEXT_COLOR, dim ? MUSE_CHARM_DIM : MUSE_CHARM_ON_SURFACE);
+        ui_set(next, P_TEXT_COLOR, dim ? MUSE_CHARM_DIM : MUSE_CHARM_ON_SURFACE_VARIANT);
     }
     ui_set(retry.button, P_HIDDEN, !buttons || reason == CONNECT);
     ui_set(change.button, P_HIDDEN, !buttons || reason == CONNECT);
@@ -365,7 +350,7 @@ GADGET_EXPORT(on_start) void on_start(void)
     ui_on(greet, CHARM_TAP);
     clock_label = charm_label(UI_ROOT, FONT_48, 0);
     ui_align(clock_label, ALIGN_CENTER, charm_px(60), charm_px(-98));
-    alert = part(UI_ROOT, 96, 30, 15, 0);
+    alert = charm_shape(UI_ROOT, 96, 30, 15, 0);
     ui_align(alert, ALIGN_CENTER, charm_px(60), charm_px(-96));
     alert_label = charm_label(alert, FONT_BODY, 0);
     ui_set_text(alert_label, P_TEXT, "Needs you");
@@ -374,7 +359,7 @@ GADGET_EXPORT(on_start) void on_start(void)
     ui_style(name.button, STATE_PRESSED, P_BG_OPA, 255);
     ui_align(name.label, ALIGN_CENTER, 0, charm_px(-5));
     for (int i = 0; i < ACCOUNTS; i++) {
-        dots[i] = part(name.button, 5, 5, 2, 0);
+        dots[i] = charm_shape(name.button, 5, 5, 2, 0);
         ui_align(dots[i], ALIGN_CENTER, charm_px(i ? 5 : -5), charm_px(14));
     }
     meters[SESSION] = meter("5-hour");
