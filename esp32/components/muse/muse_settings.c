@@ -16,6 +16,7 @@
 
 #include "muse_settings.h"
 #if CONFIG_MUSE_CHARM_UI
+#include "muse_history.h"
 #include "muse_timing.h"
 #endif
 
@@ -97,6 +98,7 @@ static atomic_bool s_keep_unlocked;   /* Keep Unlocked Near iPhone */
 static atomic_bool s_battery_percent = true, s_battery_protect, s_ble_asleep;
 #define NAP_DEFAULT_S 60
 static atomic_uchar s_nap_s = NAP_DEFAULT_S;
+static atomic_int s_history_kb = 64;
 #endif
 #if CONFIG_MUSE_BOARD_WAVESHARE_S3_216
 static atomic_bool s_tap_wake = true;
@@ -256,6 +258,8 @@ esp_err_t muse_settings_init(void)
     if (nvs_get_u8(s_nvs, "batt_prot", &b) == ESP_OK) atomic_store(&s_battery_protect, b != 0);
     if (nvs_get_u8(s_nvs, "ble_asleep", &b) == ESP_OK) atomic_store(&s_ble_asleep, b != 0);
     if (nvs_get_u8(s_nvs, "nap_s", &b) == ESP_OK && (b == 30 || b == 120)) atomic_store(&s_nap_s, b);
+    uint16_t kb;
+    if (nvs_get_u16(s_nvs, "history_kb", &kb) == ESP_OK && (kb == 0 || kb == 256)) atomic_store(&s_history_kb, kb);
 #endif
     load_u8("volume", &s.volume);
     if (nvs_get_u8(s_nvs, "speaker", &b) == ESP_OK) {
@@ -562,6 +566,14 @@ void muse_settings_set_ble_asleep(bool on)
 {
     atomic_store(&s_ble_asleep, on);
     save_u8("ble_asleep", on);
+}
+int muse_settings_history_kb(void) { return atomic_load(&s_history_kb); }
+void muse_settings_set_history_kb(int kb)
+{
+    if (kb == muse_settings_history_kb() || !muse_history_set_size(kb)) return;   /* a new size starts it over */
+    atomic_store(&s_history_kb, kb);
+    nvs_set_u16(s_nvs, "history_kb", (uint16_t)kb);
+    nvs_commit(s_nvs);
 }
 int muse_settings_nap_s(void) { return atomic_load(&s_nap_s); }
 void muse_settings_set_nap_s(int seconds)

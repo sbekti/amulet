@@ -1292,7 +1292,7 @@ static lv_obj_t *s_custom_switch, *s_address_row, *s_address, *s_server_note, *s
 #endif
 #endif
 #if CONFIG_MUSE_CHARM_UI
-static lv_obj_t *s_nap_page;
+static lv_obj_t *s_nap_page, *s_history_page;
 #endif
 static page_t s_network_page;
 static char s_network_ssid[MUSE_SSID_MAX + 1];
@@ -1303,7 +1303,7 @@ static lv_obj_t **const s_pages[] = { &s_wifi, &s_muse, &s_ble, &s_sound, &s_sle
                                  &s_facep, &s_proxy, &s_add, &s_saved_page, &s_network, &s_advanced,
 #if CONFIG_MUSE_CHARM_UI
                                  &s_date_time, &s_sync_from, &s_zones, &s_region, &s_picker, &s_system, &s_micp, &s_activity,
-                                 &s_charging, &s_nap_page,
+                                 &s_charging, &s_nap_page, &s_history_page,
 #if CONFIG_MUSE_CHARM_OTA
                                  &s_update, &s_reset,
 #if CONFIG_MUSE_CHARM_TAILNET
@@ -4583,6 +4583,42 @@ static void build_nap_page(lv_obj_t *tile)
 
 static const page_t NAP = { &s_nap_page, build_nap_page, &DEV };
 
+static const int HISTORY_KB[] = { 0, 64, 256 };
+static const char *const HISTORY_NAMES[] = { "Off", "64 KB", "256 KB" };
+#define HISTORY_COUNT (int)(sizeof(HISTORY_KB) / sizeof(HISTORY_KB[0]))
+static lv_obj_t *s_history_value, *s_history_checks[HISTORY_COUNT];
+
+static void tick_history_page(void)
+{
+    for (int i = 0; i < HISTORY_COUNT; i++) set_check(s_history_checks[i], HISTORY_KB[i] == muse_settings_history_kb());
+}
+
+static void tick_history(void)
+{
+    for (int i = 0; i < HISTORY_COUNT; i++) {
+        if (HISTORY_KB[i] == muse_settings_history_kb()) set_text(s_history_value, HISTORY_NAMES[i]);
+    }
+}
+
+static void on_history_choice(lv_event_t *e)
+{
+    muse_settings_set_history_kb((int)(intptr_t)lv_event_get_user_data(e));
+    tick_history_page();
+}
+
+static void build_history_page(lv_obj_t *tile)
+{
+    lv_obj_t *list;
+    s_history_page = page(tile, "Usage History", true, &list);
+    for (int i = 0; i < HISTORY_COUNT; i++) {
+        choice_row(list, HISTORY_NAMES[i], &s_history_checks[i], on_history_choice, (void *)(intptr_t)HISTORY_KB[i]);
+    }
+    note(list, "Screen, app, connection and battery times, for your computer to read. Muse never gets them. A restart or a new "
+               "size starts them over.");
+}
+
+static const page_t HISTORY = { &s_history_page, build_history_page, &DEV };
+
 static void on_nap_now(lv_event_t *e)
 {
     (void)e;
@@ -4728,7 +4764,9 @@ static void build_dev_page(lv_obj_t *tile)
     row(list, NULL, "Deep Sleep After", &s_nap_value, on_nav, (void *)&NAP);
     s_nap_note = note(list, "");
     button(list, "Deep Sleep Now", COLOR_ACCENT, on_nap_now, NULL);
+    row(list, NULL, "Usage History", &s_history_value, on_nav, (void *)&HISTORY);
     tick_nap();
+    tick_history();
 #endif
     s_dev_heap = dev_row(list, "Free Memory");
     s_dev_up = dev_row(list, "Uptime");
@@ -4757,6 +4795,7 @@ static void tick_dev(void)
     set_text(s_dev_up, buf);
 #if CONFIG_MUSE_CHARM_UI
     tick_nap();
+    tick_history();
 #endif
 #if CONFIG_MUSE_CHARM_OTA
     wireless_note();
@@ -6310,6 +6349,8 @@ void muse_settings_ui_tick(bool visible)
         tick_charging();
     } else if (s_current == s_nap_page) {
         tick_nap_page();
+    } else if (s_current == s_history_page) {
+        tick_history_page();
 #endif
     } else if (s_current == s_talk) {
         tick_talk();
@@ -6569,7 +6610,7 @@ const char *muse_settings_ui_page_name(void)
         { s_facep, "homescreen" }, { s_proxy, "proxy" },
 #if CONFIG_MUSE_CHARM_UI
         { s_date_time, "datetime" }, { s_sync_from, "syncfrom" }, { s_zones, "timezone" }, { s_region, "cities" }, { s_picker, "picker" }, { s_system, "system" }, { s_micp, "microphone" }, { s_activity, "activity" },
-        { s_charging, "charging" }, { s_nap_page, "deepsleep" },
+        { s_charging, "charging" }, { s_nap_page, "deepsleep" }, { s_history_page, "history" },
 #if CONFIG_MUSE_CHARM_OTA
         { s_update, "update" }, { s_reset, "reset" },
 #endif

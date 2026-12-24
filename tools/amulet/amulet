@@ -25,6 +25,7 @@
 #   amulet backup                      the board's whole flash, to the bench host and here
 #   amulet log [SECS]                  the board's log for SECS (10); over Wi-Fi, what came before it first
 #   amulet console LINE                send one console line, print the reply
+#   amulet [--wifi] history [--json]   what the charm did since its restart: screen, apps, connections, battery
 #   amulet [--wifi] mem [--json] [--compare BASELINE]   heap and stack headroom
 #   amulet size                        image, XIP and ELF sizes of the last build
 #   amulet fps [--daily|--full]        installed apps only unless --full is specified
@@ -36,7 +37,7 @@
 #   amulet pair HOST | connect [HOST] | devices | disconnect | forget    wireless bench
 #   amulet --wifi doctor               check the paired bridge and running firmware without USB
 #   amulet tailnet [IP]                check Tailscale peer visibility and path
-#   amulet --wifi console|log|heap|tap|press|key|shot|app|clawd|hil|fps|mem|ota|doctor ...   the same over Wi-Fi
+#   amulet --wifi console|log|heap|tap|press|key|shot|app|clawd|hil|fps|history|mem|ota|doctor ...   the same over Wi-Fi
 #   amulet power check|run|compare|chart ...  board readiness, guarded battery-only measurements, live chart
 #
 # The container runs as you (user amulet), with the repository at its own path and
@@ -154,7 +155,7 @@ if [[ ${1:-} == --wifi ]]; then
     transport=wifi
     url=bench://wifi
     case ${1:-} in
-        console | log | heap | tap | press | key | shot | app | clawd | hil | fps | mem | ota | doctor) ;;
+        console | log | heap | tap | press | key | shot | app | clawd | hil | fps | history | mem | ota | doctor) ;;
         *) usage ;;
     esac
 fi
@@ -296,7 +297,7 @@ log) console log "${1:-10}" ;;
 console) [ $# -eq 1 ] || usage; console console "$1" ;;
 tap | press | key) [ $# -eq 1 ] || usage; console console ">$cmd=$1" ;;
 heap) console console '>wake?' --until 'hb t=' --secs 40 ;;
-fps | mem)
+fps | history | mem)
     [[ $transport == wifi ]] || link
     "$venv/bin/python" "$root/tools/amulet/bench/$cmd.py" "$url" "$@"
     ;;

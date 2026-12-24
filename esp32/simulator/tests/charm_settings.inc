@@ -46,6 +46,8 @@ bool muse_settings_ble_asleep(void) { return false; }
 void muse_settings_set_ble_asleep(bool on) { (void)on; }
 int muse_settings_nap_s(void) { return 60; }
 void muse_settings_set_nap_s(int seconds) { (void)seconds; }
+int muse_settings_history_kb(void) { return 64; }
+void muse_settings_set_history_kb(int kb) { (void)kb; }
 void muse_input_nap_now(const char *why) { (void)why; }
 static bool protected;   /* what the charger was told */
 static esp_err_t fake_protect_battery(bool on) { protected = on; return ESP_OK; }
@@ -237,6 +239,7 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
     }
     else if (!strcmp(scenario, "display")) open_page(&SLEEP);
     else if (!strcmp(scenario, "developer")) open_page(&DEV);
+    else if (!strcmp(scenario, "history")) open_page(&HISTORY);
     else if (!strcmp(scenario, "developer-pairing")) {
         open_page(&DEV);
         assert(!lv_obj_is_visible(s_wireless_pin));

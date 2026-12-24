@@ -32,6 +32,9 @@
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "noise_device_key_time.h"
+#if CONFIG_MUSE_CHARM_UI
+#include "muse_history.h"
+#endif
 #include "nvs.h"
 
 
@@ -156,7 +159,21 @@ bool link_events_init(void) {
     return true;
 }
 
+// The usage history has the connections too, without the details.
+static void note_usage(link_event_kind_t kind) {
+#if CONFIG_MUSE_CHARM_UI
+    if (kind == LINK_EVENT_WIFI_UP || kind == LINK_EVENT_WIFI_DOWN) {
+        muse_history_note(MUSE_HISTORY_WIFI, kind == LINK_EVENT_WIFI_UP, NULL);
+    } else if (kind == LINK_EVENT_SESSION_UP || kind == LINK_EVENT_SESSION_DOWN) {
+        muse_history_note(MUSE_HISTORY_MUSE, kind == LINK_EVENT_SESSION_UP, NULL);
+    }
+#else
+    (void)kind;
+#endif
+}
+
 void link_events_record(link_event_kind_t kind, const char *fmt, ...) {
+    note_usage(kind);
     if (!s_ring) return;
     link_event_t ev;
     ev.at_us = (uint64_t)esp_timer_get_time();

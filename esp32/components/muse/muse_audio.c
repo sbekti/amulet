@@ -31,6 +31,7 @@
 
 #include "muse_audio_dma.h"
 #include "muse_board.h"
+#include "muse_history.h"
 #include "muse_mem.h"
 #include "muse_mirror_audio.h"
 #include "muse_settings.h"
@@ -217,6 +218,7 @@ static esp_err_t open_codecs(void)
         }
     }
     s_open = true;
+    muse_history_note(MUSE_HISTORY_SOUND, 1, NULL);
     s_held_buf = dma_budget().buf;   /* the channels hold buffers of this size from here on */
     if (s_short) {
         ESP_LOGI(TAG, "audio available again");
@@ -363,6 +365,7 @@ static void close_locked(void)
     }
     esp_log_level_set("i2s_common", lvl);
     s_open = false;
+    muse_history_note(MUSE_HISTORY_SOUND, 0, NULL);
     codec_power(false);
     s_switching = false;
 }

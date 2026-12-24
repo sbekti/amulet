@@ -28,7 +28,7 @@ so connecting never resets the board. The server's log is `~/.cache/amulet/bench
 
 Run from the repository root as `tools/amulet/amulet COMMAND`. With a charm paired over Wi-Fi, `amulet --wifi COMMAND`
 does the same without the cable for `console`, `log`, `heap`, `tap`, `press`, `key`, `shot`, `app`, `clawd`, `hil`, `fps`,
-`mem`, `ota` and `doctor`.
+`history`, `mem`, `ota` and `doctor`.
 
 | Command | What it does |
 |---|---|
@@ -42,6 +42,7 @@ does the same without the cable for `console`, `log`, `heap`, `tap`, `press`, `k
 | `hil FEATURE...` | Run only the changed features. `hil` lists them without contacting the charm. Reserve `hil --release` for a release candidate. |
 | `fps [--daily\|--full]` | Measure frame rates with installed apps. Only `--full` installs temporary workloads. |
 | `mem [--json]` | Memory pools and task stack headroom |
+| `history [--json]` | What the charm did since its restart: screen, apps, sound, connections and battery, with totals (`muse_history.h`) |
 | `app SRC.c [--install]` | A WebAssembly app into `tools/amulet/hil/build/`, and onto the board |
 | `apps [--serve]` | Every app in `apps/` and the App Store's list, into `build/apps/`; `--serve` offers them on port 8080 to the charm's Custom Update Server |
 | `test PATTERN` | Host tests in `esp32/tests` (`test_*.py`: all, about an hour) |
@@ -69,6 +70,7 @@ Lines starting with `>` are commands (`esp32/components/muse/muse_input.c`); a s
 - `>nap`: deep sleep now, as on battery: the screen and Wi-Fi off, and Bluetooth unless a setting keeps it on. A voice note that waits
   to be sent holds it off. `>timing?`, `>timing.NAME=S`, `>timing.reset`: test values
   for `nap`, `saver_nap`, `saver_screen` and `saver_codecs` (`esp32/components/muse/muse_timing.h`), gone after 15 minutes or a restart.
+- `>history=N`: the usage history from event N on, 32 at a time. `amulet history` reads all of it.
 - `>chime`: the charger's chime.
 - `>restart`: a planned restart. The port survives it.
 - `>page=face|settings|settings/PAGE`, `>page?`: go to a page (wifi, bluetooth, muse, sound, display, battery,

@@ -12,7 +12,7 @@ BUILD = TOOLS.parents[1] / "esp32/simulator/build"
 GOLDENS = TOOLS / "hil/goldens"
 SCENES = {
     "settings": "Settings", "wifi": "Other Network", "wifi-trust": "CA Fingerprint", "display": "Brightness",
-    "developer": "Server Address", "developer-pairing": "012 345", "computer-address": "Computer Address",
+    "developer": "Server Address", "developer-pairing": "012 345", "history": "256 KB", "computer-address": "Computer Address",
     "reset": "Cancel", "available": "Download & Install",
     "download": "Downloading 42%", "verify": "Verifying update...", "current": "Up to date",
     "failed": "Try Again", "activity": "31%", "activity-more": "Pomodoro, 108 KB",

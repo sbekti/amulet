@@ -1,6 +1,8 @@
 """Quick Settings comes from the top edge of any screen, and going back returns to what a screen was opened from."""
 from fixtures import PAUSE, PLAY
 
+SETTLE_PX = 1   # a scroll can still have its last pixel to go when the place is read
+
 
 def page(board):
     return board.ask(">page?", r"@page (\S+)\r?\n").group(1)
@@ -41,9 +43,9 @@ def test_the_apps_list_keeps_its_place(board):
     board.swipe("up")
     assert page(board) == "settings"
     board.swipe("back")
-    assert page(board) == "face" and settings.wait()["y"] == place
+    assert page(board) == "face" and abs(settings.wait()["y"] - place) <= SETTLE_PX
     board.ui(text="App Store").tap()
     board.swipe("back")
-    assert settings.wait()["y"] == place
+    assert abs(settings.wait()["y"] - place) <= SETTLE_PX
     board.swipe("home")
     settings.wait_gone()

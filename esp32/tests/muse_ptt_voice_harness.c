@@ -233,6 +233,7 @@ bool muse_state_asleep(void) { return sleep_state; }
 static int wakes;
 void xTaskNotifyGive(TaskHandle_t t) { (void)t; }   /* muse_input_wake nudging the input task */
 void muse_state_set_asleep(bool v) { if (sleep_state && !v) ++wakes; sleep_state=v; }
+void muse_state_set_asleep_for(bool v, const char *why) { (void)why; muse_state_set_asleep(v); }
 static bool own_turn;
 void muse_state_set_own_turn(bool v) { own_turn=v; }
 bool muse_state_own_turn(void) { return own_turn; }

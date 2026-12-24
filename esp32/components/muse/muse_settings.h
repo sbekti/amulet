@@ -161,6 +161,8 @@ bool muse_settings_ble_asleep(void);   /* Stay On While Asleep; off by default *
 void muse_settings_set_ble_asleep(bool on);
 int muse_settings_nap_s(void);   /* Deep Sleep After (muse_timing.h): 30, 60 or 120 s; 60 by default, and again with Developer off */
 void muse_settings_set_nap_s(int seconds);
+int muse_settings_history_kb(void);   /* Usage History (muse_history.h): 0, 64 or 256; 64 by default, kept with Developer off */
+void muse_settings_set_history_kb(int kb);
 bool muse_settings_nap_keeps_ble(void);   /* Bluetooth stays on in a nap (muse_wifi_nap), except in Battery Saver */
 #endif
 bool muse_settings_wifi_on(void);

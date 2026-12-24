@@ -26,6 +26,7 @@
 #include "freertos/event_groups.h"
 #include "freertos/semphr.h"
 
+#include "muse_history.h"
 #include "muse_perf.h"
 #include "muse_lang.h"
 #include "muse_text.h"
@@ -90,6 +91,7 @@ void muse_state_init(void)
     int64_t now = esp_timer_get_time();
     s_mode_since_us = now;
     s_last_poke_us = now;
+    muse_history_note(MUSE_HISTORY_SCREEN, 2, "start");
 }
 
 void muse_state_set_own_turn(bool own)
@@ -114,8 +116,12 @@ void muse_state_set_mode(muse_mode_t mode)
     if (s_mode == MUSE_MODE_OFF && mode != MUSE_MODE_IDLE) {
         return;
     }
+    portENTER_CRITICAL(&s_lock);
     s_mode_since_us = esp_timer_get_time();
     s_mode = mode;
+    muse_history_note(MUSE_HISTORY_TALK,
+                      mode == MUSE_MODE_LISTENING || mode == MUSE_MODE_THINKING || mode == MUSE_MODE_SPEAKING, NULL);
+    portEXIT_CRITICAL(&s_lock);
     muse_perf_mode(mode);
 }
 
@@ -415,6 +421,7 @@ void muse_state_set_power(const muse_power_t *power)
     portENTER_CRITICAL(&s_lock);
     s_power = *power;
     portEXIT_CRITICAL(&s_lock);
+    muse_history_note_power(power);
     if (muse_state_on_battery() != was) {
         muse_state_nudge();
     }
@@ -513,6 +520,11 @@ float muse_state_idle_secs(void)
 
 void muse_state_set_asleep(bool asleep)
 {
+    muse_state_set_asleep_for(asleep, NULL);
+}
+
+void muse_state_set_asleep_for(bool asleep, const char *why)
+{
     if (!asleep) {
         muse_state_poke();
     }
@@ -522,6 +534,7 @@ void muse_state_set_asleep(bool asleep)
     s_dim = MUSE_DIM_NONE;
 #endif
     s_sleep_changes++;
+    muse_history_note(MUSE_HISTORY_SCREEN, asleep ? 0 : 2, why);
     portEXIT_CRITICAL(&s_lock);
     publish_awake();
 }
@@ -538,6 +551,7 @@ void muse_state_set_dim(muse_dim_look_t look)
     s_asleep = true;
     s_dim = look;
     s_sleep_changes++;
+    muse_history_note(MUSE_HISTORY_SCREEN, look == MUSE_DIM_NONE ? 0 : 1, NULL);
     portEXIT_CRITICAL(&s_lock);
     publish_awake();
 }

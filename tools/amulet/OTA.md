@@ -32,6 +32,10 @@ Muse can't be reached.
 
 With a passcode, a locked charm now covers an open app and its buttons don't reach the app. Unlocking brings it back.
 
+The charm keeps a usage history in memory: when the screen, apps, sound and connections were on, and the battery. It's for
+working out where the battery went, is never sent to Muse, and is gone after a restart. Settings > Developer > Usage History
+sets its size or turns it off, and `amulet history` reads it.
+
 The date on Home stays a date without Wi-Fi. The Wi-Fi icon says it: its arcs fill while it connects and are dim without a
 network.
 

@@ -101,6 +101,7 @@
 #include "muse_settings_ui.h"   /* LVGL only; e-paper builds use FreeInk */
 #endif
 #include "muse_state.h"
+#include "muse_history.h"
 #include "muse_timing.h"
 #include "muse_ui.h"
 #if CONFIG_MUSE_BENCH_IMAGE
@@ -498,7 +499,7 @@ static void set_asleep(bool asleep, const char *why)
     }
     if (asleep != muse_state_asleep()) {
         ESP_LOGI(TAG, "%s (%s)", asleep ? "sleeping" : "waking", why);
-        muse_state_set_asleep(asleep);
+        muse_state_set_asleep_for(asleep, why);
 #if CONFIG_MUSE_BOARD_SENSECAP_WATCHER
         if (asleep) {
             muse_review_close();   /* auto-sleep too: waking shows the live caption */
@@ -3188,6 +3189,12 @@ static bool console_command(char *line, bool whole)
         fflush(stdout);
         return true;
     }
+    unsigned long seq;
+    if (sscanf(line, "history=%lu", &seq) == 1) {
+        muse_history_print((uint32_t)seq);
+        fflush(stdout);
+        return true;
+    }
     if (!strcmp(line, "chime")) {
         muse_voice_charger_chime();
         return true;
@@ -3804,7 +3811,7 @@ void muse_input_wake(const char *why)
         return;
     }
     ESP_LOGI(TAG, "waking (%s)", why);
-    muse_state_set_asleep(false);   /* pokes too */
+    muse_state_set_asleep_for(false, why);   /* pokes too */
     if (s_input) {
         xTaskNotifyGive(s_input);   /* out of wait_buttons(): the display resumes now, not at the next poll */
     }

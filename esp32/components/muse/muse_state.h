@@ -242,6 +242,7 @@ float muse_state_idle_secs(void);
 
 /* Screen sleep (display dark, rendering paused). Waking also pokes. */
 void muse_state_set_asleep(bool asleep);
+void muse_state_set_asleep_for(bool asleep, const char *why);   /* why: for the usage history (muse_history.h) */
 bool muse_state_asleep(void);
 #if CONFIG_MUSE_AMBIENT
 #include "muse_ambient_core.h"

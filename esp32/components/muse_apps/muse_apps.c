@@ -45,6 +45,7 @@
 #include "muse_apps_priv.h"
 #include "muse_apps_wamr_mem.h"
 #include "muse_board.h"
+#include "muse_history.h"
 #include "muse_keep.h"
 #include "capabilities_registry.h"
 #include "muse_link.h"
@@ -934,6 +935,7 @@ static void set_running_id(const char *id)
     snprintf(s_running_id, sizeof(s_running_id), "%s", id);
     taskEXIT_CRITICAL(&s_running_mux);
 #if CONFIG_MUSE_CHARM_UI
+    muse_history_note(MUSE_HISTORY_APP, id[0] != 0, id);
     muse_keep_on_screen(id);
 #endif
 }

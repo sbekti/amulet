@@ -142,6 +142,7 @@
 #include "setup_boot.h"
 #if CONFIG_MUSE_ENABLED
 #include "muse_glue.h"
+#include "muse_history.h"
 #include "muse_input.h"
 #include "muse_wakeword_glue.h"
 #include "muse_settings.h"
@@ -1203,6 +1204,9 @@ static bool forget_owner_live(bool keep_phone) {
     muse_settings_forget_owner();
     muse_account_forget();
     muse_clock_forget_owner();
+#endif
+#if CONFIG_MUSE_CHARM_UI
+    muse_history_clear();
 #endif
 #if CONFIG_MUSE_GADGET_BLE_AUDIO
     mg_glue_owner_forget();

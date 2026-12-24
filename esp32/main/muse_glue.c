@@ -72,6 +72,7 @@
 #include "muse_ble.h"
 #include "muse_battery.h"
 #include "muse_board.h"
+#include "muse_history.h"
 #include "muse_input.h"
 #if CONFIG_MUSE_CHARM_TAILNET
 #include "muse_tailnet.h"
@@ -820,6 +821,7 @@ static void keeper_task(void *arg) {
 
         bool have = s_ssid[0] != '\0' || WIFI_OVERRIDE;
         napped = napped && s_nap;
+        if (!napped) muse_history_note(MUSE_HISTORY_NAP, 0, NULL);
         bool stop_wifi = !muse_settings_wifi_on() || !have;
 #if CONFIG_MUSE_PIXEL_AVATAR && CONFIG_LV_USE_SNAPSHOT
         stop_wifi=stop_wifi || muse_pixel_avatar_test_boot_offline();
@@ -842,6 +844,7 @@ static void keeper_task(void *arg) {
             if (!napped && app_wifi_nap()) {
                 ESP_LOGI(TAG, "screen off a while; left wifi");
                 napped = true;
+                muse_history_note(MUSE_HISTORY_NAP, 1, NULL);
             }
         } else if (!WIFI_OVERRIDE && wifi_mgr_is_connected() && joined_gen != s_creds_gen) {
             ESP_LOGI(TAG, "wifi network changed; rejoining");

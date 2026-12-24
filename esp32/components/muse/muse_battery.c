@@ -15,6 +15,7 @@
  */
 
 #include "muse_battery.h"
+#include "muse_history.h"
 
 #include <stdarg.h>
 #include <stdatomic.h>
@@ -517,7 +518,11 @@ muse_battery_level_t muse_battery_low_level(void)
 }
 
 bool muse_battery_saver(void) { return atomic_load(&s_saver); }
-void muse_battery_set_saver(bool on) { atomic_store(&s_saver, on); }
+void muse_battery_set_saver(bool on)
+{
+    atomic_store(&s_saver, on);
+    muse_history_note(MUSE_HISTORY_SAVER, on, NULL);
+}
 
 /* Low battery: from the input task, after each reading. It goes by the
  * reading's own USB flag, never on_battery's as-if (a bench nap on USB): on
