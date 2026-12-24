@@ -17,7 +17,8 @@ __pycache__/
 build/
 
 # Claude Code
-.claude/
+.claude/*
+!.claude/skills/
 # Interactive simulator screenshot.
 muse-simulator.ppm
 

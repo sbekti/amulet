@@ -1,6 +1,6 @@
 ---
 name: amulet-dev
-description: Use when working on Amulet, the firmware and apps of the Waveshare ESP32-S3-Touch-AMOLED-2.16 charm - a new feature or app, a bug, a screen or design change, a device or host test, checking a build on the real board, power measurements, or a release.
+description: Use when working on Amulet, the firmware and apps of the Waveshare ESP32-S3-Touch-AMOLED-2.16 charm - planning, writing, refactoring or reviewing an app in apps/ or a firmware feature; a change to a screen, icon, button, swipe, text or sound; a bug; slow or jerky drawing, frame rate, RAM or flash; device, host or screenshot tests; installing on the charm; battery measurements; the App Store or a release.
 ---
 
 # Amulet development
@@ -8,7 +8,8 @@ description: Use when working on Amulet, the firmware and apps of the Waveshare 
 Make the smallest change that reaches the goal, in code and screens that look as if they had always been there.
 
 Read the root `AGENTS.md` first: commands, console words, the test API, how to leave the board, what needs the owner's
-approval.
+approval. **For an app, read [apps.md](apps.md) before you design, write or review it**: components, gestures, states, speed, memory, and the
+checklist for its bar pass.
 
 | Task | Path |
 |---|---|
@@ -50,12 +51,10 @@ Uncommitted files in the main checkout are someone's work. Leave them there, and
 
 ## 3. Build
 
-- Reuse what `apps/`, `charm.h` and `muse_charm_ui.h` have, and match the code and screens around yours.
+- Reuse what `charm.h` (apps) and `muse_charm_ui.h` (firmware) have, and match the code and screens around yours. What two places need goes there.
 - If an app needs something the firmware lacks, add a general call to the app API that other apps can use
   (`esp32/components/muse_apps/sdk/api/README.md`).
-- An app is `apps/NAME/NAME.c`. `git show --stat 4631d81b` (Calculator) shows what else one needs: simulator, screens in
-  `tools/amulet/test_ui.py`, a device test and its row in `tools/amulet/hil/README.md`, the app list in `AGENTS.md`, and an
-  icon if none fits.
+- An app is `apps/NAME/NAME.c`. Build it with `amulet app apps/NAME/NAME.c`. `apps.md` lists what else it needs.
 - A new icon or API call is part of the firmware, which must be released before the app is published.
 
 ## 4. Check
@@ -76,8 +75,8 @@ Uncommitted files in the main checkout are someone's work. Leave them there, and
 
 ## 5. Review
 
-Read the whole diff against `main`: first for bugs, then for what can be shorter, clearer or removed. Ask Codex about a
-large change, and always before an app is released.
+Read the whole diff against `main`: first for bugs, then for what can be shorter, clearer or removed. For an app, go through the checklist
+at the end of `apps.md`. Ask Codex about a large change, and always before an app is released.
 
 Codex (Astra), if it is on this computer, is an advisor. Check its claims; the owner decides.
 

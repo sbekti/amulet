@@ -1,7 +1,8 @@
 # AGENTS.md
 
 This guide covers building and testing Amulet on the Waveshare ESP32-S3-Touch-AMOLED-2.16 charm.
-Read it before using the board. To change the firmware or an app, follow `.claude/skills/amulet-dev/SKILL.md`.
+Read it before using the board. **Before you plan, change or review the firmware, an app or a screen, load the `amulet-dev` skill**, or read
+`.claude/skills/amulet-dev/SKILL.md` if your tool has no skills. For an app, read `apps.md` beside it too.
 See `esp32/AGENTS.md` for the Muse Gadget SDK and other boards.
 
 ## Machines
