@@ -132,6 +132,10 @@ Without it:
   API's `music` device, and the app is its screens. Home shows the playing song, and a tap there
   opens Music. The card is only read. The player takes about 53 KB of PSRAM, and
   only while the app is open or a song plays.
+- **Spectrum** (`CONFIG_MUSE_SPECTRUM`, `apps/spectrum/spectrum.c`): the 2.4 GHz band, live. Opening it restarts the charm into a mode without
+  Wi-Fi, Bluetooth and Muse, and closing it restarts the charm normally (`muse_spectrum.h`), so only the USB console works meanwhile. The
+  radio's samples land in the bank of internal RAM that is the DMA reserve otherwise. The log says every 1,000 snapshots how many were missed
+  and how long each took. Receive only.
 - Replies from Muse are text and show as captions; there is no spoken output
   yet (see `../README.md`, "Replies from Muse are text").
 - Settings > Date & Time: Automatic keeps the clock right from NTP, the phone or both (Sync From); off, the date and

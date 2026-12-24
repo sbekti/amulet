@@ -4,6 +4,7 @@
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_pm.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
@@ -20,7 +21,7 @@
 
 /* The device's state, as the app has it. */
 enum { OFF, RUNNING, FAILED, IN_CALL, TIMER_RUNS, MUSIC_PLAYS, NOTE_WAITS, UPDATING, STATES };
-enum { FAILED_CAPTURES = 100, STACK = 8192 };
+enum { FAILED_CAPTURES = 100, LOGGED_CAPTURES = 1000, STACK = 8192 };
 
 static const char *TAG = "spectrum";
 static volatile int s_state = OFF;
@@ -102,8 +103,18 @@ static bool hear(void)
 static void listen(void *arg)
 {
     (void)arg;
+    int count = 0, missed = 0;
+    int64_t busy_us = 0;
     for (int failed = 0; failed < FAILED_CAPTURES;) {
+        int64_t from = esp_timer_get_time();
         failed = hear() ? 0 : failed + 1;
+        busy_us += esp_timer_get_time() - from;
+        missed += failed > 0;
+        if (++count == LOGGED_CAPTURES) {
+            ESP_LOGI(TAG, "%d snapshots, %d missed, %d us each, noise %d, stack %u free", count, missed, (int)(busy_us / count),
+                     (int)s_heard->noise, (unsigned)uxTaskGetStackHighWaterMark(NULL));
+            count = missed = busy_us = 0;
+        }
         vTaskDelay(1);
     }
     ESP_LOGE(TAG, "the radio stopped delivering");
