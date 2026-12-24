@@ -41,6 +41,8 @@ function(idf_component_get_property name)
 endfunction()
 function(target_compile_definitions)
 endfunction()
+function(target_compile_options)
+endfunction()
 function(set_source_files_properties)
 endfunction()
 '''

@@ -66,6 +66,18 @@ ssh_opts=(-o BatchMode=yes -o ControlMaster=auto -o "ControlPath=$cache/ssh-%C" 
 
 usage() { sed -n '5,/^#   amulet power /s/^# \{0,1\}//p' "$0" >&2; exit 2; }
 
+# FreeInk at the SDK's pin, which the e-ink host tests compile: its folder in the container's HOME, and getting it there.
+freeink() { sed -nE '/^  freeink-sdk:/,/version:/s|^ *version: |freeink-sdk/|p' "$root/esp32/components/muse/idf_component.yml"; }
+
+get_freeink() {
+    local dir=$home/$(freeink) new=$home/freeink-sdk/new
+    [ -d "$dir" ] && return
+    rm -rf "$new" && git init -q "$new" &&
+        git -C "$new" fetch -q --depth 1 https://github.com/Free-Ink/freeink-sdk.git "${dir##*/}" &&
+        git -C "$new" -c advice.detachedHead=false checkout -q FETCH_HEAD &&
+        mv -T "$new" "$dir"
+}
+
 mount_dir() { mounts+=(-v "$1:$1"); }
 
 run() {
@@ -80,8 +92,8 @@ run() {
     docker build -q -t "$image" "$root/.devcontainer" > /dev/null
     local tty=()
     [ -t 0 ] && [ -t 1 ] && tty=(-it)
-    docker run --rm "${tty[@]}" -u "$(id -u):$(id -g)" -e HOME=/home/amulet -v "$home:/home/amulet" \
-        -v "$root:$root" "${mounts[@]}" -w "$root/esp32" "$image" "$@"
+    docker run --rm "${tty[@]}" -u "$(id -u):$(id -g)" -e HOME=/home/amulet -e "FREEINK_SOURCE_DIR=/home/amulet/$(freeink)" \
+        -v "$home:/home/amulet" -v "$root:$root" "${mounts[@]}" -w "$root/esp32" "$image" "$@"
 }
 
 key=${AMULET_SIGNING_KEY_FILE:-$HOME/.config/amulet/signing.pem}
@@ -210,6 +222,7 @@ ota)
     ;;
 test)
     [ $# -eq 1 ] || usage
+    get_freeink || echo "Couldn't get FreeInk: the e-ink tests need it" >&2
     # As upstream's ESP32 CI: cJSON comes from a
     # host-tests configure, and each module runs under the freeze watchdog.
     run bash -c 'idf.py -B build-host-tests -DSDKCONFIG=build-host-tests/sdkconfig -DIDF_TARGET=esp32c5 reconfigure > /dev/null &&
