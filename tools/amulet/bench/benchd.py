@@ -166,7 +166,10 @@ def main():
     STATE.mkdir(parents=True, exist_ok=True)
     lock = open(LOCK, "a+")
     if args == ["--stop"]:
-        stop(lock)
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)   # none runs: the process ID in it may be anyone's by now
+        except BlockingIOError:
+            stop(lock)
         return 0
     detach = args[:1] == ["--start"]
     if detach:

@@ -2,10 +2,14 @@
 import os
 import pty
 import socket
+import subprocess
+import tempfile
 import threading
 import time
 import tty
 import unittest
+from pathlib import Path
+from unittest import mock
 
 import benchd
 
@@ -100,6 +104,18 @@ class NoBoard(Server):
         client = self.client()
         client.sendall(b">wake\n")
         self.assertEqual(client.recv(100), benchd.NO_BOARD)
+
+
+class Stop(unittest.TestCase):
+    def test_a_process_id_left_by_an_earlier_server_is_not_signaled(self):
+        with tempfile.TemporaryDirectory() as tmp, subprocess.Popen(["sleep", "60"]) as other:
+            lock = Path(tmp) / "benchd.lock"
+            lock.write_text(f"{other.pid} 0")
+            with mock.patch.multiple(benchd, STATE=Path(tmp), LOCK=lock), mock.patch("sys.argv", ["benchd.py", "--stop"]), \
+                    mock.patch.object(benchd.os, "kill", side_effect=ProcessLookupError) as kill:
+                self.assertEqual(benchd.main(), 0)
+            kill.assert_not_called()
+            other.terminate()
 
 
 if __name__ == "__main__":
