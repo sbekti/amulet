@@ -1828,6 +1828,21 @@ GADGET_IMPORT(cv_text) int32_t cv_text(int32_t canvas, int32_t x, int32_t y, int
  */
 GADGET_IMPORT(cv_pixels) int32_t cv_pixels(int32_t canvas, int32_t x, int32_t y, int32_t w, int32_t h, const void *data, int32_t data_len);
 
+/*
+ * Stretches a grid of levels over an area, which must be inside the canvas: a
+ * heat map or a waterfall. API 1.11. columns: In a row of levels. levels: A
+ * byte each, row by row, the top row first. colors: RGB565, little-endian: 256
+ * of them, one for each level.
+ */
+GADGET_IMPORT(cv_levels) int32_t cv_levels(int32_t canvas, int32_t x, int32_t y, int32_t w, int32_t h, int32_t columns, const void *levels, int32_t levels_len, const void *colors, int32_t colors_len);
+
+/*
+ * Fills bars without gaps from the bottom of an area, which must be inside the
+ * canvas, and leaves what is above them. API 1.11. heights: 16 bits each,
+ * little-endian: a bar's height in pixels, up to h.
+ */
+GADGET_IMPORT(cv_bars) int32_t cv_bars(int32_t canvas, int32_t x, int32_t y, int32_t w, int32_t h, const void *heights, int32_t heights_len, int32_t color);
+
 /* == Muse == */
 /*
  * What Muse is doing, and the talk key.

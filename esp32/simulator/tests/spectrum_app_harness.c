@@ -347,6 +347,54 @@ static void scene(const char *name)
     run(1100);
 }
 
+/* ---- The canvas calls it draws with, a pixel at a time ---- */
+
+int32_t cv_levels(int32_t c, int32_t x, int32_t y, int32_t w, int32_t h, int32_t columns, const void *levels, int32_t levels_len,
+                  const void *colors, int32_t colors_len)
+{
+    return gadget_cv_levels(NULL, c, x, y, w, h, columns, levels, (uint32_t)levels_len, colors, (uint32_t)colors_len);
+}
+int32_t cv_bars(int32_t c, int32_t x, int32_t y, int32_t w, int32_t h, const void *heights, int32_t heights_len, int32_t color)
+{
+    return gadget_cv_bars(NULL, c, x, y, w, h, heights, (uint32_t)heights_len, color);
+}
+
+static void canvas_calls(void)
+{
+    enum { W = 61, H = 47 };
+    static uint8_t levels[W * H];
+    static uint16_t colors[256], heights[W], want[H][W];
+    int canvas = ui_create(GADGET_W_CANVAS, GADGET_UI_ROOT);
+    ui_set(canvas, GADGET_P_WIDTH, W);
+    ui_set(canvas, GADGET_P_HEIGHT, H);
+    void *ext;
+    const lv_draw_buf_t *buf = lv_canvas_get_draw_buf(muse_apps_ui_canvas(canvas, &ext));
+    srand(3);
+    for (int i = 0; i < 256; i++) colors[i] = (uint16_t)rand();
+    for (int n = 0; n < 2000; n++) {
+        int x = rand() % W, y = rand() % H, w = 1 + rand() % (W - x), h = 1 + rand() % (H - y), columns = 1 + rand() % w, rows = 1 + rand() % H;
+        for (int i = 0; i < columns * rows; i++) levels[i] = (uint8_t)rand();
+        assert(!cv_levels(canvas, x, y, w, h, columns, levels, columns * rows, colors, sizeof colors));
+        for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) want[y + j][x + i] = colors[levels[j * rows / h * columns + i * columns / w]];
+        for (int i = 0; i < columns; i++) heights[i] = (uint16_t)(rand() % (h + 3));   /* a little too high, too */
+        assert(!cv_bars(canvas, x, y, w, h, heights, columns * 2, 0xff0000));
+        for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) if (heights[i * columns / w] >= h - j) want[y + j][x + i] = 0xf800;
+        for (int j = 0; j < H; j++) assert(!memcmp(want[j], buf->data + j * buf->header.stride, W * 2));
+    }
+    const int bad[][4] = { { -1, 0, 5, 5 }, { 0, -1, 5, 5 }, { 0, 0, W + 1, 5 }, { 0, 0, 5, H + 1 }, { W - 2, 0, 5, 5 }, { 0, 0, 0, 5 }, { INT32_MAX, 0, 5, 5 } };
+    for (int i = 0; i < 7; i++) {
+        const int *b = bad[i];
+        assert(cv_levels(canvas, b[0], b[1], b[2], b[3], 1, levels, 1, colors, sizeof colors) == GADGET_ERR_ARG);
+        assert(cv_bars(canvas, b[0], b[1], b[2], b[3], heights, 2, 0) == GADGET_ERR_ARG);
+    }
+    assert(cv_levels(canvas, 0, 0, 5, 5, 6, levels, 6, colors, sizeof colors) == GADGET_ERR_ARG);
+    assert(cv_levels(canvas, 0, 0, 5, 5, 2, levels, 3, colors, sizeof colors) == GADGET_ERR_ARG);
+    assert(cv_levels(canvas, 0, 0, 5, 5, 2, levels, 4, colors, 510) == GADGET_ERR_ARG);
+    assert(cv_bars(canvas, 0, 0, 5, 5, heights, 3, 0) == GADGET_ERR_ARG);
+    assert(cv_levels(999, 0, 0, 5, 5, 1, levels, 1, colors, sizeof colors) == GADGET_ERR_HANDLE);
+    ui_clean(GADGET_UI_ROOT);
+}
+
 int main(int argc, char **argv)
 {
     assert(argc == 2 || argc == 3);
@@ -361,6 +409,8 @@ int main(int argc, char **argv)
         view_answer(argv[2]);
         return 0;
     }
+    reopen(RUNNING);
+    canvas_calls();
     reopen(RUNNING);
     live();
     pages();

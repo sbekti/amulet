@@ -84,6 +84,8 @@
     GADGET_FN(cv_triangle, "(iiiiiiii)i", NULL) \
     GADGET_FN(cv_text, "(iiiiiii$)i", NULL) \
     GADGET_FN(cv_pixels, "(iiiii*~)i", NULL) \
+    GADGET_FN(cv_levels, "(iiiiii*~*~)i", NULL) \
+    GADGET_FN(cv_bars, "(iiiii*~i)i", NULL) \
     GADGET_FN(muse_mode, "()i", NULL) \
     GADGET_FN(muse_caption, "(*~)i", NULL) \
     GADGET_FN(muse_talk_key, "(i)", NULL) \
@@ -615,6 +617,8 @@ int32_t gadget_cv_arc(wasm_exec_env_t env, int32_t canvas, int32_t cx, int32_t c
 int32_t gadget_cv_triangle(wasm_exec_env_t env, int32_t canvas, int32_t x1, int32_t y1, int32_t x2, int32_t y2, int32_t x3, int32_t y3, int32_t color);
 int32_t gadget_cv_text(wasm_exec_env_t env, int32_t canvas, int32_t x, int32_t y, int32_t w, int32_t font, int32_t color, int32_t align, const char *text);
 int32_t gadget_cv_pixels(wasm_exec_env_t env, int32_t canvas, int32_t x, int32_t y, int32_t w, int32_t h, const void *data, uint32_t data_len);
+int32_t gadget_cv_levels(wasm_exec_env_t env, int32_t canvas, int32_t x, int32_t y, int32_t w, int32_t h, int32_t columns, const void *levels, uint32_t levels_len, const void *colors, uint32_t colors_len);
+int32_t gadget_cv_bars(wasm_exec_env_t env, int32_t canvas, int32_t x, int32_t y, int32_t w, int32_t h, const void *heights, uint32_t heights_len, int32_t color);
 int32_t gadget_muse_mode(wasm_exec_env_t env);
 int32_t gadget_muse_caption(wasm_exec_env_t env, void *buf, uint32_t buf_size);
 void gadget_muse_talk_key(wasm_exec_env_t env, int32_t on);
@@ -708,6 +712,8 @@ __attribute__((weak)) int32_t gadget_cv_arc(wasm_exec_env_t env, int32_t canvas,
 __attribute__((weak)) int32_t gadget_cv_triangle(wasm_exec_env_t env, int32_t canvas, int32_t x1, int32_t y1, int32_t x2, int32_t y2, int32_t x3, int32_t y3, int32_t color) { (void)env; (void)canvas; (void)x1; (void)y1; (void)x2; (void)y2; (void)x3; (void)y3; (void)color; return -8; }
 __attribute__((weak)) int32_t gadget_cv_text(wasm_exec_env_t env, int32_t canvas, int32_t x, int32_t y, int32_t w, int32_t font, int32_t color, int32_t align, const char *text) { (void)env; (void)canvas; (void)x; (void)y; (void)w; (void)font; (void)color; (void)align; (void)text; return -8; }
 __attribute__((weak)) int32_t gadget_cv_pixels(wasm_exec_env_t env, int32_t canvas, int32_t x, int32_t y, int32_t w, int32_t h, const void *data, uint32_t data_len) { (void)env; (void)canvas; (void)x; (void)y; (void)w; (void)h; (void)data; (void)data_len; return -8; }
+__attribute__((weak)) int32_t gadget_cv_levels(wasm_exec_env_t env, int32_t canvas, int32_t x, int32_t y, int32_t w, int32_t h, int32_t columns, const void *levels, uint32_t levels_len, const void *colors, uint32_t colors_len) { (void)env; (void)canvas; (void)x; (void)y; (void)w; (void)h; (void)columns; (void)levels; (void)levels_len; (void)colors; (void)colors_len; return -8; }
+__attribute__((weak)) int32_t gadget_cv_bars(wasm_exec_env_t env, int32_t canvas, int32_t x, int32_t y, int32_t w, int32_t h, const void *heights, uint32_t heights_len, int32_t color) { (void)env; (void)canvas; (void)x; (void)y; (void)w; (void)h; (void)heights; (void)heights_len; (void)color; return -8; }
 __attribute__((weak)) int32_t gadget_muse_mode(wasm_exec_env_t env) { (void)env; return -8; }
 __attribute__((weak)) int32_t gadget_muse_caption(wasm_exec_env_t env, void *buf, uint32_t buf_size) { (void)env; (void)buf; (void)buf_size; return -8; }
 __attribute__((weak)) void gadget_muse_talk_key(wasm_exec_env_t env, int32_t on) { (void)env; (void)on; }
