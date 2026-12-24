@@ -18,16 +18,33 @@ enum {
     SLICE = 4,                  /* transforms: 12.8 us, shorter than nearly every packet */
     MAX_SLICES = 16,            /* in a snapshot, whose most is 16,380 samples */
     PRACTICE = 256,             /* transforms of noise, to learn what the transform adds to it */
-    CHANNEL_HALF = 26,          /* bins: the middle 16 MHz of a channel */
+    WIFI_HALF = 26, ZIGBEE_HALF = 3,   /* bins: the middle 16 and 2 MHz of a channel */
+    CHANNELS = MUSE_SPECTRUM_CHANNELS + MUSE_SPECTRUM_ZIGBEE,
+    DENSITY_MOST = 2048,        /* snapshots: about half a minute */
 };
 
 static int i_of(uint32_t word) { return (int32_t)(word << 22) >> 22; }
 static int q_of(uint32_t word) { return (int32_t)(word << 12) >> 22; }
 
-static int channel_level(int channel)   /* its middle */
+/* The levels a channel covers: Wi-Fi's 13, then Zigbee's 16. */
+static void channel_levels(int c, int *from, int *to)
 {
-    int khz = 2407000 + 5000 * channel - MUSE_SPECTRUM_CENTRE_KHZ;
-    return LEVELS / 2 + khz * N / MUSE_SPECTRUM_RATE_KHZ;
+    const bool wifi = c < MUSE_SPECTRUM_CHANNELS;
+    const int khz = wifi ? 2412000 + 5000 * c : 2405000 + 5000 * (c - MUSE_SPECTRUM_CHANNELS), half = wifi ? WIFI_HALF : ZIGBEE_HALF;
+    const int middle = LEVELS / 2 + (khz - MUSE_SPECTRUM_CENTRE_KHZ) * N / MUSE_SPECTRUM_RATE_KHZ;
+    *from = middle < half ? 0 : middle - half;
+    *to = middle + half > LEVELS - 1 ? LEVELS - 1 : middle + half;
+}
+
+/* Rounded, from 0. The logarithm is a parabola between powers of two: within 0.03 dB, and far faster than log10f(). */
+static uint8_t decibels(float ratio)
+{
+    if (!(ratio > 1)) return 0;
+    union { float f; uint32_t bits; } x = { .f = ratio };
+    const int exponent = (int)(x.bits >> 23) - 127;
+    x.bits = (x.bits & 0x7fffff) | 127u << 23;
+    const float db = 3.0103f * (exponent + (2.0246656f - 0.34484843f * x.f) * x.f - 1.6748776f);
+    return db < 0 ? 0 : db > 255 ? 255 : (uint8_t)(db + 0.5f);
 }
 
 static int by_size(const void *a, const void *b)
@@ -48,9 +65,10 @@ static void transform(const muse_spectrum_t *s, const uint32_t samples[N], int i
     dsps_fft2r_sc16(z, N);
 }
 
-void muse_spectrum_init(muse_spectrum_t *s)
+void muse_spectrum_init(muse_spectrum_t *s, uint16_t (*density)[LEVELS])
 {
     memset(s, 0, sizeof(*s));
+    s->density = density;
     dsps_fft2r_init_sc16(s->turns, N);
     for (int i = 0; i < N; i++) s->window[i] = (int16_t)(16383.5f - 16383.5f * cosf(2 * PI * i / N));   /* Hann's */
     for (int i = 0; i < LEVELS; i++) {   /* the radio mirrors the band: the transform's first half is the lower one */
@@ -111,7 +129,7 @@ bool muse_spectrum_hear(const muse_spectrum_t *s, const uint32_t *samples, int c
     for (int i = 0; i < count; i++) i_sum += i_of(samples[i]), q_sum += q_of(samples[i]);
     const int i_mean = i_sum * GAIN / count, q_mean = q_sum * GAIN / count;   /* the receiver's own offset */
 
-    float channels[MAX_SLICES][MUSE_SPECTRUM_CHANNELS];   /* sums, as in_slice: divided once, at the end */
+    float channels[MAX_SLICES][CHANNELS];   /* sums, as in_slice: divided once, at the end */
     *heard = (muse_spectrum_snapshot_t){ .slices = slices };
     for (int slice = 0; slice < slices; slice++) {
         float in_slice[LEVELS] = { 0 };
@@ -124,10 +142,9 @@ bool muse_spectrum_hear(const muse_spectrum_t *s, const uint32_t *samples, int c
             }
         }
         for (int i = 0; i < LEVELS; i++) heard->power[i] += in_slice[i];
-        for (int c = 0; c < MUSE_SPECTRUM_CHANNELS; c++) {
-            int middle = channel_level(c + 1), from = middle - CHANNEL_HALF, to = middle + CHANNEL_HALF;
-            if (from < 0) from = 0;
-            if (to > LEVELS - 1) to = LEVELS - 1;
+        for (int c = 0; c < CHANNELS; c++) {
+            int from, to;
+            channel_levels(c, &from, &to);
             float sum = 0;
             for (int i = from; i <= to; i++) sum += in_slice[i];
             channels[slice][c] = sum * SCALE / (SLICE * (to - from + 1));
@@ -136,31 +153,54 @@ bool muse_spectrum_hear(const muse_spectrum_t *s, const uint32_t *samples, int c
     for (int i = 0; i < LEVELS; i++) heard->power[i] *= SCALE / (SLICE * slices);
     if (!follow_noise(s->noise, s->lost, heard)) return false;
     for (int slice = 0; slice < slices; slice++) {
-        for (int c = 0; c < MUSE_SPECTRUM_CHANNELS; c++) heard->busy[c] += channels[slice][c] > heard->noise * BUSY;
+        for (int c = 0; c < CHANNELS; c++) heard->busy[c] += channels[slice][c] > heard->noise * BUSY;
     }
+    for (int i = 0; i < LEVELS; i++) heard->level[i] = decibels(heard->power[i] / heard->noise);
     return true;
 }
 
 void muse_spectrum_add(muse_spectrum_t *s, const muse_spectrum_snapshot_t *heard)
 {
     s->noise = heard->noise;
-    for (int i = 0; i < LEVELS; i++) if (s->strongest[i] < heard->power[i]) s->strongest[i] = heard->power[i];
-    for (int c = 0; c < MUSE_SPECTRUM_CHANNELS; c++) s->busy[c] += heard->busy[c];
+    for (int i = 0; i < LEVELS; i++) {
+        s->power[i] += heard->power[i];
+        if (s->strongest[i] < heard->level[i]) s->strongest[i] = heard->level[i];
+    }
+    for (int c = 0; c < CHANNELS; c++) s->busy[c] += heard->busy[c];
     s->slices += heard->slices;
+    s->snapshots++;
+    if (!s->density) return;
+    for (int i = 0; i < LEVELS; i++) {
+        int db = heard->level[i] < MUSE_SPECTRUM_DENSITY_DB ? heard->level[i] : MUSE_SPECTRUM_DENSITY_DB - 1;
+        s->density[db][i]++;
+    }
+    if (++s->counted == DENSITY_MOST) {
+        s->counted /= 2;
+        for (int db = 0; db < MUSE_SPECTRUM_DENSITY_DB; db++) for (int i = 0; i < LEVELS; i++) s->density[db][i] /= 2;
+    }
 }
 
 bool muse_spectrum_take(muse_spectrum_t *s, muse_spectrum_sweep_t *sweep)
 {
     if (!s->slices) return false;
-    for (int i = 0; i < LEVELS; i++) {
-        float db = 10 * log10f(fmaxf(s->strongest[i] / s->noise, 1));
-        sweep->level[i] = (uint8_t)fminf(db + 0.5f, 255);
-        s->strongest[i] = 0;
+    memcpy(sweep->level, s->strongest, sizeof(sweep->level));
+    for (int i = 0; i < LEVELS; i++) sweep->average[i] = decibels(s->power[i] / (s->snapshots * s->noise));
+    for (int c = 0; c < CHANNELS; c++) {
+        uint8_t percent = (uint8_t)((s->busy[c] * 100 + s->slices / 2) / s->slices);
+        if (c < MUSE_SPECTRUM_CHANNELS) sweep->busy[c] = percent;
+        else sweep->zigbee[c - MUSE_SPECTRUM_CHANNELS] = percent;
     }
-    for (int c = 0; c < MUSE_SPECTRUM_CHANNELS; c++) {
-        sweep->busy[c] = (uint8_t)((s->busy[c] * 100 + s->slices / 2) / s->slices);
-        s->busy[c] = 0;
-    }
-    s->slices = 0;
+    memset(s->strongest, 0, sizeof(s->strongest));
+    memset(s->power, 0, sizeof(s->power));
+    memset(s->busy, 0, sizeof(s->busy));
+    s->slices = s->snapshots = 0;
     return true;
+}
+
+void muse_spectrum_take_density(const muse_spectrum_t *s, muse_spectrum_density_t density)
+{
+    for (int row = 0; row < MUSE_SPECTRUM_DENSITY_DB; row++) {
+        const uint16_t *counts = s->density[MUSE_SPECTRUM_DENSITY_DB - 1 - row];
+        for (int i = 0; i < LEVELS; i++) density[row][i] = counts[i] ? (uint8_t)(255 * sqrtf((float)counts[i] / s->counted)) : 0;
+    }
 }

@@ -70,11 +70,12 @@ the only colorful thing. The rest uses the charm's colors.
   with lines at 20 and 40 dB, the channel axis, and the last 10 seconds as a waterfall, newest first, marked "10 s ago" at its end.
   The marker follows the middle of the strongest signal until a tap places it. Drag it to fine-tune. A tap on the frequency lets it follow again.
 - **Density:** how often each level occurs at each frequency, with a key from Rare to Often. Old sweeps fade, so it shows the last half a minute or so.
-- **Channels:** a sentence that says which channel to use and how busy it is, over one of three views on the same axis:
-  - **Networks:** each Wi-Fi network over the channels it covers, as high as it is strong. The selected channel's networks are lit, those that overlap it in part
-    are red, the rest are gray, so many networks stay readable. The list is from just before the charm goes offline.
-  - **Usage:** a bar for each Wi-Fi channel: the share of time it is in use.
-  - **Zigbee:** the same for its channels 11 to 26, over the Wi-Fi networks in gray.
+- **Channels:** a sentence that says which channel to use and how busy it is, over its picture. Two buttons at the bottom choose Wi-Fi or Zigbee. On Wi-Fi a switch
+  at the top right flips between two pictures, so each control answers one question:
+  - **SSIDs:** each network over the channels it covers, as high as it is strong. The selected channel's are lit, those that overlap it in part are red, the rest
+    are gray, so many stay readable. The list is from just before the charm goes offline.
+  - **Usage:** a bar for each channel: the share of time it is in use.
+  - Zigbee has one picture: how busy its channels 11 to 26 are, over the Wi-Fi networks in gray.
   - A tap on a channel selects it. It listens for 10 seconds before it recommends one.
 - Peaks hold for 1 s, then fall, by time and not by frame.
 - **Scale:** 0 dB to the loudest of late, at least 50 dB, for the trace and the waterfall.

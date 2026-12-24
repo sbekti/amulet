@@ -8,6 +8,7 @@ static int s_failed;
 #define CHECK(ok, ...) do { if (!(ok)) { s_failed++; printf("%d: %s: ", __LINE__, #ok); printf(__VA_ARGS__); puts(""); } } while (0)
 
 static muse_spectrum_t s_spectrum;
+static uint16_t s_density[MUSE_SPECTRUM_DENSITY_DB][MUSE_SPECTRUM_LEVELS];
 static muse_spectrum_sweep_t s_sweep;
 
 static double level_mhz(int level) { return 2404.5 + level * 0.3125; }
@@ -24,7 +25,8 @@ static void take(void) { CHECK(muse_spectrum_take(&s_spectrum, &s_sweep), "nothi
 /* Knows the noise, as after a moment on the air. */
 static void start(void)
 {
-    muse_spectrum_init(&s_spectrum);
+    memset(s_density, 0, sizeof(s_density));
+    muse_spectrum_init(&s_spectrum, s_density);
     for (int i = 0; i < 10; i++) band_quiet(), add(0);
     take();
 }
@@ -44,7 +46,7 @@ static int elsewhere(int middle, int apart)
 
 static void test_noise(void)
 {
-    muse_spectrum_init(&s_spectrum);
+    muse_spectrum_init(&s_spectrum, s_density);
     CHECK(!muse_spectrum_take(&s_spectrum, &s_sweep), "took nothing");
     hear(band_words, 1000);   /* too short to tell */
     CHECK(!muse_spectrum_take(&s_spectrum, &s_sweep), "took nothing");
@@ -116,13 +118,13 @@ static void test_wifi(void)
     }
 }
 
-/* Opened in a home where three networks take most of the band: right as soon as one of them pauses. */
+/* Opened in a home where three networks take most of the band: right within a tenth of a second after one of them pauses. */
 static void test_busy_home(void)
 {
-    muse_spectrum_init(&s_spectrum);
-    for (int last = 11; last >= 6; last -= 5) {
+    muse_spectrum_init(&s_spectrum, s_density);
+    for (int i = 0; i < 5; i++) {
         band_quiet();
-        for (int channel = 1; channel <= last; channel += 5) band_wifi(channel, 25, 0, BAND_SAMPLES);
+        for (int channel = 1; channel <= (i ? 6 : 11); channel += 5) band_wifi(channel, 25, 0, BAND_SAMPLES);
         add(0);
     }
     take();
@@ -155,10 +157,35 @@ static void test_noise_stays(void)
     for (int i = 0; i < MINUTE; i++) add(0);
     take();
     CHECK(s_sweep.level[level_at(2436)] >= 17, "a full band shows as %d dB after a minute", s_sweep.level[level_at(2436)]);
-    muse_spectrum_init(&s_spectrum);   /* opened while it is full */
+    muse_spectrum_init(&s_spectrum, s_density);   /* opened while it is full */
     add(0), take();
     band_quiet(), band_tone(2450, 20, 0, 0, BAND_SAMPLES), add(0), take();
     CHECK(abs(s_sweep.level[level_at(2450)] - 20) <= 1, "20 dB shows as %d after a full band", s_sweep.level[level_at(2450)]);
+}
+
+/* On the air in every fourth snapshot: the most is all of it, the average a quarter, and the density has both levels. */
+static void test_average_and_density(void)
+{
+    static muse_spectrum_density_t density;
+    start();
+    for (int i = 0; i < 6000; i++) {
+        if (i < 4000) band_quiet();
+        if (i < 4000 && i % 4 == 0) band_tone(2425, 30, 0, 0, BAND_SAMPLES);   /* Zigbee's channel 15, and off the air after a while */
+        if (i == 4000) take(), muse_spectrum_take_density(&s_spectrum, density), band_quiet();
+        add(0);
+    }
+    int at = level_at(2425), often = 0, quiet = 0;
+    CHECK(abs(s_sweep.level[at] - 30) <= 1 && abs(s_sweep.average[at] - 24) <= 1, "most %d, average %d", s_sweep.level[at], s_sweep.average[at]);
+    CHECK(s_sweep.average[level_at(2460)] <= 1, "noise averages %d dB", s_sweep.average[level_at(2460)]);
+    for (int c = 0; c < MUSE_SPECTRUM_ZIGBEE; c++) CHECK(abs(s_sweep.zigbee[c] - (c == 4 ? 25 : 0)) <= 1, "Zigbee %d is %d%% busy", c + 11, s_sweep.zigbee[c]);
+    for (int db = 28; db <= 32; db++) often += density[MUSE_SPECTRUM_DENSITY_DB - 1 - db][at] * density[MUSE_SPECTRUM_DENSITY_DB - 1 - db][at];
+    for (int db = 0; db <= 3; db++) quiet += density[MUSE_SPECTRUM_DENSITY_DB - 1 - db][at] * density[MUSE_SPECTRUM_DENSITY_DB - 1 - db][at];
+    CHECK(abs(often * 100 / 65025 - 25) <= 3 && abs(quiet * 100 / 65025 - 75) <= 3, "there %d%%, quiet %d%%", often * 100 / 65025, quiet * 100 / 65025);
+    const int before = often;
+    muse_spectrum_take_density(&s_spectrum, density);
+    often = 0;
+    for (int db = 28; db <= 32; db++) often += density[MUSE_SPECTRUM_DENSITY_DB - 1 - db][at] * density[MUSE_SPECTRUM_DENSITY_DB - 1 - db][at];
+    CHECK(often > 0 && often < before / 2, "it doesn't fade: %d, then %d", before, often);
 }
 
 /* Samples at the converter's ends, and ones that never change. */
@@ -204,6 +231,7 @@ int main(void)
     test_busy_home();
     test_not_busy();
     test_noise_stays();
+    test_average_and_density();
     test_extremes();
     if (!s_failed) puts("ok");
     return s_failed != 0;

@@ -39,7 +39,7 @@ static int64_t esp_timer_get_time(void) { static int64_t t; return t += 1000; }
 #define xSemaphoreGive(lock) assert(!--lock)
 #define vTaskDelete(task) longjmp(ended, 1)
 static int s_lock;
-static muse_spectrum_t spectrum, *s_heard = &spectrum;
+static muse_spectrum_t spectrum = { .counted = 1 }, *s_heard = &spectrum;
 static void vTaskDelay(int ticks) { assert(ticks > 0 && !s_lock); if (captures == 1500) radio = false; if (captures == 5000) longjmp(ended, 2); }
 static bool muse_voice_in_call(void) { return call; }
 static int muse_voice_notes_saved(void) { return notes; }
@@ -54,6 +54,7 @@ bool muse_spectrum_hear(const muse_spectrum_t *s, const uint32_t *words, int cou
 }
 void muse_spectrum_add(muse_spectrum_t *s, const muse_spectrum_snapshot_t *heard) { assert(s && heard && s_lock); }
 bool muse_spectrum_take(muse_spectrum_t *s, muse_spectrum_sweep_t *sweep) { memset(sweep, 7, sizeof(*sweep)); return s && looks++; }
+void muse_spectrum_take_density(const muse_spectrum_t *s, muse_spectrum_density_t density) { assert(s && s_lock); density[0][0] = 9; }
 #define MUSE_SPECTRUM_SAMPLES 1
 @SOURCES@
 static int now(void) { float v; assert(device_read(NULL, &v) == 1); return (int)v; }
@@ -74,12 +75,14 @@ int main(void) {
     s_state = RUNNING;
     timer = true;                                   /* nothing it would cut short now */
     assert(now() == 1 && start() == CAPABILITY_BUSY && restarts == 1);
-    assert(muse_spectrum_read(&sweep) == 0 && muse_spectrum_read(&sweep) == 253 && !s_lock);
+    assert(muse_spectrum_read(&sweep) == 0 && muse_spectrum_read(&sweep) == 509 && !s_lock);
+    static muse_spectrum_density_t density;
+    assert(muse_spectrum_read_density(density) == 60 * 240 && density[0][0] == 9 && !s_lock);
     radio = true;
     if (!setjmp(ended)) listen(NULL);
     assert(captures == 1599 && now() == 2);         /* a blank one now and then is no failure, 100 in a row are: the 1500th, then none */
     assert(!strncmp(logged, "1000 snapshots, 20 missed, 1000 us each", 39));
-    assert(muse_spectrum_read(&sweep) < 0 && !start() && restarts == 2);
+    assert(muse_spectrum_read(&sweep) < 0 && muse_spectrum_read_density(density) < 0 && !start() && restarts == 2);
     return 0;
 }
 """
@@ -89,7 +92,7 @@ class SpectrumTest(unittest.TestCase):
     def test_device(self):
         source = (MUSE / "muse_spectrum.c").read_text()
         parts = [re.search(r"^enum \{ OFF.*?\};\nenum .*?\};\n", source, re.M | re.S).group(), "static volatile int s_state = OFF;"]
-        for name in ("state", "device_read", "device_call", "hear", "listen", "muse_spectrum_read"):
+        for name in ("state", "device_read", "device_call", "hear", "listen", "muse_spectrum_read", "muse_spectrum_read_density"):
             parts.append(re.search(r"^[a-z][^\n;]*\b" + name + r"\([^;{]*\)\n\{.*?^\}\n", source, re.M | re.S).group())
         cc = shlex.split(os.environ.get("CC", "cc"))
         with tempfile.TemporaryDirectory() as tmp:

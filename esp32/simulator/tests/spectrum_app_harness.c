@@ -23,6 +23,7 @@ static const struct { int channel, db, busy; } NETWORKS[AIRS][3] = {
     [TIED] = { { 1, 25, 30 }, { 6, 25, 80 }, { 11, 25, 30 } },
 };
 static muse_spectrum_t s_spectrum;
+static uint16_t s_density[MUSE_SPECTRUM_DENSITY_DB][MUSE_SPECTRUM_LEVELS];
 
 static void hear(int n)
 {
@@ -398,7 +399,7 @@ static void canvas_calls(void)
 int main(int argc, char **argv)
 {
     assert(argc == 2 || argc == 3);
-    muse_spectrum_init(&s_spectrum);
+    muse_spectrum_init(&s_spectrum, s_density);
     view_open();
     lv_obj_add_event_cb(s_root, on_touch, LV_EVENT_PRESSED, NULL);
     lv_obj_add_event_cb(s_root, on_touch, LV_EVENT_PRESSING, NULL);

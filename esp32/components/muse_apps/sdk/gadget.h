@@ -296,6 +296,7 @@
 #define FONT_HEADLINE 7  /* The home screen's date line, at this gadget's size (40 px on a 480 px screen). */
 #define FONT_BODY 8  /* Settings' row labels, at this gadget's size (28 px on a 480 px screen). */
 #define FONT_ICON 9  /* The charm UI's Material icons, 48 px on a 480 px screen (CHARM_ICON_ in charm.h). UNSUPPORTED on gadgets without the charm UI. */
+#define FONT_SMALL 10  /* The charm UI's smallest text, 24 px on a 480 px screen, for an axis or a scale. UNSUPPORTED on gadgets without the charm UI. API 1.11. */
 
 /*
  * Layout.

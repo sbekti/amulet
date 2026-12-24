@@ -29,6 +29,7 @@ static const char *TAG = "spectrum";
 static volatile int s_state = OFF;
 static SemaphoreHandle_t s_lock;   /* of s_heard */
 static muse_spectrum_t *s_heard;
+static uint16_t (*s_density)[MUSE_SPECTRUM_LEVELS];
 static lv_obj_t *s_cover;
 
 bool muse_spectrum_mode(void)
@@ -131,9 +132,10 @@ void muse_spectrum_listen(void)
     s_state = FAILED;
     s_lock = xSemaphoreCreateMutex();
     s_heard = heap_caps_malloc(sizeof(*s_heard), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-    if (!s_lock || !s_heard || esp_pm_lock_create(ESP_PM_CPU_FREQ_MAX, 0, TAG, &awake) != ESP_OK) return;
+    s_density = heap_caps_calloc(MUSE_SPECTRUM_DENSITY_DB, sizeof(*s_density), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!s_lock || !s_heard || !s_density || esp_pm_lock_create(ESP_PM_CPU_FREQ_MAX, 0, TAG, &awake) != ESP_OK) return;
     esp_pm_lock_acquire(awake);
-    muse_spectrum_init(s_heard);
+    muse_spectrum_init(s_heard, s_density);
     if (!muse_spectrum_radio_start()) {
         ESP_LOGE(TAG, "the radio didn't start");
     } else if (xTaskCreatePinnedToCore(listen, TAG, STACK, NULL, 1, NULL, !MUSE_UI_CORE) == pdPASS) {
@@ -148,6 +150,16 @@ int muse_spectrum_read(muse_spectrum_sweep_t *sweep)
     bool any = muse_spectrum_take(s_heard, sweep);
     xSemaphoreGive(s_lock);
     return any ? sizeof(*sweep) : 0;
+}
+
+int muse_spectrum_read_density(muse_spectrum_density_t density)
+{
+    if (s_state != RUNNING) return -1;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    bool any = s_heard->counted;
+    if (any) muse_spectrum_take_density(s_heard, density);
+    xSemaphoreGive(s_lock);
+    return any ? sizeof(muse_spectrum_density_t) : 0;
 }
 
 /* ---- The screen before and after the app ---- */

@@ -27,6 +27,8 @@ void muse_spectrum_listen(void);
 void muse_spectrum_cover(const char *text);
 /* What was heard since the last time. 0: nothing yet. Negative: the radio doesn't work. */
 int muse_spectrum_read(muse_spectrum_sweep_t *sweep);
+/* The same for how often each level occurs. */
+int muse_spectrum_read_density(muse_spectrum_density_t density);
 /* A restart would harm an update (main/muse_glue.c). */
 bool muse_spectrum_updating(void);
 #else

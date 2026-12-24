@@ -309,6 +309,7 @@ const lv_font_t *muse_apps_ui_font(int32_t id)
     }
 #if CONFIG_MUSE_CHARM_UI
     case GADGET_FONT_ICON: return muse_charm_icon_font();
+    case GADGET_FONT_SMALL: return muse_charm_font(MUSE_CHARM_BODY);
 #endif
     default: return NULL;
     }
@@ -316,7 +317,7 @@ const lv_font_t *muse_apps_ui_font(int32_t id)
 
 static int32_t font_id(const void *font)
 {
-    for (int32_t id = GADGET_FONT_14; id <= GADGET_FONT_ICON; id++) {
+    for (int32_t id = GADGET_FONT_14; id <= GADGET_FONT_SMALL; id++) {
         if (font && muse_apps_ui_font(id) == font) {
             return id;
         }

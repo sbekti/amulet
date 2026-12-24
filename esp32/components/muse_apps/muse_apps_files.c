@@ -370,6 +370,17 @@ int32_t gadget_file_read(wasm_exec_env_t env, const char *path, int32_t offset, 
         return op;
     }
 #endif
+#if CONFIG_MUSE_SPECTRUM
+    if (path && !strcmp(path, "/spectrum/density") && offset == 0 && muse_apps_device_allowed(MUSE_SPECTRUM_APP)) {
+        int32_t op = muse_apps_op_begin(env, buf, buf_size);
+        muse_spectrum_density_t *density = op >= 0 ? heap_caps_malloc(sizeof(*density), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) : NULL;
+        if (op >= 0) {
+            int n = density ? muse_spectrum_read_density(*density) : GADGET_ERR_NO_MEMORY;
+            muse_apps_op_finish(op, n < (int)buf_size ? n : (int)buf_size, density, n > 0 ? n : 0);
+        }
+        return op;
+    }
+#endif
 #if CONFIG_MUSE_APPS_ONLINE
     if (path && !strcmp(path, "/usage") && offset == 0 && muse_apps_device_allowed("usage")) {
         int32_t op = muse_apps_op_begin(env, buf, buf_size);
