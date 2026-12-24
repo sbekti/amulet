@@ -28,7 +28,8 @@
  *
  * Installed apps (app.install, app.list, app.remove, app.run {id}) live in
  * muse_apps_store.c over muse_apps_catalog.c, and the launcher that opens
- * them, a list of LVGL objects, in muse_apps_launcher.c.
+ * them, a list of LVGL objects, in muse_apps_launcher.c (the charm's, a grid,
+ * in muse_apps_grid.c).
  *
  * Each import is gadget_<name>, declared in muse_apps_api.h (generated from
  * api.json); one a module doesn't define falls back to a weak stub that
@@ -246,7 +247,7 @@ void muse_apps_open_failed(const muse_apps_origin_t *o, const char *code, const 
  * Any task but the app task. */
 void muse_apps_stop_installed(const char *id);
 
-/* ---- The launcher (muse_apps_launcher.c), on the app task ---- */
+/* ---- The launcher (muse_apps_launcher.c, or muse_apps_grid.c with CONFIG_MUSE_APPS_NAV), on the app task ---- */
 
 /* Builds it under the view's root (just opened), which it goes with; back: from an app, not opened afresh.
  * False without memory. */
@@ -256,13 +257,13 @@ void muse_apps_launcher_event(int type, int a, int b);
 void muse_apps_launcher_frame(uint32_t now_ms);
 /* Its Close row (or Esc): back to the face, as the power key does. In muse_apps.c. */
 void muse_apps_launcher_close(void);
-/* What it shares with the App Store. The events: a is 1 to remove, 0 to keep; a tap (muse_apps_online_ui.c). The
- * parts, with LVGL's lock held: a black screen over the view's root, an app's glyph on its disc, and the question
- * before removing an app (its name's label). */
+/* What the grid shares with the App Store. The events: a is 1 to remove, 0 to keep; a tap (muse_apps_online_ui.c). The
+ * parts, with LVGL's lock held: a black screen over the view's root, an app's icon on its disc, and the question
+ * before removing an app. */
 enum { MUSE_APPS_EV_ANSWER = 102, MUSE_APPS_EV_ONLINE };
 struct _lv_obj_t *muse_apps_screen(struct _lv_obj_t *root);
 void muse_apps_disc(struct _lv_obj_t *parent, int size, const muse_apps_entry_t *app);
-struct _lv_obj_t *muse_apps_ask_remove(struct _lv_obj_t *parent, const char *app);
+void muse_apps_ask_remove(struct _lv_obj_t *parent, const char *app);
 
 /* ---- The App Store (muse_apps_online_ui.c), on the app task with LVGL's lock held ---- */
 

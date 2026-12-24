@@ -24,9 +24,14 @@ if(CONFIG_MUSE_WASM_APPS)
         "muse_apps_sys.c"      # sys_*, muse_*
         "muse_apps_vm.c"       # whole files on the VM: app.run's download
         "muse_apps_tjpgd.c")   # LVGL's TJpgDec under private names, for ui.c's JPEG images
+    if(CONFIG_MUSE_APPS_NAV)
+        set(launcher grid)       # the charm's
+    else()
+        set(launcher launcher)
+    endif()
     # The installed apps (store, catalog), the gadget's own files (flash) and
-    # the launcher (launcher, icons) beside the API's modules.
-    foreach(module ui text lvgl lvgl_cb lvgl_draw canvas plot chat files dev store catalog launcher icons flash capabilities charm_theme)
+    # the launcher (launcher or grid, icons) beside the API's modules.
+    foreach(module ui text lvgl lvgl_cb lvgl_draw canvas plot chat files dev store catalog ${launcher} icons flash capabilities charm_theme)
         if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/muse_apps_${module}.c")
             list(APPEND srcs "muse_apps_${module}.c")
         endif()

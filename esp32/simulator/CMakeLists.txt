@@ -620,12 +620,12 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_simulator.py
         target_compile_options(muse_app_view_test PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
         target_link_options(muse_app_view_test PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
     endif()
-    # The charm's Apps list and App Store against this LVGL, and their screens for amulet test-ui.
+    # The charm's apps grid and App Store against this LVGL, and their screens for amulet test-ui.
     add_executable(amulet_apps tests/app_store_ui_harness.c ${charm_fonts}
         "${MUSE_COMPONENT_DIR}/fonts/charm/muse_font_charm_digit_480.c"
         "${MUSE_COMPONENT_DIR}/fonts/charm/muse_font_charm_face_time_480.c"
         "${MUSE_COMPONENT_DIR}/fonts/charm/muse_font_charm_face_date_480.c"
-        "${MUSE_COMPONENT_DIR}/../muse_apps/muse_apps_launcher.c"
+        "${MUSE_COMPONENT_DIR}/../muse_apps/muse_apps_grid.c"
         "${MUSE_COMPONENT_DIR}/../muse_apps/muse_apps_online_ui.c"
         "${MUSE_COMPONENT_DIR}/../muse_apps/muse_apps_icons.c"
         "${MUSE_COMPONENT_DIR}/muse_charm_ui.c" "${MUSE_COMPONENT_DIR}/muse_nav_core.c"

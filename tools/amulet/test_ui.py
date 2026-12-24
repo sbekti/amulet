@@ -28,7 +28,7 @@ SCENES = {
     "home-music": "Morning Light", "home-music-long": "A Song With a Very Long Title", "home-music-timer": "12:34",
 }
 APPS_SCENES = {
-    "apps": "App Store", "store": "Update available", "store-offline": "Wi-Fi Settings",
+    "apps": "App Store", "apps-many": "Notes", "apps-options": "Move", "apps-move": "Move Sampler", "store": "Update available", "store-offline": "Wi-Fi Settings",
     "store-unreachable": "Try Again", "store-install": "Install",
     "store-installing": "Installing...", "store-failed": "Try Again", "store-update": "Update",
     "store-long": "Install", "store-newer": "Update Charm", "store-remove": "Remove App?",

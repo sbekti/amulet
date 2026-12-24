@@ -98,6 +98,8 @@ The component's files:
   and API parts for `app.api`; device descriptions also serve `dev_describe`.
 - `muse_apps_launcher.c`: a screen-sized LVGL list, with glyphs and colours
   in `muse_apps_icons.c`.
+- `muse_apps_grid.c` (`CONFIG_MUSE_APPS_NAV`, the charm's): the launcher as a
+  grid in the owner's order, built in place of the list.
 - `muse_apps_priv.h`: operations, budgeted memory, LVGL's lock and module
   start/stop hooks.
 - `muse_apps_wamr_mem.c`: built into WAMR's library in place of its ESP-IDF

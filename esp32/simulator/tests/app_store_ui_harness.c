@@ -1,4 +1,4 @@
-/* The charm's Apps list and App Store (muse_apps_launcher.c, muse_apps_online_ui.c) on this LVGL, worked by a finger
+/* The charm's apps grid and App Store (muse_apps_grid.c, muse_apps_online_ui.c) on this LVGL, worked by a finger
  * like the charm's. The store's task, Wi-Fi and the app view are stand-ins. "flow" walks through the screens and what
  * each tap asks for; any other scene draws one screen to a PPM and answers >ui? on stdin (tools/amulet/test_ui.py). */
 #undef NDEBUG
@@ -73,8 +73,6 @@ void muse_app_view_lock(void) {}
 void muse_app_view_unlock(void) {}
 lv_obj_t *muse_app_view_root(void) { return s_root; }
 void muse_app_view_size(int *w, int *h, bool *round) { *w = *h = SIZE; *round = false; }
-unsigned muse_app_view_buttons_present(void) { return 0; }
-int muse_apps_safe_inset(void) { return 0; }
 
 static float s_idle;
 static bool s_closed;
@@ -154,11 +152,29 @@ bool muse_apps_store_remove(const muse_apps_origin_t *o, const char *id)
     (void)o;
     for (int i = 0; i < s_installed_count; i++) {
         if (!strcmp(s_installed[i].id, id)) {
-            s_installed[i] = s_installed[--s_installed_count];
+            s_installed_count--;
+            memmove(&s_installed[i], &s_installed[i + 1], (size_t)(s_installed_count - i) * sizeof(s_installed[0]));
             s_revision_now++;
             return true;
         }
     }
+    return true;
+}
+
+static bool s_move_fails;
+static int s_moves;
+bool muse_apps_store_move(const muse_apps_origin_t *o, const char *id, int to)
+{
+    assert(o->from == MUSE_APPS_FROM_LAUNCHER && to >= 0 && to < s_installed_count);
+    if (s_store_full) return false;
+    s_moves++;
+    s_revision_now++;
+    if (s_move_fails) return true;
+    int from = 0;
+    while (strcmp(s_installed[from].id, id)) from++;
+    muse_apps_entry_t app = s_installed[from];
+    for (int step = to > from ? 1 : -1; from != to; from += step) s_installed[from] = s_installed[from + step];
+    s_installed[to] = app;
     return true;
 }
 
@@ -247,6 +263,20 @@ static void tap(const char *text)
     press(x, y, x, y);
 }
 
+static void hold(const char *text)
+{
+    char selector[128];
+    see(text);
+    snprintf(selector, sizeof(selector), "text=%s", text);
+    int x, y;
+    assert(muse_ui_query_point(selector, &x, &y));
+    s_finger = (lv_point_t){ x, y };
+    s_down = true;
+    run(600);
+    s_down = false;
+    run(600);
+}
+
 static void press_button(int button)
 {
     muse_apps_post(MUSE_APP_EV_BUTTON, button, MUSE_APP_BTN_DOWN);
@@ -284,16 +314,136 @@ static void answer(muse_apps_online_result_t result)
     run(300);
 }
 
-/* The apps list, the first thing on the screen over the view's root. */
-static lv_obj_t *apps_list(void) { return lv_obj_get_child(lv_obj_get_child(muse_app_view_root(), 0), 0); }
+/* The grid, the first thing on the screen over the view's root. */
+static lv_obj_t *apps_grid(void) { return lv_obj_get_child(lv_obj_get_child(muse_app_view_root(), 0), 0); }
 
 static void open_store(void)
 {
     tap("App Store");
 }
 
+static void nine_apps(void)
+{
+    installed("timer", "Timer", "clock", "yellow", OLD);
+    installed("stopwatch", "Stopwatch", "timer", "mint", OLD);
+    installed("music", "Music", "music", "pink", OLD);
+    installed("clawdmeter", "Clawdmeter", "chart", "orange", OLD);
+    installed("calculator", "Calculator", "calculator", "indigo", OLD);
+    installed("sampler", "Sampler", "pads", "purple", OLD);
+}
+
+static bool order_is(const char *ids)
+{
+    char got[MUSE_APPS_MAX * (MUSE_APPS_ID_MAX + 1)] = "";
+    for (int i = 0; i < s_installed_count; i++) {
+        strcat(got, i ? " " : "");
+        strcat(got, s_installed[i].id);
+    }
+    return !strcmp(got, ids);
+}
+
+/* Where a cell shows: column and row, from 0. */
+static void at(const char *text, int column, int row)
+{
+    char selector[128];
+    int x, y;
+    see(text);
+    snprintf(selector, sizeof(selector), "text=%s", text);
+    assert(muse_ui_query_point(selector, &x, &y));
+    if ((x - 33) / 138 != column || (y - 66) / 138 != row) {
+        fprintf(stderr, "%s is at %d,%d\n", text, x, y);
+        abort();
+    }
+}
+
+/* The options of a held app, and the owner's order. */
+static void options(void)
+{
+    hold("Pomodoro");
+    see("Remove");
+    assert(!shows("Move") && !s_opened[0]);   /* the only app has nowhere to go */
+    swipe_back();
+    nine_apps();
+    run(300);
+    at("Pomodoro", 0, 0);
+    at("App Store", 2, 2);
+    hold("Activity");
+    see("App Store");   /* no options */
+
+    hold("Timer");
+    tap("Move");
+    see("Move Timer");
+    tap("Timer");
+    tap("Activity");
+    see("Move Timer");
+    assert(!s_moves);
+    tap("Clawdmeter");
+    assert(s_moves == 1 && order_is("pomodoro stopwatch music clawdmeter timer calculator sampler"));
+    assert(!shows("Move Timer"));
+    at("Stopwatch", 1, 0);
+    at("Timer", 1, 1);
+    hold("Timer");
+    tap("Move");
+    tap("Pomodoro");
+    assert(order_is("timer pomodoro stopwatch music clawdmeter calculator sampler"));
+    at("Timer", 0, 0);
+
+    /* Left without moving: the button, then a swipe. Each only goes one step back. */
+    hold("Music");
+    tap("Move");
+    press_button(MUSE_APP_BUTTON_SECONDARY);
+    assert(!shows("Move Music") && !s_closed);
+    hold("Music");
+    swipe_back();
+    assert(!shows("Move") && !s_closed && s_moves == 2);
+
+    /* Too busy, then not saved. */
+    hold("Music");
+    tap("Move");
+    s_store_full = true;
+    tap("Timer");
+    see("Busy: try again");
+    see("Move Music");
+    s_store_full = false;
+    s_move_fails = true;
+    tap("Timer");
+    see("Couldn't move Music");
+    at("Timer", 0, 0);
+    s_move_fails = false;
+
+    /* Other apps come and go meanwhile, then the held one goes. */
+    hold("Music");
+    tap("Move");
+    muse_apps_store_remove(NULL, "timer");
+    run(300);
+    see("Move Music");
+    muse_apps_store_remove(NULL, "music");
+    run(300);
+    assert(!shows("Move Music") && !shows("Music"));
+    hold("Sampler");
+    muse_apps_store_remove(NULL, "sampler");
+    run(300);
+    see("App Store");
+
+    /* Removed, after the question. Cancel goes back to the options. */
+    hold("Calculator");
+    tap("Remove");
+    see("Remove App?");
+    tap("Cancel");
+    see("Move");
+    tap("Remove");
+    tap("Remove");
+    see("Removed Calculator");
+    assert(order_is("pomodoro stopwatch clawdmeter"));
+    muse_apps_store_remove(NULL, "stopwatch");
+    muse_apps_store_remove(NULL, "clawdmeter");
+    run(300);
+    at("Activity", 1, 0);
+}
+
 static void flow(void)
 {
+    options();
     see("Pomodoro");
     see("Activity");
     press_button(MUSE_APP_BUTTON_PRIMARY);   /* rows take touch */
@@ -433,17 +583,20 @@ static void flow(void)
     tap("Activity");
     assert(!s_closed && !strcmp(s_went, "activity"));
 
-    /* Back from what it opened, the list is where it was; opened afresh, at its top. */
+    /* Back from what it opened, the grid is where it was, on whole rows; opened afresh, at its top. */
+    nine_apps();
+    for (char id[2] = "a"; id[0] <= 'd'; id[0]++) installed(id, id, "", "", OLD);
+    run(300);
     scroll_down();
-    int scrolled = lv_obj_get_scroll_y(apps_list());
-    assert(scrolled > 0);
+    int scrolled = lv_obj_get_scroll_y(apps_grid());
+    assert(scrolled > 0 && scrolled % 138 == 0);
     open_store();
     swipe_back();
     see("Activity");
-    assert(lv_obj_get_scroll_y(apps_list()) == scrolled);
+    assert(lv_obj_get_scroll_y(apps_grid()) == scrolled);
     lv_obj_clean(muse_app_view_root());
     muse_apps_launcher_show(false);
-    assert(lv_obj_get_scroll_y(apps_list()) == 0);
+    assert(lv_obj_get_scroll_y(apps_grid()) == 0);
 
     /* Clawdmeter asks for its computer: the keyboard is up before the app goes. */
     s_closed = false;
@@ -469,7 +622,22 @@ static void screenshot(const char *path)
 
 static void scene(const char *name)
 {
-    if (!strcmp(name, "apps")) return;
+    if (!strncmp(name, "apps", 4)) {
+        nine_apps();
+        if (!strcmp(name, "apps-many")) {
+            installed("weather", "Weather for the Next Seven Days", "cloud", "blue", OLD);
+            installed("notes", "Notes", "", "", OLD);
+            installed("spectrum", "Spectrum", "pulse", "green", OLD);
+        }
+        run(300);
+        if (!strcmp(name, "apps-many")) {
+            scroll_down();   /* from a cut name */
+            assert(lv_obj_get_scroll_y(apps_grid()) == 138);
+        }
+        if (!strcmp(name, "apps-options") || !strcmp(name, "apps-move")) hold("Sampler");
+        if (!strcmp(name, "apps-move")) tap("Move");
+        return;
+    }
     open_store();
     answer(!strcmp(name, "store-offline")       ? MUSE_APPS_ONLINE_NO_WIFI
            : !strcmp(name, "store-unreachable") ? MUSE_APPS_ONLINE_NO_ANSWER
@@ -512,7 +680,7 @@ int main(int argc, char **argv)
     lv_obj_remove_flag(s_root, LV_OBJ_FLAG_GESTURE_BUBBLE);
     lv_obj_add_event_cb(s_root, on_gesture, LV_EVENT_GESTURE, NULL);
 
-    installed("pomodoro", "Pomodoro", "timer", "red", OLD);
+    installed("pomodoro", "Pomodoro", "target", "red", OLD);
     assert(muse_apps_launcher_show(false));
     run(600);
     if (!strcmp(argv[1], "flow")) {
