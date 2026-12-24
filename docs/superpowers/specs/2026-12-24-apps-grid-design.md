@@ -106,14 +106,18 @@ same family. The apps' icons were 37 stroke drawings of this firmware's own, thi
 
 ## Speed
 
-- **Three bands.** The display is drawn 57,600 px at a time. The grid is 171,396 px, so it takes three bands, each about one row.
-- **Bitmaps.** Icons and names are glyphs from fonts. No arc, line, shadow, border or transparent layer is drawn.
+On the charm, a grid that draws its icons and names for every frame scrolls at 26 fps, as the list did at 28: drawing takes
+32 ms a frame, and the display link would need only 17.
+
+- **One picture.** The cells are drawn once, into an image behind them, and then hidden. A scroll copies the image. The cells keep
+  their touch and their names, and a pressed one draws itself over the image.
+- **Memory for speed.** The image takes 115 KB of PSRAM for each row of apps, while the grid is open. It goes before an app opens.
+  Without that memory, and while an app is being moved, the cells draw themselves and look the same.
+- **Three bands.** The display is drawn 57,600 px at a time. The grid is 416 x 414 px, so it takes three bands, each a row. Its edges are
+  on even columns, as the panel's windows are, so the image covers them whole and nothing is drawn under it.
 - **Fixed positions.** Cells are placed once, by arithmetic. Scrolling causes no layout.
 - **Only the grid redraws.** The top bar lies outside it, and the options screen is built when it is asked for.
 - **A move shows at once.** Flash is written afterwards, and nothing redraws again if the store agrees.
-
-If measurements still show drawing as the limit, icons can be kept ready-made in PSRAM while the screen is open. That is added only
-if it is measurably faster.
 
 ## Approaches
 
@@ -156,6 +160,7 @@ Left to the builder: the ring's and the dimming's exact look, within the charm's
 |---|---|
 | Firmware flash | 40 KB more, nearly all of it icons |
 | Internal RAM | No new buffers |
+| PSRAM while the grid is open | 115 KB for each row of apps, 1 MB at most |
 | Opening the grid | First frame no later than the list's (131 ms), measured before and after with `amulet fps` |
 | Slide and scroll | Faster than the list (31 fps for its slide), measured on the charm before and after |
 | Apps | 24, as today |
