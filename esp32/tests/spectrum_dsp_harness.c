@@ -170,8 +170,27 @@ static void test_extremes(void)
     CHECK(s_sweep.level[loudest()] <= 3, "noise at %d dB after it", s_sweep.level[loudest()]);
 }
 
+/* The fast transform against the sum it stands for, with an even and an odd number of halvings. */
+static void test_fft(void)
+{
+    static muse_complex_t in[512], out[512];
+    for (int n = 2; n <= 512; n *= 2) {
+        for (int i = 0; i < n; i++) in[i] = out[i] = (muse_complex_t){ (float)(band_chance() - 0.5), (float)(band_chance() - 0.5) };
+        muse_fft(out, n);
+        for (int k = 0; k < n; k++) {
+            double re = 0, im = 0;
+            for (int i = 0; i < n; i++) {
+                double c = cos(BAND_TAU * k * i / n), d = -sin(BAND_TAU * k * i / n);
+                re += in[i].re * c - in[i].im * d, im += in[i].re * d + in[i].im * c;
+            }
+            CHECK(hypot(re - out[k].re, im - out[k].im) < 1e-4 * sqrt(n), "n %d, bin %d", n, k);
+        }
+    }
+}
+
 int main(void)
 {
+    test_fft();
     test_noise();
     test_tones();
     test_strongest();
