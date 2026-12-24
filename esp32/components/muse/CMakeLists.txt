@@ -514,6 +514,8 @@ elseif(CONFIG_MUSE_ENABLED)
         "LV_ASSERT_USE_CUSTOM_INCLUDE=1"
         "LV_ASSERT_CUSTOM_INCLUDE=<stdlib.h>"
         "LV_ASSERT_HANDLER=abort()\;")
+    target_compile_options(${lvgl_lib} PRIVATE
+        "$<$<COMPILE_LANGUAGE:C>:SHELL:-include \"${COMPONENT_DIR}/muse_rgb565_swap.h\">")
     if(CONFIG_LV_USE_PROFILER)
         # LV_PROFILER_INCLUDE names muse_lv_profiler.h: LVGL and everything
         # that includes lvgl.h needs to find it.
