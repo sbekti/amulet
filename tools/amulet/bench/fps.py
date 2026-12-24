@@ -67,8 +67,8 @@ def main():
                 report = scene(f"{name} {direction}", lambda: charm.press(w // 2, start, w // 2, end, FLICK_MS))
                 if name == "apps":
                     expect_app("launcher")
-                elif name == "music":
-                    expect_app("running", "music")
+                elif name == "app list":
+                    expect_app("running", "worldclock")
                 else:
                     expect_page("settings")
                 if report["large_frames"] < 2 or report["last_large_ms"] >= 2900:
@@ -96,11 +96,13 @@ def main():
                 charm.idle()
                 scroll("apps")
                 stop()
-                if "music" in before:   # an app's own list, longer than the screen
-                    app(">app.run=music")
+                if "worldclock" in before:   # an app's own list, always as long
+                    app(">app.run=worldclock")
                     charm.idle()
-                    expect_app("running", "music")
-                    scroll("music")
+                    expect_app("running", "worldclock")
+                    for row in ("Add City", "America"):
+                        charm.ui(text=row).scroll_into_view().tap()
+                    scroll("app list")
                     stop()
             charm.swipe("down", FLICK_MS)
             scene("settings open", charm.ui(name="quick.settings").tap)
