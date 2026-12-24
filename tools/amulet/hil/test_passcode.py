@@ -78,7 +78,7 @@ def locks_at_screen_off(no_passcode):
     """With a code, and the owner's Lock choice put back afterwards."""
     board = no_passcode
     set_code(board)
-    later = board.ui(text="After 5 Min").exists()
+    later = board.ui(text="After 5 Minutes").exists()
     try:
         if later:
             choose_lock(board, "Screen Off")
@@ -89,7 +89,7 @@ def locks_at_screen_off(no_passcode):
                 unlock(board)
             board.ask(">wake", "@wake")   # a sleeping screen refuses pages
             board.idle()
-            choose_lock(board, "After 5 Min")
+            choose_lock(board, "After 5 Minutes")
 
 
 def test_sleep_locks_and_the_correct_code_unlocks(locks_at_screen_off):
