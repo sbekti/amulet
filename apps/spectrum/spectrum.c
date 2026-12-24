@@ -280,7 +280,12 @@ static int best(void)
     return found;
 }
 
-static int on_channel(int i) { return channels.picked[channels.zigbee] ? channels.picked[channels.zigbee] - 1 == i : best() == i; }
+/* The channel it shows: the picked one, else the best, once it has listened long enough to tell. Else -1. */
+static int chosen(void)
+{
+    int picked = channels.picked[channels.zigbee];
+    return picked ? picked - 1 : channels.heard_ms >= LISTEN_MS ? best() : -1;
+}
 
 /* A network over the 22 MHz it takes: flat over the 16.6 MHz it fills. */
 static void draw_ssid(const ssid_t *n, int color, int width, int opa)
@@ -300,12 +305,12 @@ static void draw_ssid(const ssid_t *n, int color, int width, int opa)
     cv_line(channels.canvas, c, y, d, base, width, color);
 }
 
-static void draw_ssids(int chosen)
+static void draw_ssids(int channel)
 {
     for (int pass = 0; pass < 3; pass++) {   /* gray, then what overlaps, then the channel's own */
         for (int i = 0; i < channels.ssids; i++) {
             const ssid_t *n = &channels.ssid[i];
-            int apart = n->channel - chosen, kind = channels.zigbee ? 0 : !apart ? 2 : apart > -5 && apart < 5;
+            int apart = n->channel - channel, kind = channels.zigbee || !channel ? 0 : !apart ? 2 : apart > -5 && apart < 5;
             if (kind != pass) continue;
             if (kind == 2) draw_ssid(n, MUSE_CHARM_PRIMARY, 3, 70);
             else if (kind) draw_ssid(n, MUSE_CHARM_ERROR, 3, 40);
@@ -314,12 +319,12 @@ static void draw_ssids(int chosen)
     }
 }
 
-static void draw_bars(void)
+static void draw_bars(int lit)
 {
     int wide = charm_px(channels.zigbee ? 6 : 10), base = charm_px(BASE);
     for (int i = 0; i < count(); i++) {
         int high = most(busy(i) * charm_px(BASE - 20) / 100, 4), x = band_x(khz(i)) - wide / 2;
-        cv_rect(channels.canvas, x, base - high, wide, high, 0, on_channel(i) ? MUSE_CHARM_PRIMARY : channels.zigbee ? SIGNAL : QUIET);
+        cv_rect(channels.canvas, x, base - high, wide, high, 0, i == lit ? MUSE_CHARM_PRIMARY : channels.zigbee ? SIGNAL : QUIET);
     }
 }
 
@@ -338,12 +343,12 @@ static void draw_picture(void)
 }
 
 /* The channel's networks, the strongest first. */
-static void name_ssids(int chosen)
+static void name_ssids(int channel)
 {
     char names[80], *end = names;
     for (int i = 0; i < channels.ssids; i++) {
         const ssid_t *n = &channels.ssid[i];
-        if (n->channel != chosen || end - names > 40) continue;
+        if (n->channel != channel || end - names > 40) continue;
         if (end != names) end = append(end, ", ");
         end = append(end, n->name[0] ? n->name : "Hidden");
     }
@@ -353,25 +358,27 @@ static void name_ssids(int chosen)
 static void draw_channels(void)
 {
     static const signed char MARKS[2][4] = { { 1, 6, 11, 0 }, { 11, 15, 20, 25 } };
-    int chosen = 0, picked = channels.picked[channels.zigbee], ready = picked || channels.heard_ms >= LISTEN_MS;
-    while (chosen < count() - 1 && !on_channel(chosen)) chosen++;
+    int lit = chosen(), number = lit < 0 ? 0 : name(lit);
     cv_fill(channels.canvas, MUSE_CHARM_BACKGROUND);
-    if (channels.zigbee || !channels.usage) draw_ssids(name(chosen));
-    if (channels.zigbee || channels.usage) draw_bars();
+    if (channels.zigbee || !channels.usage) draw_ssids(number);
+    if (channels.zigbee || channels.usage) draw_bars(lit);
     cv_rect(channels.canvas, 0, charm_px(BASE), charm_px(BINS), 2, 0, MUSE_CHARM_OUTLINE);
-    if (ready) show_number(channels.title, picked ? "Channel " : "Use channel ", name(chosen), "");
+    if (number) show_number(channels.title, channels.picked[channels.zigbee] ? "Channel " : "Use channel ", number, "");
     else ui_set_text(channels.title, P_TEXT, "Listening...");
     if (paused) ui_set_text(channels.about, P_TEXT, "Paused");
-    else if (channels.zigbee || channels.usage) show_number(channels.about, "Busy ", busy(chosen), "% of the time");
-    else name_ssids(name(chosen));
+    else if (!number) ui_set_text(channels.about, P_TEXT, "Finding the clearest channel");
+    else if (channels.zigbee || channels.usage) show_number(channels.about, "Busy ", busy(lit), "% of the time");
+    else name_ssids(number);
     for (int i = 0; i < 4; i++) {
         int mark = MARKS[channels.zigbee][i];
-        ui_set(channels.number[i], P_HIDDEN, !mark || mark == name(chosen));
+        ui_set(channels.number[i], P_HIDDEN, !mark || mark == number);
         show_number(channels.number[i], "", mark, "");
         ui_set(channels.number[i], P_X, band_x(khz(mark - name(0))) - charm_px(15));
     }
-    ui_set(channels.chip, P_X, most(band_x(khz(chosen)) - charm_px(14), 0));
-    show_number(channels.chosen, "", name(chosen), "");
+    ui_set(channels.chip, P_HIDDEN, !number);
+    if (!number) return;
+    ui_set(channels.chip, P_X, most(band_x(khz(lit)) - charm_px(14), 0));
+    show_number(channels.chosen, "", number, "");
 }
 
 static void set_radio(int zigbee)

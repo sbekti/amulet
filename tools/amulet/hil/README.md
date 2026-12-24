@@ -14,8 +14,8 @@ related changes, for example `amulet hil display rotation`. The hardware tests
 exercise the installed firmware. Start on the unlocked face with no app running.
 Leave the charm untouched during the run.
 
-`amulet --wifi hil FEATURE` runs them without the cable. `board`, `charging` and `passcode` need it and are skipped:
-they read the boot, or lock the charm, which ends the Wi-Fi session.
+`amulet --wifi hil FEATURE` runs them without the cable. `board`, `charging`, `passcode` and `spectrum` need it and are
+skipped: they read the boot, lock the charm, which ends the Wi-Fi session, or take the radio.
 
 ## What to check
 
@@ -33,6 +33,7 @@ they read the boot, or lock the charm, which ends the Wi-Fi session.
 | `sampler` | Play a few pads, stop one with the right button, scroll to the last one and leave while it plays. Makes short sounds. Needs Sampler installed. |
 | `activity` | Open Activity from Apps, see how busy each core is, then go back to Apps. |
 | `music` | Play a song from the microSD card, open the volume card, go Home while it plays, come back from the song shown there and pause it. Needs Music installed and a FAT32 card with songs, in folders or not. |
+| `spectrum` | Open Spectrum, see a signal, the density and which Wi-Fi and Zigbee channel to use, then go Home and be back on Wi-Fi. Restarts twice. Needs Spectrum installed and a Wi-Fi network in reach. |
 | `clawdmeter` | Open Clawdmeter, see real limits or what to do without them, change to the other account and back. Needs Clawdmeter installed. |
 | `store` | Open the App Store, read about Pomodoro and go back. Needs Wi-Fi, the internet and published apps. Installs nothing. |
 | `charging` | Choose another charging current, restart, and find it kept. Restores the original. |
