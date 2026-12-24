@@ -68,7 +68,7 @@ static void on_button(lv_event_t *e)
             hint("Set a passcode in Settings");
             break;
         }
-        muse_ui_go_home();
+        muse_ui_show_face();
         muse_passcode_lock_now();
         return;
     case SAVER:

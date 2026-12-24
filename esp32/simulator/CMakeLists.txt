@@ -604,6 +604,21 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_simulator.py
         target_compile_options(muse_charm_slide_test PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
         target_link_options(muse_charm_slide_test PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
     endif()
+    # What covers an app: the lock and a talk turn.
+    add_executable(muse_app_view_test tests/app_view_harness.c)
+    target_include_directories(muse_app_view_test PRIVATE ${caption_includes} "${MUSE_COMPONENT_DIR}/../muse_restart/include")
+    target_compile_definitions(muse_app_view_test PRIVATE CONFIG_MUSE_CHARM_UI=1 CONFIG_MUSE_APPS_NAV=1 CONFIG_MUSE_AMBIENT=1)
+    target_link_libraries(muse_app_view_test PRIVATE ${MUSE_SIM_LVGL_TARGET} ${MUSE_SIM_SDL_TARGET} Threads::Threads m)
+    target_compile_options(muse_app_view_test PRIVATE -Wall -Wextra -Werror)
+    add_test(NAME muse_app_view COMMAND muse_app_view_test)
+    set_tests_properties(muse_app_view PROPERTIES TIMEOUT 60)
+    if(APPLE)
+        target_link_libraries(muse_app_view_test PRIVATE ${MUSE_SIM_IOKIT_FRAMEWORK})
+    endif()
+    if(MUSE_SIM_SANITIZERS)
+        target_compile_options(muse_app_view_test PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
+        target_link_options(muse_app_view_test PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
+    endif()
     # The charm's Apps list and App Store against this LVGL, and their screens for amulet test-ui.
     add_executable(amulet_apps tests/app_store_ui_harness.c ${charm_fonts}
         "${MUSE_COMPONENT_DIR}/fonts/charm/muse_font_charm_digit_480.c"

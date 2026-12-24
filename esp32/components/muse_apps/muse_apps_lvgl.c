@@ -826,7 +826,8 @@ static void lvgl_call(wasm_exec_env_t env, wasm_module_inst_t inst, const muse_l
             fail(inst, f, "a slider can't be checkable");
             return;
         }
-        if (on && o == root && (flags & (LV_OBJ_FLAG_HIDDEN | LV_OBJ_FLAG_FLOATING | LV_OBJ_FLAG_IGNORE_LAYOUT))) {
+        if (o == root && ((flags & LV_OBJ_FLAG_HIDDEN) ||   /* the lock and a talk turn hide it */
+                          (on && (flags & (LV_OBJ_FLAG_FLOATING | LV_OBJ_FLAG_IGNORE_LAYOUT))))) {
             fail(inst, f, "the app's screen stays where the gadget put it");
             return;
         }

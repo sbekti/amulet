@@ -3245,6 +3245,7 @@ static void swipe_down(void)
 
 #if CONFIG_MUSE_APPS_NAV
 static bool passcode_busy(void);
+static void go_home(void);
 static muse_nav_touch_t s_system_swipe;
 
 /* What the system's swipes do on the screen that shows (muse_nav_core.h). False: none, it's locked, asleep or asking
@@ -3298,7 +3299,7 @@ static void system_swipe_sample(void)
         break;
     case MUSE_NAV_HOME:
         ESP_LOGI(TAG, "touch: swipe up from the bottom edge, home (first read %d ms late)", late);
-        muse_ui_go_home();
+        go_home();
         break;
     default:
         if (muse_settings_apps_on()) {
@@ -4570,7 +4571,7 @@ static void update_chrome(float now)
             .on_show = (!s_tv || lv_obj_get_scroll_x(s_tv) == lv_obj_get_x(s_face)) &&
                        !muse_passcode_ui_covering() && !muse_options_ui_open() &&
 #if CONFIG_MUSE_APP_VIEW
-                       !muse_app_view_is_open() &&
+                       !muse_app_view_tick() &&
 #endif
                        !(s_image_dsc.data && !image_held_off()),
             .name = b.name,
@@ -5271,9 +5272,10 @@ static atomic_uint s_buttons;
 
 void muse_ui_button(unsigned does) { atomic_fetch_or(&s_buttons, does); }
 
-void muse_ui_go_home(void)
+/* From an app, the apps list or a panel. LVGL task. */
+static void go_home(void)
 {
-    (void)muse_app_view_power();
+    if (!muse_passcode_locked()) (void)muse_app_view_power();   /* locked, it waits under the face */
     if (settings_shown()) muse_settings_ui_go_home();
     muse_ui_close_panels(MUSE_CHARM_UP);
 }
@@ -5296,7 +5298,7 @@ static void button_tick(void)
         muse_settings_ui_back();
     } else if (home) {
         if (muse_passcode_ui_covering()) muse_passcode_ui_back();
-        muse_ui_go_home();
+        go_home();
     }
 }
 
@@ -5556,7 +5558,6 @@ static void frame_tick_body(void)
 #if CONFIG_MUSE_CHARM_UI && CONFIG_MUSE_BOARD_WAVESHARE_S3_216
     power_menu_tick();
     button_tick();
-    muse_app_view_talk_tick();
 #endif
     update_card_wake();
 #if CONFIG_MUSE_CHARM_UI
@@ -5566,6 +5567,9 @@ static void frame_tick_body(void)
         atomic_store(&s_ask_shown, false);   /* dark: the update card isn't on show, and its presses don't count */
         return;
     }
+#if CONFIG_MUSE_APP_VIEW
+    muse_app_view_cover_tick();   /* waking may just have locked it */
+#endif
 #if CONFIG_MUSE_REPLY_NOTIFY
     {
         float flash = muse_state_flash_level();

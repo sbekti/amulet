@@ -1390,7 +1390,7 @@ static muse_charm_on_t charm_showing(void)
     if (muse_link_state() == MUSE_LINK_CONFIRM || muse_ui_prompt_shown()) return MUSE_CHARM_ON_PROMPT;
     if (muse_ui_card_shown()) return MUSE_CHARM_ON_KEYPAD;
     if (muse_app_view_talking()) return MUSE_CHARM_ON_TALK;
-    if (muse_app_view_app_running() && !muse_ui_panel_shown()) return MUSE_CHARM_ON_APP;
+    if (muse_app_view_app_running() && !muse_passcode_locked() && !muse_ui_panel_shown()) return MUSE_CHARM_ON_APP;
     return muse_ui_face_active() ? MUSE_CHARM_ON_HOME : MUSE_CHARM_ON_PANEL;
 }
 

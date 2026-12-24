@@ -26,6 +26,7 @@
 #include "muse_board.h"
 #include "muse_link.h"
 #include "muse_local_press.h"
+#include "muse_passcode.h"
 #include "muse_settings.h"
 #include "muse_state.h"
 #include "muse_ui.h"
@@ -170,6 +171,16 @@ static void remove_close(void)
     s_close = NULL;
 }
 
+/* Muse's face is over the app: for a talk turn begun in it, or while the charm is locked and lit. Its dim look holds
+ * nothing private, so that stays. */
+static bool covered(void)
+{
+#if CONFIG_MUSE_AMBIENT
+    if (muse_state_dim() == MUSE_DIM_APP) return false;
+#endif
+    return muse_app_view_talking() || muse_passcode_locked();
+}
+
 bool muse_app_view_open(const muse_app_view_cbs_t *cbs)
 {
     if (!muse_board || !muse_board->display_lock) {
@@ -228,6 +239,7 @@ bool muse_app_view_open(const muse_app_view_cbs_t *cbs)
         lv_obj_add_event_cb(s_root, on_gesture, LV_EVENT_GESTURE, NULL);
         if (s_close) lv_obj_move_foreground(s_close);
         if (place >= 0) lv_obj_move_to_index(s_root, place);
+        lv_obj_set_flag(s_root, LV_OBJ_FLAG_HIDDEN, covered());
         s_touch_down = false;
         s_cbs = *cbs;
         atomic_store(&s_talk_to_muse, false);
@@ -353,21 +365,25 @@ void muse_app_view_talk(void)
 
 void muse_app_view_talk_end(void)
 {
-    if (atomic_exchange(&s_talking, false) && s_root) lv_obj_remove_flag(s_root, LV_OBJ_FLAG_HIDDEN);
+    atomic_store(&s_talking, false);
 }
 
-void muse_app_view_talk_tick(void)
+void muse_app_view_cover_tick(void)
 {
     static int64_t busy_at;
-    if (!muse_app_view_talking() || !s_root) return;
-    muse_mode_t mode = muse_state_mode(NULL);
-    int64_t now = esp_timer_get_time();
-    if (!lv_obj_has_flag(s_root, LV_OBJ_FLAG_HIDDEN)) {
-        lv_obj_add_flag(s_root, LV_OBJ_FLAG_HIDDEN);
-        busy_at = now;
+    static bool talked, was_covered;
+    if (muse_app_view_talking()) {
+        muse_mode_t mode = muse_state_mode(NULL);
+        int64_t now = esp_timer_get_time();
+        if (!talked || mode == MUSE_MODE_LISTENING || mode == MUSE_MODE_THINKING || mode == MUSE_MODE_SPEAKING) busy_at = now;
+        else if (now - busy_at > TALK_STAY_US) muse_app_view_talk_end();
     }
-    if (mode == MUSE_MODE_LISTENING || mode == MUSE_MODE_THINKING || mode == MUSE_MODE_SPEAKING) busy_at = now;
-    else if (now - busy_at > TALK_STAY_US) muse_app_view_talk_end();
+    talked = muse_app_view_talking();
+    bool cover = covered();
+    if (s_root && (cover || (was_covered && atomic_load(&s_open))) && cover != lv_obj_has_flag(s_root, LV_OBJ_FLAG_HIDDEN)) {
+        lv_obj_set_flag(s_root, LV_OBJ_FLAG_HIDDEN, cover);
+    }
+    was_covered = cover;
 }
 
 void muse_app_view_size(int *w, int *h, bool *round)
@@ -453,7 +469,7 @@ void muse_app_view_preempt(int reason)
 
 bool muse_app_view_tick(void)
 {
-    return atomic_load(&s_open) && !muse_app_view_talking();
+    return atomic_load(&s_open) && !covered();
 }
 
 /* ---- Buttons (the input task) ---- */
@@ -518,6 +534,7 @@ unsigned muse_app_view_buttons(unsigned ev)
         { MUSE_BTN_ENTER, MUSE_APP_BUTTON_ENTER }, { MUSE_BTN_ESCAPE, MUSE_APP_BUTTON_BACK },
     };
     bool talk_to_muse = atomic_load(&s_talk_to_muse) || muse_app_view_talking();
+    bool locked = muse_passcode_locked();
     for (size_t i = 0; i < sizeof(held) / sizeof(held[0]); i++) {
         if (muse_board && muse_board->app_touch_exit && held[i].button == MUSE_APP_BUTTON_PRIMARY) continue;
         if (talk_to_muse && held[i].button == MUSE_APP_BUTTON_PRIMARY) {
@@ -542,6 +559,14 @@ unsigned muse_app_view_buttons(unsigned ev)
         }
         unsigned row = 1u << i;
         bool was_down = atomic_load(&s_app_down) & row;
+        if (locked) {   /* no press is the app's, only the end of one it has */
+            if (was_down && (bits & held[i].release)) {
+                ev &= ~held[i].release;
+                atomic_fetch_and(&s_app_down, ~row);
+                button_edge(held[i].button, false, true);
+            }
+            continue;
+        }
         if (!(bits & held[i].press) && !was_down) {
             /* Released after a press the app never got (one made before it
              * opened, holding push-to-talk or recording): the firmware's, so
@@ -574,7 +599,7 @@ unsigned muse_app_view_buttons(unsigned ev)
         }
         button_edge(held[i].button, true, release);
     }
-    for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); i++) {
+    for (size_t i = 0; !locked && i < sizeof(keys) / sizeof(keys[0]); i++) {
         if (!(ev & keys[i].bit)) {
             continue;
         }

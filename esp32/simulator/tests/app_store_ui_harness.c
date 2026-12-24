@@ -254,6 +254,15 @@ static void press_button(int button)
     run(600);
 }
 
+/* As the view passes them on. */
+static void on_gesture(lv_event_t *e)
+{
+    (void)e;
+    if (lv_indev_get_gesture_dir(lv_indev_active()) == LV_DIR_RIGHT) {
+        muse_apps_post(MUSE_APP_EV_GESTURE, MUSE_APP_GESTURE_RIGHT, 0);
+    }
+}
+
 static void swipe_back(void) { press(120, 240, 360, 240); }
 static void scroll_down(void) { press(240, 420, 240, 120); }
 
@@ -500,6 +509,8 @@ int main(int argc, char **argv)
     s_root = lv_obj_create(lv_screen_active());
     lv_obj_remove_style_all(s_root);
     lv_obj_set_size(s_root, SIZE, SIZE);
+    lv_obj_remove_flag(s_root, LV_OBJ_FLAG_GESTURE_BUBBLE);
+    lv_obj_add_event_cb(s_root, on_gesture, LV_EVENT_GESTURE, NULL);
 
     installed("pomodoro", "Pomodoro", "timer", "red", OLD);
     assert(muse_apps_launcher_show(false));

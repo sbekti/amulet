@@ -9,6 +9,7 @@ import time
 import pytest
 
 from charm import until
+from fixtures import PLAY
 
 CODE = "1234"
 WRONG = "9999"
@@ -69,6 +70,20 @@ def test_sleep_locks_and_the_correct_code_unlocks(no_passcode):
     open_keypad(board)
     enter(board, CODE)
     assert pass_state(board).startswith("on unlocked")
+
+
+def test_unlocking_returns_to_the_app(no_passcode):
+    board = no_passcode
+    set_code(board)
+    board.ask(">page=face", "page face")
+    board.swipe("up")
+    board.ui(text="Pomodoro").scroll_into_view().tap()
+    board.ui(text=PLAY).wait()
+    board.ask(">pass lock", "@pass on locked")
+    open_keypad(board)
+    enter(board, CODE)
+    board.ui(text=PLAY).wait()   # back, as it was
+    board.swipe("home")
 
 
 def test_wrong_codes_start_a_wait(no_passcode):

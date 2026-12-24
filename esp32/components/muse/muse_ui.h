@@ -118,8 +118,6 @@ void muse_ui_close_panels(muse_charm_move_t move);
 /* Settings, over what shows (from the apps list, or Quick Settings' gear). LVGL task.
  * muse_ui_show_face() closes it. */
 void muse_ui_open_settings(void);
-/* Home from an app, the apps list or a panel. LVGL task. */
-void muse_ui_go_home(void);
 /* Settings or Quick Settings shows, over an app too. Any task. */
 bool muse_ui_panel_shown(void);
 #endif
