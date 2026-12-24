@@ -691,7 +691,7 @@ As C defines, for an app:
 <!-- BEGIN gadget.h -->
 ```c
 /*
- * gadget.h: the Muse gadget apps API, version 1.12 (draft).
+ * gadget.h: the Muse gadget apps API, version 1.13 (draft).
  *
  * Generated from components/muse_apps/sdk/api/api.json by components/muse_apps/sdk/api/gen_api.py. Don't edit it:
  * change api.json and run gen_api.py.
@@ -717,7 +717,7 @@ As C defines, for an app:
 #include <stdint.h>
 
 #define GADGET_API_MAJOR 1
-#define GADGET_API_MINOR 12
+#define GADGET_API_MINOR 13
 
 #ifdef __wasm__
 #define GADGET_IMPORT(name) __attribute__((import_module("gadget"), import_name(#name)))
@@ -1440,6 +1440,22 @@ GADGET_IMPORT(sys_millis) int32_t sys_millis(void);
  * after it connects. Returns UTC milliseconds since 1970, or 0.
  */
 GADGET_IMPORT(sys_time) int64_t sys_time(void);
+
+/*
+ * The IANA name of a time zone the gadget knows, such as Asia/Tokyo. They are
+ * in order, so a region's are together. Keep the name, not the number: it may
+ * change with the firmware. API 1.13. zone: 0 and up, until ERR_ARG. buf: Gets
+ * the name, cut to fit and NUL-terminated. Returns the name's length.
+ */
+GADGET_IMPORT(sys_zone) int32_t sys_zone(int32_t zone, void *buf, int32_t buf_size);
+
+/*
+ * A time zone's offset at a time, daylight saving included. API 1.13. zone: A
+ * zone of sys_zone's, or -1 for the gadget's own. minute: When: sys_time() /
+ * 60000, or another minute. Returns minutes east of UTC, always a multiple of
+ * 15, or an ERR_: ERR_NOT_FOUND while the gadget doesn't know its own zone.
+ */
+GADGET_IMPORT(sys_zone_offset) int32_t sys_zone_offset(int32_t zone, int32_t minute);
 
 /*
  * Adds a line to the app's log, which Muse reads with app.logs. text: The

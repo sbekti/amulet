@@ -1,4 +1,4 @@
-/* Pomodoro, Timer, Stopwatch and Calculator (apps/) on charm_app_sim.h. "flow" works each one with a finger, closing and opening it as
+/* Pomodoro, Timer, Stopwatch, Calculator and World Clock (apps/) on charm_app_sim.h. "flow" works each one with a finger, closing and opening it as
  * the charm does: every opening is a process of its own, so an app starts from nothing but what it saved and the time
  * the charm kept. Any other scene draws one screen for tools/amulet/test_ui.py. */
 #undef NDEBUG
@@ -7,14 +7,16 @@
 #include <unistd.h>
 
 #include "charm_app_sim.h"
+#include "muse_tz.h"
 
 #define APP(name) \
     void name##_start(void); \
     void name##_event(int32_t type, int32_t a, int32_t b);
-APP(pomodoro) APP(timer) APP(stopwatch) APP(calculator)
+APP(pomodoro) APP(timer) APP(stopwatch) APP(calculator) APP(worldclock)
 void timer_stop(int32_t reason);
 void stopwatch_stop(int32_t reason);
 void calculator_stop(int32_t reason);
+void worldclock_stop(int32_t reason);
 void stopwatch_frame(int32_t now);
 
 typedef struct {
@@ -28,6 +30,7 @@ static const app_t POMODORO = { "pomodoro", pomodoro_start, pomodoro_event, NULL
 static const app_t TIMER = { "timer", timer_start, timer_event, timer_stop, NULL };
 static const app_t STOPWATCH = { "stopwatch", stopwatch_start, stopwatch_event, stopwatch_stop, stopwatch_frame };
 static const app_t CALCULATOR = { "calculator", calculator_start, calculator_event, calculator_stop, NULL };
+static const app_t WORLDCLOCK = { "worldclock", worldclock_start, worldclock_event, worldclock_stop, NULL };
 static const app_t *s_app;
 
 /* What outlives an app: the charm's clock, its kept time and its flash. */
@@ -70,6 +73,19 @@ int32_t state_local_load(void *buf, int32_t size)
     s_load_into = buf;
     muse_apps_post(GADGET_EV_DONE, 7, s_charm->size ? n : GADGET_ERR_NOT_FOUND);
     return 7;
+}
+/* The charm is in New York, and it's Thursday, December 24, 2026, 9:41 when it starts. */
+static bool s_no_time;
+static int64_t s_start = 1798123260;
+int64_t sys_time(void) { return s_no_time ? 0 : s_start * 1000 + s_now; }
+int32_t sys_zone(int32_t zone, void *buf, int32_t size)
+{
+    if (zone < 0 || zone >= MUSE_TZ_COUNT) return GADGET_ERR_ARG;
+    return snprintf(buf, (size_t)size, "%s", MUSE_TZ[zone].name);
+}
+int32_t sys_zone_offset(int32_t zone, int32_t minute)
+{
+    return muse_tz_offset(zone < 0 ? muse_tz_find("America/New_York") : zone, minute * 60LL);
 }
 void sys_ambient(int32_t on) { s_ambient = on; }
 void sys_keep_awake(int32_t on) { s_awake = on; }
@@ -455,6 +471,103 @@ static void calculator_again(void)
     assert(s_exited && s_charm->saves == saves);
 }
 
+/* ---- World Clock ---- */
+
+static void reach(const char *text)
+{
+    for (int i = 0; i < 20 && !shows(text); i++) press(240, 340, 240, 200);
+    see(text);
+}
+static void add_city(const char *region, const char *city)
+{
+    reach("Add City");
+    tap("Add City");
+    reach(region);
+    tap(region);
+    if (!city) return;
+    reach(city);
+    tap(city);
+    see("World Clock");
+}
+static void worldclock_first(void)
+{
+    see("See the time in other cities.");
+    key(GADGET_BUTTON_PRIMARY);
+    see("Africa");
+    swipe_back();
+    see("See the time in other cities.");
+    add_city("Asia", "Tokyo");
+    see("Here");
+    see("Thu, Dec 24");
+    see("09:41");
+    see("23:41");
+    see("+14 h");
+    add_city("Asia", "Kathmandu");
+    see("20:26");
+    see("+10:45 h");
+    add_city("America", "Los Angeles");
+    see("06:41");
+    see("-3 h");
+    run(60000);
+    see("06:42");
+}
+static void worldclock_city(void)
+{
+    reach("Tokyo");
+    tap("Tokyo");
+    see("Thu, Dec 24");
+    see("23:42");
+    see("14 h ahead");
+    see("Now");
+    press(240, 322, 285, 322);   /* the bar's middle, 3 hours on */
+    see("Fri, Dec 25");
+    see("02:30");
+    see("12:30 here");
+    press(285, 322, 60, 322);   /* a drag to the left end is no swipe, nor is one to the right */
+    see("Thu, Dec 24");
+    press(60, 322, 440, 322);
+    see("Now");
+    key(GADGET_BUTTON_PRIMARY);
+    see("14 h ahead");
+    see("Thu, Dec 24");
+    swipe_back();
+    see("World Clock");
+    assert(!s_exited);
+    reach("Kathmandu");
+    tap("Kathmandu");
+    see("10:45 h ahead");
+    tap("\xEE\xA1\xB2");   /* Remove */
+    see("World Clock");
+    see("Los Angeles");
+    assert(!shows("Kathmandu"));
+    int saves = s_charm->saves;
+    screen(0);
+    assert(s_charm->saves == saves + 1);
+    screen(1);
+}
+static void worldclock_full(void)
+{
+    static const char *const MORE[][2] = { { "Africa", "Cairo" }, { "Asia", "Kolkata" }, { "Europe", "London" },
+        { "Europe", "Paris" }, { "UTC", NULL }, { "Pacific", "Auckland" } };
+    for (size_t i = 0; i < sizeof(MORE) / sizeof(MORE[0]); i++) add_city(MORE[i][0], MORE[i][1]);
+    reach("Auckland");
+    see("+18 h, Fri");
+    press(240, 340, 240, 100);
+    assert(!shows("Add City"));
+    key(GADGET_BUTTON_PRIMARY);
+    see("Auckland");
+}
+static void worldclock_damaged(void)
+{
+    see("The time isn't set yet.");
+    key(GADGET_BUTTON_PRIMARY);
+    s_no_time = false;
+    run(1100);
+    see("See the time in other cities.");
+    swipe_back();
+    assert(s_exited);
+}
+
 static void flow(void)
 {
     visit(&POMODORO, pomodoro_first, 600 - 1);
@@ -478,6 +591,13 @@ static void flow(void)
     assert(s_charm->saves == 1);   /* the same number */
     charm_new();
     visit(&CALCULATOR, calculator_tips, 0);
+    charm_new();
+    visit(&WORLDCLOCK, worldclock_first, 0);
+    visit(&WORLDCLOCK, worldclock_city, 0);
+    visit(&WORLDCLOCK, worldclock_full, 0);
+    s_charm->state[4] = 99;   /* that many cities */
+    s_no_time = true;
+    visit(&WORLDCLOCK, worldclock_damaged, 0);
     printf("ok\n");
 }
 
@@ -504,6 +624,25 @@ static void scene(const char *name)
             if (strcmp(name, "calculator-tip")) tap("\xEE\x85\x85");
         } else {
             keys(!strcmp(name, "calculator") ? "1234.5*" : "123456789012~");
+        }
+    } else if (!strncmp(name, "worldclock", 10)) {
+        const char *of = name + 10;
+        s_no_time = !strcmp(of, "-waiting");
+        s_clock_24h = strcmp(of, "-12h") && strcmp(of, "-city");
+        app_open(&WORLDCLOCK);
+        if (s_no_time || !strcmp(of, "-new")) return;
+        add_city("Asia", "Tokyo");
+        if (!strcmp(of, "-regions") || !strcmp(of, "-add")) {
+            tap("Add City");
+            if (!strcmp(of, "-add")) tap("America");
+            return;
+        }
+        add_city("Europe", "London");
+        add_city("America", "Buenos Aires");
+        if (!strcmp(of, "-city") || !strcmp(of, "-shifted")) {
+            reach("Tokyo");
+            tap("Tokyo");
+            if (!strcmp(of, "-shifted")) press(240, 322, 285, 322);
         }
     } else {
         app_open(&STOPWATCH);

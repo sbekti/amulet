@@ -16,6 +16,7 @@
 
 /* The API's sys_* and muse_* groups. */
 
+#include <stdio.h>
 #include <string.h>
 #include <sys/time.h>
 
@@ -31,6 +32,7 @@
 #include "muse_keep.h"
 #include "muse_link.h"
 #include "muse_state.h"
+#include "muse_tz.h"
 #include "muse_ui.h"
 
 int muse_apps_muse_mode(void)
@@ -162,6 +164,32 @@ int32_t gadget_sys_kept(wasm_exec_env_t env)
     muse_keep_t k;
     muse_apps_running_id(id, sizeof(id));
     return muse_keep_get(id, &k) ? muse_keep_ms(&k) : GADGET_ERR_NOT_FOUND;
+}
+
+int32_t gadget_sys_zone(wasm_exec_env_t env, int32_t zone, void *buf, uint32_t buf_size)
+{
+    (void)env;
+    if (zone < 0 || zone >= MUSE_TZ_COUNT || !buf || !buf_size) {
+        return GADGET_ERR_ARG;
+    }
+    return snprintf(buf, buf_size, "%s", MUSE_TZ[zone].name);
+}
+
+int32_t gadget_sys_zone_offset(wasm_exec_env_t env, int32_t zone, int32_t minute)
+{
+    (void)env;
+    if (zone < -1 || zone >= MUSE_TZ_COUNT) {
+        return GADGET_ERR_ARG;
+    }
+    int64_t utc = minute * 60LL;
+    if (zone >= 0) {
+        return muse_tz_offset(zone, utc);
+    }
+    struct tm at;
+    if (!muse_clock_local_at(utc, &at)) {
+        return GADGET_ERR_NOT_FOUND;
+    }
+    return (int32_t)((muse_tz_seconds(at.tm_year + 1900, at.tm_mon + 1, at.tm_mday) - utc) / 60) + at.tm_hour * 60 + at.tm_min;
 }
 #endif
 

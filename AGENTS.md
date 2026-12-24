@@ -132,4 +132,4 @@ Never run host tests during a firmware build: both rewrite `esp32/managed_compon
   `esp32/devices/waveshare-s3-216.md`.
 - Updates, recovery and releases: `tools/amulet/OTA.md`.
 - Design decisions: `docs/superpowers/specs/`.
-- Apps: `apps/` (Pomodoro, Timer, Stopwatch, Music, Clawdmeter, Calculator, Sampler, Spectrum), and Doom, a native app (`muse_apps/include/muse_native_api.h`); SDK in `esp32/components/muse_apps/sdk`.
+- Apps: `apps/` (Pomodoro, Timer, Stopwatch, Music, Clawdmeter, Calculator, Sampler, Spectrum, World Clock), and Doom, a native app (`muse_apps/include/muse_native_api.h`); SDK in `esp32/components/muse_apps/sdk`.

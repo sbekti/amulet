@@ -31,6 +31,7 @@ skipped: they read the boot, lock the charm, which ends the Wi-Fi session, or ta
 | `pomodoro` | Open the installed, paused Pomodoro, cancel a reset and keep the remaining time. Start it, leave, and come back to it from Home. Uses a few seconds of its time. |
 | `calculator` | Work out a sum, leave with a swipe that starts on a key, and find the result on coming back. See its tips, split between two, and go back to the keys. Needs Calculator installed. Leaves it at 0. |
 | `doom` | Open Doom, press its buttons, hold the middle one to leave and find the memory it used free again. Needs Doom installed and opened once before. Starts a game, or fires a few shots in the one it was left in. |
+| `worldclock` | Add Reykjavik, look at another hour there, go back to now and remove it. Needs World Clock installed, without Reykjavik and with fewer than 8 cities. |
 | `sampler` | Play a few pads, stop one with the right button, scroll to the last one and leave while it plays. Makes short sounds. Needs Sampler installed. |
 | `apps` | Hold an app for its options and go back. Start to move it and change your mind, with a button and with a swipe. Move it and find the new order, then move it back. Pull the list down to close it, but only from its top. Needs two apps installed. |
 | `activity` | Open Activity from Apps, see how busy each core is, then go back to Apps. |

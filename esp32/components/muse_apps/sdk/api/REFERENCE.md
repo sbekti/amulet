@@ -1,4 +1,4 @@
-# Muse gadget apps API 1.12 (draft)
+# Muse gadget apps API 1.13 (draft)
 
 <!-- Generated from api.json by gen_api.py. Don't edit: change api.json. -->
 
@@ -103,6 +103,34 @@ int64_t sys_time(void);
 The time of day. 0 until the gadget has set its clock from the VM, soon after it connects.
 - Returns: UTC milliseconds since 1970, or 0.
 - WAMR signature: `()I`
+
+#### `sys_zone`
+
+```c
+int32_t sys_zone(int32_t zone, void *buf, int32_t buf_size);
+```
+
+The IANA name of a time zone the gadget knows, such as Asia/Tokyo. They are in order, so a region's are together. Keep the name, not the number: it may change with the firmware. API 1.13.
+
+- `zone`: 0 and up, until ERR_ARG.
+- `buf`: Gets the name, cut to fit and NUL-terminated.
+- Returns: The name's length.
+- Errors: `ERR_ARG`, `ERR_UNSUPPORTED`
+- WAMR signature: `(i*~)i`
+
+#### `sys_zone_offset`
+
+```c
+int32_t sys_zone_offset(int32_t zone, int32_t minute);
+```
+
+A time zone's offset at a time, daylight saving included. API 1.13.
+
+- `zone`: A zone of sys_zone's, or -1 for the gadget's own.
+- `minute`: When: sys_time() / 60000, or another minute.
+- Returns: Minutes east of UTC, always a multiple of 15, or an ERR_: ERR_NOT_FOUND while the gadget doesn't know its own zone.
+- Errors: `ERR_ARG`, `ERR_NOT_FOUND`, `ERR_UNSUPPORTED`
+- WAMR signature: `(ii)i`
 
 #### `sys_log`
 

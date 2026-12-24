@@ -1,5 +1,5 @@
 /*
- * muse_apps_api.h: the firmware's side of the apps API 1.12.
+ * muse_apps_api.h: the firmware's side of the apps API 1.13.
  * Generated from components/muse_apps/sdk/api/api.json by gen_api.py. Don't edit it.
  *
  * Copyright (c) Meta Platforms, Inc. and affiliates.
@@ -20,12 +20,14 @@
 #pragma once
 
 #define MUSE_APPS_API_MAJOR 1
-#define MUSE_APPS_API_MINOR 12
+#define MUSE_APPS_API_MINOR 13
 
 /* Every import: GADGET_FN(name, WAMR signature, permission or NULL). */
 #define MUSE_APPS_FUNCTIONS(GADGET_FN) \
     GADGET_FN(sys_millis, "()i", NULL) \
     GADGET_FN(sys_time, "()I", NULL) \
+    GADGET_FN(sys_zone, "(i*~)i", NULL) \
+    GADGET_FN(sys_zone_offset, "(ii)i", NULL) \
     GADGET_FN(sys_log, "($)", NULL) \
     GADGET_FN(sys_info, "(i)i", NULL) \
     GADGET_FN(sys_random, "()i", NULL) \
@@ -561,6 +563,8 @@
 /* Each import's implementation: gadget_<name>, in the module for its group. */
 int32_t gadget_sys_millis(wasm_exec_env_t env);
 int64_t gadget_sys_time(wasm_exec_env_t env);
+int32_t gadget_sys_zone(wasm_exec_env_t env, int32_t zone, void *buf, uint32_t buf_size);
+int32_t gadget_sys_zone_offset(wasm_exec_env_t env, int32_t zone, int32_t minute);
 void gadget_sys_log(wasm_exec_env_t env, const char *text);
 int32_t gadget_sys_info(wasm_exec_env_t env, int32_t key);
 int32_t gadget_sys_random(wasm_exec_env_t env);
@@ -656,6 +660,8 @@ int32_t gadget_state_local_load(wasm_exec_env_t env, void *buf, uint32_t buf_siz
  * (or nothing). The component links whole, so a module's own definition wins. */
 __attribute__((weak)) int32_t gadget_sys_millis(wasm_exec_env_t env) { (void)env; return -8; }
 __attribute__((weak)) int64_t gadget_sys_time(wasm_exec_env_t env) { (void)env; return -8; }
+__attribute__((weak)) int32_t gadget_sys_zone(wasm_exec_env_t env, int32_t zone, void *buf, uint32_t buf_size) { (void)env; (void)zone; (void)buf; (void)buf_size; return -8; }
+__attribute__((weak)) int32_t gadget_sys_zone_offset(wasm_exec_env_t env, int32_t zone, int32_t minute) { (void)env; (void)zone; (void)minute; return -8; }
 __attribute__((weak)) void gadget_sys_log(wasm_exec_env_t env, const char *text) { (void)env; (void)text; }
 __attribute__((weak)) int32_t gadget_sys_info(wasm_exec_env_t env, int32_t key) { (void)env; (void)key; return -8; }
 __attribute__((weak)) int32_t gadget_sys_random(wasm_exec_env_t env) { (void)env; return -8; }
