@@ -18,6 +18,18 @@ Bluetooth and the charm's Software Update remain independent.
 Check the running image and both slots before `amulet protect off`. An ordinary update
 overwrites the inactive slot. Keep the lock set while the fallback is inactive.
 
+## Amulet 1.6.0
+
+Spectrum, a new app in the App Store, shows the 2.4 GHz band as the charm's own radio hears it: a live spectrum with the last
+10 seconds under it, how often each level occurs, and which Wi-Fi or Zigbee channel to use. It needs this version. Muse,
+Wi-Fi and Bluetooth pause while it is open. The charm restarts to open and to close it, and it closes by itself after 5
+minutes without a touch.
+
+The charm has one set of sounds. It sounds at 15 % and 10 % of battery, once when the battery is full, and for a failed note or
+a dropped call. At 3.3 V it turns itself off, with a sound. Pictures draw faster.
+
+Pairing, settings and installed apps stay.
+
 ## Amulet 1.5.0
 
 There is now one build of Amulet, so what is tested is what you get. The debugging tools are in it, off until you turn on
