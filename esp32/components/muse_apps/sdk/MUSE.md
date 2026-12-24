@@ -639,7 +639,7 @@ has, if you can (check `app.list`; Colour, above). The glyphs: timer, clock, cal
 check, list, note, chat, mic, music, heart, pulse, moon, sun, cloud, drop,
 leaf, bolt, star, spark, smile, game, dice, target, bricks, book, chart,
 compass, globe, cup, bell, home, pin, camera, flag, wind,
-calculator. The colours: red, orange, yellow, green, mint, teal, blue, indigo, purple, pink, brown, gray.
+calculator, pads. The colours: red, orange, yellow, green, mint, teal, blue, indigo, purple, pink, brown, gray.
 
 ### Style
 If I don't ask for another style, use this one: muted, desaturated traces on charcoal. Never neon, never fully saturated.

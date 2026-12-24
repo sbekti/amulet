@@ -621,8 +621,8 @@ class WasmAppsTest(unittest.TestCase):
         self.assertIn('"Range"', vm)
         self.assertIn("max_bytes + 1 - have", vm)   # one byte past the limit tells a file that's too large
         self.assertIn(".req_max_body = noise_ctrl_req_max_body", read("main/muse_glue.c"))
-        self.assertIn("#define APP_MAX_BYTES (256 * 1024)", read("components/muse_apps/muse_apps.c"))
-        self.assertEqual(capabilities()["limits"]["module_bytes"], 256 * 1024)
+        self.assertIn("#define MUSE_APPS_MODULE_MAX (384 * 1024)", read("components/muse_apps/muse_apps_catalog.h"))
+        self.assertEqual(capabilities()["limits"]["module_bytes"], 384 * 1024)
 
     def test_every_ziglang_install_is_the_pinned_release(self):
         # sdk/zig.txt pins the apps' compiler, one hash per wheel; every release the repository names, and every install
