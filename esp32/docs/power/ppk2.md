@@ -51,26 +51,27 @@ connecting anything. Verify lead polarity against the actual board,
 peak demand below 600 mA, no other power path and a USB supply of 1 A or
 more on the PPK2's USB POWER ONLY port. Remove DUT USB. With the PPK2
 output off and the cell removed, connect the verified lead. After separate
-approval to enable output, use the explicit measurement interface in a persistent terminal.
-`amulet setup` installs the bench host's Python environment. Run this there,
-from `~/.cache/amulet/repo/esp32`, with `$RUN` outside that folder, because
-syncing the tools deletes anything else in it.
+approval to enable output, run this on the development computer:
 
 ```sh
-~/.local/share/amulet/venv/bin/python tools/power/ppk2_profile.py hold \
-  --port "$PPK_PORT" --voltage-mv 3700 \
-  --ack-battery-header-only --ack-battery-isolated --ack-source-wiring \
-  --ack-no-charging-backfeed --receiver-max-bytes 16777216 \
-  --output "$RUN/ppk.jsonl" --live "$RUN/live.jsonl" --control-dir "$RUN/control"
+tools/amulet/amulet power start
 ```
 
-Check READY and run the same transport preflight below with DUT USB absent.
-The Amulet range is 3500–4200 mV. Do not retune a live supply.
+It asks for the wiring's state, sends the tools to the bench host, starts the
+overcurrent guard, and only then turns on the output, at 3700 mV unless
+`--voltage-mv` says otherwise (3500–4200 mV). It prints the live chart's address once
+samples arrive. Do not retune a live supply. The session is the user service
+`amulet-power` there: it outlives the connection and a logout.
 The owner stays alive even if acquisition fails after attempting ON.
-Inspect status before acting. When authorized to cut power, with DUT USB
-still absent, type `power_off CONFIRMED` or use
-`control --control-dir "$RUN/control" power_off --confirmed`.
-Check for shutdown errors and verify output off. Remove the lead before
+
+The guard (`tools/amulet/bench/guard.py`) cuts the output at 800 mA, at 300 mA
+averaged over 0.1 s, and when nothing was measured for 10 s.
+
+`amulet power status` shows the owner's status. When authorized to cut power,
+with DUT USB still absent, use `amulet power stop`. It cuts the output, brings the
+recording to `~/.local/share/amulet/power`, checks it, and removes everything
+from the bench host. Heed any warning that the output may still be on, and
+verify it off with a meter. Remove the lead before
 reconnecting DUT USB. Never infer an electrical state from a software flag.
 
 ## The fixture is the operator's assertion

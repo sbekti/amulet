@@ -126,27 +126,22 @@ can require `amulet disconnect` followed by `amulet connect NEW_HOST`. Verify th
 a minute in low power (Settings > Developer > Deep Sleep After). Wake it with a tap or a button to restore the link. A sleeping
 radio cannot receive a remote wake. Timed runs request a 90-second reconnect window.
 
-Before starting the owner, use `amulet setup` to sync the bench tools. Follow the Amulet battery-header
-procedure above and verify READY. Keep the owner terminal open. The measurement client sends only status
-and timed begin requests to that owner over SSH. It cannot enable or cut power. Use the absolute control
-directory on the bench host. Leave the bridge running, the charm on the face and the screen asleep.
+Follow the [Amulet battery-header procedure](../../esp32/docs/power/ppk2.md#amulet-battery-header-only) to connect the PPK2.
+`amulet power start` then powers the charm through it, with an overcurrent guard and a live chart at
+<http://127.0.0.1:4560> on the bench host. Leave the bridge running, the charm on the face and the screen asleep.
 
 ```sh
-tools/amulet/amulet power run wifi-on  --control-dir "$CONTROL" > before.json
-tools/amulet/amulet power run wifi-nap --control-dir "$CONTROL" > nap.json
-tools/amulet/amulet power run wifi-on  --control-dir "$CONTROL" > after.json
+tools/amulet/amulet power start
+tools/amulet/amulet power run wifi-on  > before.json
+tools/amulet/amulet power run wifi-nap > nap.json
+tools/amulet/amulet power run wifi-on  > after.json
 tools/amulet/amulet power compare before.json nap.json after.json
+tools/amulet/amulet power stop
 ```
 
-To watch the current live, start the owner with `--live "$RUN/live.jsonl"`, then run this and open
-<http://127.0.0.1:4560> in a browser on the bench host:
-
-```sh
-tools/amulet/amulet power chart "$RUN/live.jsonl"
-```
-
-The chart shows all the time since the owner started, with each timed run marked and listed. It only reads
-that file, so stopping it can't affect the charm. Stop it with `systemctl --user stop amulet-chart` there.
+A timed run can't enable or cut power: only `start`, `stop` and the guard do. The chart shows all the time since the start, with each
+timed run marked and listed. `stop` brings the recording to `~/.local/share/amulet/power` and leaves nothing on the bench host.
+`amulet power chart RECORDING/live.jsonl` shows it again on this computer.
 
 Use `idle` for normal nap policy. `wifi-on` keeps the station connected. `wifi-nap` requests the existing
 disconnect as soon as the input task allows it. All three close TLS after acknowledging a unique run ID.
@@ -162,5 +157,5 @@ To measure Tailscale's cost, turn it on for the middle run only. A run needs it 
 The client rejects late starts, lost data, sample coverage outside 99–101%, wakes and mismatched results.
 Treat A/B/A differences within reference drift as unresolved. Repeat with the same phone, apps and settings.
 The result excludes reconnect energy. Include it separately when estimating whole-day charge.
-On timeout or interruption leave the supply alone. Inspect owner status and JSONL. After reconnect
+On timeout or interruption leave the supply alone. Look at `amulet power status`. After reconnect
 `tools/amulet/amulet --wifi console '>measure?'` returns the last counters until reboot or the next arm.

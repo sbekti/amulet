@@ -1,5 +1,13 @@
-"""Measure a sleeping charm through an existing battery-header PPK2 owner."""
+"""Battery measurements with a PPK2 in place of the battery (amulet power). WIRELESS.md has the procedure.
+
+The PPK2 is on the bench host's USB. start sends what a session needs there and runs it as the user service amulet-power:
+the PPK2's owner (esp32/tools/power), guard.py and chart.py. It is the charm's only supply, so it outlives this
+connection and a logout. stop cuts the power, brings the recording here and leaves nothing there.
+"""
 import argparse
+from datetime import datetime
+import hashlib
+import io
 import json
 import math
 from pathlib import Path
@@ -7,25 +15,130 @@ import secrets
 import shlex
 import subprocess
 import sys
+import tarfile
 import time
 
 from link import wireless_query as query
 
 PROFILES = ("idle", "wifi-on", "wifi-nap")
 CHART_URL = "http://127.0.0.1:4560"  # chart.py on the bench host
+BENCH = Path(__file__).resolve().parent
+OWNER = BENCH.parents[2] / "esp32/tools/power"
+RECORDINGS = Path.home() / ".local/share/amulet/power"
+THERE = "~/.local/state/amulet-power"   # on the bench host, for as long as a session lasts
+UNIT = "amulet-power"
+QUESTIONS = ("The battery is out of the charm, and nothing but the PPK2 can power it",
+             "The lead's polarity was checked against the charm's connector",
+             "USB is out of the charm, and stays out until the session has stopped")
+# The guard is ready before the owner turns the output on. When the owner ends, systemd ends the others.
+SESSION = """cd {there}/{name} && mkfifo guarding || exit 1
+export TMPDIR={there} PYTHONPATH=$(printf %s: {there} {there}/*.whl) PYTHONDONTWRITEBYTECODE=1
+python3 ../guard.py live.jsonl control > guarding 2> guard.log &
+read -r line < guarding && rm guarding || exit 1
+(until [ -e live.jsonl ]; do sleep 0.1; done; exec python3 ../chart.py live.jsonl > /dev/null 2>&1) &
+exec python3 ../power/ppk2_profile.py hold {options} --output ppk.jsonl --live live.jsonl --control-dir control 2> owner.log
+"""
 LOSS = ("decoded_missing_frame_count", "total_invalid_samples", "late_unassigned_sample_count", "read_errors")
 
 
+def there(host, command, **options):
+    """COMMAND's output, run in a shell on the bench host."""
+    done = subprocess.run(["ssh", "-o", "BatchMode=yes", host, command], capture_output=True, **options)
+    if done.returncode:
+        raise ValueError(done.stderr.decode().strip() or f"{host} answered with status {done.returncode}")
+    return done.stdout
+
+
+def tool(host, *words):
+    """The JSON that the owner's command answers. A session has one folder, so * finds its control."""
+    wheels = f"PYTHONPATH=$(printf %s: {THERE}/*.whl) PYTHONDONTWRITEBYTECODE=1"
+    return json.loads(there(host, f"cd {THERE} && {wheels} python3 power/ppk2_profile.py {' '.join(words)}", timeout=15))
+
+
 def control(args, label=None):
-    # The owner starts and ends separately. Never retry a timed begin on a lost reply.
-    cmd = ["python3", f"{args.repo}/esp32/tools/power/ppk2_profile.py", "control",
-           "--control-dir", args.control_dir]
-    if label:
-        cmd += ["begin", "--label", label, "--duration-s", str(args.seconds)]
-    else:
-        cmd += ["status"]
-    data = subprocess.check_output(["ssh", "-o", "BatchMode=yes", args.host, shlex.join(cmd)], timeout=15)
-    return json.loads(data)
+    # Never retry a timed begin on a lost reply.
+    command = ["begin", "--label", label, "--duration-s", str(args.seconds)] if label else ["status"]
+    return tool(args.host, "control --control-dir */control", shlex.join(command))
+
+
+def agree(statements):
+    """Only a person at a terminal can vouch for the wiring."""
+    for statement in statements:
+        if not sys.stdin.isatty() or input(f"{statement}. Type yes: ").strip().lower() != "yes":
+            raise ValueError("Not confirmed, so nothing was changed.")
+
+
+def running(host):
+    return there(host, f"systemctl --user is-active {UNIT} || true").strip() not in (b"inactive", b"failed")
+
+
+def clean(host):
+    there(host, f"[ ! -e {THERE}/linger ] || loginctl disable-linger; rm -rf {THERE}")
+
+
+def start(args):
+    if there(args.host, f"ls -d {THERE} 2> /dev/null || true"):
+        raise ValueError("The last session is still there. Look with amulet power status, and end it with amulet power stop.")
+    agree(QUESTIONS)
+    name = datetime.now().strftime("%Y-%m-%d-%H%M%S")
+    bundle = io.BytesIO()
+    with tarfile.open(fileobj=bundle, mode="w") as tar:
+        for path in (*OWNER.glob("*.py"), *(BENCH / n for n in ("guard.py", "chart.py", "chart.html")), *args.wheels):
+            tar.add(path, f"power/{path.name}" if path.parent == OWNER else path.name)
+    there(args.host, f"umask 077 && mkdir -p {THERE}/{name} && tar -xC {THERE}", input=bundle.getvalue())
+    try:
+        ports = [port["port"] for port in tool(args.host, "discover")]
+        if args.port not in ports and (args.port or len(ports) != 1):
+            raise ValueError(f"Choose the PPK2's port with --port: {', '.join(ports) or 'none found'}")
+        options = ["--port", args.port or ports[0], "--voltage-mv", str(args.voltage_mv), "--receiver-max-bytes", "16777216",
+                   "--ack-battery-header-only", "--ack-battery-isolated", "--ack-source-wiring", "--ack-no-charging-backfeed"]
+        options += ["--raw", "raw.bin"] if args.raw else []
+        script = SESSION.format(there=THERE, name=name, options=shlex.join(options))
+        there(args.host, f"[ -e /var/lib/systemd/linger/$USER ] || {{ loginctl enable-linger && touch {THERE}/linger; }}")
+        there(args.host, shlex.join(["systemd-run", "--user", "--quiet", "--collect", f"--unit={UNIT}",
+                                     "--property=SendSIGKILL=no", "--expand-environment=no", "sh", "-c", script]))
+        deadline = time.monotonic() + 20
+        while time.monotonic() < deadline and running(args.host):
+            time.sleep(0.5)
+            try:
+                state = control(args)
+            except ValueError:   # not listening yet
+                continue
+            if state["transport_ready"]:
+                return dict(ready=True, voltage_mv=state["voltage_mv"], recording=name, chart=CHART_URL, chart_on=args.host)
+        raise ValueError("The session didn't start:\n" + there(args.host, f"cat {THERE}/{name}/*.log").decode())
+    except BaseException:
+        if running(args.host):
+            print("The charm may have power. Look with amulet power status.", file=sys.stderr)
+        else:
+            clean(args.host)
+        raise
+
+
+def stop(args):
+    if running(args.host):
+        agree(["USB is still out of the charm. Cut its power"])
+        state = tool(args.host, "control --control-dir */control power_off --confirmed")
+        if state["cleanup_errors"] or not state["power_off_confirmed"]:
+            raise ValueError(f"The output may still be on. Check it with a meter: {state['cleanup_errors']}")
+        while running(args.host):
+            time.sleep(0.2)
+    name = there(args.host, f"cd {THERE} && ls -d 2*").decode().strip()
+    files = f"find {name} -type f"
+    sums = there(args.host, f"cd {THERE} && {files} -exec sha256sum {{}} +").decode().splitlines()
+    RECORDINGS.mkdir(parents=True, exist_ok=True)
+    with tarfile.open(fileobj=io.BytesIO(there(args.host, f"cd {THERE} && {files} -print0 | tar -c --null -T -"))) as tar:
+        tar.extractall(RECORDINGS, filter="data")
+    for line in sums:
+        digest, _, path = line.partition("  ")
+        with open(RECORDINGS / path, "rb") as file:
+            if hashlib.file_digest(file, "sha256").hexdigest() != digest:
+                raise ValueError(f"{path} arrived damaged. The bench host still has it.")
+    clean(args.host)
+    end = json.loads((RECORDINGS / name / "ppk.jsonl").read_text().splitlines()[-1])
+    if end["type"] != "finish" or end["cleanup_errors"]:
+        print("The session ended without turning the output off. Check it with a meter.", file=sys.stderr)
+    return dict(recording=str(RECORDINGS / name), guard=(RECORDINGS / name / "guard.log").read_text().strip() or None)
 
 
 def check_owner(state, active=None):
@@ -145,19 +258,6 @@ def measure(args):
                         capture=after["last_record"]))
 
 
-def chart(args):
-    # A user service outlives this SSH connection. It only reads the trace.
-    script = f"""
-        test -f {shlex.quote(args.live)} || {{ echo "No live trace at {shlex.quote(args.live)}" >&2; exit 1; }}
-        systemctl --user stop amulet-chart 2>/dev/null
-        systemd-run --user --quiet --collect --unit=amulet-chart \
-            python3 "$HOME"/{shlex.quote(args.repo)}/tools/amulet/bench/chart.py {shlex.quote(args.live)} &&
-        curl -fs -o /dev/null --retry 5 --retry-connrefused --retry-delay 1 {CHART_URL}"""
-    if subprocess.run(["ssh", "-o", "BatchMode=yes", args.host, script], timeout=30).returncode:
-        raise ValueError("The chart did not start")
-    return dict(url=CHART_URL, on=args.host, stop="systemctl --user stop amulet-chart")
-
-
 def compare(a, b, c):
     for run in (a, b, c):
         validate(run)
@@ -180,29 +280,34 @@ def compare(a, b, c):
 
 
 def main():
-    parser = argparse.ArgumentParser(prog="amulet power", description=__doc__)
+    host, *wheels = sys.argv[1:sys.argv.index("--")]
+    parser = argparse.ArgumentParser(prog="amulet power", description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
+    begin = sub.add_parser("start", help="power the charm, guarded, with a live chart")
+    begin.add_argument("--voltage-mv", type=int, default=3700, help="3500 to 4200")
+    begin.add_argument("--port", help="the PPK2's port on the bench host, when it shows more than one")
+    begin.add_argument("--raw", action="store_true", help="also keep every sample, up to 64 MiB. Timed runs then refuse")
+    sub.add_parser("status", help="what the session says")
+    sub.add_parser("stop", help="cut the power, and bring the recording here")
     check = sub.add_parser("check", help="read charm readiness without contacting the PPK2")
     run = sub.add_parser("run")
     run.add_argument("profile", choices=PROFILES)
-    run.add_argument("--control-dir", required=True, help="absolute path on the bench host")
     for command in (check, run):
         command.add_argument("--seconds", type=int, default=60)
-    sub.add_parser("chart", help="show an owner's live trace in a browser on the bench host").add_argument(
-        "live", help="absolute path on the bench host, from hold --live")
     sub.add_parser("compare").add_argument("files", nargs=3, type=Path, metavar="JSON")
-    args = parser.parse_args(sys.argv[3:])
+    args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:])
+    args.host, args.wheels = host, [Path(wheel) for wheel in wheels]
     if args.command in ("check", "run") and not 10 <= args.seconds <= 3600:
         parser.error("Use 10..3600 seconds")
+    if args.command == "start" and not 3500 <= args.voltage_mv <= 4200:
+        parser.error("Use 3500..4200 mV")
     if args.command == "check":
         result = check_board(args.seconds)
     elif args.command == "compare":
         result = compare(*(json.loads(path.read_text()) for path in args.files))
     else:
-        args.host, args.repo = sys.argv[1:3]
-        if not Path(args.live if args.command == "chart" else args.control_dir).is_absolute():
-            parser.error("Use an absolute path")
-        result = chart(args) if args.command == "chart" else measure(args)
+        result = dict(start=start, status=control, stop=stop, run=measure)[args.command](args)
     print(json.dumps(result, indent=2, allow_nan=False))
     if args.command == "check" and not result["board_ready"]:
         sys.exit(1)

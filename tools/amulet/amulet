@@ -58,7 +58,6 @@ home=$cache/home
 mounts=()
 bench_host=${AMULET_BENCH:-sbekti@10.20.100.148}
 bench=$root/tools/amulet/bench
-bench_repo=.cache/amulet/repo   # on the bench host, for amulet power
 
 usage() { sed -n '5,/^#   amulet power /s/^# \{0,1\}//p' "$0" >&2; exit 2; }
 
@@ -130,6 +129,18 @@ get_esptool() {
     mkdir -p "${esptool%/*}"
     tar -xzf "$archive" -C "${esptool%/*}" --strip-components=1 esptool-linux-amd64/esptool
     rm "$archive"
+}
+
+# The PPK2's library and the one it needs, at the versions of esp32/tools/power/requirements.txt: pure Python, which runs
+# from these archives.
+ppk2=("$cache"/{ppk2_api-0.9.2-py3,pyserial-3.5-py2.py3}-none-any.whl)
+
+get_ppk2() {
+    local pypi=https://files.pythonhosted.org/packages
+    fetch "$pypi/42/54/6f1a3a1b8d0b5eac8757bb587c87305ea3a3960b8298f351e29aa92c6a21/${ppk2[0]##*/}" \
+        b7fb02156f87d8430bbce0006876d38c8309ada671fbcd15848173b431198803 "${ppk2[0]}"
+    fetch "$pypi/07/bc/587a445451b253b285629263eb51c2d8e9bcea4fc97826266d186f96f558/${ppk2[1]##*/}" \
+        c4451db6ba391ca6ca299fb3ec7bae67a5c55dde170964c7a14ceefec02f2cf0 "${ppk2[1]}"
 }
 
 # COMMAND on the bench host, in a folder in its memory with copies of the FILES. systemd deletes the folder however the
@@ -208,7 +219,11 @@ pair | connect | devices | disconnect | forget | tailnet)
     [[ $cmd != disconnect ]] || systemctl --user stop amulet-usb 2> /dev/null || true
     if [ "$cmd" = pair ] && [ "$#" -ne 1 ]; then usage; fi
     exec python3 "$bench/wireless.py" "$cmd" "$@" ;;
-power) exec python3 "$bench/power.py" "$bench_host" "$bench_repo" "$@" ;;
+power)
+    if [[ ${1:-} == chart ]]; then exec python3 "$bench/chart.py" "${2:?RECORDING/live.jsonl}"; fi
+    [[ ${1:-} != start ]] || get_ppk2
+    exec python3 "$bench/power.py" "$bench_host" "${ppk2[@]}" -- "$@"
+    ;;
 usage) exec python3 "$root/tools/amulet/usage/usage.py" "$@" ;;
 build) [ $# -eq 0 ] || usage; build ;;
 size) [ $# -eq 0 ] || usage; exec python3 "$root/tools/amulet/firmware.py" size ;;
