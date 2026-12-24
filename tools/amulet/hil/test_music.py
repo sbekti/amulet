@@ -15,7 +15,7 @@ def rows(board):
 
 def go_home(board):
     board.swipe("home")   # >page? says face under an app too
-    until(lambda: board.reply(">app.status", "app", read=True)["payload"]["state"] == "idle", 3, "the app closing")
+    until(lambda: board.reply(">app.status", "app")["payload"]["state"] == "idle", 3, "the app closing")
 
 
 def test_music_goes_on_at_home(board):

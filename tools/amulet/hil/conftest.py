@@ -52,7 +52,7 @@ class Board(Charm):
         return link | {k: int(v) * 1024 for k, v in heap}
 
     def status(self) -> dict:
-        return self.reply(">status", "status", read=True)
+        return self.reply(">status", "status")
 
     def user_settings(self) -> dict:
         device = self.status()["device"]
@@ -60,6 +60,12 @@ class Board(Charm):
 
     def screen(self) -> str:
         return self.ask(">wake?", r"screen (awake|asleep|dark)").group(1)
+
+    def restart(self):
+        self.send(">restart")
+        self.log_until(r"hb t=\d+s .*ws=up raw=up", 90)
+        self.ask(">wake", "@wake")
+        self.idle()
 
     def open_settings(self):
         self.swipe("down")

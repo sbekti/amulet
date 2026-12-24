@@ -41,16 +41,10 @@ class Charm:
         self.send(line)
         return self.expect(answer, timeout)
 
-    def reply(self, line: str, tag: str, timeout: float = 5, read: bool = False) -> dict:
-        """The JSON of LINE's "@TAG {...}" answer. The UI words share one slot with tap=: retry on @ui.busy. A READ
-        (it changes nothing) is asked once more when its answer is lost: a log line can cut into it on the console."""
-        for attempt in range(20):
-            try:
-                m = self.ask(line, rf"@(?:{re.escape(tag)} (\{{.*\}})|ui\.busy)\r?\n", timeout)
-            except TimeoutError:
-                if not read or attempt:
-                    raise
-                continue
+    def reply(self, line: str, tag: str, timeout: float = 5) -> dict:
+        """The JSON of LINE's "@TAG {...}" answer. The UI words share one slot with tap=: retry on @ui.busy."""
+        for _ in range(20):
+            m = self.ask(line, rf"@(?:{re.escape(tag)} (\{{.*\}})|ui\.busy)\r?\n", timeout)
             if m.group(1):
                 return json.loads(m.group(1))
             time.sleep(0.02)
@@ -58,11 +52,11 @@ class Charm:
 
     def idle(self, timeout_ms: int = IDLE_MS):
         """Returns once no animation that ends (a slide, a scroll) is running and nothing touches the screen."""
-        r = self.reply(f">ui.idle={timeout_ms}", "ui.idle", timeout_ms / 1000 + 2, read=True)
+        r = self.reply(f">ui.idle={timeout_ms}", "ui.idle", timeout_ms / 1000 + 2)
         assert not r.get("timeout"), f"the UI didn't settle within {timeout_ms} ms"
 
     def query(self, selector: str = "") -> list[dict]:
-        r = self.reply(f">ui?{selector}", "ui", read=True)
+        r = self.reply(f">ui?{selector}", "ui")
         self._size = (r["w"], r["h"])
         return r["items"]
 
@@ -115,6 +109,10 @@ class Charm:
         """page=face|settings|settings/<page>: there at once, as input for the menu's 30 s close."""
         self.ask(f">page={page}", rf"mg.bench: page {re.escape(page)}\r?\n")
         self.idle()
+
+    def page(self) -> str:
+        """What shows: face, quick, settings, settings/<page>, or passcode/locked|keypad|wait|forgot."""
+        return self.ask(">page?", r"@page (\S+)\r?\n").group(1)
 
     def tap(self, control: str):
         """An SDK-named control (tap= in muse_input.c: home.*, set.*, pass.*), as a finger."""

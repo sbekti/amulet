@@ -16,7 +16,7 @@ def test_cancel_reset_keeps_the_timer(board):
     board.swipe("back")
     board.ui(text="Pomodoro").wait()
     board.swipe("back")
-    assert board.ask(">page?", r"@page (\S+)\r?\n").group(1) == "face"
+    assert board.page() == "face"
 
 
 def test_goes_on_after_leaving(board):

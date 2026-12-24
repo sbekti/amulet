@@ -7,7 +7,7 @@ START_S = 5   # a large app takes most of a second
 
 
 def page(board):
-    return board.ask(">page?", r"@page (\S+)\r?\n").group(1)
+    return board.page()
 
 
 def app(board):

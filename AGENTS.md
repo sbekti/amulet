@@ -75,7 +75,7 @@ Lines starting with `>` are commands (`esp32/components/muse/muse_input.c`); a s
 - `>chime=N`: one of the charm's sounds, by its place in `muse_sound_t` (`esp32/components/muse/muse_voice.h`).
 - `>restart`: a planned restart. The port survives it.
 - `>page=face|settings|settings/PAGE`, `>page?`: go to a page (wifi, bluetooth, muse, sound, display, battery,
-  about, passcode, datetime, developer, activity); what shows now.
+  about, passcode, datetime, developer, activity); what shows now, `passcode/locked|keypad|wait|forgot` on a locked charm.
 - `>ui?text=TEXT`, `>ui?name=NAME`, `>ui?`: `@ui {"w","h","items":[...]}`, each visible label, key or
   named widget, topmost first, with its box and the tapped widget's name, role, `checked` and `enabled`
   (`esp32/components/muse/muse_ui_query.h`).
@@ -109,8 +109,8 @@ until(lambda: board.screen() == "asleep", 45, "the screen sleeping")
 ```
 
 Every action waits for `>ui.idle`. Keep a `time.sleep` only when its length is the behavior under test (a button
-hold, a keypad's lockout), and name the constant. Reads that change nothing retry once, because a log line can cut
-into a reply on the console.
+hold, a keypad's lockout), and name the constant. The console loses nothing, so a test never asks twice: a missing
+answer is a bug to find. To know what shows, ask `board.page()`.
 
 Follow [the hardware QA plan](tools/amulet/hil/README.md). No app installs, demo apps or screenshot tours in device tests.
 The `board` fixture checks the original settings.

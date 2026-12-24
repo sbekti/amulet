@@ -13,4 +13,4 @@ def test_browse_the_app_store(board):
     board.swipe("back")
     board.ui(text="Activity").wait()
     board.swipe("home")
-    assert board.ask(">page?", r"@page (\S+)\r?\n").group(1) == "face"
+    assert board.page() == "face"

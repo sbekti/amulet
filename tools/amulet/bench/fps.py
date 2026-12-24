@@ -45,16 +45,13 @@ def main():
             raise RuntimeError(f"expected {state} {app_id or ''}, got {st}")
 
     def expect_page(name):
-        page = charm.ask(">page?", r"@page (\S+)\r?\n").group(1)
+        page = charm.page()
         if page != name:
             raise RuntimeError(f"expected {name}, got {page}")
 
     def scene(name, action=None, window=0.0):
         """The frame meter over ACTION (which returns once the UI settles), then over WINDOW seconds more."""
-        try:
-            charm.reply(">fps", "fps")
-        except TimeoutError:
-            charm.reply(">fps", "fps")   # only a reset is safe to repeat: reading the result clears it
+        charm.reply(">fps", "fps")   # reading it clears it
         if action:
             action()
         time.sleep(window)

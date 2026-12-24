@@ -10,7 +10,7 @@ def test_dim_sleep_and_wake(board):
         pytest.skip("Automatic sleep is disabled")
 
     def ambient():
-        return board.reply(">ambient", "ambient", read=True)
+        return board.reply(">ambient", "ambient")
 
     def dimmed():
         state = ambient()

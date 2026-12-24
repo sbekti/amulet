@@ -10,7 +10,7 @@ def press(board, button):
 
 
 def page(board):
-    return board.ask(">page?", r"@page (\S+)\r?\n").group(1)
+    return board.page()
 
 
 def test_settings(board):

@@ -11,10 +11,7 @@ PLAY, PAUSE, NEXT, RESET, CLOSE, VOLUME, FOLDER = "\ue037", "\ue034", "\ue044", 
 
 
 def inventory(command):
-    try:
-        reply = command(">app.list")
-    except TimeoutError:   # a reply lost among the board's log lines: it changes nothing, so ask again
-        reply = command(">app.list")
+    reply = command(">app.list")
     if not reply.get("ok"):
         raise RuntimeError(reply)
     return {a["id"]: a["sha256"] for a in reply["payload"]["apps"]}
@@ -36,12 +33,7 @@ def temporary_app(command, app_id, name, wasm):
         yield
     finally:
         if inventory(command).get(app_id) == digest:
-            try:
-                _ok(command(">app.remove=" + app_id))
-            except TimeoutError:
-                # A lost acknowledgement must never trigger a second removal.
-                if app_id in inventory(command):
-                    raise
+            _ok(command(">app.remove=" + app_id))
 
 
 def _ok(reply):
@@ -49,17 +41,10 @@ def _ok(reply):
         raise RuntimeError(reply)
 
 
-def install(command, app_id, name, data: bytes, tries: int = 3):
-    """Installs an app over the console: its WebAssembly in 768-character base64 lines (muse_input.c's app+=). The
-    console can drop a long line's reply; app.begin starts the upload over."""
+def install(command, app_id, name, data: bytes):
+    """Installs an app over the console: its WebAssembly in 768-character base64 lines (muse_input.c's app+=)."""
     text = base64.b64encode(data).decode()
-    for attempt in range(tries):
-        try:
-            _ok(command(">app.begin"))
-            for i in range(0, len(text), 768):
-                _ok(command(">app+=" + text[i:i + 768]))
-            _ok(command(f">app.install.upload={app_id} {name}"))
-            return
-        except TimeoutError:
-            if attempt == tries - 1:
-                raise
+    _ok(command(">app.begin"))
+    for i in range(0, len(text), 768):
+        _ok(command(">app+=" + text[i:i + 768]))
+    _ok(command(f">app.install.upload={app_id} {name}"))
