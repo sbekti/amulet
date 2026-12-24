@@ -77,7 +77,7 @@ timeout the screen then dims instead of going dark, and the app gets
 filled shapes, no seconds or animation, at most about 15 % of pixels lit and
 nothing private (a locked gadget shows it too), and updates it from a timer
 about once a minute. The gadget keeps it at the lowest brightness and moves it
-a pixel a minute against burn-in. `EV_SCREEN` 1 brings the normal look back;
+up to 12 px each way against burn-in: keep what matters clear of the edges. `EV_SCREEN` 1 brings the normal look back;
 turning `sys_ambient` off while dim lights the screen. These are the rules
 watches use: [Wear OS](https://developer.android.com/training/wearables/views/always-on),
 [Garmin](https://forums.garmin.com/developer/connect-iq/b/news-announcements/posts/changes-to-watch-face-low--and-high-power-modes).

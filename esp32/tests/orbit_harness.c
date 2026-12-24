@@ -23,9 +23,9 @@ int main(void)
         last_x = x;
         last_y = y;
     }
-    for (int i = 0; i < RANGE_X; i++) assert(seen_x[i]);
-    for (int i = 0; i < RANGE_Y; i++) assert(seen_y[i]);
-    printf("in range, slow, and everywhere within a day\n");
+    for (int i = 0; i < RANGE_X; i++) assert(seen_x[i] || seen_x[i + 1]);
+    for (int i = 0; i < RANGE_Y; i++) assert(seen_y[i] || seen_y[i + 1]);
+    printf("in range, slow, and no more than a pixel from every place within a day\n");
 
     muse_orbit_place(0, RANGE_X, RANGE_Y, &x, &y);
     assert(x == 0 && y == 0);

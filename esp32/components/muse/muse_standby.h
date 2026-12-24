@@ -3,7 +3,6 @@
 /* The standby clock (Display > Standby Clock): the time, the date and the battery on black, for a dim screen that stays on.
  * LVGL task. */
 
-#include <stdbool.h>
 #include <stdint.h>
 
 #include "lvgl.h"

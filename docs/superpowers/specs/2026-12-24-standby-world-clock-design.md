@@ -43,7 +43,7 @@ a minute through all the room it has, back and forth in straight lines, with a p
 always-on display uses. The place follows from the minute, so it needs no state and doesn't start over. An app's dim look
 moves the same way, up to 12 px each way: more could cut off what it shows near an edge.
 
-**Lock:** "After 5 Min" counts from the last touch where the screen stays on, standby included. The clock shows nothing private.
+**Lock:** dimming counts as the screen turning off, as before: "After 5 Min" starts there. The clock shows nothing private.
 
 **Limits:** 32 KB of flash for the digits, no new task, no internal RAM beyond LVGL's objects (in PSRAM).
 
@@ -78,7 +78,7 @@ Samsung's has the cities' times too. Neither listed way to look at another hour,
 | Cities | Here, then up to 8 cities, west to east: name, time and hours from here, and the weekday where it differs. By day (6:00 to 18:00) a row is lighter | Tap a city; Add City while there are fewer than 8 |
 | A city | Its name, date and large time with a sun or a moon, the time here, and a bar to drag up to 12 hours each way in steps of 15 minutes | Now, Remove |
 | Add City | Regions, then a region's cities, without those already there | Tap one: back to the list |
-| No time yet | "The time isn't set yet." | None; it goes on once the time is known |
+| No time or time zone yet | "The time isn't set yet. See Settings, Date & Time." | None; it goes on once both are known |
 
 Left button or a swipe right: back. Right button: Add City on the list, Now on a city's page. Remove asks nothing: adding a city again takes
 three taps. The app draws once a minute and otherwise nothing.

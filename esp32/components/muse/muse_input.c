@@ -1003,7 +1003,8 @@ bool muse_input_charged_hold(void)
 }
 
 #if CONFIG_MUSE_AMBIENT
-bool muse_input_standby(void)
+/* Display > Standby Clock applies now. Not before the time is known. */
+static bool standby(void)
 {
     struct tm now;
     int when = muse_settings_standby();
@@ -1143,7 +1144,7 @@ static int check_sleep(void)
     bool turn = mode == MUSE_MODE_LISTENING || mode == MUSE_MODE_THINKING || mode == MUSE_MODE_SPEAKING;
 #if CONFIG_MUSE_AMBIENT
     /* "Never" doesn't keep the screen lit indefinitely: after a minute it dims (muse_ambient_core.h). */
-    bool stays_on = after == 0 || muse_input_standby();
+    bool stays_on = after == 0 || standby();
     after = muse_ambient_timeout_s(after);
     muse_ambient_in_t in = {
         .app_open = muse_app_view_app_running(),

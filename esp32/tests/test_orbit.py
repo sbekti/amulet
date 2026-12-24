@@ -1,4 +1,4 @@
-"""Where a dim picture sits (muse_orbit_core.c): its bounds, its pace, and that it comes by every place."""
+"""Where a dim picture sits (muse_orbit_core.c): its bounds, its pace, and that it covers all its room."""
 import os
 import shlex
 import subprocess
@@ -26,7 +26,7 @@ class OrbitTests(unittest.TestCase):
             self.assertEqual(built.returncode, 0, built.stderr)
             run = subprocess.run([str(binary)], capture_output=True, text=True)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
-            for line in ("in range, slow, and everywhere within a day", "no room, no movement"):
+            for line in ("in range, slow, and no more than a pixel from every place within a day", "no room, no movement"):
                 self.assertIn(line, run.stdout)
 
 

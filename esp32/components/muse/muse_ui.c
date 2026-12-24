@@ -4040,7 +4040,7 @@ static void leave_dim(bool lit)
 }
 #endif
 
-/* Returns true while asleep (skip rendering). */
+/* Returns true while nothing else is on show: asleep, or under the standby clock (skip rendering). */
 static bool update_sleep(void)
 {
     bool asleep = muse_state_asleep();
@@ -4052,7 +4052,7 @@ static bool update_sleep(void)
     }
     if (s_dim_look != MUSE_DIM_NONE) {
         dim_tick();
-        return false;
+        return s_dim_look == MUSE_DIM_CLOCK;   /* it covers everything else */
     }
 #endif
     if (asleep && !s_dark) {
@@ -5123,14 +5123,11 @@ void muse_ui_page_name(char *buf, size_t n)
 
 /* The passcode's rules, every frame, lit or dark: "After 5 Min"
  * while dark, 5 minutes idle where the screen stays on (the timeout Never,
- * the standby clock, or Sleep when charged: Never holding it on USB). */
+ * or Sleep when charged: Never holding it on USB). */
 static void passcode_rules_tick(void)
 {
     if (s_home) {
         bool stays_on = muse_input_charged_hold() || muse_settings_sleep_s() == 0;
-#if CONFIG_MUSE_AMBIENT
-        stays_on = stays_on || muse_input_standby();
-#endif
         muse_passcode_trust(muse_settings_keep_unlocked(), muse_ble_trusted_link());
         muse_passcode_tick((uint32_t)(muse_state_idle_secs() * 1000.0f), stays_on, passcode_busy());
     }
@@ -5522,7 +5519,7 @@ static void frame_tick_body(void)
     alert_tick();
 #endif
     if (update_sleep()) {
-        atomic_store(&s_ask_shown, false);   /* dark: the update card isn't on show, and its presses don't count */
+        atomic_store(&s_ask_shown, false);   /* dark, or the clock: the update card isn't on show, and its presses don't count */
         return;
     }
 #if CONFIG_MUSE_APP_VIEW
