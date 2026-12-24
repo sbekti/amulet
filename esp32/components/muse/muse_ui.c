@@ -5282,6 +5282,14 @@ void muse_ui_power_menu_hold(bool held)
     if (held) atomic_store(&s_power_menu, true);
 }
 
+void muse_ui_power_menu_show(void)
+{
+#if CONFIG_MUSE_CHARM_OTA
+    if (charm_busy()) return;
+#endif
+    atomic_store(&s_power_menu, true);
+}
+
 bool muse_ui_power_menu_open(void) { return atomic_load(&s_power_menu); }
 void muse_ui_power_menu_close(void) { atomic_store(&s_power_menu, false); }
 

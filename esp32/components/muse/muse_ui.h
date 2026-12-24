@@ -88,7 +88,9 @@ void muse_ui_plugged_in(void);
 void muse_ui_button(unsigned does);
 /* The pairing or update card is up. Any task. */
 bool muse_ui_prompt_shown(void);
+/* The power menu, Restart and Power Off: while the middle button is held and after, or as Quick Settings opens it. */
 void muse_ui_power_menu_hold(bool held);
+void muse_ui_power_menu_show(void);
 void muse_ui_power_menu_close(void);
 bool muse_ui_power_menu_open(void);
 #endif

@@ -36,6 +36,18 @@ def test_settings(board):
     board.idle()
 
 
+def test_power_menu(board):
+    board.swipe("down")
+    board.ui(name="quick.power").tap()
+    menu = board.ui(text="Power Off")
+    menu.wait()
+    press(board, "left")
+    menu.wait_gone()
+    assert page(board) == "quick"
+    press(board, "left")
+    until(lambda: page(board) == "face", 3, "Home")
+
+
 def test_apps(board):
     timer = board.ui(text="Pomodoro")
     board.swipe("up")

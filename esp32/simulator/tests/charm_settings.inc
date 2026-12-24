@@ -52,6 +52,7 @@ bool muse_settings_history_card(void) { return false; }
 void muse_settings_set_history_card(bool on) { (void)on; }
 void muse_history_save_now(int wait_ms) { (void)wait_ms; }
 muse_history_saved_t muse_history_save_result(void) { return MUSE_HISTORY_NOT_SAVED; }
+void muse_ui_power_menu_show(void) { abort(); }
 void muse_input_nap_now(const char *why) { (void)why; }
 static bool protected;   /* what the charger was told */
 static esp_err_t fake_protect_battery(bool on) { protected = on; return ESP_OK; }

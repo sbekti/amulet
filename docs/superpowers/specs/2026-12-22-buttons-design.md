@@ -42,7 +42,7 @@ Back, Home and a third key from left to right is also the order of Android's nav
 
 - **Holding right for 0.5 s talks to Muse** in apps, Apps, Settings and Quick Settings. Muse's face covers the app for that turn. The app comes
   back 5 s after the turn ends, or at once with Back. An app never hears that the press ended, as with the SDK's exit hold.
-- **Holding middle** opens the power menu.
+- **Holding middle** opens the power menu. So does Quick Settings' power icon.
 - **An alert takes the first press**, whichever button it is, and the press does nothing else.
 - **A prompt is confirmed only by a real press made while it shows.** A finger already down confirms nothing.
 - **Removed from left on Home:** screen off, power off (held) and Phone Setup (pressed twice). The middle button and

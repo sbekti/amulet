@@ -1,10 +1,8 @@
 #include "muse_quick_ui.h"
 
-#include "esp_timer.h"
 #include "muse_battery.h"
 #include "muse_ble.h"
 #include "muse_board.h"
-#include "muse_input.h"
 #include "muse_passcode.h"
 #include "muse_settings.h"
 #include "muse_settings_ui.h"
@@ -12,16 +10,13 @@
 #include "muse_ui.h"
 #include "muse_charm_ui.h"
 
-#define CONFIRM_US 3000000   /* power off: the second tap within 3 s, as Settings has it */
-
 typedef enum { WIFI, BLUETOOTH, SPEAKER, BRIGHTNESS, SLEEP, LOCK, SAVER, SETTINGS, POWER, BUTTONS } button_t;
 
 #define TITLE "Quick Settings"
 
 static lv_obj_t *s_buttons[BUTTONS], *s_title;
-static int64_t s_power_armed_us;
 
-/* A hint takes the title's place, dimmer, until the next tap (power's: its 3 s). */
+/* A hint takes the title's place, dimmer, until the next tap. */
 static void hint(const char *text)
 {
     lv_label_set_text(s_title, text ? text : TITLE);
@@ -39,12 +34,8 @@ static void usable(lv_obj_t *button, bool can)
 
 static void on_button(lv_event_t *e)
 {
-    button_t which = (button_t)(intptr_t)lv_event_get_user_data(e);
-    if (which != POWER) {
-        s_power_armed_us = 0;
-    }
     hint(NULL);
-    switch (which) {
+    switch ((button_t)(intptr_t)lv_event_get_user_data(e)) {
     case WIFI:
         muse_settings_set_wifi_on(!muse_settings_wifi_on());
         break;
@@ -81,23 +72,9 @@ static void on_button(lv_event_t *e)
     case SETTINGS:
         muse_ui_open_settings();
         return;
-    case POWER: {
-        int64_t now = esp_timer_get_time();
-        if (muse_board->power_off_battery_only && !muse_state_on_battery_real()) {
-            s_power_armed_us = 0;
-            hint("Unplug first");
-            break;
-        }
-        if (s_power_armed_us && now - s_power_armed_us < CONFIRM_US) {
-            s_power_armed_us = 0;
-            muse_ui_show_face();
-            muse_input_request_power_off();
-            return;
-        }
-        s_power_armed_us = now;
-        hint("Tap again to power off");
-        break;
-    }
+    case POWER:
+        muse_ui_power_menu_show();
+        return;
     default:
         break;
     }
@@ -123,20 +100,6 @@ void muse_quick_ui_refresh(void)
     muse_charm_icon_toggle_set(s_buttons[SAVER], MUSE_CHARM_ICON_BATTERY_SAVER, muse_battery_saver());
     usable(s_buttons[LOCK], muse_passcode_on());
     usable(s_buttons[SAVER], !muse_state_power().usb);
-    if (s_buttons[POWER]) {
-        bool armed = s_power_armed_us && esp_timer_get_time() - s_power_armed_us < CONFIRM_US;
-        if (!armed && s_power_armed_us) {
-            s_power_armed_us = 0;
-            hint(NULL);
-        }
-        lv_color_t bg = lv_color_hex(armed ? MUSE_CHARM_ERROR : MUSE_CHARM_SURFACE);
-        if (lv_color_eq(lv_obj_get_style_bg_color(s_buttons[POWER], 0), bg)) {
-            return;
-        }
-        lv_obj_set_style_bg_color(s_buttons[POWER], bg, 0);
-        lv_obj_set_style_text_color(lv_obj_get_child(s_buttons[POWER], 0),
-                                    lv_color_hex(armed ? MUSE_CHARM_ON_PRIMARY : MUSE_CHARM_ON_SURFACE_VARIANT), 0);
-    }
 }
 
 void muse_quick_ui_build(lv_obj_t *panel)
