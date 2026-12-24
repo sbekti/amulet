@@ -129,7 +129,7 @@ if(CONFIG_MUSE_ENABLED)
             list(APPEND srcs "muse_clip.c")
         endif()
         if(CONFIG_MUSE_MUSIC)
-            list(APPEND srcs "muse_card.c" "muse_history_save.c" "muse_music.c" "muse_music_bars.c" "muse_music_cover.c" "muse_music_tag.c")
+            list(APPEND srcs "muse_card.c" "muse_history_save.c" "muse_music.c" "muse_fft.c" "muse_music_bars.c" "muse_music_cover.c" "muse_music_tag.c")
         endif()
         if(CONFIG_MUSE_RESEND_NOTES)
             list(APPEND srcs "muse_resend.c")   # when a note that didn't send goes again
