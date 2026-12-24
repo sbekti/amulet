@@ -96,9 +96,12 @@ static bool crowded_bar;
 bool muse_settings_speaker_on(void) { return !crowded_bar; }
 int muse_settings_volume(void) { return volume_setting; }
 bool muse_settings_wifi_on(void) { return false; }
+#if CONFIG_MUSE_CHARM_UI
+static muse_wifi_state_t wifi_state = MUSE_WIFI_CONNECTED;
+#endif
 void muse_wifi_status(muse_wifi_status_t *out) {
 #if CONFIG_MUSE_CHARM_UI
-    *out = (muse_wifi_status_t){.state=MUSE_WIFI_CONNECTED, .rssi=-46};
+    *out = (muse_wifi_status_t){.state=wifi_state, .rssi=-46};
 #else
     *out = (muse_wifi_status_t){.state=MUSE_WIFI_OFF};
 #endif

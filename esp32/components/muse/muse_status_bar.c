@@ -28,6 +28,7 @@
 #define BATTERY_LOW 20     /* %: on battery, the fill turns red at or under it */
 #define SAVER 0xffd60a     /* the fill with Battery Saver: iOS's yellow */
 #define TICK_MS 1000
+#define JOIN_MS 300          /* while Wi-Fi joins, its arcs fill from the inside out, one each */
 
 /* The bar's children, from the right, and on in a second row when the first is full. */
 enum { PLUG, BATTERY, WIFI, BLE,
@@ -127,8 +128,10 @@ static void tick_battery(lv_obj_t *bar)
     }
 }
 
-static void tick(lv_obj_t *bar)
+/* Returns how long until the next. */
+static uint32_t tick(lv_obj_t *bar)
 {
+    bool joining = false;
     lv_obj_t *muted = lv_obj_get_child(bar, MUTED);
     if (muted) {
         bool speaker = muse_settings_speaker_on() && !muse_motion_quiet();   /* face down mutes too (Flip to Mute) */
@@ -155,8 +158,10 @@ static void tick(lv_obj_t *bar)
     if (muse_home_wifi_build()) {
         muse_wifi_status_t w;
         muse_wifi_status(&w);
+        joining = w.state == MUSE_WIFI_CONNECTING;
         muse_charm_wifi_bars_set(lv_obj_get_child(bar, WIFI), w.state == MUSE_WIFI_CONNECTED ? muse_charm_wifi_level(w.rssi)
                                                                : w.state == MUSE_WIFI_OFF   ? -1
+                                                               : joining                    ? (int)(lv_tick_get() / JOIN_MS % 4)
                                                                                             : 0);
     }
 #if CONFIG_MUSE_CHARM_TAILNET
@@ -164,16 +169,17 @@ static void tick(lv_obj_t *bar)
     muse_tailnet_status(&state);
     lv_obj_t *mark = lv_obj_get_child(bar, TAILNET);
     shown(mark, state.enabled);
-    /* Connecting, the logo and the gray dots take turns, a tick each. */
-    bool logo = state.ip || state.help || (state.connecting && lv_obj_has_state(mark, LV_STATE_DISABLED));
+    /* Connecting, the logo and the gray dots take turns. */
+    bool logo = state.ip || state.help || (state.connecting && lv_tick_get() / TICK_MS % 2);
     muse_charm_tailnet_icon_set(mark, logo, state.help ? MUSE_CHARM_ERROR : MUSE_CHARM_ON_SURFACE);
 #endif
     tick_battery(bar);
+    return joining ? JOIN_MS : TICK_MS;
 }
 
 static void on_tick(lv_timer_t *t)
 {
-    tick(lv_timer_get_user_data(t));
+    lv_timer_set_period(t, tick(lv_timer_get_user_data(t)));
 }
 
 static void on_deleted(lv_event_t *e)

@@ -4585,7 +4585,12 @@ static void update_chrome(float now)
         };
         hs.link = HOME_LINK[link];
 #else
-        hs.link = w.state == MUSE_WIFI_CONNECTED ? (paired ? NULL : "Set up Muse") : s_idle_name;
+#if CONFIG_MUSE_CHARM_UI
+        const char *offline = NULL;   /* the status bar's icon says it */
+#else
+        const char *offline = s_idle_name;
+#endif
+        hs.link = w.state != MUSE_WIFI_CONNECTED ? offline : paired ? NULL : "Set up Muse";
 #endif
 #if LV_USE_SNAPSHOT
         if (!paired && s_bench_demo) hs.name = "MuseGadget-DEMO";

@@ -392,6 +392,23 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
             lv_timer_handler();
             assert(lv_obj_has_state(mark, LV_STATE_DISABLED) == (second < 3 && !gray));
         }
+        /* While Wi-Fi joins, its arcs fill from the inside out, over and over; without a network they're all dim. */
+        static const char *const ARCS[] = { "", MUSE_CHARM_ICON_WIFI_1_BAR, MUSE_CHARM_ICON_WIFI_2_BAR, MUSE_CHARM_ICON_WIFI };
+        lv_obj_t *fan = lv_obj_get_child(lv_obj_get_child(s_tailnet, 2), 2), *arcs = lv_obj_get_child(fan, 0);
+        wifi_state = MUSE_WIFI_CONNECTING;
+        lv_tick_inc(1000);
+        lv_timer_handler();
+        int lit = 0;
+        while (strcmp(lv_label_get_text(arcs), ARCS[lit])) assert(++lit < 4);
+        for (int i = 1; i <= 8; i++) {
+            lv_tick_inc(300);
+            lv_timer_handler();
+            assert(!strcmp(lv_label_get_text(arcs), ARCS[(lit + i) % 4]));
+        }
+        wifi_state = MUSE_WIFI_NOT_NEARBY;
+        lv_tick_inc(300);
+        lv_timer_handler();
+        assert(!lv_label_get_text(arcs)[0] && !strcmp(lv_label_get_text(fan), MUSE_CHARM_ICON_WIFI));
     }
     if (!strcmp(scenario, "tailnet")) {
         assert(!tailnet.enabled);

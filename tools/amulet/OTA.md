@@ -30,6 +30,9 @@ Swipe down from the top edge for Quick Settings on any screen, over an app too. 
 opens it. Going back returns to where you were, and the apps list keeps its place. The charm also retries less often while
 Muse can't be reached.
 
+The date on Home stays a date without Wi-Fi. The Wi-Fi icon says it: its arcs fill while it connects and are dim without a
+network.
+
 Pairing, settings and installed apps stay.
 
 ## Amulet 1.4.0
