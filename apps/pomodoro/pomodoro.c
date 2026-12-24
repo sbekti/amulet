@@ -1,7 +1,7 @@
 /* Focus for 25 minutes, then take a break. Each phase starts on request, and goes on after the app closes. */
 #include "../../esp32/components/muse_apps/sdk/charm.h"
 
-GADGET_MANIFEST("{\"api\":\"1.8\",\"name\":\"pomodoro\",\"title\":\"Pomodoro\",\"icon\":\"timer\",\"color\":\"red\","
+GADGET_MANIFEST("{\"api\":\"1.8\",\"name\":\"pomodoro\",\"title\":\"Pomodoro\",\"icon\":\"target\",\"color\":\"red\","
                 "\"description\":\"Focus for 25 minutes, then take a break.\",\"uses\":[\"speaker\"]}");
 
 enum { FOCUS, SHORT_BREAK, LONG_BREAK };
