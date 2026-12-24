@@ -90,6 +90,7 @@ typedef enum { MUSE_VOL_BY_DEVICE, MUSE_VOL_BY_PHONE, MUSE_VOL_BY_BENCH } muse_v
 static muse_vol_by_t last_by;
 static void muse_settings_set_volume_by(int v, muse_vol_by_t by) { muse_settings_set_volume(v); last_by = by; }
 static void muse_settings_set_speaker_on_by(bool on, muse_vol_by_t by) { muse_settings_set_speaker_on(on); last_by = by; }
+#define muse_voice_sound(sound) ((void)0)
 
 /* The reports the client gets: mg_proto reads the level as it sends. */
 static int reports[64], nreports;

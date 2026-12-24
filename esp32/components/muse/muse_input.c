@@ -973,11 +973,18 @@ static void note_power(const muse_power_t *p, bool ok)
         return;
     }
     muse_charged_reading_t r = { .usb = p->usb, .battery_pct = p->battery_pct, .charge_done = p->charge_done };
-    if (muse_charged_read(&s_charged, muse_board->charged, &r)) {
+    bool filling = s_charged.seen && !s_charged.charged;
+    bool show = muse_charged_read(&s_charged, muse_board->charged, &r);
+#if CONFIG_MUSE_CHARM_UI
+    show = show || (filling && s_charged.charged);
+#else
+    (void)filling;
+#endif
+    if (show) {
         /* Plugging USB in is a wake; on a lit screen it restarts the
          * timer, as a press would. */
         if (muse_state_asleep()) {
-            set_asleep(false, "USB plugged in");
+            set_asleep(false, s_charged.charged ? "charged" : "USB plugged in");
         } else {
             muse_state_poke();
         }
@@ -3197,8 +3204,9 @@ static bool console_command(char *line, bool whole)
         fflush(stdout);
         return true;
     }
-    if (!strcmp(line, "chime")) {
-        muse_voice_charger_chime();
+    unsigned sound;
+    if (sscanf(line, "chime=%u", &sound) == 1 && sound < MUSE_SOUND_COUNT) {
+        muse_voice_sound(sound);
         return true;
     }
 #endif

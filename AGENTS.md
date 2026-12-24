@@ -72,7 +72,7 @@ Lines starting with `>` are commands (`esp32/components/muse/muse_input.c`); a s
   to be sent holds it off. `>timing?`, `>timing.NAME=S`, `>timing.reset`: test values
   for `nap`, `saver_nap`, `saver_screen` and `saver_codecs` (`esp32/components/muse/muse_timing.h`), gone after 15 minutes or a restart.
 - `>history=N`: the usage history from event N on, 32 at a time. `amulet history` reads all of it.
-- `>chime`: the charger's chime.
+- `>chime=N`: one of the charm's sounds, by its place in `muse_sound_t` (`esp32/components/muse/muse_voice.h`).
 - `>restart`: a planned restart. The port survives it.
 - `>page=face|settings|settings/PAGE`, `>page?`: go to a page (wifi, bluetooth, muse, sound, display, battery,
   about, passcode, datetime, developer, activity); what shows now.

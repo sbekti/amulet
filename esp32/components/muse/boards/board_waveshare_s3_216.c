@@ -577,6 +577,7 @@ static muse_board_t s_board = {
     .clock_write = muse_pcf85063_write,
     .charged = MUSE_CHARGED_DONE,   /* the AXP2101's charge-done state */
     .power_off = muse_pmu_power_off,
+    .battery_shutdown_mv = 3300,   /* as the 1.75C, which has the same power chip */
 #if CONFIG_MUSE_MOTION_GESTURES
     .motion_enable = motion_enable,
     .motion_read = muse_qmi8658_read,

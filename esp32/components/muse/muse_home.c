@@ -38,6 +38,7 @@
 #include "muse_pixel.h"
 #include "muse_settings.h"
 #include "muse_state.h"
+#include "muse_voice.h"
 #include "muse_status_conn.h"
 #include "muse_text.h"
 #include "muse_touch.h"
@@ -489,10 +490,11 @@ void muse_ui_notify_low_battery(int pct, muse_battery_level_t level)
     (void)pct;
 #if CONFIG_MUSE_CHARM_UI
     static bool low;
-    if (low != (level != MUSE_BATTERY_LEVEL_OK)) {
-        low = !low;
+    if (low != (level != MUSE_BATTERY_LEVEL_OK) || level == MUSE_BATTERY_LEVEL_WARN10) {
+        low = level != MUSE_BATTERY_LEVEL_OK;
         muse_ui_low_battery(low);
     }
+    if (level == MUSE_BATTERY_LEVEL_CRITICAL) muse_voice_sound(MUSE_SOUND_EMPTY);
 #endif
     if (level == MUSE_BATTERY_LEVEL_WARN10) {
         /* Once per discharge: an owner's caption, which research activity and
@@ -715,6 +717,7 @@ static void on_slider(lv_event_t *e)
         muse_settings_set_volume(v);
         if (v > 0 && !muse_settings_speaker_on()) muse_settings_set_speaker_on(true);
         if (v == 0 && muse_settings_speaker_on()) muse_settings_set_speaker_on(false);   /* 0 is muted */
+        muse_voice_sound(MUSE_SOUND_TAP);
     }
 }
 

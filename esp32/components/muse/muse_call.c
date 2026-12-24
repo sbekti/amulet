@@ -55,6 +55,7 @@
 #include "muse_passcode.h"
 #include "muse_settings.h"
 #include "muse_state.h"
+#include "muse_voice.h"
 #include "muse_ui.h"
 #if CONFIG_MUSE_VIDEO
 #include "muse_mic_ring.h"
@@ -263,6 +264,7 @@ static void finish(const char *banner, int ms, const char *why)
 #if CONFIG_MUSE_VIDEO
     s_close_gen = muse_video_gen() + 1;
 #endif
+    if (ms == BANNER_PROBLEM_MS) muse_voice_sound(MUSE_SOUND_PROBLEM);
     if (banner && MUSE_CALL_ON_HOME) {
         (void)muse_state_set_caption_owned("%s", banner);
     } else if (banner) {

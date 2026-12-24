@@ -91,15 +91,28 @@ float muse_voice_monitor_db(void);
 /* Plays a short chirp at the current volume (when idle). */
 void muse_voice_request_chirp(void);
 
+typedef enum {
+    MUSE_SOUND_CHARGING,   /* a charger is connected */
+    MUSE_SOUND_FULL,
+    MUSE_SOUND_LOW,
+    MUSE_SOUND_EMPTY,
+    MUSE_SOUND_OVER,       /* an app's time */
+    MUSE_SOUND_SENT,       /* a voice note */
+    MUSE_SOUND_PROBLEM,
+    MUSE_SOUND_TAP,
+    MUSE_SOUND_COUNT,
+} muse_sound_t;
+
 #if CONFIG_MUSE_APP_SPEAKER
 /* An app's note (muse_audio_note), played in turn when idle. false: Muse is
  * listening, thinking or speaking, or 8 notes already wait. */
 bool muse_voice_request_note(int hz, int ms, int volume);
 /* Settings > Sound > Tap Sound, for a tap or a button that did something. */
 void muse_voice_tap_sound(void);
-/* As a charger is connected. Not over music, as the tap's. */
-void muse_voice_charger_chime(void);
+/* One of the charm's own sounds, when idle. Only those that need the person interrupt music or an app's sound. */
+void muse_voice_sound(muse_sound_t sound);
 #else
+static inline void muse_voice_sound(muse_sound_t sound) { (void)sound; }
 static inline void muse_voice_tap_sound(void) {}
 #endif
 

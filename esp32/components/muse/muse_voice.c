@@ -397,6 +397,21 @@ enum { NOTE_COUNT = 8 };
 static note_t s_notes[NOTE_COUNT];
 static atomic_uchar s_note_head, s_note_tail;   /* serialized producers, one voice task consumer */
 static portMUX_TYPE s_note_lock = portMUX_INITIALIZER_UNLOCKED;
+
+/* Rising is good, falling is running out, repeated needs the person. */
+static const struct {
+    uint8_t volume;
+    struct { uint16_t hz, ms; } notes[4];
+} SOUNDS[MUSE_SOUND_COUNT] = {
+    [MUSE_SOUND_CHARGING] = { 60, { { 784, 120 }, { 1175, 350 } } },
+    [MUSE_SOUND_FULL] = { 45, { { 784, 130 }, { 1175, 130 }, { 1568, 450 } } },
+    [MUSE_SOUND_LOW] = { 80, { { 1175, 170 }, { 784, 450 } } },
+    [MUSE_SOUND_EMPTY] = { 80, { { 1175, 170 }, { 784, 350 }, { 1175, 170 }, { 784, 600 } } },
+    [MUSE_SOUND_OVER] = { 80, { { 1047, 130 }, { 1047, 130 }, { 1047, 130 }, { 1568, 500 } } },
+    [MUSE_SOUND_SENT] = { 50, { { 1047, 55 }, { 1568, 160 } } },
+    [MUSE_SOUND_PROBLEM] = { 80, { { 784, 130 }, { 784, 220 } } },
+    [MUSE_SOUND_TAP] = { 42, { { 1047, 60 } } },
+};
 #endif
 static volatile bool s_loopback;
 static volatile bool s_mp3test;
@@ -1464,6 +1479,26 @@ static void go_idle(const char *caption)
     go_idle_for(caption, 0);
 }
 
+static void go_failed(const char *why)
+{
+    go_idle(why);
+    muse_voice_sound(MUSE_SOUND_PROBLEM);
+}
+
+/* From the voice task, at the end of a recording. sent: it goes to Muse now, not later. */
+static void sent_sound(bool sent)
+{
+#if CONFIG_MUSE_APP_SPEAKER
+    for (int i = 0; sent && i < 2; i++) {
+        muse_audio_note(SOUNDS[MUSE_SOUND_SENT].notes[i].hz, SOUNDS[MUSE_SOUND_SENT].notes[i].ms,
+                        SOUNDS[MUSE_SOUND_SENT].volume);
+    }
+#else
+    (void)sent;
+    muse_audio_chirp(0);
+#endif
+}
+
 /* Errors and status stay up; a press too short to count only needs a hint,
  * which clears itself (#283). */
 static void too_short(const char *hint)
@@ -1772,13 +1807,13 @@ static void hold_rec(bool tried)
 #if CONFIG_MUSE_RESEND_NOTES
     if (s_rec_n && !make_room(s_rec_n)) {
         drop_rec();
-        go_idle("Couldn't save the note");
+        go_failed("Couldn't save the note");
         return;
     }
 #endif
     if (s_held_count >= HELD_MAX) {   /* can_record() leaves room: not expected */
         drop_rec();
-        go_idle("Couldn't save the note");
+        go_failed("Couldn't save the note");
         return;
     }
     if (!s_rec_n) {   /* nothing captured: realloc to 0 would free s_rec and return NULL */
@@ -2054,10 +2089,10 @@ static bool finish_note(void)
         bool fed = false, interrupted = false;
         delivered = false;
         if (s_live && s_sent == s_rec_n && !hands_free_off()) {
-            muse_chat_turn_end();   /* before the chirp, which takes ~90 ms */
+            muse_chat_turn_end();   /* before the sound, which takes ~0.2 s */
             fed = true;
         }
-        muse_audio_chirp(0);
+        sent_sound(s_live);
         if (s_live && !fed) {
             /* Muse is behind (still connecting, say): the rest from the kept note. */
             muse_state_set_mode(MUSE_MODE_THINKING);
@@ -2087,8 +2122,8 @@ static bool finish_note(void)
         return interrupted;
     }
 #endif
-    muse_chat_turn_end();   /* before the chirp, which takes ~90 ms */
-    muse_audio_chirp(0);
+    muse_chat_turn_end();   /* before the sound, which takes ~0.2 s */
+    sent_sound(true);
     return chat_reply(&delivered, "Sending voice note", true);
 }
 
@@ -2839,7 +2874,8 @@ static void mg_turn(mg_route_t route, bool from_client, bool barge_in, bool wake
         muse_state_set_caption(ble ? "" : "Recording for later");
     }
     if (!mg_voice_begin(route, from_client)) {
-        go_idle(ble ? "Open Muse app" : "Couldn't record");
+        if (ble) go_idle("Open Muse app");
+        else go_failed("Couldn't record");
         return;
     }
     size_t n = 0;
@@ -2948,6 +2984,9 @@ static void mg_turn(mg_route_t route, bool from_client, bool barge_in, bool wake
         /* The utterance is with the assistant now; assistant_state takes it from here. */
         s_face_pending = -1;
         face_show(FACE_THINKING);
+#if CONFIG_MUSE_APP_SPEAKER
+        sent_sound(!press_waiting());
+#endif
     } else if (!from_client) {
         /* A talk hold in a call (connecting, live, or just ended): the call's
          * speech, never a turn; the face stays as it was. */
@@ -3523,7 +3562,7 @@ static void voice_task(void *arg)
                 drop_rec();
                 pre_reset();
                 if (atomic_load(&s_shutdown) || muse_state_mode(NULL) == MUSE_MODE_OFF) continue;
-                if (t == TOGGLE_MIC_ERROR) go_idle("Microphone error, try again");
+                if (t == TOGGLE_MIC_ERROR) go_failed("Microphone error, try again");
                 else if (t == TOGGLE_TOO_SHORT) too_short("Record a longer note");
                 else go_idle("");
                 continue;
@@ -3548,7 +3587,7 @@ static void voice_task(void *arg)
             pre_reset();
             if (atomic_load(&s_shutdown) || muse_state_mode(NULL) == MUSE_MODE_OFF) continue;
             if (s_capture_failed) {
-                go_idle("Microphone error, try again");   /* never a tap (#311) */
+                go_failed("Microphone error, try again");   /* never a tap (#311) */
                 continue;
             }
 #if CONFIG_MUSE_REALTIME_VOICE && !CONFIG_MUSE_BOARD_M5STACK_STOPWATCH_FAMILY
@@ -3667,22 +3706,20 @@ bool muse_voice_request_note(int hz, int ms, int volume)
     return queued;
 }
 
-void muse_voice_tap_sound(void)
+void muse_voice_sound(muse_sound_t sound)
 {
-    /* Not over music: the speaker would leave its rate for half a second. */
-    if (muse_settings_tap_sound() && !muse_music_playing() && !muse_clip_playing()) {
-        muse_voice_request_note(1047, 90, 45);   /* the Pomodoro chime's top note, short and soft */
+    /* Not over music, which would stop for half a second as the speaker leaves its rate, or an app's sound. */
+    bool minor = sound == MUSE_SOUND_CHARGING || sound == MUSE_SOUND_FULL || sound == MUSE_SOUND_TAP;
+    if (minor && (muse_music_playing() || muse_clip_playing())) return;
+    if (sound == MUSE_SOUND_TAP && s_note_head != s_note_tail) return;   /* a slider's tap has its own sound */
+    for (int i = 0; i < 4 && SOUNDS[sound].notes[i].hz; i++) {
+        muse_voice_request_note(SOUNDS[sound].notes[i].hz, SOUNDS[sound].notes[i].ms, SOUNDS[sound].volume);
     }
 }
-#endif
 
-#if CONFIG_MUSE_APP_SPEAKER
-void muse_voice_charger_chime(void)
+void muse_voice_tap_sound(void)
 {
-    if (!muse_music_playing() && !muse_clip_playing()) {
-        muse_voice_request_note(784, 120, 60);
-        muse_voice_request_note(1175, 350, 60);
-    }
+    if (muse_settings_tap_sound()) muse_voice_sound(MUSE_SOUND_TAP);
 }
 #endif
 

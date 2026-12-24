@@ -3146,7 +3146,11 @@ static void on_volume(lv_event_t *e)
     set_val(s_vol_val, "%d%%", v);
     if (slider_done(e)) {
         muse_settings_set_volume(v);
+#if CONFIG_MUSE_APP_SPEAKER
+        muse_voice_sound(MUSE_SOUND_TAP);
+#else
         muse_voice_request_chirp();
+#endif
     } else {
         muse_audio_set_volume(v);
     }

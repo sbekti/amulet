@@ -335,7 +335,7 @@ static void show_account(int account)
 /* A new answer came. A session that starts to wait for you comes on the screen, lights it, and chimes once. */
 static void update(int size)
 {
-    static const charm_note_t CHIME[] = {{784, 160}, {1047, 420}};
+    static const charm_note_t CHIME[] = {{1319, 140}, {1319, 140}, {1760, 420}};
     const usage_t was = usage;
     answered(size);
     for (int k = 0; k < ACCOUNTS; k++) {
@@ -343,7 +343,7 @@ static void update(int size)
         if (usage.accounts[i].sessions != WAITS || was.accounts[i].sessions == WAITS) continue;
         if (was.now) {   /* not one from before the app opened */
             sys_ambient(0);   /* until the next tick() */
-            charm_play(CHIME, 2);
+            charm_play(CHIME, 3);
         }
         if (i != shown) show_account(i);
         break;

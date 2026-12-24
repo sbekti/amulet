@@ -90,8 +90,8 @@ static void tick(void)
         }
     }
     if (ring_ticks) {
-        static const charm_note_t NOTES[] = {{1047, 160}, {784, 160}, {1047, 600}};
-        if (ring_ticks % RING_TICKS == 0) charm_play(NOTES, 3);
+        static const charm_note_t NOTES[] = {{1047, 130}, {1047, 130}, {1047, 130}, {1568, 500}};
+        if (ring_ticks % RING_TICKS == 0) charm_play(NOTES, 4);
         if (!--ring_ticks) sound(0);
     }
 }

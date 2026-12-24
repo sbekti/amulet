@@ -5372,6 +5372,7 @@ void muse_ui_low_battery(bool low)
     if (low) muse_state_set_asleep(false);
 }
 
+/* Also when the charge is complete. */
 void muse_ui_plugged_in(void)
 {
     atomic_store(&s_plugged_in, true);
@@ -5382,7 +5383,7 @@ static void saver_off(void)
     muse_battery_set_saver(false);
 }
 
-/* An app's time is over (muse_keep.h): three notes every 4 s for half a minute, the screen on. */
+/* An app's time is over (muse_keep.h): its sound every 4 s for half a minute, the screen on. */
 #define RING_MS 4000
 #define RINGS 8
 static EXT_RAM_BSS_ATTR char s_over_app[32];
@@ -5414,10 +5415,7 @@ static void ring_tick(void)
     s_rings--;
     rang_at = lv_tick_get();
     muse_state_poke();
-    static const int NOTES[] = { 1047, 784, 1047 };
-    for (size_t i = 0; i < sizeof(NOTES) / sizeof(NOTES[0]); i++) {
-        muse_voice_request_note(NOTES[i], i == 2 ? 600 : 160, 80);
-    }
+    muse_voice_sound(MUSE_SOUND_OVER);
 }
 
 /* The last run crashed: says so, with what helps to debug it, on every wake until the person dismisses it. */
@@ -5465,12 +5463,14 @@ static void alert_tick(void)
         muse_charm_charging(p.battery_pct, started ? muse_settings_ui_charge_status(&p) : "Plugged in");
         charging_at = lv_tick_get() | 1;
         s_rings = 0;
-        muse_voice_charger_chime();
+        muse_voice_sound(p.charge_done ? MUSE_SOUND_FULL : MUSE_SOUND_CHARGING);
     } else if (atomic_exchange(&s_low_battery, false)) {
         char text[48];
-        snprintf(text, sizeof(text), "%d%% left.\nBattery Saver is on.", p.battery_pct);
-        muse_charm_alert("Battery Low", text, "OK", NULL, "Turn Off Saver", saver_off);
+        bool saver = muse_battery_saver();   /* the person may have turned it off before the second alert */
+        snprintf(text, sizeof(text), "%d%% left.%s", p.battery_pct, saver ? "\nBattery Saver is on." : "");
+        muse_charm_alert("Battery Low", text, "OK", NULL, saver ? "Turn Off Saver" : NULL, saver_off);
         s_rings = 0;
+        muse_voice_sound(MUSE_SOUND_LOW);
     } else if (muse_keep_due(&over)) {
         strlcpy(s_over_app, over.app, sizeof(s_over_app));
         muse_charm_alert(over.text, over.name, "Stop", over_seen, muse_passcode_locked() ? NULL : "Open", over_open);
