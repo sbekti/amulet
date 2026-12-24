@@ -182,6 +182,7 @@ static bool alert_shown(void) { return lv_obj_get_child_count(lv_layer_top()) !=
 static void charm_snapshot(lv_display_t *display, const char *scenario, const char *path)
 {
     sweep = true;
+    lv_obj_set_style_bg_color(lv_screen_active(), lv_color_black(), 0);   /* as muse_ui.c's panels */
     test_board.name = "Amulet";
     test_board.power_off = fake_mic_init;
     test_board.audio_init = fake_audio_init;
