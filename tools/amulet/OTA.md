@@ -34,7 +34,8 @@ With a passcode, a locked charm now covers an open app and its buttons don't rea
 
 The charm keeps a usage history in memory: when the screen, apps, sound and connections were on, and the battery. It's for
 working out where the battery went, is never sent to Muse, and is gone after a restart. Settings > Developer > Usage History
-sets its size or turns it off, and `amulet history` reads it.
+sets its size or turns it off, and `amulet history` reads it. **Save to SD Card**, there too and off by default, keeps it
+after a restart in `amulet-history.txt` on a FAT32 card, which `amulet history FILE` reads. Whoever has the card can read it.
 
 The date on Home stays a date without Wi-Fi. The Wi-Fi icon says it: its arcs fill while it connects and are dim without a
 network.

@@ -142,8 +142,9 @@ class TokenRotationRestartWiring(unittest.TestCase):
 
     def test_the_app_registers_its_drain_at_boot(self):
         run = function(APP, "void app_run(void)")
-        self.assertIn("muse_restart_set_drain(token_rotation_drain);", run)
-        self.assertLess(run.index("config_store_init();"), run.index("muse_restart_set_drain(token_rotation_drain);"))
+        self.assertIn("muse_restart_set_drain(drain_before_restart);", run)
+        self.assertIn("token_rotation_drain();", function(APP, "static void drain_before_restart("))
+        self.assertLess(run.index("config_store_init();"), run.index("muse_restart_set_drain(drain_before_restart);"))
 
     def test_the_refresh_counts_as_under_way_until_its_pair_is_stored(self):
         body = function(APP, "static bool ensure_access_token_ready_with_gate_held(")

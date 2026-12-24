@@ -16,6 +16,7 @@
 
 #include "muse_theme_lvgl.h"
 #include "muse_settings_ui.h"
+#include "muse_history.h"
 #include "muse_settings_card.h"
 #include "muse_restart.h"
 
@@ -4586,11 +4587,29 @@ static const page_t NAP = { &s_nap_page, build_nap_page, &DEV };
 static const int HISTORY_KB[] = { 0, 64, 256 };
 static const char *const HISTORY_NAMES[] = { "Off", "64 KB", "256 KB" };
 #define HISTORY_COUNT (int)(sizeof(HISTORY_KB) / sizeof(HISTORY_KB[0]))
-static lv_obj_t *s_history_value, *s_history_checks[HISTORY_COUNT];
+static lv_obj_t *s_history_value, *s_history_checks[HISTORY_COUNT], *s_history_card, *s_history_note;
 
 static void tick_history_page(void)
 {
     for (int i = 0; i < HISTORY_COUNT; i++) set_check(s_history_checks[i], HISTORY_KB[i] == muse_settings_history_kb());
+    lv_obj_set_hidden(s_history_card, !muse_settings_history_kb());
+    lv_obj_set_hidden(s_history_note, !muse_settings_history_kb());
+    static const char *const RESULTS[] = {
+        [MUSE_HISTORY_NOT_SAVED] = "Goes to a FAT32 card now and then.",
+        [MUSE_HISTORY_SAVING] = "Saving...",
+        [MUSE_HISTORY_SAVED] = "Saved as amulet-history.txt. Whoever has the card can read it.",
+        [MUSE_HISTORY_NOT_WRITTEN] = "Couldn't save. Put in a FAT32 card with free space.",
+    };
+    set_text(s_history_note, muse_settings_history_card() ? RESULTS[muse_history_save_result()]
+                                                          : "Keeps it after a restart, on a FAT32 card.");
+}
+
+static void on_history_card(lv_event_t *e)
+{
+    bool on = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED);
+    muse_settings_set_history_card(on);
+    if (on) muse_history_save_now(0);
+    tick_history_page();
 }
 
 static void tick_history(void)
@@ -4613,8 +4632,11 @@ static void build_history_page(lv_obj_t *tile)
     for (int i = 0; i < HISTORY_COUNT; i++) {
         choice_row(list, HISTORY_NAMES[i], &s_history_checks[i], on_history_choice, (void *)(intptr_t)HISTORY_KB[i]);
     }
+    lv_obj_t *card = switch_row(list, "Save to SD Card", muse_settings_history_card(), on_history_card);
+    s_history_card = lv_obj_get_parent(card);
+    s_history_note = note(list, "");
     note(list, "Screen, app, connection and battery times, for your computer to read. Muse never gets them. A restart or a new "
-               "size starts them over.");
+               "size starts the memory over.");
 }
 
 static const page_t HISTORY = { &s_history_page, build_history_page, &DEV };

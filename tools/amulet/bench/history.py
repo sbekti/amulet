@@ -3,15 +3,23 @@ import argparse
 from collections import Counter
 from datetime import datetime, timedelta
 import json
+from pathlib import Path
 import re
 
 from link import Link
 
 ROW = re.compile(r"@(before|event) (\d+) (\d+) (\w+) (\d+) (\d+) ?(.*)$")
+END = re.compile(r"@history (\{.*\})$")
+CLOCK_SET = 1_700_000_000   # below: the charm hadn't the time yet
 TRIES = 5
 SCREEN = ("off", "dim", "on")
 POWER = ("battery", "USB", "charging", "charged")
 RESETS = {1: "power on", 3: "restart", 4: "crash", 5: "watchdog", 6: "watchdog", 7: "watchdog", 9: "brownout"}   # esp_reset_reason_t
+
+
+def parse(m):
+    tag, number, at, kind, value, mv, text = m.groups()
+    return dict(before=tag == "before", seq=int(number), at_s=int(at) / 10, kind=kind, value=int(value), mv=int(mv), text=text)
 
 
 def page(link, seq):
@@ -23,10 +31,8 @@ def page(link, seq):
             if line.startswith("@error "):
                 raise SystemExit(line)
             if m := ROW.search(line):
-                tag, number, at, kind, value, mv, text = m.groups()
-                rows.append(dict(before=tag == "before", seq=int(number), at_s=int(at) / 10, kind=kind, value=int(value),
-                                 mv=int(mv), text=text))
-            elif m := re.search(r"@history (\{.*\})$", line):
+                rows.append(parse(m))
+            elif m := END.search(line):
                 end = json.loads(m[1])
                 numbers = [row["seq"] for row in rows if not row["before"]]
                 if numbers == list(range(max(seq, end["first"]), end["next"])) and len(rows) - len(numbers) == end["before"]:
@@ -46,6 +52,25 @@ def collect(link):
             return collect(link)
         rows += [row for row in more if not row["before"]]
     return rows, end
+
+
+def read_card(path):
+    """The file Save to SD Card writes: a history for each start of the charm. A batch that was cut off has no end line:
+    only the events that lead up to one count."""
+    starts, batch = {}, []
+    for line in path.read_text(errors="replace").splitlines():
+        if m := ROW.match(line):
+            batch.append(parse(m))
+        elif m := END.match(line):
+            end = json.loads(m[1])
+            whole = len(batch)
+            while whole and batch[whole - 1]["seq"] == end["next"] - 1 - (len(batch) - whole):
+                whole -= 1
+            rows, _ = starts.get(end["boot"], ([], None))
+            known = rows[-1]["seq"] if rows else -1
+            starts[end["boot"]] = rows + [row for row in batch[whole:] if row["seq"] > known], end
+            batch = []
+    return list(starts.values())
 
 
 def summarize(rows, now_s):
@@ -98,16 +123,16 @@ def length(seconds):
     return f"{seconds:.0f} s" if seconds < 60 else f"{minutes} min" if minutes < 60 else f"{minutes // 60} h {minutes % 60:02d} min"
 
 
-def report(rows, end):
+def report(rows, end, now=None):
     if not end["holds"]:
         return "Usage History is off (Settings > Developer)."
     s = summarize(rows, end["now_ds"] / 10)
-    booted = datetime.now() - timedelta(seconds=s["now_s"])
-    clock = lambda at: (booted + timedelta(seconds=at)).strftime("%a %H:%M")
+    booted = (now or datetime.now()) - timedelta(seconds=s["now_s"])
+    clock = lambda at: (booted + timedelta(seconds=at)).strftime("%b %-d %H:%M")
     total = max(s["now_s"] - s["start_s"], 1)
     times = s["times"]
-    out = [f"{clock(s['start_s'])} to {clock(s['now_s'])}, {length(total)}, {end['end'] - end['first']} events"]
-    if end["first"]:
+    out = [f"{clock(s['start_s'])} to {clock(s['now_s'])}, {length(total)}, {sum(not row['before'] for row in rows)} events"]
+    if end["first"] and any(row["before"] for row in rows):
         out[0] += f" (room for {end['holds']}: older ones are gone)"
     out += [f"Started by: {RESETS.get(row['value'], 'reset %d' % row['value'])}" for row in rows if row["kind"] == "boot"]
 
@@ -141,8 +166,18 @@ def report(rows, end):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("url", help="bench://wifi or bench://127.0.0.1:PORT")
+    parser.add_argument("file", nargs="?", type=Path, help="amulet-history.txt from the charm's SD card, instead of the charm")
     parser.add_argument("--json", action="store_true", help="the events themselves")
     args = parser.parse_args()
+    if args.file:
+        starts = read_card(args.file)
+        if args.json:
+            print(json.dumps([dict(end, events=rows) for rows, end in starts]))
+        for rows, end in starts if not args.json else ():
+            known = end["unix"] > CLOCK_SET
+            print(report(rows, end, datetime.fromtimestamp(end["unix"]) if known else None) +
+                  ("" if known else "\nThe charm didn't know the time: these times are only how far apart things were."), end="\n\n")
+        return
     rows, end = collect(Link(args.url))
     print(json.dumps(dict(end, events=rows)) if args.json else report(rows, end))
 

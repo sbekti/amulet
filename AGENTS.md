@@ -42,7 +42,7 @@ does the same without the cable for `console`, `log`, `heap`, `tap`, `press`, `k
 | `hil FEATURE...` | Run only the changed features. `hil` lists them without contacting the charm. Reserve `hil --release` for a release candidate. |
 | `fps [--daily\|--full]` | Measure frame rates with installed apps. Only `--full` installs temporary workloads. |
 | `mem [--json]` | Memory pools and task stack headroom |
-| `history [--json]` | What the charm did since its restart: screen, apps, sound, connections and battery, with totals (`muse_history.h`) |
+| `history [--json] [FILE]` | What the charm did since its restart: screen, apps, sound, connections and battery, with totals (`muse_history.h`). `FILE`: `amulet-history.txt` from its SD card |
 | `app SRC.c [--install]` | A WebAssembly app into `tools/amulet/hil/build/`, and onto the board |
 | `apps [--serve]` | Every app in `apps/` and the App Store's list, into `build/apps/`; `--serve` offers them on port 8080 to the charm's Custom Update Server |
 | `test PATTERN` | Host tests in `esp32/tests` (`test_*.py`: all, about an hour) |

@@ -39,12 +39,34 @@ void muse_history_note(muse_history_kind_t kind, int value, const char *text);
 void muse_history_note_power(const muse_power_t *power);
 /* The first event from *seq on, whose number it puts there. False: none yet. */
 bool muse_history_read(uint32_t *seq, muse_history_event_t *out);
+/* The number the next event gets. */
+uint32_t muse_history_next(void);
+/* One event as a line, and the line after a batch: where to go on, and what tells the time of its events. */
+#define MUSE_HISTORY_LINE 192
+void muse_history_event_line(char line[MUSE_HISTORY_LINE], const char *tag, uint32_t seq, const muse_history_event_t *event);
+void muse_history_end_line(char line[MUSE_HISTORY_LINE], uint32_t next, int before);
 /* For the console: up to 32 events from seq on, a line each, then where to go on. Before the oldest event come the
  * states it found. */
 void muse_history_print(uint32_t seq);
 /* An owner change. */
 void muse_history_clear(void);
+#endif
+
+/* Save to SD Card (muse_history_save.c), on a task of its own. */
+typedef enum { MUSE_HISTORY_NOT_SAVED, MUSE_HISTORY_SAVING, MUSE_HISTORY_SAVED, MUSE_HISTORY_NOT_WRITTEN } muse_history_saved_t;
+#if CONFIG_MUSE_MUSIC
+/* Now and then: saves once a batch has gathered. */
+void muse_history_save_tick(void);
+/* At once, waiting up to wait_ms for it: before a restart or a power-off, or as it's switched on. */
+void muse_history_save_now(int wait_ms);
+muse_history_saved_t muse_history_save_result(void);
 #else
+static inline void muse_history_save_tick(void) {}
+static inline void muse_history_save_now(int wait_ms) { (void)wait_ms; }
+static inline muse_history_saved_t muse_history_save_result(void) { return MUSE_HISTORY_NOT_SAVED; }
+#endif
+
+#if !CONFIG_MUSE_CHARM_UI
 static inline void muse_history_note(muse_history_kind_t kind, int value, const char *text)
 {
     (void)kind; (void)value; (void)text;

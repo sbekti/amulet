@@ -122,6 +122,8 @@ static void esp_wifi_connect(void) { connects++; }
 ''' + function_source(wifi, "void wifi_mgr_disconnect(") + "\n" + function_source(
             wifi, "static void reconnect_timer_cb("
         ) + r'''
+enum { MUSE_HISTORY_NAP };
+static void muse_history_note(int kind, int value, const char *text) { (void)kind; (void)value; (void)text; }
 static bool app_wifi_nap(void) {
     if (gate_busy) return false;
     wifi_mgr_disconnect(); return true;

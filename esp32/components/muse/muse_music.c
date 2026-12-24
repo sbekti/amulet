@@ -6,9 +6,6 @@
 #include <strings.h>
 
 #include "capabilities_registry.h"
-#include "diskio_impl.h"
-#include "driver/sdspi_host.h"
-#include "driver/spi_master.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_random.h"
@@ -18,13 +15,13 @@
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "minimp3.h"
+#include "muse_card.h"
 #include "muse_music_bars.h"
 #include "muse_music_cover.h"
 #include "muse_music_tag.h"
 #include "muse_text.h"
 #include "muse_ui.h"
 #include "nvs.h"
-#include "sdmmc_cmd.h"
 
 static const char *TAG = "muse_music";
 
@@ -38,14 +35,10 @@ static const char *TAG = "muse_music";
 #define STACK (20 * 1024)       /* minimp3 decodes in 16 KB of it */
 #define PSRAM (MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)
 
-enum { SD_CMD = 1, SD_CLK = 2, SD_D0 = 3, SD_CS = 41 };
 enum { NO_CARD = -1 };
 enum { REPEAT_OFF, REPEAT_FOLDER, REPEAT_SONG };
 
 typedef struct {
-    sdmmc_card_t card;
-    sdspi_dev_handle_t slot;
-    FATFS fs;
     FF_DIR dir;
     FIL file;
     FILINFO info;
@@ -109,63 +102,6 @@ static void unlock(void) { xSemaphoreGive(s_lock); }
 static const capability_t s_device;
 
 static void changed(void) { capabilities_registry_event(&s_device, 0); }
-
-/* ---- The card ---- */
-
-static DSTATUS disk_ok(BYTE drive) { return 0; }
-
-static DRESULT disk_read_sectors(BYTE drive, BYTE *out, uint32_t sector, UINT count)
-{
-    return sdmmc_read_sectors(&s_player->card, out, sector, count) == ESP_OK ? RES_OK : RES_ERROR;
-}
-
-static DRESULT disk_no_write(BYTE drive, const BYTE *data, uint32_t sector, UINT count) { return RES_WRPRT; }
-
-static DRESULT disk_info(BYTE drive, BYTE what, void *out)
-{
-    if (what != GET_SECTOR_SIZE) return RES_PARERR;
-    *(WORD *)out = (WORD)s_player->card.csd.sector_size;
-    return RES_OK;
-}
-
-static bool mount(player_t *p)
-{
-    static const ff_diskio_impl_t DISK = { disk_ok, disk_ok, disk_read_sectors, disk_no_write, disk_info };
-    const spi_bus_config_t bus = { .mosi_io_num = SD_CMD, .miso_io_num = SD_D0, .sclk_io_num = SD_CLK,
-                                   .quadwp_io_num = -1, .quadhd_io_num = -1 };
-    sdspi_device_config_t slot = SDSPI_DEVICE_CONFIG_DEFAULT();
-    slot.host_id = SPI3_HOST;   /* the screen has SPI2 */
-    slot.gpio_cs = SD_CS;
-    if (spi_bus_initialize(SPI3_HOST, &bus, SPI_DMA_CH_AUTO) != ESP_OK) return false;
-    if (sdspi_host_init_device(&slot, &p->slot) == ESP_OK) {
-        sdmmc_host_t host = SDSPI_HOST_DEFAULT();
-        host.slot = p->slot;
-        host.unaligned_multi_block_rw_max_chunk_size = 1;   /* internal RAM for one sector at a time */
-        esp_err_t err = sdmmc_card_init(&host, &p->card);
-        if (err == ESP_OK) {
-            ff_diskio_register(0, &DISK);
-            FRESULT result = f_mount(&p->fs, "", 1);
-            if (result == FR_OK) return true;
-            ESP_LOGW(TAG, "no FAT32 on the card: %d", result);
-            f_mount(NULL, "", 0);
-            ff_diskio_unregister(0);
-        } else {
-            ESP_LOGW(TAG, "no card answers: 0x%x", err);
-        }
-        sdspi_host_remove_device(p->slot);
-    }
-    spi_bus_free(SPI3_HOST);
-    return false;
-}
-
-static void unmount(player_t *p)
-{
-    f_close(&p->file);
-    f_mount(NULL, "", 0);
-    ff_diskio_unregister(0);
-    sdspi_host_remove_device(p->slot);
-    spi_bus_free(SPI3_HOST);
-}
 
 /* ---- The songs ---- */
 
@@ -586,7 +522,7 @@ static void music_task(void *arg)
         lock();
         s_player = p;
         unlock();
-        bool mounted = p && mount(p), done = mounted && play(p);
+        bool card = p && muse_card_open(), done = card && play(p);
         if (done) save_place(p);
         lock();
         s_player = NULL;
@@ -600,7 +536,10 @@ static void music_task(void *arg)
         }
         unlock();
         while (atomic_load(&s_covering)) vTaskDelay(pdMS_TO_TICKS(20));   /* it gives up without s_player */
-        if (mounted) unmount(p);
+        if (card) {
+            f_close(&p->file);
+            muse_card_close();
+        }
         if (p) heap_caps_free(p->names);
         heap_caps_free(p);
         if (!done) {

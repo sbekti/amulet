@@ -35,6 +35,7 @@
 #include "muse_battery.h"
 #include "muse_board.h"
 #include "muse_ble.h"
+#include "muse_card.h"
 #include "muse_chat.h"
 #include "muse_history.h"
 #include "muse_input.h"
@@ -135,6 +136,9 @@ void muse_app_run(const muse_board_t *board)
     muse_passcode_init();   /* the passcode lock: on, it starts locked (a reboot locks) */
     muse_settings_set_listener(on_setting);
 #if CONFIG_MUSE_CHARM_UI
+#if CONFIG_MUSE_MUSIC
+    muse_card_init();
+#endif
     muse_history_note(MUSE_HISTORY_BOOT, esp_reset_reason(), NULL);
     muse_history_set_size(muse_settings_history_kb());
 #endif

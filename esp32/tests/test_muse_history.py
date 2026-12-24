@@ -2,9 +2,12 @@
 
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))   # its helpers, also when run from esp32/ as tests.<module>
+from host_sanitizers import sanitizer_flags  # noqa: E402
 
 MUSE = Path(__file__).resolve().parents[1] / "components/muse"
 
@@ -34,6 +37,7 @@ int64_t esp_timer_get_time(void) { return now_us; }
 static bool full;
 void *heap_caps_malloc(size_t n, unsigned caps) { (void)caps; return full ? NULL : malloc(n); }
 void heap_caps_free(void *p) { free(p); }
+uint32_t esp_random(void) { return 7; }
 
 static int count(void)
 {
@@ -116,7 +120,8 @@ class MuseHistoryTest(unittest.TestCase):
             (tmp / "esp_timer.h").write_text("#include <stdint.h>\nint64_t esp_timer_get_time(void);\n")
             (tmp / "esp_heap_caps.h").write_text("#include <stddef.h>\n#define MALLOC_CAP_SPIRAM 0\n"
                                                  "void *heap_caps_malloc(size_t, unsigned);\nvoid heap_caps_free(void *);\n")
-            subprocess.run(["cc", "-std=gnu2x", "-Wall", "-Wextra", "-Werror", "-fsanitize=address,undefined",
+            (tmp / "esp_random.h").write_text("#include <stdint.h>\nuint32_t esp_random(void);\n")
+            subprocess.run(["cc", "-std=gnu2x", "-Wall", "-Wextra", "-Werror", *sanitizer_flags(),
                             "-DCONFIG_MUSE_CHARM_UI=1", "-I", str(tmp), str(tmp / "muse_history.c"), str(tmp / "main.c"),
                             "-o", str(tmp / "t")], check=True)
             out = subprocess.run([str(tmp / "t")], check=True, capture_output=True, text=True).stdout
@@ -125,7 +130,7 @@ class MuseHistoryTest(unittest.TestCase):
         self.assertEqual([r.split()[3] for r in rows if r.startswith("@before")],
                          ["screen", "app", "wifi", "power", "battery"])
         self.assertEqual(sum(r.startswith("@event") for r in rows), 32)
-        self.assertRegex(rows[-1], r'^@history \{"before":5,"next":39,"first":7,"end":2737,"holds":2730,"now_ds":30\}$')
+        self.assertRegex(rows[-1], r'^@history \{"boot":7,"before":5,"next":39,"first":7,"end":2737,"holds":2730,"now_ds":30,"unix":\d+\}$')
         self.assertNotIn("@before", last)
 
 

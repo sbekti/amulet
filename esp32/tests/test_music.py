@@ -38,7 +38,8 @@ class MusicTest(unittest.TestCase):
             subprocess.run([*cc, *flags, "-w", "-c", *others], cwd=tmp, check=True)
             subprocess.run([*cc, *flags, "-Wall", "-Wextra", "-Werror", "-Wno-unused-parameter",
                             "-Wno-missing-field-initializers",
-                            f"-I{tmp}", ROOT / "tests/music_harness.c", COMPONENTS / "muse/muse_music_bars.c",
+                            f"-I{tmp}", ROOT / "tests/music_harness.c", COMPONENTS / "muse/muse_card.c",
+                            COMPONENTS / "muse/muse_music_bars.c",
                             COMPONENTS / "muse/muse_music_tag.c", *Path(tmp).glob("*.o"), "-o", f"{tmp}/music",
                             "-lm", "-lpthread"],
                            check=True)

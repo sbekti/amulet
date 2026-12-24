@@ -2175,7 +2175,7 @@ static void note_device_token_refresh_unanswered_unlocked(void) {
     count_vm_auth_refusal_unlocked();
 }
 
-// A planned restart's wait for a device token refresh under way (muse_restart_set_drain()): at most
+// A planned restart's wait for a device token refresh under way (drain_before_restart()): at most
 // TOKEN_ROTATION_RESTART_WAIT_MS, then it restarts anyway; what's stored is whole either way (the journal on a gadget;
 // elsewhere the old pair, or the new refresh token, never neither).
 static void token_rotation_drain(void) {
@@ -2188,6 +2188,13 @@ static void token_rotation_drain(void) {
     if (atomic_load(&s_token_rotation_in_flight)) {
         ESP_LOGW(TAG, "restarting with the device token refresh still under way");
     }
+}
+
+static void drain_before_restart(void) {
+#if CONFIG_MUSE_CHARM_UI
+    muse_history_save_now(2000);   // to the SD card, if it's kept there
+#endif
+    token_rotation_drain();
 }
 
 static void defer_unpair_after_revocation(void) {
@@ -7084,7 +7091,7 @@ void app_run(void) {
     s_heartbeat_wake = xSemaphoreCreateBinary();
 #endif
     vm_api_on_answer(wifi_mgr_note_answer);   // an answer over a network on trial keeps it (wifi_trial_tick())
-    muse_restart_set_drain(token_rotation_drain);   // planned restarts wait for a token refresh under way
+    muse_restart_set_drain(drain_before_restart);
     wifi_mgr_on_link_up(heartbeat_wake);
 #if CONFIG_MUSE_ENABLED
     muse_glue_storage_ready();

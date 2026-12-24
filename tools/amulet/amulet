@@ -25,7 +25,7 @@
 #   amulet backup                      the board's whole flash, to the bench host and here
 #   amulet log [SECS]                  the board's log for SECS (10); over Wi-Fi, what came before it first
 #   amulet console LINE                send one console line, print the reply
-#   amulet [--wifi] history [--json]   what the charm did since its restart: screen, apps, connections, battery
+#   amulet [--wifi] history [--json] [FILE]   what the charm did since its restart, or in its SD card's amulet-history.txt
 #   amulet [--wifi] mem [--json] [--compare BASELINE]   heap and stack headroom
 #   amulet size                        image, XIP and ELF sizes of the last build
 #   amulet fps [--daily|--full]        installed apps only unless --full is specified
@@ -298,7 +298,8 @@ console) [ $# -eq 1 ] || usage; console console "$1" ;;
 tap | press | key) [ $# -eq 1 ] || usage; console console ">$cmd=$1" ;;
 heap) console console '>wake?' --until 'hb t=' --secs 40 ;;
 fps | history | mem)
-    [[ $transport == wifi ]] || link
+    file=${*: -1}
+    [[ $transport == wifi || ($cmd == history && -f $file) ]] || link
     "$venv/bin/python" "$root/tools/amulet/bench/$cmd.py" "$url" "$@"
     ;;
 hil)

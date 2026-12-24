@@ -3,9 +3,11 @@
 #include <inttypes.h>
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 
 #include "esp_attr.h"
 #include "esp_heap_caps.h"
+#include "esp_random.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 
@@ -21,6 +23,7 @@ static uint32_t s_cap, s_first, s_next;   /* numbers of the oldest event kept an
 static EXT_RAM_BSS_ATTR muse_history_event_t s_now[MUSE_HISTORY_KINDS], s_before[MUSE_HISTORY_KINDS];
 static uint32_t s_known, s_before_known;  /* bit per kind: s_now holds it; s_before does, from before the oldest kept */
 static uint16_t s_mv;
+static uint32_t s_boot;                   /* tells this start of the charm from others, on the card */
 
 static uint32_t now_ds(void)
 {
@@ -74,6 +77,7 @@ bool muse_history_set_size(int kb)
     uint32_t cap = (uint32_t)kb * 1024 / sizeof(muse_history_event_t);
     muse_history_event_t *ring = cap ? heap_caps_malloc(cap * sizeof(*ring), MALLOC_CAP_SPIRAM) : NULL;
     if (cap && !ring) return false;
+    while (!s_boot) s_boot = esp_random();
     portENTER_CRITICAL(&s_lock);
     muse_history_event_t *old = s_ring;
     s_ring = ring;
@@ -109,14 +113,33 @@ bool muse_history_read(uint32_t *seq, muse_history_event_t *out)
     return found;
 }
 
-static void print_event(const char *tag, uint32_t seq, const muse_history_event_t *event)
+uint32_t muse_history_next(void)
 {
-    printf("@%s %" PRIu32 " %" PRIu32 " %s %u %u %s\n", tag, seq, event->at_ds, NAMES[event->kind], event->value, event->mv,
-           event->text);
+    portENTER_CRITICAL(&s_lock);
+    uint32_t next = s_next;
+    portEXIT_CRITICAL(&s_lock);
+    return next;
+}
+
+void muse_history_event_line(char line[MUSE_HISTORY_LINE], const char *tag, uint32_t seq, const muse_history_event_t *event)
+{
+    snprintf(line, MUSE_HISTORY_LINE, "@%s %" PRIu32 " %" PRIu32 " %s %u %u %s\n", tag, seq, event->at_ds, NAMES[event->kind],
+             event->value, event->mv, event->text);
+}
+
+void muse_history_end_line(char line[MUSE_HISTORY_LINE], uint32_t next, int before)
+{
+    portENTER_CRITICAL(&s_lock);
+    uint32_t first = s_first, end = s_next, cap = s_cap, now = now_ds();
+    portEXIT_CRITICAL(&s_lock);
+    snprintf(line, MUSE_HISTORY_LINE, "@history {\"boot\":%" PRIu32 ",\"before\":%d,\"next\":%" PRIu32 ",\"first\":%" PRIu32
+             ",\"end\":%" PRIu32 ",\"holds\":%" PRIu32 ",\"now_ds\":%" PRIu32 ",\"unix\":%lld}\n",
+             s_boot, before, next, first, end, cap, now, (long long)time(NULL));
 }
 
 void muse_history_print(uint32_t seq)
 {
+    char line[MUSE_HISTORY_LINE];
     muse_history_event_t event;
     portENTER_CRITICAL(&s_lock);
     uint32_t before = seq <= s_first ? s_before_known : 0;
@@ -126,12 +149,13 @@ void muse_history_print(uint32_t seq)
         portENTER_CRITICAL(&s_lock);
         event = s_before[kind];
         portEXIT_CRITICAL(&s_lock);
-        print_event("before", seq, &event);
+        muse_history_event_line(line, "before", seq, &event);
+        printf("%s", line);   /* not fputs: the wireless console takes printf */
     }
-    for (int i = 0; i < PAGE && muse_history_read(&seq, &event); i++, seq++) print_event("event", seq, &event);
-    portENTER_CRITICAL(&s_lock);
-    uint32_t first = s_first, end = s_next, cap = s_cap, now = now_ds();
-    portEXIT_CRITICAL(&s_lock);
-    printf("@history {\"before\":%d,\"next\":%" PRIu32 ",\"first\":%" PRIu32 ",\"end\":%" PRIu32 ",\"holds\":%" PRIu32 ",\"now_ds\":%" PRIu32
-           "}\n", __builtin_popcount(before), seq, first, end, cap, now);
+    for (int i = 0; i < PAGE && muse_history_read(&seq, &event); i++, seq++) {
+        muse_history_event_line(line, "event", seq, &event);
+        printf("%s", line);
+    }
+    muse_history_end_line(line, seq, __builtin_popcount(before));
+    printf("%s", line);
 }

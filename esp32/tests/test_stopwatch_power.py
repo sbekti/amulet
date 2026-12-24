@@ -407,6 +407,7 @@ typedef struct { size_t buf, need; } fake_dma_t;
 static fake_dma_t dma_budget(void) { fake_dma_t b = { 960, 12512 }; return b; }
 /* The speaker's speech chain (the ESP-Mosaico's, test_muse_spk_dsp.py): none on this board. */
 static void speech_chain_init(void) {}
+#define muse_history_note(kind, value, text) ((void)0)   /* the charm's */
 ''' + "\n".join(function(audio, n) for n in (
             "lock", "unlock", "codec_power", "codecs_reachable", "apply_volume", "muse_audio_mic_gain", "apply_mic_gain", "open_codecs",
             "muse_audio_set_volume", "muse_audio_set_mic_gain", "muse_audio_mic_gain_override", "muse_audio_init", "open_locked", "close_locked",

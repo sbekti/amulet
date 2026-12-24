@@ -913,7 +913,7 @@ menu "Muse"
         help
             Registers the apps API's music device: plays the MP3s in a FAT32
             card's main folder whenever Muse is idle, also after the app that
-            started them has closed. The card is only read. Takes about 53 KB
+            started them has closed. It only reads the card. Takes about 53 KB
             of PSRAM while a card is in use.
 
     config MUSE_REPLY_NOTIFY

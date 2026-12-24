@@ -56,6 +56,7 @@ NOT_SECURITY = {
     "main/noise_control.cpp":
         "make_uuid() request ids, WebSocket masking keys inside the Noise session, and the reconnect's "
         "jitter: timing only",
+    "components/muse/muse_history.c": "tells one start of the charm from another in the usage history: no secret",
     "components/muse/muse_music.c": "the order a folder's songs are shuffled into: no secret",
     "components/muse/muse_power_test.c": "the power test's boot seed: no secret, no network",
     "main/pipeline_bench.cpp": "the data-path bench's test data and throwaway keys (CONFIG_HOMEHUB_PIPELINE_BENCH)",

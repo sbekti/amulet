@@ -454,6 +454,7 @@ static void power_off(void)
     }
     ESP_LOGI(TAG, "shutting down");
     muse_voice_shutdown(3000);   /* bounded best effort; never drop power before requesting end-call */
+    muse_history_save_now(2000);
     muse_state_set_asleep(false);
     update_power();
     muse_state_set_progress(0);
@@ -2120,6 +2121,7 @@ static void input_task(void *arg)
                     muse_battery_note_power(&p, muse_state_on_battery());
                 }
                 note_power(&p, ok);
+                muse_history_save_tick();
             }
         }
 
