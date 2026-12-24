@@ -161,7 +161,7 @@ static uint32_t tick(lv_obj_t *bar)
         joining = w.state == MUSE_WIFI_CONNECTING;
         lv_obj_t *fan = lv_obj_get_child(bar, WIFI);
         if (joining) {
-            muse_charm_wifi_arc_set(fan, (int)(lv_tick_get() / JOIN_MS % MUSE_CHARM_WIFI_ARCS));
+            muse_charm_wifi_joining_set(fan, lv_tick_get() / JOIN_MS);
         } else {
             muse_charm_wifi_bars_set(fan, w.state == MUSE_WIFI_CONNECTED ? muse_charm_wifi_level(w.rssi)
                                           : w.state == MUSE_WIFI_OFF     ? -1

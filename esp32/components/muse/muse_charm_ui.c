@@ -199,12 +199,12 @@ void muse_charm_wifi_bars_set(lv_obj_t *fan, int level)
     set_fan(fan, level >= 0, BARS[level < 0 ? 0 : level > 3 ? 3 : level]);
 }
 
-void muse_charm_wifi_arc_set(lv_obj_t *fan, int arc)
+void muse_charm_wifi_joining_set(lv_obj_t *fan, uint32_t step)
 {
-    static const char *const ARCS[MUSE_CHARM_WIFI_ARCS] = {
-        MUSE_CHARM_ICON_WIFI_ARC_1, MUSE_CHARM_ICON_WIFI_ARC_2, MUSE_CHARM_ICON_WIFI_ARC_3
+    static const char *const ARCS[] = {
+        MUSE_CHARM_ICON_WIFI_ARC_1, MUSE_CHARM_ICON_WIFI_ARC_2, MUSE_CHARM_ICON_WIFI_ARC_3, MUSE_CHARM_ICON_WIFI_ARC_2
     };
-    set_fan(fan, true, ARCS[arc]);
+    set_fan(fan, true, ARCS[step % 4]);
 }
 
 int muse_charm_wifi_level(int rssi)

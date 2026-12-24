@@ -119,9 +119,8 @@ void muse_charm_tailnet_icon_set(lv_obj_t *mark, bool logo, uint32_t color);
  * connected), -1 Wi-Fi off. In font (the icon or status font) and color. */
 lv_obj_t *muse_charm_wifi_bars(lv_obj_t *parent, const lv_font_t *font, uint32_t color);
 void muse_charm_wifi_bars_set(lv_obj_t *bars, int level);
-/* Joining a network, as macOS shows it: one arc lit alone, from 0, the inner one. In the status font. */
-#define MUSE_CHARM_WIFI_ARCS 3
-void muse_charm_wifi_arc_set(lv_obj_t *bars, int arc);
+/* Joining a network, as macOS shows it: one arc lit alone, which a growing step moves out and back in. In the status font. */
+void muse_charm_wifi_joining_set(lv_obj_t *bars, uint32_t step);
 /* The bars for a signal: 3 from -60 dBm, 2 from -70, else 1. */
 int muse_charm_wifi_level(int rssi);
 /* An icon (MUSE_CHARM_ICON_*) in its 24 dp box, in color. */
