@@ -155,9 +155,7 @@ static int text(int card, int font, int align, int x, int y)
 /* Centered lines from y down. */
 static int paragraph(int y)
 {
-    int l = charm_label(UI_ROOT, FONT_BODY, 0);
-    ui_set(l, P_WIDTH, charm_px(212));
-    ui_set(l, P_TEXT_ALIGN, TEXT_ALIGN_CENTER);
+    int l = charm_lines(0, 212, MUSE_CHARM_ON_SURFACE);
     ui_align(l, ALIGN_TOP_MID, 0, charm_px(120 + y));
     return l;
 }

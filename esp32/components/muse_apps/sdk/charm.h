@@ -56,6 +56,36 @@ static inline charm_action_t charm_action(int x, int y, int width, int primary)
     return (charm_action_t){b, l};
 }
 
+/* Body text on lines of its own width in dp, each one centered. */
+static inline int charm_lines(int y, int width, int color)
+{
+    int l = charm_label(UI_ROOT, FONT_BODY, y);
+    ui_set(l, P_WIDTH, charm_px(width));
+    ui_set(l, P_TEXT_ALIGN, TEXT_ALIGN_CENTER);
+    ui_set(l, P_TEXT_COLOR, color);
+    return l;
+}
+
+/* A screen of its own with a message and, unless it's 0, a button for what to do about it. .button is 0 without one. */
+static inline charm_action_t charm_message(const char *message, const char *action)
+{
+    charm_action_t a = {0, 0};
+    ui_clean(UI_ROOT);
+    ui_set_text(charm_lines(action ? -36 : 0, 180, MUSE_CHARM_ON_SURFACE), P_TEXT, message);
+    if (action) {
+        a = charm_action(0, 62, 180, 1);
+        ui_set_text(a.label, P_TEXT, action);
+    }
+    return a;
+}
+
+/* Material's look for what can't be used now: 38 %. A disabled button takes no taps, but one made just before still comes. */
+static inline void charm_enable(charm_action_t a, int on)
+{
+    ui_set(a.button, P_DISABLED, !on);
+    ui_set(a.button, P_OPA, on ? 255 : 97);
+}
+
 /* Material icons for FONT_ICON (the charm UI's own set). */
 #define CHARM_ICON_PLAY "\xEE\x80\xB7"
 #define CHARM_ICON_PAUSE "\xEE\x80\xB4"

@@ -17,9 +17,9 @@ typedef struct {
 
 static state_t state = {.version = 1, .total_ms = 5 * 60000}, saved;
 static int screen, running, load_op, ring_ticks;
-static int presets, preset[4], custom, picker, wheels[3], confirm, ring;
+static int presets, preset[4], custom, picker, wheels[3], ring;
 static charm_clock_t face;
-static charm_action_t left, right;
+static charm_action_t left, right, confirm;
 
 static void show_left(void)
 {
@@ -106,14 +106,14 @@ static int picked(void)
 static void open_picker(void)
 {
     for (int i = 2, s = state.total_ms / 1000; i >= 0; i--, s /= 60) ui_set(wheels[i], P_SELECTED, s % 60);
-    ui_set(confirm, P_DISABLED, !picked());
+    charm_enable(confirm, picked());
     show(CUSTOM);
 }
 
 static void press(int button)
 {
     if (screen == CUSTOM) {
-        if (button == confirm && picked()) start(picked());
+        if (button == confirm.button && picked()) start(picked());
     } else if (button == right.button) {
         tick();   /* it may be over by now */
         if (screen == OVER) show(PRESETS);
@@ -181,11 +181,10 @@ static void build_picker(void)
         ui_align(wheel, ALIGN_CENTER, charm_px(x), charm_px(-12));
         ui_on(wheel, UI_VALUE_CHANGED);
     }
-    charm_action_t a = charm_icon_action(0, 84, 48, 1);
-    ui_set(a.button, P_WIDTH, charm_px(88));
-    ui_set_parent(a.button, picker);
-    ui_set_text(a.label, P_TEXT, CHARM_ICON_CHECK);
-    confirm = a.button;
+    confirm = charm_icon_action(0, 84, 48, 1);
+    ui_set(confirm.button, P_WIDTH, charm_px(88));
+    ui_set_parent(confirm.button, picker);
+    ui_set_text(confirm.label, P_TEXT, CHARM_ICON_CHECK);
 }
 
 /* Goes on from what was saved, and from the time the charm kept while the app was closed. */
@@ -230,12 +229,12 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
         sound(0);
         if (button) return;   /* that press is only for the ringing */
     }
-    if (button == BUTTON_PRIMARY) press(screen == CUSTOM ? confirm : right.button);
+    if (button == BUTTON_PRIMARY) press(screen == CUSTOM ? confirm.button : right.button);
     else if (charm_back(type, a, button)) back();
     else if (type == EV_DONE && a == load_op) restore(b);
     else if (type == EV_TIMER && a == TICK) tick();
     else if (tapped) press(tapped);
-    else if (type == EV_UI && b == UI_VALUE_CHANGED) ui_set(confirm, P_DISABLED, !picked());
+    else if (type == EV_UI && b == UI_VALUE_CHANGED) charm_enable(confirm, picked());
     else if (type == EV_SCREEN) {
         charm_clock_dim(&face, a == 2);
         draw();

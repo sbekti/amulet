@@ -471,32 +471,19 @@ static void take_sweep(void)
 
 static void show_message(const char *message, const char *action)
 {
-    ui_clean(UI_ROOT);
     page = NONE;
-    int l = charm_label(UI_ROOT, FONT_BODY, 0);
-    ui_set(l, P_WIDTH, charm_px(196));
-    ui_set(l, P_TEXT_ALIGN, TEXT_ALIGN_CENTER);
-    ui_set(l, P_TEXT_COLOR, MUSE_CHARM_ON_SURFACE);
-    ui_set_text(l, P_TEXT, message);
-    ui_align(l, ALIGN_CENTER, 0, charm_px(action ? -36 : 0));
-    button.button = 0;
-    if (!action) return;
-    button = charm_action(0, 62, 180, 1);
-    ui_set_text(button.label, P_TEXT, action);
+    button = charm_message(message, action);
 }
 
 /* What it takes, before the first time. */
 static void show_note(void)
 {
     show_message("", "Start");
-    int title = charm_label(UI_ROOT, FONT_HEADLINE, -68), l = charm_label(UI_ROOT, FONT_BODY, -5);
+    int title = charm_label(UI_ROOT, FONT_HEADLINE, -68);
     ui_set(title, P_TEXT_ALIGN, TEXT_ALIGN_CENTER);
     ui_set(title, P_TEXT_COLOR, MUSE_CHARM_ON_SURFACE);
     ui_set_text(title, P_TEXT, "Go offline\nto listen?");
-    ui_set(l, P_WIDTH, charm_px(196));
-    ui_set(l, P_TEXT_ALIGN, TEXT_ALIGN_CENTER);
-    ui_set(l, P_TEXT_COLOR, MUSE_CHARM_ON_SURFACE_VARIANT);
-    ui_set_text(l, P_TEXT, "Muse, Wi-Fi and Bluetooth pause until you close Spectrum.");
+    ui_set_text(charm_lines(-5, 196, MUSE_CHARM_ON_SURFACE_VARIANT), P_TEXT, "Muse, Wi-Fi and Bluetooth pause until you close Spectrum.");
 }
 
 static void set_paused(int on)

@@ -66,7 +66,7 @@ static void draw(void)
     ui_set(laps, P_HIDDEN, dim);
     ui_set(left.button, P_HIDDEN, dim);
     ui_set(right.button, P_HIDDEN, dim);
-    ui_set(left.button, P_DISABLED, !running && !state.time_ms);
+    charm_enable(left, running || state.time_ms);
     ui_set_text(left.label, P_TEXT, running ? "Lap" : "Reset");
     ui_set_text(right.label, P_TEXT, running ? "Stop" : "Start");
     sys_frame_rate(running && !dim ? 20 : 0);

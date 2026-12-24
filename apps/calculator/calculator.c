@@ -338,8 +338,8 @@ static void draw_tips(void)
     ui_set_text(heading, P_TEXT, known ? text : now.value > 0 ? "Up to 8,000 only" : "Type the bill first");
     charm_add_text(charm_add_number(text, people), people > 1 ? " people" : " person");
     ui_set_text(party, P_TEXT, text);
-    ui_set(fewer.button, P_DISABLED, people == 1);
-    ui_set(more.button, P_DISABLED, people == MAX_PEOPLE);
+    charm_enable(fewer, people > 1);
+    charm_enable(more, people < MAX_PEOPLE);
 }
 
 static void show_tips(void)

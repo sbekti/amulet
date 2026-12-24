@@ -48,7 +48,7 @@ static struct {
 static struct time_label {
     int label, shown;
 } elapsed, total;
-static charm_action_t retry, previous, play, next, shuffle, volume, repeat;
+static charm_action_t previous, play, next, shuffle, volume, repeat;
 static int one;   /* in the repeat icon */
 
 static int value(int reading) { return (int)now.v[reading]; }
@@ -62,20 +62,10 @@ static int same(const char *a, const char *b)
     return *a == *b;
 }
 
-static int text(int font, int y, int color)
-{
-    int l = charm_label(UI_ROOT, font, y);
-    ui_set(l, P_WIDTH, charm_px(180));
-    ui_set(l, P_TEXT_ALIGN, TEXT_ALIGN_CENTER);
-    ui_set(l, P_TEXT_COLOR, color);
-    ui_align(l, ALIGN_CENTER, 0, charm_px(y));
-    return l;
-}
-
 /* Under an end of the seek bar. */
 static struct time_label time_label(int x, int align)
 {
-    int l = text(FONT_BODY, 0, MUSE_CHARM_ON_SURFACE_VARIANT);
+    int l = charm_lines(0, 180, MUSE_CHARM_ON_SURFACE_VARIANT);
     ui_set(l, P_WIDTH, charm_px(50));
     ui_set(l, P_TEXT_ALIGN, align);
     ui_align(l, ALIGN_CENTER, charm_px(x), charm_px(-19));
@@ -87,12 +77,6 @@ static charm_action_t icon(const char *glyph, int x, int y, int size, int primar
     charm_action_t a = charm_icon_action(x, y, size, primary);
     ui_set_text(a.label, P_TEXT, glyph);
     return a;
-}
-
-static void enable(charm_action_t a, int on)
-{
-    ui_set(a.button, P_DISABLED, !on);
-    ui_set(a.button, P_OPA, on ? 255 : 97);   /* Material's 38 % */
 }
 
 /* ---- What each screen shows ---- */
@@ -134,9 +118,9 @@ static void mark_song(void)
 
 static void show_title(void)
 {
-    title = text(FONT_BODY, -88, MUSE_CHARM_ON_SURFACE);
+    title = charm_lines(-88, 180, MUSE_CHARM_ON_SURFACE);
     ui_set(title, P_LONG_MODE, LONG_SCROLL_CIRCULAR);
-    place = text(FONT_BODY, -65, MUSE_CHARM_ON_SURFACE_VARIANT);
+    place = charm_lines(-65, 180, MUSE_CHARM_ON_SURFACE_VARIANT);
     ui_set(place, P_MAX_HEIGHT, ui_text_height(FONT_BODY, charm_px(180), "A"));
     ui_set(place, P_LONG_MODE, LONG_DOTS);
 }
@@ -168,8 +152,8 @@ static void update(void)
         if (number != shown || shuffled != shown_shuffled || repeated != shown_repeated) {
             int around = repeated == REPEAT_FOLDER;
             show_song();
-            enable(previous, number > 1 || around);
-            enable(next, number < songs || around);
+            charm_enable(previous, number > 1 || around);
+            charm_enable(next, number < songs || around);
             charm_toggle(shuffle, shuffled);
             charm_toggle(repeat, repeated);
             ui_set(one, P_HIDDEN, repeated != REPEAT_SONG);
@@ -207,12 +191,7 @@ static void clear(int next_screen)
 static void show_message(const char *message, int can_retry)
 {
     clear(MESSAGE);
-    int l = text(FONT_BODY, 0, MUSE_CHARM_ON_SURFACE);
-    ui_set_text(l, P_TEXT, message);
-    ui_align(l, ALIGN_CENTER, 0, charm_px(can_retry ? -36 : 0));
-    if (!can_retry) return;
-    retry = charm_action(0, 62, 180, 1);
-    ui_set_text(retry.label, P_TEXT, "Try Again");
+    charm_message(message, can_retry ? "Try Again" : 0);
 }
 
 static void note(const char *text)
