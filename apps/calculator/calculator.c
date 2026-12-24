@@ -333,13 +333,10 @@ static void draw_tips(void)
             if (row) ui_set_text(cells[row][column], P_TEXT, known ? money(cents[column]) : "-");
         }
     }
-    char text[24] = "Tip on ", *s = text + 7;
-    for (const char *m = money(bill); *m; m++) *s++ = *m;
+    char text[24];
+    charm_add_text(charm_add_text(text, "Tip on "), money(bill));
     ui_set_text(heading, P_TEXT, known ? text : now.value > 0 ? "Up to 8,000 only" : "Type the bill first");
-    s = people > 9 ? charm_two_digits(text, people) : text;
-    if (people < 10) *s++ = (char)('0' + people);
-    for (const char *unit = people > 1 ? " people" : " person"; *unit;) *s++ = *unit++;
-    *s = 0;
+    charm_add_text(charm_add_number(text, people), people > 1 ? " people" : " person");
     ui_set_text(party, P_TEXT, text);
     ui_set(fewer.button, P_DISABLED, people == 1);
     ui_set(more.button, P_DISABLED, people == MAX_PEOPLE);

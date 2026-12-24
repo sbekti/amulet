@@ -69,31 +69,14 @@ static charm_action_t retry, change, enter;
 
 /* ---- Text ---- */
 
-static char *add(char *to, const char *text)
-{
-    while (*text) *to++ = *text++;
-    *to = 0;
-    return to;
-}
-
-static char *add_number(char *to, int n)
-{
-    char digits[11];
-    int count = 0;
-    do digits[count++] = (char)('0' + n % 10); while (n /= 10);
-    while (count) *to++ = digits[--count];
-    *to = 0;
-    return to;
-}
-
 /* "5d 14h", "2h 15m", "2h" or "45m" */
 static char *add_span(char *to, int seconds)
 {
     int minutes = (seconds + 59) / 60, hours = minutes / 60;
     int big = hours >= 24 ? hours / 24 : hours, small = hours >= 24 ? hours % 24 : minutes % 60;
-    if (big) to = add(add_number(to, big), hours >= 24 ? "d" : "h");
-    if (big && small) to = add(to, " ");
-    return small ? add(add_number(to, small), hours >= 24 ? "h" : "m") : to;
+    if (big) to = charm_add_text(charm_add_number(to, big), hours >= 24 ? "d" : "h");
+    if (big && small) to = charm_add_text(to, " ");
+    return small ? charm_add_text(charm_add_number(to, small), hours >= 24 ? "h" : "m") : to;
 }
 
 /* ---- The numbers ---- */
@@ -225,9 +208,9 @@ static void draw_meter(struct meter *m, period_t p, int length, const char *old)
     int color = used >= 100 ? RED : fast ? AMBER : GREEN;
     int gray = dim || old;
 
-    add(add_number(line, used), "%");
+    charm_add_text(charm_add_number(line, used), "%");
     ui_set_text(m->percent, P_TEXT, line);
-    if (left) add_span(add(line, "Resets in "), left);
+    if (left) add_span(charm_add_text(line, "Resets in "), left);
     ui_set_text(m->note, P_TEXT, old && *old ? old : left ? line : "Not started yet");
     ui_set_text(m->pace, P_TEXT, gray ? "" : used >= 100 ? "Used up" : fast ? "Too fast" : "");
     ui_set(m->pace, P_TEXT_COLOR, color);
@@ -260,8 +243,8 @@ static void draw(void)
     char *end = line;
     if (local >= 0) {
         int hour = local / 60;
-        end = sys_info(INFO_CLOCK_24H) ? charm_two_digits(end, hour) : add_number(end, (hour + 11) % 12 + 1);
-        end = charm_two_digits(add(end, ":"), local % 60);
+        end = sys_info(INFO_CLOCK_24H) ? charm_two_digits(end, hour) : charm_add_number(end, (hour + 11) % 12 + 1);
+        end = charm_two_digits(charm_add_text(end, ":"), local % 60);
     }
     *end = 0;
     ui_set_text(clock_label, P_TEXT, line);
@@ -284,7 +267,7 @@ static void draw(void)
     if (lost()) {
         old = reasons[problem].title;
     } else if (now() - a->observed > OLD_S) {
-        add(add_span(add(line, "Updated "), now() - a->observed), " ago");
+        charm_add_text(add_span(charm_add_text(line, "Updated "), now() - a->observed), " ago");
         old = line;
     }
     int alone = a->periods[SESSION].used < 0 || a->periods[WEEK].used < 0;

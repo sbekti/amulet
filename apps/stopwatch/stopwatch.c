@@ -48,9 +48,8 @@ static void show_laps(void)
     for (int i = kept_laps() - 1; i >= 0; i--) {
         int ms = state.laps[i] - (i ? state.laps[i - 1] : 0);
         if (i || state.count <= LAPS) {   /* a forgotten lap's end is where the oldest kept one began */
-            for (const char *lap = "Lap "; *lap;) *p++ = *lap++;
-            p = charm_two_digits(p, state.count - kept_laps() + i + 1);
-            for (int space = 0; space < 3; space++) *p++ = ' ';
+            p = charm_two_digits(charm_add_text(p, "Lap "), state.count - kept_laps() + i + 1);
+            p = charm_add_text(p, "   ");
             p = put_cents(charm_time(p, ms / 1000), ms);
             *p++ = '\n';
         }

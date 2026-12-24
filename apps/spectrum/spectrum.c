@@ -65,25 +65,10 @@ static struct {
 
 /* ---- Small helpers ---- */
 
-static char *digits(char *out, int n)
-{
-    if (n >= 10) out = digits(out, n / 10);
-    *out++ = (char)('0' + n % 10);
-    *out = 0;
-    return out;
-}
-
-static char *append(char *out, const char *s)
-{
-    while (*s) *out++ = *s++;
-    *out = 0;
-    return out;
-}
-
 static void show_number(int label, const char *before, int n, const char *after)
 {
     char text[48];
-    append(digits(append(text, before), n), after);
+    charm_add_text(charm_add_number(charm_add_text(text, before), n), after);
     ui_set_text(label, P_TEXT, text);
 }
 
@@ -348,8 +333,8 @@ static void name_ssids(int channel)
     for (int i = 0; i < channels.ssids; i++) {
         const ssid_t *n = &channels.ssid[i];
         if (n->channel != channel || end - names > 40) continue;
-        if (end != names) end = append(end, ", ");
-        end = append(end, n->name[0] ? n->name : "Hidden");
+        if (end != names) end = charm_add_text(end, ", ");
+        end = charm_add_text(end, n->name[0] ? n->name : "Hidden");
     }
     ui_set_text(channels.about, P_TEXT, end == names ? "No SSIDs" : names);
 }

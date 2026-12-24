@@ -143,6 +143,23 @@ static inline int charm_box(int y, int width, int height)
     return box;
 }
 
+/* Text, piece by piece into the caller's buffer. Both end it with a 0 and return its end, for the next piece. */
+static inline char *charm_add_text(char *to, const char *text)
+{
+    while (*text) *to++ = *text++;
+    *to = 0;
+    return to;
+}
+
+/* n is 0 or more. */
+static inline char *charm_add_number(char *to, int n)
+{
+    if (n >= 10) to = charm_add_number(to, n / 10);
+    *to++ = (char)('0' + n % 10);
+    *to = 0;
+    return to;
+}
+
 /* At least two digits. */
 static inline char *charm_two_digits(char *s, int v)
 {

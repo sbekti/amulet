@@ -56,14 +56,6 @@ static int value(int reading) { return (int)now.v[reading]; }
 static void command(int action) { dev_call(music, action, 0, 0, ""); }
 static void command_to(int action, float where) { dev_call(music, action, &where, sizeof where, ""); }
 
-static char *digits(char *out, int n)
-{
-    if (n >= 10) out = digits(out, n / 10);
-    *out++ = (char)('0' + n % 10);
-    *out = 0;
-    return out;
-}
-
 static int same(const char *a, const char *b)
 {
     while (*a && *a == *b) a++, b++;
@@ -111,7 +103,7 @@ static void show_time(struct time_label *l, int seconds)
     if (seconds == l->shown) return;
     l->shown = seconds;
     char text[16];
-    char *p = digits(text, seconds / 60);
+    char *p = charm_add_number(text, seconds / 60);
     *p++ = ':';
     *charm_two_digits(p, seconds % 60) = 0;
     ui_set_text(l->label, P_TEXT, text);
@@ -154,9 +146,8 @@ static void show_song(void)
 {
     char at[16];
     if (!*artist) {
-        char *p = digits(at, value(SONG));
-        *p++ = ' ', *p++ = 'o', *p++ = 'f', *p++ = ' ';
-        digits(p, value(SONGS));
+        char *end = charm_add_number(at, value(SONG));
+        charm_add_number(charm_add_text(end, " of "), value(SONGS));
     }
     ui_set_text(title, P_TEXT, song);
     ui_set_text(place, P_TEXT, *artist ? artist : at);
@@ -245,9 +236,9 @@ static void show_list(void)
         charm_row_icon(current, CHARM_ICON_PLAY);
     }
     if (entries > count) {
-        char text[32] = "First ", *p = digits(text + 6, count);
-        *p++ = ' ', *p++ = 'o', *p++ = 'f', *p++ = ' ';
-        digits(p, entries);
+        char text[32];
+        char *end = charm_add_number(charm_add_text(text, "First "), count);
+        charm_add_number(charm_add_text(end, " of "), entries);
         note(text);
     }
     if (!count) note("No songs here");
