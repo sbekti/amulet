@@ -37,6 +37,7 @@ APPS = {
     "store-unreachable": "Try Again", "store-install": "Install",
     "store-installing": "Installing...", "store-failed": "Try Again", "store-update": "Update",
     "store-long": "Install", "store-newer": "Update Charm", "store-remove": "Remove App?",
+    "store-updating-all": "Updating 2 of 3...", "store-update-stopped": "Wi-Fi Settings",
 }
 TIME_APPS = {
     "pomodoro": "Focus", "pomodoro-dim": "min", "timer": "Custom", "timer-custom": "sec", "timer-running": "Timer",

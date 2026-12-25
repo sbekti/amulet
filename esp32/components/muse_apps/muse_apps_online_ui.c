@@ -12,6 +12,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "esp_attr.h"
 #include "lvgl.h"
 #include "muse_app_view.h"
 #include "muse_charm_update.h"
@@ -25,7 +26,7 @@
 #include "muse_ui.h"
 
 /* What a tap asks for: an app of the list from 0, or one of these. */
-enum { INSTALL = -1, OPEN = -2, REMOVE = -3, RELOAD = -4, WIFI = -5, SYSTEM = -6 };
+enum { INSTALL = -1, OPEN = -2, REMOVE = -3, RELOAD = -4, WIFI = -5, SYSTEM = -6, UPDATE_ALL = -7 };
 
 #define NO_APP (-1)
 #define APP_DISC 40       /* on its page, in dp */
@@ -42,6 +43,9 @@ static int s_scroll;          /* the list's, for coming back to it */
 static bool s_busy;           /* as the page shows it */
 static int s_installing;      /* the app being installed, or just tried, in the list; NO_APP: the list loads */
 static bool s_updating;       /* that install replaces an app */
+static int s_next = NO_APP;   /* Update All: where in the list it goes on; NO_APP: it doesn't run */
+static int s_nth, s_updates;  /* it's at the nth of so many */
+static EXT_RAM_BSS_ATTR uint8_t s_results[MUSE_APPS_MAX];   /* how it went for each app of the list, a muse_apps_online_result_t */
 static bool s_open_failed;    /* this page's app */
 static unsigned s_revision;   /* of the installed apps, as the page shows them */
 
@@ -54,6 +58,7 @@ static void on_deleted(lv_event_t *e)
 {
     (void)e;
     s_screen = NULL;
+    s_next = NO_APP;
     muse_apps_online_close();
 }
 
@@ -137,6 +142,21 @@ static const char *install_label(void)
     return s_updating ? "Updating..." : "Installing...";
 }
 
+static bool can_update(const muse_apps_online_t *o)
+{
+    muse_apps_entry_t mine;
+    return o->supported && muse_apps_store_find(o->app.id, &mine) && strcmp(mine.sha256, o->app.sha256);
+}
+
+static int count_updates(const muse_apps_online_t *apps, int count)
+{
+    int n = 0;
+    for (int i = 0; i < count; i++) {
+        n += can_update(&apps[i]);
+    }
+    return n;
+}
+
 static void app_row(lv_obj_t *list, const muse_apps_online_t *o, int i)
 {
     lv_obj_t *b = muse_charm_button(list, MUSE_CHARM_ICON_LARGE);
@@ -151,10 +171,39 @@ static void app_row(lv_obj_t *list, const muse_apps_online_t *o, int i)
     muse_apps_entry_t installed;
     const char *state = s_busy && i == s_installing                    ? install_label()
                         : !muse_apps_store_find(o->app.id, &installed) ? o->description
-                        : strcmp(installed.sha256, o->app.sha256)      ? "Update available"
-                                                                       : "Installed";
+                        : !strcmp(installed.sha256, o->app.sha256)     ? "Installed"
+                        : s_results[i]                                 ? "Couldn't update"
+                                                                       : "Update available";
     one_line(text(labels, MUSE_CHARM_LABEL, MUSE_CHARM_ON_SURFACE, o->app.name));
     one_line(text(labels, MUSE_CHARM_SECONDARY, MUSE_CHARM_ON_SURFACE_VARIANT, state));
+}
+
+/* Without a network the other apps would fail too. */
+static bool offline(muse_apps_online_result_t result)
+{
+    return result == MUSE_APPS_ONLINE_NO_WIFI || result == MUSE_APPS_ONLINE_NO_ANSWER;
+}
+
+static void build_update_all(lv_obj_t *list, const muse_apps_online_t *apps, int count)
+{
+    char label[32] = "Update All";
+    bool running = s_next != NO_APP;
+    if (!running && !count_updates(apps, count)) {
+        return;
+    }
+    if (running) {
+        snprintf(label, sizeof(label), "Updating %d of %d...", s_nth, s_updates);
+    } else if (s_installing != NO_APP && offline(s_results[s_installing])) {   /* it stopped there */
+        bool wifi = s_results[s_installing] == MUSE_APPS_ONLINE_NO_WIFI;
+        note(list, MUSE_CHARM_LABEL, MUSE_CHARM_ON_SURFACE,
+             wifi ? "Your charm isn't connected to Wi-Fi. Connect to update your apps." : problem(MUSE_APPS_ONLINE_NO_ANSWER, true));
+        if (wifi) {
+            main_action(list, MUSE_CHARM_ICON_WIFI, "Wi-Fi Settings", WIFI);
+            action(list, MUSE_CHARM_ICON_DOWNLOAD, label, MUSE_CHARM_ON_SURFACE, UPDATE_ALL);
+            return;
+        }
+    }
+    muse_charm_button_enable(main_action(list, running ? NULL : MUSE_CHARM_ICON_DOWNLOAD, label, UPDATE_ALL), !s_busy);
 }
 
 static void build_list(lv_obj_t *list)
@@ -166,6 +215,7 @@ static void build_list(lv_obj_t *list)
     }
     int count;
     const muse_apps_online_t *apps = muse_apps_online_list(&count);
+    build_update_all(list, apps, count);
     for (int i = 0; i < count; i++) {
         app_row(list, &apps[i], i);
     }
@@ -193,7 +243,10 @@ static void build_app(lv_obj_t *list, const muse_apps_online_t *o)
     muse_charm_header(list, name);
     muse_apps_disc(list, muse_charm_px(APP_DISC), &o->app);
     bool tried = s_app == s_installing, needs_charm = !o->supported && (update || !installed);
-    muse_apps_online_result_t result = tried && !s_busy ? muse_apps_online_result() : MUSE_APPS_ONLINE_OK;
+    muse_apps_online_result_t result = s_busy   ? MUSE_APPS_ONLINE_OK
+                                       : tried  ? muse_apps_online_result()
+                                       : update ? s_results[s_app]
+                                                : MUSE_APPS_ONLINE_OK;
     const char *wrong = !s_open_failed ? problem(result, true)
                         : installed    ? "This app couldn't open. If it happens again, restart your charm."
                                        : "This app was damaged, so your charm removed it. Install it again.";
@@ -243,11 +296,16 @@ static int scrolled(void)
     return list ? lv_obj_get_scroll_y(list) : 0;
 }
 
+static bool working(void)
+{
+    return s_next != NO_APP || muse_apps_online_busy();
+}
+
 /* MUSE_CHARM_STAY: the same page, where it was. */
 static void build(muse_charm_move_t move)
 {
     int count, scroll = move == MUSE_CHARM_STAY ? scrolled() : s_page == PAGE_LIST ? s_scroll : 0;
-    s_busy = muse_apps_online_busy();
+    s_busy = working();
     s_revision = muse_apps_store_revision();
     const muse_apps_online_t *apps = s_page == PAGE_LIST ? NULL : muse_apps_online_list(&count);
     lv_obj_clean(s_screen);
@@ -275,6 +333,7 @@ static void go(page_t page, muse_charm_move_t move)
 static void load(void)
 {
     s_installing = NO_APP;
+    memset(s_results, 0, sizeof(s_results));
     muse_apps_online_reload();
     s_page = PAGE_LIST;
     build(MUSE_CHARM_STAY);
@@ -285,6 +344,7 @@ void muse_apps_online_ui_show(lv_obj_t *root)
     s_screen = muse_apps_screen(root);
     lv_obj_add_event_cb(s_screen, on_deleted, LV_EVENT_DELETE, NULL);
     s_scroll = 0;
+    memset(s_results, 0, sizeof(s_results));
     if (!muse_apps_online_open()) {
         s_installing = NO_APP;
     }
@@ -306,6 +366,41 @@ static void back(void)
     }
 }
 
+static void install(const muse_apps_online_t *apps, int i)
+{
+    muse_apps_entry_t mine;
+    s_updating = muse_apps_store_find(apps[i].app.id, &mine);
+    s_installing = i;
+    s_results[i] = MUSE_APPS_ONLINE_OK;
+    muse_apps_online_install(&apps[i]);
+}
+
+static void update_next(void)
+{
+    int count;
+    const muse_apps_online_t *apps = muse_apps_online_list(&count);
+    while (s_next < count && !can_update(&apps[s_next])) {
+        s_next++;
+    }
+    if (s_next < count) {
+        s_nth++;
+        install(apps, s_next++);
+    } else {
+        s_next = NO_APP;
+    }
+}
+
+/* Update All's app is done. It goes on after one that fails. */
+static void update_done(muse_apps_online_result_t result)
+{
+    s_results[s_installing] = result;
+    if (offline(result)) {
+        s_next = NO_APP;
+    } else {
+        update_next();
+    }
+}
+
 static void tapped(int what)
 {
     if (s_busy && s_installing == NO_APP) {
@@ -323,6 +418,14 @@ static void tapped(int what)
             }
             go(PAGE_APP, MUSE_CHARM_OPEN);
         }
+    } else if (what == UPDATE_ALL) {
+        if (!s_busy && s_page == PAGE_LIST) {
+            memset(s_results, 0, sizeof(s_results));
+            s_next = s_nth = 0;
+            s_updates = count_updates(apps, count);
+            update_next();
+            build(MUSE_CHARM_STAY);
+        }
     } else if (what == RELOAD) {
         if (!s_busy) {
             load();
@@ -332,20 +435,16 @@ static void tapped(int what)
     } else if (what == SYSTEM) {
         muse_ui_goto("settings/system");
     } else if (s_page == PAGE_APP) {
-        const muse_apps_online_t *o = &apps[s_app];
-        muse_apps_entry_t mine;
         switch (what) {
         case INSTALL:
             if (!s_busy) {
                 s_open_failed = false;
-                s_updating = muse_apps_store_find(o->app.id, &mine);
-                s_installing = s_app;
-                muse_apps_online_install(o);
+                install(apps, s_app);
                 build(MUSE_CHARM_STAY);
             }
             break;
         case OPEN:
-            if (!muse_apps_store_open(&s_origin, o->app.id)) {
+            if (!muse_apps_store_open(&s_origin, apps[s_app].app.id)) {
                 muse_apps_online_ui_open_failed();
             }
             break;
@@ -385,11 +484,15 @@ void muse_apps_online_ui_event(int type, int a, int b)
 
 void muse_apps_online_ui_frame(void)
 {
-    bool busy = muse_apps_online_busy();
+    bool next = s_next != NO_APP && !muse_apps_online_busy();
+    if (next) {
+        update_done(muse_apps_online_result());
+    }
+    bool busy = working();
     if (busy) {
         muse_state_poke();   /* stays lit and open until it's done */
     }
-    if (s_page != PAGE_ASK && (busy != s_busy || s_revision != muse_apps_store_revision())) {
+    if (s_page != PAGE_ASK && (next || busy != s_busy || s_revision != muse_apps_store_revision())) {
         build(MUSE_CHARM_STAY);
     }
 }

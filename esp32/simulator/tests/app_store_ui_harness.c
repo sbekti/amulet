@@ -429,6 +429,77 @@ static void grid_picture(void)
     run(600);
 }
 
+/* The store with every app of its list installed, in an old version. */
+static void open_outdated_store(void)
+{
+    s_installed_count = 0;
+    for (size_t i = 0; i < sizeof(LISTED) / sizeof(LISTED[0]); i++) {
+        const muse_apps_entry_t *e = &LISTED[i].app;
+        installed(e->id, e->name, e->icon, e->color, OLD);
+    }
+    run(300);
+    open_store();
+    answer(MUSE_APPS_ONLINE_OK);
+}
+
+static void update_all(void)
+{
+    /* One app fails and the others go on. What needs newer firmware is left out. */
+    open_outdated_store();
+    tap("Update All");
+    assert(!strcmp(s_wanted, "clawdmeter"));
+    see("Updating 1 of 3...");
+    s_idle = 29;
+    answer(MUSE_APPS_ONLINE_DAMAGED);
+    assert(s_idle == 0);
+    assert(!strcmp(s_wanted, "pomodoro"));
+    see("Updating 2 of 3...");
+    see("Couldn't update");
+    tap("Updating 2 of 3...");
+    tap("Clawdmeter");
+    tap("Update");   /* one download at a time */
+    assert(!strcmp(s_wanted, "pomodoro"));
+    answer(MUSE_APPS_ONLINE_OK);   /* goes on from any page */
+    assert(!strcmp(s_wanted, "weather"));
+    swipe_back();
+    see("Updating 3 of 3...");
+    answer(MUSE_APPS_ONLINE_OK);
+    assert(!s_asked);
+    see("Update All");
+    tap("Clawdmeter");   /* why, although others came after it */
+    see("The download was damaged, so nothing was installed.");
+    see("Try Again");
+    swipe_back();
+    see("Couldn't update");
+    tap("Update All");
+    see("Updating 1 of 1...");
+    answer(MUSE_APPS_ONLINE_OK);
+    assert(!s_asked && !shows("Update All") && !shows("Couldn't update"));
+    swipe_back();
+
+    /* Without Wi-Fi the others would fail too. */
+    open_outdated_store();
+    tap("Update All");
+    answer(MUSE_APPS_ONLINE_NO_WIFI);
+    assert(!s_asked);
+    see("Your charm isn't connected to Wi-Fi. Connect to update your apps.");
+    s_went[0] = '\0';
+    tap("Wi-Fi Settings");
+    assert(!strcmp(s_went, "settings/wifi"));
+    tap("Update All");
+    assert(!strcmp(s_wanted, "clawdmeter") && !shows("Couldn't update"));
+
+    /* Left halfway: the app in hand is finished, and no other starts. */
+    swipe_back();
+    answer(MUSE_APPS_ONLINE_OK);
+    assert(!s_asked);
+    open_store();
+    answer(MUSE_APPS_ONLINE_OK);
+    assert(!s_asked && !shows("Updating 2 of 3..."));
+    see("Update All");
+    swipe_back();
+}
+
 static void flow(void)
 {
     options();
@@ -608,6 +679,7 @@ static void flow(void)
     muse_apps_launcher_show(false);
     assert(lv_obj_get_scroll_y(apps_grid()) == 0);
     grid_picture();
+    update_all();
 
     /* Clawdmeter asks for its computer: the keyboard is up before the app goes. */
     s_closed = false;
@@ -632,6 +704,13 @@ static void scene(const char *name)
         }
         if (!strcmp(name, "apps-options") || !strcmp(name, "apps-move")) hold("Sampler");
         if (!strcmp(name, "apps-move")) tap("Move");
+        return;
+    }
+    if (!strcmp(name, "store-updating-all") || !strcmp(name, "store-update-stopped")) {
+        open_outdated_store();
+        tap("Update All");
+        answer(MUSE_APPS_ONLINE_DAMAGED);
+        if (!strcmp(name, "store-update-stopped")) answer(MUSE_APPS_ONLINE_NO_WIFI);
         return;
     }
     open_store();
