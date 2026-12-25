@@ -22,6 +22,11 @@
 #if CONFIG_MUSE_CHARM_TAILNET
 bool muse_settings_private_screen(void);
 #endif
+#if CONFIG_MUSE_CHARM_UI
+/* The keyboard shows with text in it, touched in the last 5 minutes: the screen stays on and Settings open, for whoever
+ * looks up the rest of a password. */
+bool muse_settings_ui_typing(void);
+#endif
 
 #include "lvgl.h"
 #include "muse_charm_move.h"

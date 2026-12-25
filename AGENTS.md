@@ -114,7 +114,7 @@ Never run host tests during a firmware build: both rewrite `esp32/managed_compon
 - Volume and brightness are the owner's: read them with `>status` before a test and put them back.
 - Custom Update Server off once an update is done: the App Store uses that server too.
 - A face-down `>motion.accel` mutes the speaker (Flip to Mute) until a face-up reading.
-- Settings closes 30 s after the last input. A tap on a sleeping screen is refused: `>wake` first.
+- Settings closes 30 s after the last input, 5 minutes with text typed on its keyboard. A tap on a sleeping screen is refused: `>wake` first.
 - Ask the owner not to touch the charm during `amulet hil`: a real touch fails the settings check.
 
 ## Ask the owner first

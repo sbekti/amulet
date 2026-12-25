@@ -4214,6 +4214,12 @@ static void update_chrome(float now)
 #if CONFIG_MUSE_LATEST_REPLY
         reading = active == muse_latest_reply_tile();
 #endif
+#if CONFIG_MUSE_CHARM_UI
+        if (muse_settings_ui_typing()) {
+            reading = true;
+            muse_state_poke();
+        }
+#endif
         if ((active != s_face || panel_shown()) && !reading && ui_inactive_ms() > MENU_IDLE_CLOSE_MS) {
             muse_settings_ui_go_home();
             muse_ui_show_face();

@@ -1646,6 +1646,14 @@ static void on_text_ready(lv_event_t *e)
 }
 
 #if CONFIG_MUSE_CHARM_UI
+#define TYPING_MS (5 * 60 * 1000)
+
+bool muse_settings_ui_typing(void)
+{
+    return s_current == s_text && s_text && lv_textarea_get_text(s_text_ta)[0] && !muse_state_asleep() &&
+           lv_display_get_inactive_time(NULL) < TYPING_MS;
+}
+
 /* The charm's text page, in dp (charm_text_page()). */
 #define TEXT_TITLE_Y 10
 #define TEXT_FIELD_Y 34

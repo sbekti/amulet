@@ -501,6 +501,13 @@ static void check_wifi(void)
     assert(!strcmp(saved_ssid, "Studio") && !saved_pass[0]);
     wifi_becomes(MUSE_WIFI_CONNECTED, "Home", "", "Office", "Wrong password");
     net_tap("Office", LV_EVENT_SHORT_CLICKED);
+    assert(!muse_settings_ui_typing());
+    lv_textarea_set_text(s_text_ta, "half");   /* the screen stays on for the rest, but not for ever */
+    lv_display_trigger_activity(NULL);
+    lv_tick_inc(4 * 60 * 1000);
+    assert(muse_settings_ui_typing());
+    lv_tick_inc(2 * 60 * 1000);
+    assert(!muse_settings_ui_typing());
     type_password("short");   /* too short to be one: asked again */
     assert(!saved_ssid[0]);
     type_password("long enough");
