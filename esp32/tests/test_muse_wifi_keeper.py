@@ -220,15 +220,17 @@ static bool load_creds(void) {
     s_creds_gen++;
     return true;
 }
+static bool unsavable;
 static bool app_wifi_set_credentials(const char *ssid, const char *username, const char *pass, bool hidden) {
     (void)username; (void)pass; (void)hidden;
+    if (unsavable) return false;
     if (step) strcpy(saved_first, ssid);
     creds_saves++;
     return true;
 }
 static int switches;
 static void (*during_switch)(void);
-static bool unsavable, taken_over, new_password_wrong;   /* the last: the pick has another password than the one saved */
+static bool taken_over, new_password_wrong;   /* the last: the pick has another password than the one saved */
 /* As app.c's, tested in test_wifi_switch.py: the saved networks change only if the pick joins. */
 static app_wifi_join_t app_wifi_switch(const char *ssid, const char *pass, bool hidden, int timeout_ms, const char **why) {
     (void)pass; (void)hidden; (void)timeout_ms;
@@ -478,6 +480,10 @@ int main(int argc, char **argv) {
         at = 0; nticks = 7; step = drop_later; run();   // until it joins again by itself
         assert(connected && switches == 2 && !s_failed[0]);
         break;
+    case 33: // An enterprise network whose sign-in is gone can't be saved: the connection stays, and it says so.
+        step = pick_steps; picks[1] = "Corp"; unsavable = true; nticks = 5; run();
+        assert(connected && !disconnects && !joins && !s_chosen && !strcmp(s_failed, "Corp") && !strcmp(s_ssid, "Home"));
+        break;
     default: return 2;
     }
     return 0;
@@ -539,7 +545,7 @@ int main(int argc, char **argv) {
                 self.run_case(case)
 
     def test_a_pick_switches_or_goes_back(self):
-        for case in range(20, 33):
+        for case in range(20, 34):
             with self.subTest(case=case):
                 self.run_case(case)
 

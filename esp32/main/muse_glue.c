@@ -765,8 +765,14 @@ static bool save_saved(uint32_t pending, uint32_t *joined_gen, int64_t *next_try
         if (s_works && ssid[0] && !enterprise && !WIFI_OVERRIDE && muse_settings_wifi_on() && !s_nap) {
             switch_network(ssid, pass, hidden, gen, joined_gen);
             *next_try = 0;
+        } else if (!app_wifi_set_credentials(ssid, username, pass, hidden) && ssid[0]) {
+            // Nothing changed, so the network in use stays. An enterprise one then asks for its sign-in again.
+            if (wifi_mgr_is_connected()) *joined_gen = gen;
+            if (s_creds_gen == gen) note_failed(ssid, "");
+            portENTER_CRITICAL(&s_lock);
+            if (s_creds_gen == gen) s_chosen = false;
+            portEXIT_CRITICAL(&s_lock);
         } else {
-            app_wifi_set_credentials(ssid, username, pass, hidden);
             s_works = false;
             if (s_trust.ssid[0] && !strcmp(s_trust.ssid, ssid)) wifi_enterprise_trust(&s_trust);
         }
