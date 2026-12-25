@@ -80,6 +80,14 @@ def sizes():
                     ".dram0.data", ".dram0.bss", ".ext_ram.bss")})
 
 
+def publish(work, target):
+    try:
+        work.rename(target)
+    except OSError:
+        if not target.exists():   # else a test that runs beside this one was first
+            raise
+
+
 def microlink(target):
     revision = "ebfd26ac770422f84492756efc298a11363d0f30"
     source = target / ("microlink-" + revision)
@@ -92,7 +100,7 @@ def microlink(target):
                   "287d6b4a713b86465915e6b4855ee8dc5cbc421f603d697a507466e286034ae6", "Unexpected MicroLink archive")
             with tarfile.open(archive) as tar:
                 tar.extractall(tmp, filter="data")
-            (Path(tmp) / source.name).rename(source)
+            publish(Path(tmp) / source.name, source)
     # Keep the verified source intact. Only the patched copy uses
     # Amulet's reusable PSRAM task slots and application-wide cJSON hooks.
     patch = Path(__file__).with_name("microlink.patch").resolve()
@@ -108,7 +116,7 @@ def microlink(target):
                 path = work / name
                 path.write_text(path.read_text())
             subprocess.run(["patch", "-p1", "--batch", "--fuzz=0", "-i", patch], cwd=work, check=True)
-            work.rename(component)
+            publish(work, component)
     return component
 
 
