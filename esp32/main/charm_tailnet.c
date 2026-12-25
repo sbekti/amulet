@@ -108,6 +108,7 @@ static void worker(void *arg)
                     stopping = true;
                 } else {
                     microlink_destroy(client);
+                    microlink_dns_config(NULL, true);
                     client = NULL;
                     stopping = false;
                     status.status = on ? "Waiting for Wi-Fi" : "Off";

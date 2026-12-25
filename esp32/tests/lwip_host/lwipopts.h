@@ -29,10 +29,14 @@
 #define LWIP_AUTOIP 0
 #define LWIP_ACD 0
 #define DHCP_DOES_ARP_CHECK 0
+#ifndef LWIP_DNS
 #define LWIP_DNS 0
+#endif
 #define LWIP_IGMP 0
 #define LWIP_RAW 0
+#ifndef LWIP_UDP
 #define LWIP_UDP 0
+#endif
 #define LWIP_TCP 1
 #define LWIP_NETIF_HOSTNAME 0
 #define LWIP_NETIF_STATUS_CALLBACK 0

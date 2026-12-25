@@ -16,32 +16,45 @@ With Tailscale on, names in a domain that the owner gave to servers of their own
 
 ## Design
 
-**Settings.** MicroLink hands `DNSConfig` from the network's settings to `esp32/main/tailnet_dns.c`. Absent means unchanged. An empty one clears the
-table. The table holds 4 domains with 2 IPv4 servers each. Others are left out, with a line in the log.
+**Settings.** MicroLink hands `DNSConfig` from the network's settings to `esp32/main/tailnet_dns.c`. Absent means unchanged, or none in the first settings of a
+connection. The table holds 4 domains with 2 IPv4 servers each; more are left out, with a line in the log. A domain without servers is for Tailscale's own
+resolver, which the charm lacks, and is ignored. A domain whose servers the charm can't use (`https://`, IPv6) is kept, and its names fail. When Tailscale goes off, the table is
+cleared.
 
-**Which lookups.** The hook takes a name that is in one of the domains, compared by whole labels and without case; the longest domain wins. It takes it only while the way
-to the server is the tunnel, or a local network. Otherwise the lookup goes on as without Tailscale: at home that is the router's DNS, which knows the names too.
+**Which lookups.** The hook takes a name in one of the domains, compared by whole labels and without case. The longest domain wins. It does so only while the
+way to one of its servers is the tunnel. Otherwise the lookup goes on as without Tailscale. A name it took but can't ask for (too long, or for an IPv6
+address only) fails.
 
-**The lookup.** One UDP socket for its duration, with a random port and ID. It asks for an IPv4 address after 0, 1, 3 and 5 s, turning to the other server each
-time, and gives up at 8 s. The first question can be lost while the tunnel opens a session. Two lookups can run at once; a third fails at once.
-Once a server was asked, the name never goes to another resolver.
+**The lookup.** One UDP socket for its duration, bound to the tunnel, with a random port and ID. If the tunnel goes, no question leaves by another way. It asks for an IPv4
+address after 0, 1, 3 and 6 s, turning to the other server each time, and gives up at 8 s. A question that can't be sent counts as lost, because the first one can come while
+the tunnel opens a session, and a lost handshake is repeated after 5 s.
 
-**The answer** counts only from the address and port that were asked, with the same ID and the question repeated. It takes the first IPv4 address in it, past
-any aliases. Every length and compressed name is checked against the packet, and a name's jumps are bounded. "No such name" ends the lookup at once.
-The last two answers are kept for their time to live, between 30 s and 1 h, because Clawdmeter asks every 5 s. New settings, or Tailscale going off, drop them.
+**The answer** counts only from a server and port that were asked, with the same ID and the question repeated. It takes the first IPv4 address in it, past
+any aliases. "No such name" and an answer without an address end the lookup at once. A server that refuses gives way to the other.
 
-**Threads.** The hook, the socket and its timer all run under lwIP's core lock. The settings are changed under it too, so there is no other lock.
+**Two places** each hold a lookup that runs or the answer of one. An answer is kept for its time to live, between 30 s and 1 h, because Clawdmeter asks every 5 s. A third
+lookup at once fails. New settings end the lookups that run and drop the answers.
+
+**Threads.** The hook, the socket, its timer and the change of settings all run under lwIP's core lock. A caller waits without a time limit, so one function ends
+every lookup, and it calls back exactly once.
+
+## Limits
+
+- While Tailscale is off or connecting, these names go to the current network's DNS in clear, as they always did, and that network can answer them. Refusing them
+  would break home, where the router's DNS answers them.
+- At home with Tailscale on, the names are asked through the tunnel too. If the owner's server is down, they fail, as they do at home without Tailscale when the router
+  forwards them to the same server.
 
 ## Memory
 
-| | Limit |
+| | Measured |
 |---|---|
-| Internal RAM | 0 static. A lookup's socket and timer, about 100 bytes, while it runs |
-| PSRAM | 1 KB, static |
-| Flash | 3 KB |
+| Internal RAM, static | none |
+| PSRAM, static | 632 bytes |
+| Flash, and PSRAM while it runs from there | 2.3 KB |
 
 ## Verification
 
-- `tests/test_tailnet_dns.py`: which names are taken; the order of tries; answers that are short, forged, looped, late, without an address or for another
-  question; the kept answer; settings that change during a lookup. With sanitizers, and random bytes as answers.
+- `tests/test_tailnet_dns.py`, on ESP-IDF's own lwIP: which names are taken; the order of tries; answers that are short, forged, late, without an address or for another
+  question; the kept answer; settings that change and a tunnel that goes during a lookup; random bytes as answers. With sanitizers.
 - On the charm, from a phone's hotspot: Clawdmeter by name, another name through the hotspot's DNS, and both with Tailscale off.

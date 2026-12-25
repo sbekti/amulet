@@ -172,7 +172,7 @@ if(CONFIG_MUSE_CHARM_OTA)
     list(APPEND GADGET_SRCS "charm.c" "recovery.c" "charm_wireless.c" "charm_pair.c" "charm_usb_host.c")
 endif()
 if(CONFIG_MUSE_CHARM_TAILNET)
-    list(APPEND GADGET_SRCS "charm_tailnet.c")
+    list(APPEND GADGET_SRCS "charm_tailnet.c" "tailnet_dns.c")
 endif()
 
 if(CONFIG_MUSE_ENABLED)

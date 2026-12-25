@@ -48,6 +48,7 @@ static const char *login = "https://login.tailscale.com/a/example";
 #define microlink_get_auth_url(client, buf, len) (strlcpy(buf, login, len), ESP_OK)
 #define microlink_stop(client) (timeout ? -1 : ESP_OK)
 #define microlink_destroy(client) (assert(!timeout && live), live = 0)
+#define microlink_dns_config(config, first) assert(!live && !(config) && (first))   /* gone with the connection */
 #define microlink_factory_reset() (assert(!live), resets++, ESP_OK)
 
 static int advance(int ticks);
