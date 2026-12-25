@@ -138,6 +138,9 @@ void muse_charm_group(lv_obj_t *item);
 lv_obj_t *muse_charm_button(lv_obj_t *list, int icon_dp);
 /* A button with one label, its last child: after icon, or centred when that's NULL. Both in color. */
 lv_obj_t *muse_charm_text_button(lv_obj_t *list, const char *icon, const char *text, uint32_t color);
+/* "Hold to Erase": a button for what can't be undone. held runs once a finger has stayed on it for 3 s; it counts down
+ * meanwhile, and a tap does nothing. */
+lv_obj_t *muse_charm_hold_button(lv_obj_t *list, void (*held)(void));
 /* Whether a button is its screen's one main action: Wear's filled button, Primary, where the others are tonal. */
 void muse_charm_main_button(lv_obj_t *button, bool main);
 /* CompactButton: a pill as wide as its icon (or NULL) and label, its last child, 48 dp tall to a finger. At the bottom

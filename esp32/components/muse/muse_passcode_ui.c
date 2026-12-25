@@ -767,28 +767,19 @@ static void on_cancel(lv_event_t *e)
     open_keypad(s_purpose, s_why);
 }
 
-static void on_reset(lv_event_t *e)
+static void reset_pairing(void)
 {
-    lv_label_set_text(lv_obj_get_child(lv_event_get_current_target(e), -1), "Resetting...");
+    lv_label_set_text(lv_obj_get_child(s_reset_card, -1), "Resetting...");
     ESP_LOGI(TAG, "Forgot passcode: Reset pairing");
     muse_link_reset_setup();   /* erases the passcode with the pairing (app.c), then restarts */
-}
-
-/* Cancel comes first: a second tap in the same place erases nothing. */
-static void on_ask_reset(lv_event_t *e)
-{
-    (void)e;
-    lv_obj_t *list = dialog(S_FORGOT, "Reset Pairing?", "This can't be undone.");
-    choice(list, "Cancel", COLOR_TEXT, on_cancel);
-    choice(list, "Reset", COLOR_DANGER, on_reset);
 }
 
 static void open_forgot(void)
 {
     lv_obj_t *list = dialog(S_FORGOT, "Forgot Passcode?",
                             "Reset pairing to remove it. This also erases networks, settings, apps and files.");
-    s_reset_card = choice(list, "Reset Pairing", COLOR_DANGER, on_ask_reset);
     choice(list, "Cancel", COLOR_TEXT, on_cancel);
+    s_reset_card = muse_charm_hold_button(list, reset_pairing);
 }
 #else
 /* A card like a Settings row, colw wide, its top at y. */

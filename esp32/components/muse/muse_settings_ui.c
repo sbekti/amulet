@@ -1563,6 +1563,18 @@ static void confirm_action(const char *title, const char *detail, const char *ac
     confirm_button(title, detail, action, COLOR_DANGER, accept);
 }
 
+#if CONFIG_MUSE_CHARM_UI
+/* For what erases the charm: Cancel first, then a hold. */
+static void confirm_erase(const char *title, const char *detail, void (*erase)(void))
+{
+    lv_obj_t *list = confirm_page(title, detail);
+    lv_obj_set_style_pad_bottom(list, muse_charm_px(12), 0);
+    button(list, "Cancel", COLOR_TEXT, on_back, NULL);
+    muse_charm_hold_button(list, erase);
+    show(s_confirm);
+}
+#endif
+
 /* ---------- text entry ---------- */
 
 /* Laid out for a 466 px screen; a smaller round one scales it about its centre. */
@@ -2804,6 +2816,19 @@ static void on_muse_test(lv_event_t *e)
     muse_chat_test();
 }
 
+#if CONFIG_MUSE_CHARM_UI
+static void reset_pairing(void)
+{
+    go_back();
+    muse_link_reset_setup();
+}
+
+static void on_link_reset(lv_event_t *e)
+{
+    (void)e;
+    confirm_erase("Reset Pairing?", "Erases pairing, networks, passcode, settings, apps and files.", reset_pairing);
+}
+#else
 static void reset_pairing(lv_event_t *e)
 {
     (void)e;
@@ -2816,6 +2841,7 @@ static void on_link_reset(lv_event_t *e)
     (void)e;
     confirm_action("Reset Pairing?", "Clears pairing, Wi-Fi, passcode, settings, apps, files and clips.", "Reset", reset_pairing);
 }
+#endif
 
 static void build_account(lv_obj_t *tile)
 {
@@ -6246,49 +6272,17 @@ static void confirm_preferences(lv_event_t *e)
                        "Reset", reset_preferences);
 }
 
-static void hold_erase(lv_event_t *e)
+static void factory_reset(void)
 {
-    static uint32_t start;
-    lv_obj_t *label = lv_event_get_user_data(e);
-    switch (lv_event_get_code(e)) {
-    case LV_EVENT_PRESSED:
-        start = lv_tick_get();
-        break;
-    case LV_EVENT_PRESSING:
-        if (!start || s_current != s_confirm || charm_busy()) return;
-        uint32_t elapsed = lv_tick_elaps(start);
-        if (elapsed >= 3000) {
-            start = 0;
-            go_back();
-            charm_start(CHARM_ERASE);
-        } else {
-            char text[32];
-            snprintf(text, sizeof(text), "Keep holding (%u)", 3 - (unsigned)(elapsed / 1000));
-            set_text(label, text);
-        }
-        break;
-    case LV_EVENT_PRESS_LOST:
-    case LV_EVENT_RELEASED:
-    case LV_EVENT_SCROLL_BEGIN:
-        start = 0;
-        set_text(label, "Hold to Erase (3 s)");
-        break;
-    default: break;
-    }
+    if (charm_busy()) return;
+    go_back();
+    charm_start(CHARM_ERASE);
 }
 
-static void confirm_erase(lv_event_t *e)
+static void on_factory_reset(lv_event_t *e)
 {
     (void)e;
-    if (charm_busy()) return;
-    lv_obj_t *list, *label;
-    s_confirm_parent = s_current;
-    s_confirm = page(s_tile, "Erase This Charm?", true, &list);
-    note(list, "Deletes your data, SDK token and previous version.");
-    button(list, "Cancel", COLOR_TEXT, on_back, NULL);
-    lv_obj_t *hold = button(list, "Hold to Erase (3 s)", COLOR_DANGER, NULL, &label);
-    lv_obj_add_event_cb(hold, hold_erase, LV_EVENT_ALL, label);
-    show(s_confirm);
+    if (!charm_busy()) confirm_erase("Erase This Charm?", "Erases your data, SDK token and previous version.", factory_reset);
 }
 
 static void build_reset(lv_obj_t *tile)
@@ -6296,7 +6290,7 @@ static void build_reset(lv_obj_t *tile)
     lv_obj_t *list;
     s_reset = page(tile, "Reset Options", true, &list);
     button(list, "Reset Preferences", COLOR_TEXT, confirm_preferences, NULL);
-    button(list, "Factory Reset", COLOR_DANGER, confirm_erase, NULL);
+    button(list, "Factory Reset", COLOR_DANGER, on_factory_reset, NULL);
     s_reset_note = note(list, "");
 }
 

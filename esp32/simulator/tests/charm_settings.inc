@@ -45,7 +45,8 @@ void muse_wifi_sign_in(const char *ssid, const char *username, const char *pass)
 static charm_status_t update = {.version="1.1.0", .bytes=3500000, .percent=42};
 void charm_status(charm_status_t *out) { *out = update; }
 bool charm_busy(void) { return update.phase == CHARM_WRITING; }
-bool charm_start(charm_action_t action) { (void)action; abort(); }
+static int erased;
+bool charm_start(charm_action_t action) { assert(action == CHARM_ERASE); erased++; return true; }
 void charm_forget_offer(void) {}
 const char *charm_server(void) { return "http://192.0.2.1:8080"; }
 bool charm_server_enabled(void) { return true; }
@@ -245,16 +246,56 @@ bool muse_touch_tap_obj(lv_obj_t *obj, int ms, muse_touch_gesture_t *g)
 }
 void real_passcode_ui_flow(muse_pass_flow_t flow, void (*done)(bool changed));
 
+static void run_ms(int ms)
+{
+    for (int i = 0; i < ms; i += 10) {
+        lv_tick_inc(10);
+        lv_timer_handler();
+    }
+}
+
+/* What erases the charm: a tap or a short hold does nothing, 3 s do it, once. */
+static void check_hold(lv_obj_t *label, int *done)
+{
+    assert(label);
+    lv_area_t a;
+    lv_obj_update_layout(label);
+    lv_obj_get_coords(lv_obj_get_parent(label), &a);
+    assert(a.y1 >= 0 && a.y2 < 480);
+    lv_indev_t *finger = lv_indev_create();
+    lv_indev_set_type(finger, LV_INDEV_TYPE_POINTER);
+    lv_indev_set_read_cb(finger, touch_read);
+    touch_at = (lv_point_t){ (a.x1 + a.x2) / 2, (a.y1 + a.y2) / 2 };
+    static const int HOLDS[] = { 100, 2800, 3600 };
+    int before = *done;
+    for (int i = 0; i < 3; i++) {
+        touching = true;
+        run_ms(HOLDS[i]);
+        assert(*done == before + (i == 2));
+        if (i == 1) assert(!strcmp(lv_label_get_text(label), "Keep holding (1)"));
+        touching = false;
+        run_ms(100);
+        assert(*done == before + (i == 2));
+        if (i < 2) assert(!strcmp(lv_label_get_text(label), "Hold to Erase (3 s)"));
+    }
+    lv_indev_delete(finger);
+}
+
 static void show_passcode(const char *scenario)
 {
     lv_obj_set_hidden(s_home, true);
     muse_passcode_ui_build();
     if (strcmp(scenario, "passcode")) wait_ms = 29000;
     real_passcode_ui_flow(strcmp(scenario, "passcode-choose") ? MUSE_PASS_FLOW_OFF : MUSE_PASS_FLOW_SETUP, NULL);
-    bool reset = !strcmp(scenario, "passcode-reset");
+    if (strcmp(scenario, "passcode-forgot")) return;
     muse_touch_gesture_t at;
-    if (reset || !strcmp(scenario, "passcode-forgot")) assert(muse_passcode_ui_bench_point("forgot", &at));
-    if (reset) assert(muse_passcode_ui_bench_point("reset", &at));
+    assert(muse_passcode_ui_bench_point("forgot", &at));
+    check_hold(find_label(lv_layer_top(), "Hold to Erase (3 s)"), &pairing_resets);
+    assert(find_label(lv_layer_top(), "Resetting..."));
+    assert(muse_passcode_ui_bench_point("reset", &at));   /* a tap: nothing */
+    assert(pairing_resets == 1);
+    lv_obj_send_event(lv_obj_get_parent(find_label(lv_layer_top(), "Cancel")), LV_EVENT_CLICKED, NULL);
+    assert(muse_passcode_ui_bench_point("forgot", &at));   /* shown again for the snapshot */
 }
 
 /* Every page of Settings. */
@@ -295,7 +336,7 @@ static bool tappable(lv_obj_t *o)
 {
     for (uint32_t i = 0; i < lv_obj_get_event_count(o); i++) {
         lv_event_code_t code = lv_obj_get_event_dsc(o, i)->filter;
-        if (code == LV_EVENT_CLICKED || code == LV_EVENT_SHORT_CLICKED || code == LV_EVENT_PRESSED) return true;
+        if (code == LV_EVENT_ALL || code == LV_EVENT_CLICKED || code == LV_EVENT_SHORT_CLICKED || code == LV_EVENT_PRESSED) return true;
     }
     return false;
 }
@@ -374,14 +415,6 @@ static void check_standby_day(lv_display_t *display)
     fprintf(stderr, "standby: %.1f%% of the pixels at most, one of them %.1f%% of the day\n", most * 100.0 / (480 * 480),
            longest * 100.0 / DAY);
     assert(most * 20 <= 480 * 480 && longest * 4 <= DAY);
-}
-
-static void run_ms(int ms)
-{
-    for (int i = 0; i < ms; i += 10) {
-        lv_tick_inc(10);
-        lv_timer_handler();
-    }
 }
 
 /* ---- Wi-Fi: picking a network ---- */
@@ -837,6 +870,16 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
     } else if (!strcmp(scenario, "reset")) {
         open_page(&RESET_OPTIONS);
         confirm_preferences(NULL);
+    } else if (!strcmp(scenario, "reset-factory") || !strcmp(scenario, "reset-pairing")) {
+        bool factory = !strcmp(scenario, "reset-factory");
+        for (int pass = 0; pass < 2; pass++) {   /* held, then shown again for the snapshot */
+            open_page(factory ? &RESET_OPTIONS : &BLE);
+            if (factory) on_factory_reset(NULL);
+            else on_link_reset(NULL);
+            assert(s_current == s_confirm);
+            if (!pass) check_hold(find_label(s_confirm, "Hold to Erase (3 s)"), factory ? &erased : &pairing_resets);
+            assert(pass || s_current != s_confirm);
+        }
     } else {
         if (!strcmp(scenario, "available")) update.phase = CHARM_AVAILABLE;
         else if (!strcmp(scenario, "download")) update.phase = CHARM_WRITING;

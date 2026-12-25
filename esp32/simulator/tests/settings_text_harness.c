@@ -68,7 +68,8 @@ void muse_ble_forget_all(void) { abort(); }
 void muse_chat_test(void) { abort(); }
 void muse_input_request_power_off(void) { abort(); }
 void muse_input_request_restart(void) { abort(); }
-void muse_link_reset_setup(void) { abort(); }
+static int pairing_resets;
+void muse_link_reset_setup(void) { assert(sweep); pairing_resets++; }
 bool muse_link_sdk_token_set(const char *s) { (void)s; abort(); }
 #if CONFIG_MUSE_CHARM_UI
 int muse_link_wifi_proxy_get(const char *s, network_proxy_config_t *p) { (void)s; memset(p, 0, sizeof(*p)); return 0; }

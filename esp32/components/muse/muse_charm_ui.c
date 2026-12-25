@@ -588,6 +588,50 @@ lv_obj_t *muse_charm_text_button(lv_obj_t *list, const char *icon, const char *t
     return b;
 }
 
+#define HOLD_MS 3000
+#define HOLD_TEXT "Hold to Erase (3 s)"
+
+static void on_hold(lv_event_t *e)
+{
+    static uint32_t start;
+    static bool holding;   /* and not done yet */
+    lv_obj_t *label = lv_obj_get_child(lv_event_get_current_target(e), -1);
+    void (*held)(void) = lv_event_get_user_data(e);
+    switch (lv_event_get_code(e)) {
+    case LV_EVENT_PRESSED:
+        start = lv_tick_get();
+        holding = true;
+        break;
+    case LV_EVENT_PRESSING: {
+        if (!holding) return;
+        uint32_t ms = lv_tick_elaps(start);
+        if (ms < HOLD_MS) {
+            char text[24];
+            snprintf(text, sizeof(text), "Keep holding (%u)", (unsigned)((HOLD_MS - ms + 999) / 1000));
+            if (strcmp(lv_label_get_text(label), text)) lv_label_set_text(label, text);
+            return;
+        }
+        holding = false;
+        lv_label_set_text(label, HOLD_TEXT);
+        held();
+        break;
+    }
+    case LV_EVENT_PRESS_LOST:
+    case LV_EVENT_RELEASED:
+        if (holding) lv_label_set_text(label, HOLD_TEXT);
+        holding = false;
+        break;
+    default: break;
+    }
+}
+
+lv_obj_t *muse_charm_hold_button(lv_obj_t *list, void (*held)(void))
+{
+    lv_obj_t *b = muse_charm_text_button(list, NULL, HOLD_TEXT, MUSE_CHARM_ERROR);
+    lv_obj_add_event_cb(b, on_hold, LV_EVENT_ALL, held);
+    return b;
+}
+
 static bool is_main(lv_obj_t *button)
 {
     return lv_color_eq(lv_obj_get_style_bg_color(button, 0), lv_color_hex(MUSE_CHARM_PRIMARY));
