@@ -103,6 +103,7 @@ static atomic_bool s_battery_percent = true, s_battery_protect, s_ble_asleep;
 static atomic_uchar s_nap_s = NAP_DEFAULT_S;
 static atomic_int s_history_kb = 64;
 static atomic_bool s_history_card;
+static atomic_bool s_fast_screen = true;
 #endif
 #if CONFIG_MUSE_BOARD_WAVESHARE_S3_216
 static atomic_bool s_tap_wake = true;
@@ -263,6 +264,7 @@ esp_err_t muse_settings_init(void)
     if (nvs_get_u8(s_nvs, "ble_asleep", &b) == ESP_OK) atomic_store(&s_ble_asleep, b != 0);
     if (nvs_get_u8(s_nvs, "nap_s", &b) == ESP_OK && (b == 30 || b == 120)) atomic_store(&s_nap_s, b);
     if (nvs_get_u8(s_nvs, "history_card", &b) == ESP_OK) atomic_store(&s_history_card, b != 0);
+    if (nvs_get_u8(s_nvs, "fast_screen", &b) == ESP_OK) atomic_store(&s_fast_screen, b != 0);
     uint16_t kb;
     if (nvs_get_u16(s_nvs, "history_kb", &kb) == ESP_OK && (kb == 0 || kb == 256)) atomic_store(&s_history_kb, kb);
 #endif
@@ -591,6 +593,12 @@ void muse_settings_set_history_kb(int kb)
     atomic_store(&s_history_kb, kb);
     nvs_set_u16(s_nvs, "history_kb", (uint16_t)kb);
     nvs_commit(s_nvs);
+}
+bool muse_settings_fast_screen(void) { return atomic_load(&s_fast_screen); }
+void muse_settings_set_fast_screen(bool on)
+{
+    atomic_store(&s_fast_screen, on);
+    save_u8("fast_screen", on);
 }
 bool muse_settings_history_card(void) { return atomic_load(&s_history_card); }
 void muse_settings_set_history_card(bool on)

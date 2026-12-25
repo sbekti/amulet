@@ -51,6 +51,8 @@ int muse_settings_history_kb(void) { return 64; }
 void muse_settings_set_history_kb(int kb) { (void)kb; }
 bool muse_settings_history_card(void) { return false; }
 void muse_settings_set_history_card(bool on) { (void)on; }
+bool muse_settings_fast_screen(void) { return true; }
+void muse_settings_set_fast_screen(bool on) { (void)on; }
 void muse_history_save_now(int wait_ms) { (void)wait_ms; }
 muse_history_saved_t muse_history_save_result(void) { return MUSE_HISTORY_NOT_SAVED; }
 void muse_ui_power_menu_show(void) { abort(); }

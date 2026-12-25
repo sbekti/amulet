@@ -4695,6 +4695,11 @@ static void build_history_page(lv_obj_t *tile)
 
 static const page_t HISTORY = { &s_history_page, build_history_page, &DEV };
 
+static void on_fast_screen(lv_event_t *e)
+{
+    muse_settings_set_fast_screen(lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED));
+}
+
 static void on_nap_now(lv_event_t *e)
 {
     (void)e;
@@ -4841,6 +4846,8 @@ static void build_dev_page(lv_obj_t *tile)
     s_nap_note = note(list, "");
     button(list, "Deep Sleep Now", COLOR_ACCENT, on_nap_now, NULL);
     row(list, NULL, "Usage History", &s_history_value, on_nav, (void *)&HISTORY);
+    switch_row(list, "Fast Screen Updates", muse_settings_fast_screen(), on_fast_screen);
+    note(list, "Sends to the screen at 80 MHz instead of 40. A change takes a restart.");
     tick_nap();
     tick_history();
 #endif

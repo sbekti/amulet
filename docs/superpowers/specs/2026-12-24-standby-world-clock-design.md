@@ -69,7 +69,10 @@ list or there is no memory. The picture takes up to 350 KB, and only during a sc
 | An app's list | 30 | 31.5 |
 | Apps, which has a picture of its own | 36 | 36 |
 
-About 20 of a frame's 25 ms are now the panel's: 360 x 422 pixels at 40 MHz on four lines take 15 ms at best. An app's list is the taller one.
+About 20 of a frame's 25 ms were then the panel's: 360 x 422 pixels at 40 MHz on four lines take 15 ms at best. Developer > Fast Screen Updates, on by
+default, sends at 80 MHz: Settings scrolls at 51 fps, an app's list at 43, Apps at 37. The CO5300's
+[datasheet](https://files.waveshare.com/wiki/common/Co5300_Datasheet.pdf) allows 50 MHz (6.4), and the chip divides its 80 MHz clock by whole numbers, so
+there is nothing between 40 and 80. A panel that can't keep up shows wrong pixels: then the switch goes off. The clock runs only while something is sent.
 
 Tried and left out:
 

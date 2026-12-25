@@ -154,6 +154,13 @@ static esp_err_t panel_new(void)
     ESP_RETURN_ON_ERROR(spi_bus_initialize(BSP_LCD_SPI_NUM, &bus, SPI_DMA_CH_AUTO), TAG, "spi bus");
     esp_lcd_panel_io_spi_config_t io_cfg = CO5300_PANEL_IO_QSPI_CONFIG(BSP_LCD_CS, NULL, NULL);
     io_cfg.trans_queue_depth = 3;
+#if CONFIG_MUSE_CHARM_UI
+    /* The CO5300's datasheet allows 50 MHz (6.4), and the chip divides its 80 MHz clock by whole numbers. */
+    if (muse_settings_fast_screen()) {
+        io_cfg.pclk_hz = 80 * 1000 * 1000;
+    }
+#endif
+    ESP_LOGI(TAG, "panel clock: %u MHz", io_cfg.pclk_hz / 1000000);
     ESP_RETURN_ON_ERROR(esp_lcd_new_panel_io_spi((esp_lcd_spi_bus_handle_t)BSP_LCD_SPI_NUM, &io_cfg, &s_io),
                         TAG, "panel io");
     co5300_vendor_config_t vendor_cfg = {
