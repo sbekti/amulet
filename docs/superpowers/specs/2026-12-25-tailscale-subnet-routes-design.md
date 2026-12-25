@@ -1,0 +1,47 @@
+# Tailscale subnet routes: design
+
+With Tailscale on, the charm reaches networks behind the owner's [subnet routers](https://tailscale.com/docs/features/subnet-routers). Clawdmeter keeps one
+address at home and elsewhere, and so does all that the firmware fetches for an app. Apps still get no network access of their own.
+
+**Not in scope:** exit nodes, IPv6 routes, being a router, and names (split DNS has its own design).
+
+## Design
+
+| Part | Change |
+|---|---|
+| Peer list (`ml_coord.c`) | Reads `AllowedIPs`: the networks for which a peer is now the primary router |
+| Tunnel (`wireguard-filter.c`) | One table of 8 networks for all peers, 4 for one. The longest match wins, for sending and for accepting |
+| Which way out (`lwip_hooks/tailnet_route.h`) | What no local network has goes into the tunnel, if a peer has it |
+| Tailscale's own packets | Its two UDP sockets are bound to Wi-Fi, or they'd enter the tunnel that they carry |
+| Sessions (`wireguardif.c`) | Traffic to a peer without a session opens one. Before, only a direct ping or the peer did, so a peer behind a relay stayed out of reach |
+| Places (`ml_wg_mgr.c`) | The charm keeps 16 peers. A router takes the place of a device without a session, and keeps its own |
+
+- **Always on with Tailscale**, as on phones. No switch.
+- **Private ranges only** (10/8, 172.16/12, 192.168/16), so no route can take the connections to Tailscale's servers.
+- **The local network wins.** On a foreign network with the same range as home, home can't be reached.
+- **Name servers stay outside the tunnel.** Without them Tailscale couldn't connect again.
+- **Only the charm's own packets** enter the tunnel (`lwip_hooks/tailnet_forward_guard.h`).
+- **The table changes under lwIP's core lock**, which its readers hold. The one other reader is the task that changes it. So it needs no lock of its own.
+
+lwIP asks its routing hook *before* it looks at the local networks when a socket gives its address, even an empty one. The hook answers only
+the other question, from `ip4_route()`. Otherwise home traffic would go into the tunnel at home.
+
+## Limits
+
+- A foreign network can claim the home range, and while the tunnel is down the traffic goes to the foreign gateway. An address alone never proves that the
+  other side is home: what is secret needs TLS.
+- The first packet of a session is lost, and TCP sends it again after about 3 s.
+
+## Memory
+
+| | Cost |
+|---|---|
+| Internal RAM | none |
+| PSRAM, connected | 96 bytes for the table |
+
+## Verification
+
+- `tests/test_tailnet_forward.py`, on ESP-IDF's own lwIP: which way packets go at home and elsewhere, and what is never forwarded.
+- `tests/test_microlink_routes.py`, on MicroLink as patched: two real WireGuard ends exchange packets for a network behind one of them. Withdrawn routes, a
+  removed peer, lost and repeated handshakes.
+- On the charm, from a phone's hotspot: Clawdmeter at its home address, and internal RAM before and after.

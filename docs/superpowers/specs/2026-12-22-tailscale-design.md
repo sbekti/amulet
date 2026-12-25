@@ -8,7 +8,7 @@ The charm joins its owner's Tailscale network from Settings, in official and ben
 - Sign in with a phone. No key to type, none in the firmware.
 - Room stays for later features, and nothing runs while it's off.
 
-**Not in scope:** apps that use the network, exit nodes, subnet routes, SSH, a custom control server, and other boards.
+**Not in scope:** apps that use the network, exit nodes, being a subnet router, SSH, a custom control server, and other boards.
 
 ## Approaches
 

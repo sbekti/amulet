@@ -27,5 +27,6 @@
 #endif
 
 #if CONFIG_MUSE_CHARM_TAILNET
+#include "tailnet_route.h"   // before the guard, which asks for the route
 #include "tailnet_forward_guard.h"
 #endif

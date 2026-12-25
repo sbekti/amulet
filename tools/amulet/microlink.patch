@@ -6,22 +6,234 @@
 +    PRIV_REQUIRES muse_restart
      REQUIRES ${REQUIRES}
  )
+--- a/components/wireguard_lwip/src/wireguard-filter.c
++++ b/components/wireguard_lwip/src/wireguard-filter.c
+@@ -62,6 +62,22 @@
+ 	return best;
+ }
+
++/* The same among the networks behind the peer as well. */
++static int match_len(const struct wireguard_device *device, const struct wireguard_peer *peer, const ip_addr_t *addr) {
++	int best = wg_peer_match_len(peer, addr);
++	for (int i = 0; IP_IS_V4(addr) && i < WIREGUARD_ROUTES; i++) {
++		const struct wireguard_route *r = &device->routes[i];
++		const uint32_t mask = r->mask;
++		if (mask && r->peer == peer - device->peers && (ip4_addr_get_u32(ip_2_ip4(addr)) & mask) == r->net) {
++			int len = __builtin_popcount(mask);
++			if (len > best) {
++				best = len;
++			}
++		}
++	}
++	return best;
++}
++
+ struct wireguard_keypair *wg_peer_tx_keypair(struct wireguard_peer *peer) {
+ 	struct wireguard_keypair *keypair = &peer->curr_keypair;
+ 	// We may not be able to use the current keypair if we haven't received data, may need to resort to using previous keypair
+@@ -105,7 +121,7 @@
+ 		if (!tmp->valid) {
+ 			continue;
+ 		}
+-		int len = wg_peer_match_len(tmp, ipaddr);
++		int len = match_len(device, tmp, ipaddr);
+ 		if (len < 0) {
+ 			continue;
+ 		}
+@@ -127,7 +143,7 @@
+  * tailnet address of another peer.
+  */
+ bool wg_peer_allowed_source(struct wireguard_device *device, const struct wireguard_peer *peer, const ip_addr_t *src) {
+-	int own = wg_peer_match_len(peer, src);
++	int own = match_len(device, peer, src);
+ 	if (own < 0) {
+ 		return false;
+ 	}
+@@ -136,7 +152,7 @@
+ 		if (other == peer || !other->valid) {
+ 			continue;
+ 		}
+-		if (wg_peer_match_len(other, src) > own) {
++		if (match_len(device, other, src) > own) {
+ 			return false;
+ 		}
+ 	}
+--- a/components/wireguard_lwip/src/wireguard.h
++++ b/components/wireguard_lwip/src/wireguard.h
+@@ -145,6 +145,13 @@
+ 	ip_addr_t mask;
+ };
+
++// A network behind a peer. One table for all peers: few have any. mask 0: free.
++#define WIREGUARD_ROUTES 8
++struct wireguard_route {
++	uint32_t net, mask;   // network byte order
++	uint8_t peer;
++};
++
+ struct wireguard_peer {
+ 	bool valid; // Is this peer initialised?
+ 	bool active; // Should we be actively trying to connect?
+@@ -229,6 +236,7 @@
+
+ 	// List of peers associated with this device
+  	struct wireguard_peer peers[WIREGUARD_MAX_PEERS];
++	struct wireguard_route routes[WIREGUARD_ROUTES];
+
+ 	// DERP relay output callback for peers without direct endpoints
+ 	wireguard_derp_output_fn derp_output_fn;
+--- a/components/wireguard_lwip/src/wireguardif.c
++++ b/components/wireguard_lwip/src/wireguardif.c
+@@ -335,6 +335,18 @@
+ 	return udp_sendto(device->udp_pcb, q, ipaddr, port);
+ }
+
++// Traffic for a peer without a session opens one, as in Tailscale: wireguardif_periodic() sends the handshake, at most one
++// in REKEY_TIMEOUT. This packet is lost, and TCP sends it again.
++static void request_session(struct wireguard_peer *peer, const struct pbuf *q) {
++	if (q) {
++		wg_state_lock();
++		if (peer->valid) {
++			peer->send_handshake = true;
++		}
++		wg_state_unlock();
++	}
++}
++
+ static err_t wireguardif_output_to_peer(struct netif *netif, struct pbuf *q, const ip4_addr_t *ipaddr, struct wireguard_peer *peer) {
+ 	// The LWIP IP layer wants to send an IP packet out over the interface - we need to encrypt and send it to the peer
+ 	struct message_transport_data *hdr;
+@@ -353,6 +365,7 @@
+ 	// Unlocked hint only (re-checked under the lock): don't allocate a pbuf
+ 	// for a peer that has no keys at all.
+ 	if (!peer->curr_keypair.valid && !peer->prev_keypair.valid) {
++		request_session(peer, q);
+ 		return ERR_CONN;
+ 	}
+
+@@ -428,6 +441,7 @@
+
+ 	if (result != ERR_OK) {
+ 		pbuf_free(pbuf);
++		request_session(peer, q);
+ 		return result;
+ 	}
+
+@@ -575,6 +589,28 @@
+ 	return ok ? ERR_OK : ERR_MEM;
+ }
+
++int wireguardif_set_routes(struct netif *netif, u8_t peer_index, const struct wireguard_route *routes, int count) {
++	struct wireguard_device *device = netif ? (struct wireguard_device *)netif->state : NULL;
++	int kept = 0;
++	if (!device) {
++		return 0;
++	}
++	// lwIP looks routes up under its core lock, and the receive path on the task that calls this.
++	LOCK_TCPIP_CORE();
++	for (int x = 0; x < WIREGUARD_ROUTES; x++) {
++		struct wireguard_route *slot = &device->routes[x];
++		if (slot->peer == peer_index) {
++			slot->mask = 0;
++		}
++		if (!slot->mask && kept < count) {
++			*slot = routes[kept++];
++			slot->peer = peer_index;
++		}
++	}
++	UNLOCK_TCPIP_CORE();
++	return kept;
++}
++
+ static bool peer_add_ip(struct wireguard_peer *peer, ip_addr_t ip, ip_addr_t mask) {
+ 	bool result = false;
+ 	struct wireguard_allowed_ip *allowed;
+@@ -1155,6 +1191,7 @@
+ 	struct wireguard_peer *peer;
+ 	err_t result = wireguardif_lookup_peer(netif, peer_index, &peer);
+ 	if (result == ERR_OK) {
++		wireguardif_set_routes(netif, peer_index, NULL, 0);   // before the slot is free for another peer
+ 		// Both locks: a send racing the wipe must never seal a packet under a
+ 		// half-zeroed key or address it to a half-zeroed public key.
+ 		wg_hs_lock();
+--- a/components/wireguard_lwip/src/wireguardif.h
++++ b/components/wireguard_lwip/src/wireguardif.h
+@@ -124,6 +124,10 @@
+ // the peer has no free slot (WIREGUARD_MAX_SRC_IPS).
+ err_t wireguardif_add_allowed_ip(struct netif *netif, u8_t peer_index, const ip_addr_t *ip, const ip_addr_t *mask);
+
++// The networks behind a peer, in place of those it had. Returns how many found room (WIREGUARD_ROUTES for all peers).
++struct wireguard_route;
++int wireguardif_set_routes(struct netif *netif, u8_t peer_index, const struct wireguard_route *routes, int count);
++
+ // Update the "connect" IP of the given peer
+ err_t wireguardif_update_endpoint(struct netif *netif, u8_t peer_index, const ip_addr_t *ip, u16_t port);
+
+--- a/include/microlink.h
++++ b/include/microlink.h
+@@ -469,6 +469,9 @@
+  */
+ void microlink_tcp_close(microlink_tcp_socket_t *sock);
+
++/* lwIP's choice for a destination on none of the local networks: the tunnel, if a subnet router has it, else NULL. */
++struct netif *microlink_route(const struct ip4_addr *dest);
++
+ #ifdef __cplusplus
+ }
+ #endif
 --- a/include/microlink_internal.h
 +++ b/include/microlink_internal.h
-@@ -685,8 +685,6 @@
+@@ -18,6 +18,8 @@
+ #include "microlink.h"
+ #include "ml_config_httpd.h"
+ #include "ml_routes.h"
++
++#define ML_PEER_ROUTES 4
+ #include "sdkconfig.h"
+ #include "freertos/FreeRTOS.h"
+ #include "freertos/task.h"
+@@ -321,6 +323,8 @@
+     int endpoint_count;
+     bool online;                /* Node.Online from MapResponse */
+     bool online_valid;          /* false when a patch omitted Online */
++    ml_route_t routes[ML_PEER_ROUTES];   /* the networks behind it, from AllowedIPs */
++    int route_count;
+ } ml_peer_update_t;
+
+ /* ============================================================================
+@@ -684,10 +688,11 @@
+  *  network timeout. */
  bool ml_shutdown_requested(const microlink_t *ml);
 
 -/** Terminate the calling worker task: clears its task handle and liveness bit,
 - *  then deletes the task. Never returns. The context must not be touched after
 - *  this call; clearing the bit is what allows microlink_destroy() to free it. */
 -void ml_task_exit(microlink_t *ml, uint32_t task_bit) __attribute__((noreturn));
++/* The socket's packets, Tailscale's own, leave by Wi-Fi, never by a route into the tunnel. */
++void ml_bind_underlay(int fd);
++
 +/* Release the context before returning to Amulet's parked worker. */
 +void ml_task_exit(microlink_t *ml, uint32_t task_bit);
 
  /* ml_ota.c: firmware rollback guard (no-ops without CONFIG_ML_OTA_ROLLBACK) */
+ void ml_ota_check_pending(void);   /* at start: arm the rollback timer */
+--- a/include/ml_routes.h
++++ b/include/ml_routes.h
+@@ -51,6 +51,10 @@
+  * exit node). */
+ bool ml_routes_is_exit_node(const ml_route_t *routes, int n);
+
++/* A peer's route that this device may use: a private range (RFC 1918). Never the default route or a public range, which
++ * could take the connections to Tailscale's own servers. */
++bool ml_route_is_private(const ml_route_t *route);
++
+ /* True if ip (host byte order) is inside one of the routes. */
+ bool ml_routes_contain(const ml_route_t *routes, int n, uint32_t ip);
+
 --- a/src/microlink.c
 +++ b/src/microlink.c
-@@ -19,5 +19,9 @@
+@@ -18,7 +18,11 @@
+ #include "esp_heap_caps.h"
  #include "nvs_flash.h"
  #include "nvs.h"
 -#include "cJSON.h"
@@ -32,27 +244,33 @@
 +#endif
  #include <string.h>
  #include <stdio.h>
-@@ -116,12 +120,4 @@
-     nvs_close(nvs);
-     return ESP_OK;
--}
--
--/* ============================================================================
+ #include <fcntl.h>
+@@ -118,14 +122,6 @@
+ }
+
+ /* ============================================================================
 - * cJSON PSRAM Hooks
 - * ========================================================================== */
 -
 -static void *cjson_psram_malloc(size_t size) {
 -    return ml_psram_malloc(size);
- }
+-}
+-
+-/* ============================================================================
+  * Factory Reset
+  * ========================================================================== */
 
-@@ -221,6 +217,4 @@
+@@ -220,8 +216,6 @@
+         /* From here on ml may be freed by another task at any moment. */
          __atomic_fetch_and(&ml->tasks_alive, ~task_bit, __ATOMIC_RELEASE);
      }
 -    vTaskDelete(NULL);
 -    for (;;) { vTaskDelay(portMAX_DELAY); }  /* not reached */
  }
 
-@@ -331,10 +325,10 @@
+ static void ml_describe_tasks(uint32_t mask, char *out, size_t out_len) {
+@@ -330,12 +324,12 @@
+
      ml_release_run_resources(ml);
 
 -    if (ml->derp_tx_queue)     { vQueueDelete(ml->derp_tx_queue);     ml->derp_tx_queue = NULL; }
@@ -69,19 +287,23 @@
 +    if (ml->peer_update_queue) { vQueueDeleteWithCaps(ml->peer_update_queue); ml->peer_update_queue = NULL; }
      if (ml->wg_wake)           { vSemaphoreDelete(ml->wg_wake);       ml->wg_wake = NULL; }
      if (ml->derp_wake_fd >= 0) { close(ml->derp_wake_fd);             ml->derp_wake_fd = -1; }
-@@ -423,11 +417,4 @@
+     if (ml->events)            { vEventGroupDelete(ml->events);       ml->events = NULL; }
+@@ -423,13 +417,6 @@
      ml_filter_init(ML_FILTER_MODE_OFF);
  #endif
--
+
 -    /* Route cJSON to PSRAM */
 -    cJSON_Hooks hooks = {
 -        .malloc_fn = cjson_psram_malloc,
 -        .free_fn = free
 -    };
 -    cJSON_InitHooks(&hooks);
-
+-
      /* Allocate context from PSRAM */
-@@ -618,10 +605,11 @@
+     microlink_t *ml = ml_psram_calloc(1, sizeof(microlink_t));
+     if (!ml) {
+@@ -617,12 +604,13 @@
+     }
 
      /* Create queues */
 -    ml->derp_tx_queue = xQueueCreate(ML_DERP_TX_QUEUE_DEPTH, sizeof(ml_derp_tx_item_t));
@@ -99,7 +321,17 @@
 +    ml->peer_update_queue = xQueueCreateWithCaps(ML_PEER_UPDATE_QUEUE_DEPTH, sizeof(ml_peer_update_t *), caps);
      ml->wg_wake = xSemaphoreCreateBinary();
 
-@@ -744,10 +732,11 @@
+     if (!ml->derp_tx_queue || !ml->disco_rx_queue || !ml->wg_rx_queue ||
+@@ -690,6 +678,7 @@
+      * Matches v1 microlink_disco_init() and tailscale's pconn4. */
+     ml->disco_sock4 = ml_socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+     if (ml->disco_sock4 >= 0) {
++        ml_bind_underlay(ml->disco_sock4);
+         struct sockaddr_in bind_addr = {
+             .sin_family = AF_INET,
+             .sin_port = htons(51820),
+@@ -743,12 +732,13 @@
+         { ml_coord_task,   "ml_coord",   ML_TASK_COORD_STACK,   ML_TASK_COORD_PRIO,   ML_TASK_COORD_CORE,   ML_TASK_BIT_COORD },
          { ml_wg_mgr_task,  "ml_wg_mgr",  ML_TASK_WG_MGR_STACK,  ML_TASK_WG_MGR_PRIO,  ML_TASK_WG_MGR_CORE,  ML_TASK_BIT_WG_MGR },
      };
 +    static muse_task_slot_t workers[sizeof(tasks) / sizeof(tasks[0])];
@@ -113,14 +345,46 @@
 +                               ml, tasks[i].prio, handles[i], tasks[i].core) != pdPASS) {
              __atomic_fetch_and(&ml->tasks_alive, ~tasks[i].bit, __ATOMIC_RELEASE);
              *handles[i] = NULL;
+             ESP_LOGE(TAG, "Failed to create %s task (free internal=%u psram=%u); rolling back",
+@@ -834,6 +824,7 @@
+ #endif
+     ml->disco_sock4 = ml_socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+     if (ml->disco_sock4 >= 0) {
++        ml_bind_underlay(ml->disco_sock4);
+         struct sockaddr_in bind_addr = {
+             .sin_family = AF_INET,
+             .sin_port = htons(51820),
 --- a/src/ml_coord.c
 +++ b/src/ml_coord.c
-@@ -3019,4 +3019,5 @@
+@@ -1561,6 +1561,20 @@
+             }
+         }
+
++        /* The networks behind a subnet router that is their primary one: AllowedIPs without its own addresses. Absent:
++         * none. Only full records carry it, so a change comes as one. */
++        cJSON *allowed;
++        cJSON_ArrayForEach(allowed, cJSON_GetObjectItem(peer, "AllowedIPs")) {
++            ml_route_t route;
++            if (cJSON_IsString(allowed) && ml_routes_parse(allowed->valuestring, &route, 1) == 1 && ml_route_is_private(&route)) {
++                if (update->route_count == ML_PEER_ROUTES) {
++                    ESP_LOGW(TAG, "%s has more than %d routes", update->hostname, ML_PEER_ROUTES);
++                    break;
++                }
++                update->routes[update->route_count++] = route;
++            }
++        }
++
+         /* Online is the control plane's own liveness view. A full peer record
+          * always settles it — absent means "not reported", which we take as
+          * offline rather than assuming reachable. */
+@@ -3018,6 +3032,7 @@
+         if (wb & ML_EVT_SHUTDOWN_REQUEST) {
              ESP_LOGI(TAG, "Shutdown requested before WiFi, exiting");
              ml_task_exit(ml, ML_TASK_BIT_COORD);
 +            return;
          }
      }
+
 --- a/src/ml_filter.c
 +++ b/src/ml_filter.c
 @@ -13,6 +13,9 @@
@@ -133,9 +397,118 @@
  static const char *TAG = "ml_filter";
  static SemaphoreHandle_t s_lock;
  #define FLT_LOCK()   do { if (s_lock) xSemaphoreTake(s_lock, portMAX_DELAY); } while (0)
+--- a/src/ml_routes.c
++++ b/src/ml_routes.c
+@@ -190,6 +190,14 @@
+     return false;
+ }
+
++bool ml_route_is_private(const ml_route_t *r) {
++    static const ml_route_t ranges[] = {{0x0A000000, 8}, {0xAC100000, 12}, {0xC0A80000, 16}};
++    for (int i = 0; i < 3; i++) {
++        if (r->len >= ranges[i].len && ml_routes_contain(&ranges[i], 1, r->net)) return true;
++    }
++    return false;
++}
++
+ bool ml_routes_contain(const ml_route_t *routes, int n, uint32_t ip) {
+     for (int i = 0; i < n; i++) {
+         if ((ip & prefix_mask(routes[i].len)) == routes[i].net) return true;
 --- a/src/ml_wg_mgr.c
 +++ b/src/ml_wg_mgr.c
-@@ -582,7 +582,7 @@
+@@ -25,6 +25,7 @@
+ #include "lwip/ip4_addr.h"
+ #include "lwip/ip_addr.h"
+ #include "lwip/ip.h"
++#include "lwip/dns.h"
+ #include "lwip/tcpip.h"
+ #include "lwip/mem.h"
+ #if IP_NAPT
+@@ -341,12 +342,14 @@
+     uint8_t ip6addr[16];
+ } wg_netif_up_ctx_t;
+
++static struct netif *s_tunnel;
+ static void wg_netif_bring_up_in_tcpip(void *arg) {
+     wg_netif_up_ctx_t *ctx = (wg_netif_up_ctx_t *)arg;
+     ctx->netif->next = netif_list;
+     netif_list = ctx->netif;
+     netif_set_up(ctx->netif);
+     netif_set_link_up(ctx->netif);
++    s_tunnel = ctx->netif;
+ #if IP_NAPT
+     /* lwIP translates forwarded packets whose *input* netif has NAPT on:
+      * tailnet traffic for an advertised route leaves the LAN interface
+@@ -385,9 +388,10 @@
+  * so no per-call context struct needed beyond the semaphore. */
+ static SemaphoreHandle_t s_wg_output_pcb_done;
+ static void wg_output_pcb_create_in_tcpip(void *arg) {
+-    (void)arg;
+-    s_wg_output_pcb = udp_new();
++    if (!s_wg_output_pcb) s_wg_output_pcb = udp_new();
+     if (s_wg_output_pcb) {
++        /* Out by Wi-Fi, never by a route into the tunnel. */
++        udp_bind_netif(s_wg_output_pcb, netif_get_by_index((u8_t)(uintptr_t)arg));
+         /* Set source port to 51820 (matching DISCO socket) WITHOUT calling
+          * udp_bind — avoids registering for input which would steal WG
+          * responses from the DISCO BSD socket. udp_sendto uses local_port. */
+@@ -423,6 +427,7 @@
+ #endif
+     netif_set_link_down(netif);
+     netif_set_down(netif);
++    s_tunnel = NULL;
+     netif_remove(netif);
+ #if LWIP_NETIF_LOOPBACK
+     /* netif_remove leaves looped-back packets queued on the netif. */
+@@ -524,6 +529,47 @@
+
+ /* Add the peer's tailnet IPv6 /128 to its WireGuard peer (exit node only),
+  * so its IPv6 passes the inner-source check and replies find it. */
++/* The peer's routes as this record has them. */
++static void wg_peer_sync_routes(microlink_t *ml, const ml_peer_t *p, const ml_peer_update_t *update) {
++    struct wireguard_route routes[ML_PEER_ROUTES];
++    for (int i = 0; i < update->route_count; i++) {
++        routes[i].net = lwip_htonl(update->routes[i].net);
++        routes[i].mask = lwip_htonl(0xFFFFFFFFu << (32 - update->routes[i].len));   /* a private range: never /0 */
++    }
++    if (p->wg_peer_index >= 0 && wireguardif_set_routes((struct netif *)ml->wg_netif, (u8_t)p->wg_peer_index, routes,
++                                                        update->route_count) < update->route_count) {
++        ESP_LOGW(TAG, "No room for all routes of %s", p->hostname);
++    }
++}
++
++static bool has_routes(const microlink_t *ml, const ml_peer_t *p) {
++    const struct wireguard_device *dev = ml->wg_netif ? ((struct netif *)ml->wg_netif)->state : NULL;
++    for (int i = 0; dev && i < WIREGUARD_ROUTES; i++) {
++        if (dev->routes[i].mask && dev->routes[i].peer == p->wg_peer_index) return true;
++    }
++    return false;
++}
++
++/* Under lwIP's core lock, for a destination on none of the local networks. A name server stays outside: without it
++ * Tailscale couldn't connect again. */
++struct netif *microlink_route(const ip4_addr_t *dest) {
++    if (!s_tunnel || !netif_is_up(s_tunnel) || !ip4_addr_isprivate(dest)) return NULL;
++    ip_addr_t addr;
++    ip_addr_copy_from_ip4(addr, *dest);
++    for (int i = 0; i < DNS_MAX_SERVERS; i++) {
++        if (ip_addr_cmp(dns_getserver(i), &addr)) return NULL;
++    }
++    return wg_peer_lookup_by_allowed_ip((struct wireguard_device *)s_tunnel->state, &addr) ? s_tunnel : NULL;
++}
++
++void ml_bind_underlay(int fd) {
++    struct ifreq wifi = {0};
++    esp_netif_t *sta = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
++    if (sta && esp_netif_get_netif_impl_name(sta, wifi.ifr_name) == ESP_OK) {
++        setsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE, &wifi, sizeof(wifi));
++    }
++}
++
+ static void wg_peer_sync_ip6(microlink_t *ml, ml_peer_t *p) {
+ #ifdef CONFIG_ML_ROUTER_IPV6
+     if (!v6fwd_active(ml) || !p->has_ip6 || p->ip6_installed || p->wg_peer_index < 0 || !ml->wg_netif) return;
+@@ -582,7 +628,7 @@
      key_to_base64(ml->wg_private_key, privkey_b64, sizeof(privkey_b64));
 
      /* Allocate lwIP netif */
@@ -144,18 +517,96 @@
      if (!netif) {
          ESP_LOGE(TAG, "Failed to allocate WG netif");
          return ESP_FAIL;
-@@ -2393,6 +2393,9 @@
+@@ -675,7 +721,9 @@
+
+     /* Create raw UDP PCB for WG output (avoids BSD sendto deadlock on TCPIP
+      * thread).  Bind to port 51820 to match the DISCO socket source port. */
+-    if (!s_wg_output_pcb) {
++    {
++        esp_netif_t *sta = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
++        void *wifi = (void *)(uintptr_t)(sta ? esp_netif_get_netif_impl_index(sta) : NETIF_NO_INDEX);
+         /* netif is already linked into netif_list at this
+          * point, so it must not be freed on failure; fall through with
+          * s_wg_output_pcb == NULL (output cb returns ERR_CONN, DERP still
+@@ -683,7 +731,7 @@
+         s_wg_output_pcb_done = xSemaphoreCreateBinary();
+         if (!s_wg_output_pcb_done) {
+             ESP_LOGE(TAG, "Failed to allocate WG output PCB semaphore");
+-        } else if (tcpip_callback(wg_output_pcb_create_in_tcpip, NULL) != ERR_OK) {
++        } else if (tcpip_callback(wg_output_pcb_create_in_tcpip, wifi) != ERR_OK) {
+             ESP_LOGE(TAG, "tcpip_callback failed to queue WG output PCB creation");
+             vSemaphoreDelete(s_wg_output_pcb_done);
+             s_wg_output_pcb_done = NULL;
+@@ -878,6 +926,7 @@
+                 e->ip6_installed = false;
+             }
+             wg_peer_sync_ip6(ml, e);
++            wg_peer_sync_routes(ml, e, update);
+             if (merge_endpoints(e, update)) persist = true;
+             if (persist) ml_peer_nvs_save(e);   /* only write flash when something changed */
+             ESP_LOGD(TAG, "Refreshed peer %s (idx=%d)", e->hostname, idx);
+@@ -946,19 +995,22 @@
+
+         /* Table full: an ONLINE peer may replace an OFFLINE one that has no
+          * WireGuard session (e.g. expired or long-gone nodes), so stale
+-         * entries can't lock out live devices. */
+-        if (idx < 0 && update->online_valid && update->online) {
++         * entries can't lock out live devices. A subnet router may replace an
++         * online one too, and makes room for nobody: without it a whole
++         * network is out of reach. */
++        for (int pass = 0; idx < 0 && pass <= (update->route_count > 0) &&
++                           (update->route_count > 0 || (update->online_valid && update->online)); pass++) {
+             struct wireguard_device *dev = ml->wg_netif ?
+                 (struct wireguard_device *)((struct netif *)ml->wg_netif)->state : NULL;
+             for (int i = 0; i < ML_MAX_PEERS; i++) {
+                 ml_peer_t *c = &ml->peers[i];
+-                if (!c->active || c->online) continue;
++                if (!c->active || (c->online && !pass) || has_routes(ml, c)) continue;
+                 if (ml->config.priority_peer_ip != 0 && c->vpn_ip == ml->config.priority_peer_ip) continue;
+                 bool has_session = dev && c->wg_peer_index >= 0 && c->wg_peer_index < WIREGUARD_MAX_PEERS &&
+                                    (dev->peers[c->wg_peer_index].curr_keypair.valid ||
+                                     dev->peers[c->wg_peer_index].prev_keypair.valid);
+                 if (has_session) continue;
+-                ESP_LOGW(TAG, "Peer table full: replacing offline %s with online %s",
++                ESP_LOGW(TAG, "Peer table full: replacing %s with %s",
+                          c->hostname, update->hostname);
+                 remove_peer_idx(ml, i);
+                 idx = i;
+@@ -1082,6 +1134,7 @@
+         if (wg_err == ERR_OK && wg_peer_idx != WIREGUARDIF_INVALID_INDEX) {
+             p->wg_peer_index = wg_peer_idx;
+             wg_peer_sync_ip6(ml, p);
++            wg_peer_sync_routes(ml, p, update);
+
+             /* Verify the WG internal peer key matches what we passed */
+             struct wireguard_device *dev = (struct wireguard_device *)netif->state;
+@@ -1224,6 +1277,14 @@
+             re->endpoints[i].port = src_eps ? src_eps->endpoints[i].port : p->endpoints[i].port;
+             re->endpoints[i].is_ipv6 = src_eps ? src_eps->endpoints[i].is_ipv6 : p->endpoints[i].is_ipv6;
+         }
++        /* A patch has no AllowedIPs: the networks behind the peer stay. */
++        const struct wireguard_device *dev = ml->wg_netif ? ((struct netif *)ml->wg_netif)->state : NULL;
++        for (int i = 0; dev && i < WIREGUARD_ROUTES && re->route_count < ML_PEER_ROUTES; i++) {
++            const struct wireguard_route *r = &dev->routes[i];
++            if (r->mask && r->peer == p->wg_peer_index) {
++                re->routes[re->route_count++] = (ml_route_t){ lwip_ntohl(r->net), __builtin_popcount(r->mask) };
++            }
++        }
+         ESP_LOGI(TAG, "Peer %s rotated its node key, re-installing", p->hostname);
+         remove_peer_idx(ml, idx);
+         add_peer(ml, re);
+@@ -2393,6 +2454,9 @@
           * Inbound DISCO pings from any peer are still answered (don't break remote). */
          bool peer_allowed = ml_config_peer_is_allowed(
              ml->config_httpd, p->vpn_ip);
 +        /* As in Tailscale, no heartbeats or probes to an idle peer: they keep Wi-Fi awake. Its traffic opens a
 +         * WireGuard session, which lasts up to 3 minutes after the last. */
 +        bool in_session = ml->wg_session_up_ip[i] == p->vpn_ip;
- 
+
          /* Check if direct path trust has expired (always runs, not throttled) */
          if (p->has_direct_path && now > p->trust_until_ms) {
-@@ -2401,7 +2404,7 @@
- 
+@@ -2401,7 +2465,7 @@
+
              /* Only do DERP fallback + re-probe for allowed peers.
               * Non-allowed peers just get their state cleaned above. */
 -            if (peer_allowed) {
@@ -163,22 +614,22 @@
                  /* Re-initiate DERP handshake only if we have an active WG session. */
                  if (ml->wg_netif && p->wg_peer_index >= 0) {
                      struct netif *netif = (struct netif *)ml->wg_netif;
-@@ -2420,7 +2423,7 @@
+@@ -2420,7 +2484,7 @@
              }
          }
- 
+
 -        if (!peer_allowed) continue;
 +        if (!peer_allowed || !in_session) continue;
- 
+
          /* Probe for direct path upgrade (every UPGRADE_INTERVAL when on DERP).
           * Skip on cellular: direct paths impossible through carrier-grade NAT.
-@@ -2497,6 +2500,7 @@
+@@ -2497,6 +2561,7 @@
      if (wait_bits & ML_EVT_SHUTDOWN_REQUEST) {
          ESP_LOGI(TAG, "Shutdown requested before registration, exiting");
          ml_task_exit(ml, ML_TASK_BIT_WG_MGR);
 +        return;
      }
- 
+
      ESP_LOGI(TAG, "Coord registered, initializing WireGuard...");
 --- a/src/nacl_box.c
 +++ b/src/nacl_box.c
