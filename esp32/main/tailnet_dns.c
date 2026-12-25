@@ -16,7 +16,6 @@
 #include "esp_attr.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
-#include "esp_random.h"
 #include "lwip/dns.h"
 #include "lwip/ip4.h"
 #include "lwip/netif.h"
@@ -25,6 +24,7 @@
 #include "lwip/timeouts.h"
 #include "lwip/udp.h"
 #include "microlink.h"
+#include "secure_random.h"
 
 #define NAME_CAP 96      /* as the addresses that the charm's keyboard takes */
 #define LOOKUPS 2
@@ -56,7 +56,7 @@ typedef struct {
     uint32_t until;          /* KEPT, sys_now() */
 } lookup_t;
 
-static const char *TAG = "tailnet_dns";
+static const char *TAG = "link.tailnet_dns";
 /* After each try. A session's lost handshake is sent again after 5 s, so the last try comes later than that. */
 static const uint16_t WAIT_MS[] = {1000, 2000, 3000, 2000};
 #define TRIES (sizeof(WAIT_MS) / sizeof(WAIT_MS[0]))
@@ -269,15 +269,16 @@ int lwip_hook_dns_external_resolve(const char *name, ip_addr_t *address, dns_fou
             l = other;
         }
     }
-    struct udp_pcb *pcb = l ? udp_new() : NULL;
+    uint16_t secret[2];   /* the ID and the port, which a forged answer would have to guess */
+    struct udp_pcb *pcb = l && secure_random(secret, sizeof(secret)) ? udp_new() : NULL;
     *err = ERR_MEM;
     if (!pcb) return 1;
     udp_bind_netif(pcb, tunnel);   /* if the tunnel goes, a question never leaves by another way */
-    if (udp_bind(pcb, IP4_ADDR_ANY, (u16_t)(49152 + esp_random() % 16384)) != ERR_OK && udp_bind(pcb, IP4_ADDR_ANY, 0) != ERR_OK) {
+    if (udp_bind(pcb, IP4_ADDR_ANY, (u16_t)(49152 + secret[1] % 16384)) != ERR_OK && udp_bind(pcb, IP4_ADDR_ANY, 0) != ERR_OK) {
         udp_remove(pcb);
         return 1;
     }
-    *l = (lookup_t){ .state = RUNNING, .domain = domain, .pcb = pcb, .found = found, .arg = arg, .id = (uint16_t)esp_random() };
+    *l = (lookup_t){ .state = RUNNING, .domain = domain, .pcb = pcb, .found = found, .arg = arg, .id = secret[0] };
     for (size_t i = 0; i < len; i++) l->name[i] = (char)tolower((unsigned char)name[i]);
     udp_recv(pcb, on_answer, l);
     ask(l);

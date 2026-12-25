@@ -21,10 +21,16 @@
 
 static u32_t s_ms = 1000;
 u32_t sys_now(void) { return s_ms; }
-uint32_t esp_random(void)
+static uint32_t noise(void)
 {
     static uint32_t n = 12345;
     return n = n * 1103515245 + 12345;
+}
+static bool s_no_radio;
+bool secure_random(void *out, size_t n)
+{
+    for (size_t i = 0; i < n; i++) ((uint8_t *)out)[i] = (uint8_t)(noise() >> 16);
+    return !s_no_radio;
 }
 
 /* ---- The network ---- */
@@ -227,6 +233,12 @@ int main(void)
     snprintf(longest, sizeof(longest), "%060d.%060d.corp.example.com", 1, 1);
     assert(look_up(longest, &r) == ERR_VAL && s_count == count);
 
+    /* No question that is easy to forge. */
+    s_no_radio = true;
+    count = s_count;
+    assert(look_up("d.corp.example.com", &r) == ERR_MEM && s_count == count);
+    s_no_radio = false;
+
     /* Two at once, and no third. */
     assert(look_up("d.corp.example.com", &r) == ERR_INPROGRESS && look_up("e.corp.example.com", &other) == ERR_INPROGRESS);
     result_t third;
@@ -286,11 +298,11 @@ int main(void)
     /* Any bytes as an answer: it ends or goes on, and reads nothing outside the packet. */
     settings(CORP, false);
     for (int i = 0; i < 20000; i++) {
-        uint8_t noise[40];
-        for (size_t j = 0; j < sizeof(noise); j++) noise[j] = (uint8_t)(esp_random() >> 16);
-        if (i % 2) memcpy(noise, (const uint8_t[]){0xC0, 12, 0, (uint8_t)(i % 7), 0, 1}, 6);
+        uint8_t bytes[40];
+        for (size_t j = 0; j < sizeof(bytes); j++) bytes[j] = (uint8_t)(noise() >> 16);
+        if (i % 2) memcpy(bytes, (const uint8_t[]){0xC0, 12, 0, (uint8_t)(i % 7), 0, 1}, 6);
         assert(look_up("n.corp.example.com", &r) == ERR_INPROGRESS);
-        answer_from(SERVER, i % 5 ? 0 : i % 16, i % 256, noise, (size_t)i % sizeof(noise), &tunnel);
+        answer_from(SERVER, i % 5 ? 0 : i % 16, i % 256, bytes, (size_t)i % sizeof(bytes), &tunnel);
         if (!r.calls) pass(9000);
         assert(r.calls == 1);
         settings(NULL, true);

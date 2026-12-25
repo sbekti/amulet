@@ -77,5 +77,8 @@ On the charm (bench build, enterprise Wi-Fi), against the same build with Tailsc
 Since 1.9.0 the client's key cache, the sign-in address, the tunnel's interface and the access rules are in PSRAM. Static internal RAM went from
 2,425 to 577 bytes. Internal RAM free on the face, before and after: 68.8 and 71.0 KB with Tailscale off, 65.0 and 67.7 KB connected.
 
+1.10.0, with 64 places, subnet routes, split DNS and the lists on the screen: 69.5 KB off and 68.2 KB connected, never below 48.6 KB. Against 16 places,
+connected PSRAM free went from 2,728 to 2,638 KB.
+
 Internal RAM never fell below 53 KB free, and its largest DMA block stayed at 52 KB, with an app, music or a screenshot.
 Ten times off and on lost no memory. It connects in 10 to 12 s, 34 s after a restart, and 9 s after Wi-Fi returns.

@@ -14,7 +14,7 @@ FAKES = {
     "esp_attr.h": "#define EXT_RAM_BSS_ATTR\n",
     "esp_heap_caps.h": "#include <stdlib.h>\n#define heap_caps_calloc(n, size, caps) calloc(n, size)\n#define heap_caps_free free\n",
     "esp_log.h": "#define ESP_LOGI(tag, ...) ((void)(tag))\n#define ESP_LOGW(tag, ...) ((void)(tag))\n",
-    "esp_random.h": "#include <stdint.h>\nuint32_t esp_random(void);\n",
+    "secure_random.h": "#include <stdbool.h>\n#include <stddef.h>\nbool secure_random(void *out, size_t n);\n",
     # As ESP-IDF's lwip_default_hooks.h with CONFIG_LWIP_HOOK_DNS_EXT_RESOLVE_CUSTOM
     "dns_hook.h": "#include \"lwip/dns.h\"\nint lwip_hook_dns_external_resolve(const char *name, ip_addr_t *addr, "
                   "dns_found_callback found, void *arg, u8_t type, err_t *err);\nvoid core_lock(void);\nvoid core_unlock(void);\n",

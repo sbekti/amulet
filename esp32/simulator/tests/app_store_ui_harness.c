@@ -1,6 +1,7 @@
 /* The charm's apps grid and App Store (muse_apps_grid.c, muse_apps_online_ui.c) on this LVGL, worked by a finger
  * like the charm's. The store's task, Wi-Fi and the app view are stand-ins. "flow" walks through the screens and what
  * each tap asks for; any other scene draws one screen to a PPM and answers >ui? on stdin (tools/amulet/test_ui.py). */
+#undef NDEBUG
 #include "charm_sim.h"
 
 #include <time.h>
