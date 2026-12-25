@@ -28,7 +28,7 @@ static const char *artist = "";
 
 static charm_row_style_t row_style;
 static int list, marked, mark;
-static charm_action_t rows[MAX_ROWS], current;
+static charm_action_t rows[MAX_ROWS], current, retry;
 static int title, place, cover;
 static charm_seek_t seek;
 /* The analyser: charts on top of each other, from the back: the peaks, the black under them, the bars in three tones, then
@@ -191,7 +191,7 @@ static void clear(int next_screen)
 static void show_message(const char *message, int can_retry)
 {
     clear(MESSAGE);
-    charm_message(message, can_retry ? "Try Again" : 0);
+    retry = charm_message(message, can_retry ? "Try Again" : 0);
 }
 
 static void note(const char *text)
@@ -540,7 +540,8 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
     if (up == BUTTON_SECONDARY) {
         back();
     } else if (up == BUTTON_PRIMARY) {
-        if (folder) right_button();
+        if (screen == MESSAGE && retry.button) tapped(retry.button);
+        else if (folder) right_button();
     } else if (type == EV_DEV_EVENT) {
         wanted |= NAME;
         refresh();

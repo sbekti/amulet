@@ -740,6 +740,12 @@ bool muse_apps_launcher_show(bool back)
 {
     muse_app_view_lock();
     lv_obj_t *root = muse_app_view_root();
+#if CONFIG_MUSE_APPS_ONLINE
+    if (root && muse_apps_online_ui_return(root, back)) {
+        muse_app_view_unlock();
+        return true;
+    }
+#endif
     s = root ? lv_malloc_zeroed(sizeof(*s)) : NULL;
     if (!s) {
         muse_app_view_unlock();

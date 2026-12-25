@@ -277,6 +277,9 @@ void muse_apps_ask_remove(struct _lv_obj_t *parent, const char *app);
 
 /* It takes the launcher's place on the view's root, and gives it back when swiped away. */
 void muse_apps_online_ui_show(struct _lv_obj_t *root);
+/* An app was closed (back) or the launcher opened: true if the App Store took the root instead, to show the page that
+ * app was opened from. */
+bool muse_apps_online_ui_return(struct _lv_obj_t *root, bool back);
 bool muse_apps_online_ui_shown(void);
 /* Registers the "usage" device, whose action asks for Clawdmeter's computer. */
 void muse_apps_online_ui_init(void);

@@ -5262,7 +5262,9 @@ static void button_tick(void)
         muse_ble_compare_answer(s_pair_compare_code, does & MUSE_CHARM_DO_CONFIRM);
     }
     bool back = does & MUSE_CHARM_DO_BACK, home = does & MUSE_CHARM_DO_HOME;
-    if (back && muse_app_view_talking()) {
+    if (back && (muse_home_slider_close() || muse_options_ui_fold())) {
+        /* what they were over stays */
+    } else if (back && muse_app_view_talking()) {
         muse_app_view_talk_end();
     } else if (back && muse_passcode_ui_covering()) {
         muse_passcode_ui_back();
@@ -5375,6 +5377,7 @@ static void over_seen(void)
 static void over_open(void)
 {
     over_seen();
+    muse_ui_close_panels(MUSE_CHARM_STAY);
     muse_app_view_home(s_over_app);
 }
 
@@ -5411,7 +5414,7 @@ static void crash_alert(void)
 }
 
 /* An alert waits for a turn, a call, a card or the video view to end, and goes when one starts or the screen turns off.
- * The charging screen doesn't wait: later, it would be old news. */
+ * The charging screen doesn't wait, but for a timer that rings: later, it would be old news. */
 static void alert_tick(void)
 {
     bool clear = !muse_state_asleep() && !passcode_busy() && !muse_ui_card_shown();
@@ -5429,14 +5432,14 @@ static void alert_tick(void)
         if (s_crash == CRASH_SHOWN) s_crash = CRASH_DUE;
     } else if (s_crash == CRASH_DUE) {
         crash_alert();   /* first: a newer alert replaces it, never the other way */
-    } else if (atomic_exchange(&s_plugged_in, false) && p.usb && p.battery_pct >= 0) {
+    } else if (!s_rings && atomic_exchange(&s_plugged_in, false) && p.usb && p.battery_pct >= 0) {
         /* The charger may take a moment to start. */
         bool started = p.charging || p.charge_done;
         muse_charm_charging(p.battery_pct, started ? muse_settings_ui_charge_status(&p) : "Plugged in");
         charging_at = lv_tick_get() | 1;
         s_rings = 0;
         muse_voice_sound(p.charge_done ? MUSE_SOUND_FULL : MUSE_SOUND_CHARGING);
-    } else if (atomic_exchange(&s_low_battery, false)) {
+    } else if (!s_rings && atomic_exchange(&s_low_battery, false)) {
         char text[48];
         bool saver = muse_battery_saver();   /* the person may have turned it off before the second alert */
         snprintf(text, sizeof(text), "%d%% left.%s", p.battery_pct, saver ? "\nBattery Saver is on." : "");

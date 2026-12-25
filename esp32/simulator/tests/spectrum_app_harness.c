@@ -325,12 +325,14 @@ static void messages(void)
         see(WAITS[i].text);
         assert(!s_starts && !s_seen);
     }
+    assert(!s_fps && !s_kept_awake);
     s_state = OFF;
-    tap("Try Again");            /* no longer, and the note hasn't been read yet */
+    key(GADGET_BUTTON_PRIMARY);  /* no longer, and the note hasn't been read yet */
     see("Go offline\nto listen?");
     assert(!s_starts);
-    tap("Start");
+    key(GADGET_BUTTON_PRIMARY);
     see("Opening Spectrum...");
+    key(GADGET_BUTTON_PRIMARY);  /* nothing to press */
     assert(s_starts == 1 && s_seen);
     reopen(OFF);                 /* only once */
     see("Opening Spectrum...");

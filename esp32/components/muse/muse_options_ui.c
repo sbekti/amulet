@@ -38,6 +38,14 @@ bool muse_options_ui_open(void)
     return s_shown;
 }
 
+bool muse_options_ui_fold(void)
+{
+    if (!s_shown) return false;
+    s_expanded = false;
+    muse_state_poke();
+    return true;
+}
+
 static void open_options(lv_event_t *e)
 {
     (void)e;
@@ -113,8 +121,7 @@ static void on_overlay_gesture(lv_event_t *e)
     (void)e;
     if (lv_indev_get_gesture_dir(lv_indev_active()) == LV_DIR_RIGHT) {
         lv_indev_wait_release(lv_indev_active());
-        s_expanded = false;
-        muse_state_poke();
+        muse_options_ui_fold();
     }
 }
 

@@ -460,7 +460,7 @@ static void flow(void)
     card(-1);   /* pulled out */
     see("Try Again");
     s_ready = false;
-    tap("Try Again");
+    key(GADGET_BUTTON_PRIMARY);   /* the message's button */
     many_songs();
     see("First 100 of 130");
     strcpy(s_names, "\n1234\nA Song\n");

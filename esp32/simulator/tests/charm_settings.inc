@@ -649,7 +649,9 @@ static void check_sliders(void)
     sliding = false;
     lv_tick_inc(3100);
     muse_home_tick(&(muse_home_state_t){.paired=true, .token=true, .talks=true, .on_show=true});
-    assert(!slider_card("Set by phone"));
+    assert(!slider_card("Set by phone") && !muse_home_slider_shown() && !muse_home_slider_close());
+    hold_quick(QUICK_BRIGHTNESS);   /* the left button's way out */
+    assert(muse_home_slider_close() && !slider_card("Brightness") && !muse_home_slider_shown());
 
     /* Under a finger the brightness keeps the card, so the finger's place never becomes the volume. */
     hold_quick(QUICK_BRIGHTNESS);
@@ -695,6 +697,7 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
                        !strcmp(scenario, "tailnet-dns") ? MUSE_TAILNET_DOMAINS : -1;
     if (!strcmp(scenario, "tailnet-connected") || !strcmp(scenario, "tailnet-more") || crowded_bar || tailnet_list >= 0)
         tailnet = (muse_tailnet_status_t){ .enabled = true, .status = "Connected", .ip = 0x64401222, .devices = 4, .online = 3,
+    assert(muse_home_slider_shown());
                                           .networks = 2, .domains = 2, .expires = time(NULL) + 170 * 86400 + 3600 };
     if (!strcmp(scenario, "tailnet-full"))
         tailnet = (muse_tailnet_status_t){ .enabled = true, .status = "Connected", .ip = 0x64401222, .devices = 64, .left_out = 6 };

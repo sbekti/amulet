@@ -21,3 +21,5 @@ void muse_options_ui_start(int width, int height, bool round, const lv_font_t *f
 void muse_options_ui_tick(bool available);
 /* The picker covers the screen: its touches are not the face's push-to-talk. */
 bool muse_options_ui_open(void);
+/* Folds it to its Options control. False if it doesn't show. */
+bool muse_options_ui_fold(void);

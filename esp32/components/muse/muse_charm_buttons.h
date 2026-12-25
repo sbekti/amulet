@@ -19,6 +19,7 @@ typedef enum {
     MUSE_CHARM_ON_ALERT,    /* an alert, or the charging screen */
     MUSE_CHARM_ON_PROMPT,   /* pairing, or an update over Bluetooth */
     MUSE_CHARM_ON_KEYPAD,   /* the passcode's screens */
+    MUSE_CHARM_ON_SHEET,    /* the volume's or brightness's card, or Muse's choices: over what shows, which stays */
     MUSE_CHARM_ON_APP,
     MUSE_CHARM_ON_PANEL,    /* Settings, Quick Settings, the Apps list */
     MUSE_CHARM_ON_TALK,     /* Muse's face over an app or the list, for a turn begun there */

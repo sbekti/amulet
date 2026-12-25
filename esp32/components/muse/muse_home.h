@@ -140,6 +140,9 @@ bool muse_home_volume_by(const char *by);
 #if CONFIG_MUSE_CHARM_UI
 /* The same card for the screen's brightness, shown as it's dragged. LVGL task. */
 void muse_home_brightness(void);
+/* That card shows (any task). Closing it: false if it doesn't. */
+bool muse_home_slider_shown(void);
+bool muse_home_slider_close(void);
 #endif
 /* The top row's icon height (the battery's; 0 with no home), for an icon
  * drawn at it elsewhere (the Sound page's muted icon). */

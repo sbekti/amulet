@@ -471,6 +471,8 @@ static void take_sweep(void)
 static void show_message(const char *message, const char *action)
 {
     page = NONE;
+    sys_frame_rate(0);
+    sys_keep_awake(0);
     button = charm_message(message, action);
 }
 
@@ -642,6 +644,7 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
         back();
     } else if (up == BUTTON_PRIMARY) {
         if (page != NONE) set_paused(!paused);
+        else if (button.button) agree();
     } else if (type == EV_TIMER) {
         if ((state == RUNNING || state == FAILED) && sys_millis() - touched >= IDLE_MS) sys_exit();   /* back online */
         else if (starting && read_state() > FAILED) open();   /* a call began, say, before the restart */
@@ -667,7 +670,7 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
     } else if (type == EV_SCREEN) {
         asleep = a != 1;
         if (page != NONE) set_paused(paused);
-    } else if (tapped && tapped == button.button) {
+    } else if (tapped && page == NONE && tapped == button.button) {
         agree();
     } else if (tapped && page == CHANNELS) {
         set_radio(tapped == channels.radio[1].button);

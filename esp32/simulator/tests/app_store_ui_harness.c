@@ -246,6 +246,14 @@ static void answer(muse_apps_online_result_t result)
 /* The grid, the first thing on the screen over the view's root. */
 static lv_obj_t *apps_grid(void) { return lv_obj_get_child(lv_obj_get_child(muse_app_view_root(), 0), 0); }
 
+/* The app that was opened goes: back to where it was opened, or Home and Apps again later. */
+static void app_closes(bool back)
+{
+    lv_obj_clean(muse_app_view_root());
+    muse_apps_launcher_show(back);
+    run(600);
+}
+
 static void open_store(void)
 {
     tap("App Store");
@@ -576,6 +584,28 @@ static void flow(void)
     run(300);
     see("This app couldn't open. If it happens again, restart your charm.");
 
+    /* Closed, that app gives way to its page; closed with Home, it doesn't when Apps opens the next time. */
+    tap("Open");
+    app_closes(true);
+    see("Getting apps...");
+    answer(MUSE_APPS_ONLINE_OK);
+    see("Open");
+    assert(!shows("App Store") && shows("Pomodoro"));
+    swipe_back();
+    see("App Store");
+    swipe_back();
+    see("Activity");
+    open_store();
+    answer(MUSE_APPS_ONLINE_OK);
+    tap("Pomodoro");
+    tap("Open");
+    app_closes(false);
+    see("Activity");
+    open_store();
+    answer(MUSE_APPS_ONLINE_OK);
+    see("App Store");
+    tap("Pomodoro");
+
     /* Removed only after the question. */
     scroll_down();
     tap("Remove");
@@ -639,7 +669,7 @@ static void flow(void)
     swipe_back();
     see("Activity");
     see("Clawdmeter");
-    assert(!shows("Pomodoro") && s_closes == 3);
+    assert(!shows("Pomodoro") && s_closes == 6);
     tap("Activity");
     assert(!s_closed && !strcmp(s_went, "activity"));
     tap("Settings");
@@ -672,9 +702,7 @@ static void flow(void)
     assert(lv_obj_get_scroll_y(apps_grid()) == scrolled);
     tap("Sampler");
     assert(!strcmp(s_opened, "sampler"));
-    lv_obj_clean(muse_app_view_root());
-    muse_apps_launcher_show(true);   /* back from the app */
-    run(600);
+    app_closes(true);
     assert(lv_obj_get_scroll_y(apps_grid()) == scrolled);
     lv_obj_clean(muse_app_view_root());
     muse_apps_launcher_show(false);

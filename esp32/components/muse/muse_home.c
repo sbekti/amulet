@@ -701,6 +701,10 @@ static void show_speaker(void)
 }
 
 static void slider_close(void)
+#if CONFIG_MUSE_CHARM_UI
+static volatile bool s_slider_shown;   /* read by the input task */
+#endif
+
 {
 #if CONFIG_MUSE_CHARM_UI
     if (s_slider_bright) {
@@ -712,6 +716,19 @@ static void slider_close(void)
         lv_obj_add_flag(s_slider_box, LV_OBJ_FLAG_HIDDEN);
     }
 }
+#if CONFIG_MUSE_CHARM_UI
+    s_slider_shown = false;
+#endif
+}
+
+#if CONFIG_MUSE_CHARM_UI
+bool muse_home_slider_shown(void) { return s_slider_shown; }
+
+bool muse_home_slider_close(void)
+{
+    if (!s_slider_shown) return false;
+    slider_close();
+    return true;
 
 #if CONFIG_MUSE_CHARM_UI
 static int slider_saved(void)
@@ -845,6 +862,7 @@ void muse_home_brightness(void)
 #endif
 
 /* by: the source line for a change made from outside, NULL for the
+    s_slider_shown = true;
  * user's own tap on Speaker or an app's volume button. */
 static void slider_open_by(const char *by)
 {

@@ -46,6 +46,7 @@ static int s_next = NO_APP;   /* Update All: where in the list it goes on; NO_AP
 static int s_nth, s_updates;  /* it's at the nth of so many */
 static EXT_RAM_BSS_ATTR uint8_t s_results[MUSE_APPS_MAX];   /* how it went for each app of the list, a muse_apps_online_result_t */
 static bool s_open_failed;    /* this page's app */
+static EXT_RAM_BSS_ATTR char s_opened[MUSE_APPS_ID_MAX];   /* the app opened from its page, for coming back to that */
 static unsigned s_revision;   /* of the installed apps, as the page shows them */
 
 static void on_tap(lv_event_t *e)
@@ -341,7 +342,7 @@ static void load(void)
     build(MUSE_CHARM_STAY);
 }
 
-void muse_apps_online_ui_show(lv_obj_t *root)
+static void show(lv_obj_t *root, muse_charm_move_t move)
 {
     s_screen = muse_apps_screen(root);
     lv_obj_add_event_cb(s_screen, on_deleted, LV_EVENT_DELETE, NULL);
@@ -350,7 +351,32 @@ void muse_apps_online_ui_show(lv_obj_t *root)
     if (!muse_apps_online_open()) {
         s_installing = NO_APP;
     }
-    go(PAGE_LIST, MUSE_CHARM_OPEN);
+    go(PAGE_LIST, move);
+}
+
+void muse_apps_online_ui_show(lv_obj_t *root) { show(root, MUSE_CHARM_OPEN); }
+
+bool muse_apps_online_ui_return(lv_obj_t *root, bool back)
+{
+    if (!back) s_opened[0] = '\0';
+    if (!s_opened[0]) return false;
+    show(root, MUSE_CHARM_BACK);
+    return true;
+}
+
+/* The list is there again: on to the page of the app that was opened from it. */
+static void return_to_app(void)
+{
+    int count = 0;
+    const muse_apps_online_t *apps = muse_apps_online_list(&count);
+    for (int i = 0; apps && i < count; i++) {
+        if (strcmp(apps[i].app.id, s_opened)) continue;
+        s_app = i;
+        s_open_failed = false;
+        go(PAGE_APP, MUSE_CHARM_STAY);
+        break;
+    }
+    s_opened[0] = '\0';
 }
 
 bool muse_apps_online_ui_shown(void)
@@ -360,6 +386,7 @@ bool muse_apps_online_ui_shown(void)
 
 static void back(void)
 {
+    s_opened[0] = '\0';
     if (s_page == PAGE_LIST) {
         lv_obj_delete(s_screen);
         muse_apps_launcher_show(true);
@@ -446,7 +473,9 @@ static void tapped(int what)
             }
             break;
         case OPEN:
-            if (!muse_apps_store_open(&s_origin, apps[s_app].app.id)) {
+            if (muse_apps_store_open(&s_origin, apps[s_app].app.id)) {
+                strcpy(s_opened, apps[s_app].app.id);
+            } else {
                 muse_apps_online_ui_open_failed();
             }
             break;
@@ -459,6 +488,7 @@ static void tapped(int what)
 
 void muse_apps_online_ui_open_failed(void)
 {
+    s_opened[0] = '\0';
     if (s_page == PAGE_APP) {
         s_open_failed = true;
         build(MUSE_CHARM_STAY);
@@ -497,6 +527,7 @@ void muse_apps_online_ui_frame(void)
     if (s_page != PAGE_ASK && (next || busy != s_busy || s_revision != muse_apps_store_revision())) {
         build(MUSE_CHARM_STAY);
     }
+    if (s_opened[0] && s_page == PAGE_LIST && !busy) return_to_app();
 }
 
 /* ---- The "usage" device ---- */

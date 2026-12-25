@@ -34,6 +34,7 @@ static const struct {
     { MUSE_CHARM_ON_ALERT, DISMISS, DISMISS, 0, DISMISS, false },
     { MUSE_CHARM_ON_PROMPT, MUSE_CHARM_DO_CANCEL, 0, 0, MUSE_CHARM_DO_CONFIRM, false },
     { MUSE_CHARM_ON_KEYPAD, BACK, 0, HOME, 0, true },
+    { MUSE_CHARM_ON_SHEET, BACK, 0, BACK, 0, false },
     { MUSE_CHARM_ON_APP, 0, 0, HOME, 0, true },
     { MUSE_CHARM_ON_PANEL, BACK, 0, HOME, 0, false },
     { MUSE_CHARM_ON_TALK, BACK, 0, HOME, 0, true },
@@ -80,8 +81,8 @@ static void tap_sound(void)
 
 static void holds(void)
 {
-    static const muse_charm_on_t HELD[] = { MUSE_CHARM_ON_APP, MUSE_CHARM_ON_PANEL };
-    for (int i = 0; i < 2; i++) {
+    static const muse_charm_on_t HELD[] = { MUSE_CHARM_ON_APP, MUSE_CHARM_ON_PANEL, MUSE_CHARM_ON_SHEET };
+    for (int i = 0; i < 3; i++) {
         step(HELD[i], RIGHT, 10);
         assert(!step(HELD[i], 0, MUSE_CHARM_HOLD_MS - 1) && !does);
         assert(step(HELD[i], 0, 1) == RIGHT && does == MUSE_CHARM_DO_TALK);
