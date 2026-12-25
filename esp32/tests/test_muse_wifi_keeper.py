@@ -84,7 +84,8 @@ static int xSemaphoreGive(SemaphoreHandle_t m) { (void)m; return pdTRUE; }
 static atomic_bool s_sta_idle;
 static bool wifi_on, connected, timer_pending, gate_busy;
 static bool s_away, s_nap, s_left, s_chosen, s_joining, s_linked, s_editing;
-static char s_ssid[33];
+static char s_ssid[33], s_failed[33], s_why[40];
+static bool s_works, s_going_back, s_refused;
 static TimerHandle_t s_reconnect_timer = (void *)1;
 static int disconnects, connects, joins;
 static jmp_buf tick_end;
@@ -98,8 +99,7 @@ static void xEventGroupWaitBits(int a, int b, int c, int d, int e) {
     (void)a; (void)b; (void)c; (void)d; (void)e;
 }
 static void muse_clock_start_ntp(void) {}
-static void load_creds(void) {}
-static void reload_creds(uint32_t *g) { (void)g; }
+static bool load_creds(void);
 static bool setup_complete, saver, ble_kept, ble_update, radio = true;
 static int radio_waits, last_wait;   // calls until the phone's link has closed
 static bool config_setup_complete(void) { return setup_complete; }
@@ -142,9 +142,23 @@ static bool app_wifi_nap(void) {
 }
 static bool muse_state_asleep(void) { return false; }
 static int64_t esp_timer_get_time(void) { return (at + 10LL) * 1000000; }
+/* The networks a pick can meet: "Home" and "Office" work, "Gone" isn't there, "Cafe" refuses the password. */
+static const char *join_failure = "", *home_failure;   /* home_failure: Home can't be joined either */
+static char on_network[33];
+static const char *failure_of(const char *ssid) {
+    if (!strcmp(ssid, "Gone")) return "not_found";
+    if (!strcmp(ssid, "Cafe")) return "wrong_password";
+    return !strcmp(ssid, "Home") ? home_failure : NULL;
+}
+static const char *wifi_mgr_last_join_failure(void) { return join_failure; }
+static void (*step)(uint32_t *pending);   /* a case that plays a person, in place of ticks */
+static int firsts;                        /* joins of the first saved network alone */
 static app_wifi_join_t app_wifi_join_saved(int timeout, bool first) {
-    (void)timeout; (void)first;
+    (void)timeout;
     if (gate_busy) return APP_WIFI_BUSY;
+    firsts += first;
+    if (step && (join_failure = failure_of(s_ssid))) return joins++, APP_WIFI_FAILED;
+    if (step) strcpy(on_network, s_ssid);
     assert(radio);   // Bluetooth is back before Wi-Fi
     joins++;
     // join_saved_networks cancels wifi_mgr's reconnects before scanning.
@@ -153,11 +167,12 @@ static app_wifi_join_t app_wifi_join_saved(int timeout, bool first) {
     return APP_WIFI_JOINED;
 }
 typedef struct { int type; } network_proxy_config_t;
+static int s_lock;
 typedef struct { unsigned char ssid[33]; } wifi_ap_record_t;
 #define ESP_OK 0
 #define portENTER_CRITICAL(p) ((void)(p))
 #define portEXIT_CRITICAL(p) ((void)(p))
-static int s_lock, s_proxy_result, s_saved_count = 1;
+static int s_proxy_result, s_saved_count = 1;
 static bool s_proxy_pending, proxy_write_ok = true, proxy_read_ok = true;
 static char s_proxy_ssid[33] = "Office", ap_ssid[33] = "Office";
 static network_proxy_config_t s_proxy_next = {2}, active_proxy;
@@ -190,7 +205,45 @@ static bool gate_held;
 static bool app_setup_gate_try(void) { if (gate_busy || gate_held) return false; return gate_held = true; }
 static void app_setup_gate_give(void) { assert(gate_held); gate_held = false; }
 static unsigned app_setup_generation(void) { return setup_gen; }
-static void app_wifi_set_credentials(const char *ssid, const char *username, const char *pass, bool hidden) { (void)ssid; (void)username; (void)pass; (void)hidden; creds_saves++; }
+typedef enum { WIFI_KNOWN_AUTH_UNKNOWN, WIFI_KNOWN_AUTH_PSK, WIFI_KNOWN_AUTH_EAP } wifi_known_auth_t;
+static bool wifi_known_lookup(const char *ssid, bool *found, wifi_known_auth_t *auth) {
+    *found = true;
+    *auth = !strcmp(ssid, "Corp") ? WIFI_KNOWN_AUTH_EAP : WIFI_KNOWN_AUTH_PSK;
+    return true;
+}
+static char saved_first[33] = "Home";   /* the first saved network, in flash */
+static bool load_creds(void) {
+    if (!step || s_editing || !strcmp(s_ssid, saved_first)) return false;
+    strcpy(s_ssid, saved_first);
+    s_creds_gen++;
+    return true;
+}
+static bool app_wifi_set_credentials(const char *ssid, const char *username, const char *pass, bool hidden) {
+    (void)username; (void)pass; (void)hidden;
+    if (step) strcpy(saved_first, ssid);
+    creds_saves++;
+    return true;
+}
+static int switches;
+static void (*during_switch)(void);
+static bool unsavable, taken_over;
+/* As app.c's, tested in test_wifi_switch.py: the saved networks change only if the pick joins. */
+static app_wifi_join_t app_wifi_switch(const char *ssid, const char *pass, bool hidden, int timeout_ms, const char **why) {
+    (void)pass; (void)hidden; (void)timeout_ms;
+    assert(gate_held && s_joining);
+    switches++;
+    *why = "";
+    if (unsavable) return APP_WIFI_FAILED;
+    wifi_mgr_disconnect();
+    if (during_switch) during_switch();
+    if (taken_over) return APP_WIFI_BUSY;
+    if ((*why = failure_of(ssid))) return APP_WIFI_FAILED;
+    *why = "";
+    strcpy(saved_first, ssid);
+    strcpy(on_network, ssid);
+    connected = true;
+    return APP_WIFI_JOINED;
+}
 static bool app_wifi_forget(const char *ssid) { (void)ssid; forgets++; return true; }
 static bool wifi_mgr_cached_scan_has(const char *ssid) { (void)ssid; return false; }
 static void stack_monitor_poll(stack_monitor_t *s) { (void)s; }
@@ -209,16 +262,33 @@ static void xTaskNotifyWait(int a, unsigned b, uint32_t *pending, int wait) {
         reconnect_timer_cb(s_reconnect_timer);
     }
     if (++at == nticks) longjmp(tick_end, 1);
+    if (step) { *pending = 0; step(pending); return; }
     apply_tick();
     *pending = KEEP_WIFI;
 }
-''' + constants + function_source(glue, "static bool save_saved(") + function_source(glue, "static void save_proxy(") + function_source(glue, "static void keeper_task(") + r'''
+''' + constants + function_source(glue, "static void note_failed(") + function_source(glue, "static void reload_creds(") + function_source(glue, "static void switch_network(") + function_source(glue, "static bool save_saved(") + function_source(glue, "static void save_proxy(") + function_source(glue, "static void keeper_task(") + r'''
 static void run(void) {
-    apply_tick();
+    if (step) { wifi_on = connected = true; strcpy(s_ssid, saved_first); strcpy(on_network, saved_first); }
+    else apply_tick();
     if (!setjmp(tick_end)) keeper_task(NULL);
 }
+/* A tap on a network, as op_wifi_sign_in() takes it, and the pass it wakes. */
+static void pick(const char *ssid) {
+    strcpy(s_ssid, ssid);
+    s_creds_gen++;
+    s_editing = s_chosen = true;
+    s_failed[0] = '\0';
+}
+static const char *picks[8];   /* by pass; NULL: none */
+static void pick_steps(uint32_t *pending) {
+    if (picks[at]) { pick(picks[at]); *pending = KEEP_SAVE; }
+    if (at == 3 && gate_busy) gate_busy = false;
+}
+static void pick_office(void) { pick("Office"); }
+static void led_reload(uint32_t *pending) { pick_steps(pending); *pending |= KEEP_RELOAD; }
 int main(int argc, char **argv) {
     assert(argc == 2);
+    uint32_t joined = 0;
     switch (atoi(argv[1])) {
     case 0: // OFF with no IP must still cancel the old retry.
         ticks[0] = (tick_t){ .saved = true, .timer = true };
@@ -300,7 +370,7 @@ int main(int argc, char **argv) {
         s_editing = true; s_edit_setup_gen = 1; setup_gen = 2; s_saved[0].forgotten = true; strcpy(s_ssid, "Home");
         strcpy(s_trust.ssid, "Home");
         int64_t next = 99;
-        assert(save_saved(KEEP_SAVE | KEEP_FORGET, &next));
+        assert(save_saved(KEEP_SAVE | KEEP_FORGET, &joined, &next));
         assert(!trusts && !s_trust.ssid[0]);
         assert(creds_saves == 0 && forgets == 0 && !gate_held && !s_editing && next == 99);
         break;
@@ -308,21 +378,21 @@ int main(int argc, char **argv) {
     case 13: { // A busy gate writes nothing; the changes stay pending for the next pass.
         s_editing = true; gate_busy = true; strcpy(s_ssid, "Home");
         int64_t next = 99;
-        assert(!save_saved(KEEP_SAVE, &next));
+        assert(!save_saved(KEEP_SAVE, &joined, &next));
         assert(creds_saves == 0 && s_editing);
         break;
     }
     case 14: { // Changes made under the current setup are written.
         s_editing = true; s_edit_setup_gen = setup_gen = 3; s_saved[0].forgotten = true; strcpy(s_ssid, "Home");
         int64_t next = 99;
-        assert(save_saved(KEEP_SAVE | KEEP_FORGET, &next));
+        assert(save_saved(KEEP_SAVE | KEEP_FORGET, &joined, &next));
         assert(creds_saves == 1 && forgets == 1 && !gate_held && !s_editing && !trusts);
         // A certificate goes to the network it was shown for, once.
         strcpy(s_trust.ssid, "Home");
-        assert(save_saved(KEEP_SAVE, &next) && trusts == 1);
-        assert(save_saved(KEEP_SAVE, &next) && trusts == 1);
+        assert(save_saved(KEEP_SAVE, &joined, &next) && trusts == 1);
+        assert(save_saved(KEEP_SAVE, &joined, &next) && trusts == 1);
         strcpy(s_trust.ssid, "Office");
-        assert(save_saved(KEEP_SAVE, &next) && trusts == 1);
+        assert(save_saved(KEEP_SAVE, &joined, &next) && trusts == 1);
         break;
     }
     case 15: // A nap turns Bluetooth off, looking again until the phone's link has closed.
@@ -344,6 +414,50 @@ int main(int argc, char **argv) {
         at = 0; saver = true; run(); assert(!radio);
         at = 0; ble_update = true; run(); assert(radio && last_wait != portMAX_DELAY);   // looks again: off once it ends
         at = 0; setup_complete = ble_update = false; run(); assert(radio);
+        break;
+    case 20: // A pick switches at once, and nothing rejoins after it.
+        step = pick_steps; picks[1] = "Office"; nticks = 5; run();
+        assert(switches == 1 && !joins && connected && !strcmp(on_network, "Office") && !strcmp(s_ssid, "Office"));
+        assert(!s_chosen && !s_failed[0] && s_works);
+        break;
+    case 21: // One that can't be joined: back to the network from before, with the reason.
+        step = pick_steps; picks[1] = "Gone"; nticks = 5; run();
+        assert(switches == 1 && joins == 1 && firsts == 1 && !strcmp(on_network, "Home") && connected && !s_chosen);
+        assert(!strcmp(s_failed, "Gone") && !strcmp(s_why, "Out of range") && !s_refused);
+        break;
+    case 22: // A wrong password says so, and an LED's reload in the same pass changes nothing.
+        step = led_reload; picks[1] = "Cafe"; nticks = 5; run();
+        assert(joins == 1 && !strcmp(on_network, "Home") && !strcmp(s_failed, "Cafe") && s_refused);
+        break;
+    case 23: // A busy setup gate: the connection stays until the switch can start.
+        step = pick_steps; picks[1] = "Office"; gate_busy = true; nticks = 3; run();
+        assert(connected && !disconnects && !switches && s_chosen);
+        at = 0; nticks = 6; gate_busy = true; s_editing = s_chosen = false; run();   // free again on the third pass
+        assert(switches == 1 && !joins && !strcmp(on_network, "Office"));
+        break;
+    case 24: // Another pick during the join is the one that counts.
+        step = pick_steps; picks[1] = "Gone"; during_switch = pick_office; nticks = 2; run();
+        assert(switches == 1 && !s_failed[0] && s_chosen && s_editing && !strcmp(s_ssid, "Office"));
+        break;
+    case 25: // Another pick right after a failure still has the way back.
+        step = pick_steps; picks[1] = "Cafe"; picks[2] = "Gone"; nticks = 6; run();
+        assert(switches == 2 && !strcmp(on_network, "Home") && connected && !strcmp(s_failed, "Gone"));
+        break;
+    case 26: // The network from before is gone too: the usual search takes over, and the reason stays the pick's.
+        step = pick_steps; picks[1] = "Cafe"; home_failure = "not_found"; nticks = 6; run();
+        assert(!connected && firsts == 1 && !s_works && !strcmp(s_failed, "Cafe"));
+        break;
+    case 27: // Can't be saved: the connection stays.
+        step = pick_steps; picks[1] = "Office"; unsavable = true; nticks = 5; run();
+        assert(connected && !disconnects && !joins && !s_chosen && !strcmp(s_failed, "Office") && !strcmp(s_ssid, "Home"));
+        break;
+    case 28: // The phone's setup took over: no reason, and no pick left.
+        step = pick_steps; picks[1] = "Office"; taken_over = true; nticks = 2; run();
+        assert(!s_chosen && !s_failed[0] && !firsts);
+        break;
+    case 29: // An enterprise network stays saved, to trust its certificate: joined the plain way.
+        step = pick_steps; picks[1] = "Corp"; nticks = 6; run();
+        assert(!switches && creds_saves == 1 && firsts == 1 && !strcmp(on_network, "Corp"));
         break;
     default: return 2;
     }
@@ -402,6 +516,11 @@ int main(int argc, char **argv) {
 
     def test_wifi_changes_from_before_a_reset_are_dropped(self):
         for case in (12, 13, 14):
+            with self.subTest(case=case):
+                self.run_case(case)
+
+    def test_a_pick_switches_or_goes_back(self):
+        for case in range(20, 30):
             with self.subTest(case=case):
                 self.run_case(case)
 

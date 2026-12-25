@@ -69,8 +69,8 @@ bool app_resetup_open(void);
 // broadcast its name), or with an empty ssid forgets them all. No password
 // for one saved as secured keeps its saved password and kind: it's never
 // saved open (forgetting it first does that); one saved with a kind this
-// build can't name is left as it is.
-void app_wifi_set_credentials(const char *ssid, const char *username, const char *password, bool hidden);
+// build can't name is left as it is. False when nothing was saved.
+bool app_wifi_set_credentials(const char *ssid, const char *username, const char *password, bool hidden);
 // Forgets one saved network; the next takes its place if it was first.
 bool app_wifi_forget(const char *ssid);
 
@@ -80,6 +80,11 @@ bool app_wifi_forget(const char *ssid);
 // one just chosen). If paired, the heartbeat then reaches the VM (retrying
 // until the session runs). Nothing here wakes the screen.
 app_wifi_join_t app_wifi_join_saved(int timeout_ms, bool first_only);
+// Leaves the connection in use for a network the person picked (never an
+// enterprise one), with the setup operation gate held by the caller. Unless it
+// joins, the saved networks are again as before, for the caller to rejoin, and
+// *why is wifi_mgr_last_join_failure()'s word.
+app_wifi_join_t app_wifi_switch(const char *ssid, const char *password, bool hidden, int timeout_ms, const char **why);
 // When the last join that scanned, this one or the one at boot, found no saved
 // network nearby (esp_timer_get_time()); 0 if it found one.
 int64_t app_wifi_none_nearby_at(void);

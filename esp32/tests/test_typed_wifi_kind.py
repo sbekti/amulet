@@ -103,7 +103,7 @@ static bool wifi_known_remember(const char *ssid, const char *pass, wifi_known_a
     snprintf(g_saved_pass, sizeof(g_saved_pass), "%s", pass);
     return true;
 }
-static void wifi_known_forget_all(void) {}
+static bool wifi_known_forget_all(void) { return true; }
 /* The saved list, as wifi_known.h has it: "net" with its password, when it's saved. */
 #define WIFI_KNOWN_PASS_MAX 64
 typedef struct { char ssid[33]; char password[WIFI_KNOWN_PASS_MAX + 1]; wifi_known_auth_t auth; } wifi_known_net_t;
@@ -318,7 +318,7 @@ class TypedWifiKindTest(unittest.TestCase):
                                    (ROOT / "main" / "wifi_known.h").read_text(), re.M)
         self.assertIsNotNone(hidden_unknown, "wifi_known.h's WIFI_KNOWN_HIDDEN_UNKNOWN")
         source = HARNESS.replace("@FUNCTION@", function_source(
-            app, "void app_wifi_set_credentials(const char *ssid, const char *username, const char *password, bool hidden) {")).replace(
+            app, "bool app_wifi_set_credentials(const char *ssid, const char *username, const char *password, bool hidden) {")).replace(
             "@REMEMBER@", function_source(app, "static bool remember_joined_wifi(")).replace(
             "@HIDDEN_UNKNOWN@", hidden_unknown.group(0))
         with tempfile.TemporaryDirectory() as name:

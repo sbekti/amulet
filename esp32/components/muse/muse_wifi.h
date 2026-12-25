@@ -44,6 +44,10 @@ typedef struct {
     char ip[16];
     int rssi;
     char detail[40];          /* human-readable reason while connecting/failed */
+    char joining[MUSE_SSID_MAX + 1];   /* the network picked or being joined, or none; ssid may still be the one in use */
+    char failed[MUSE_SSID_MAX + 1];    /* the last network picked, if it couldn't be joined */
+    char why[40];             /* and the reason, for the person */
+    bool refused;             /* that its password is wrong */
 } muse_wifi_status_t;
 
 typedef struct {

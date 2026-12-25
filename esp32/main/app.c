@@ -6117,12 +6117,12 @@ static void heartbeat_wake(void) {
 #if CONFIG_MUSE_ENABLED
 // ---- Muse hooks (app.h) -----------------------------------------------------
 
-void app_wifi_set_credentials(const char *ssid, const char *username, const char *password, bool hidden) {
+bool app_wifi_set_credentials(const char *ssid, const char *username, const char *password, bool hidden) {
     if (!ssid || !ssid[0]) {
-        wifi_known_forget_all();
+        bool forgotten = wifi_known_forget_all();
         wifi_enterprise_forget(NULL);
         ui_set_wifi(NULL);
-        return;
+        return forgotten;
     }
     // Typed in by the person (Settings, the console): a password is a secured
     // network (WPA3 if it was saved so, or a scan heard it so); none an open
@@ -6133,7 +6133,7 @@ void app_wifi_set_credentials(const char *ssid, const char *username, const char
     wifi_known_auth_t saved = WIFI_KNOWN_AUTH_UNKNOWN;
     if (!wifi_known_lookup(ssid, &saved_there, &saved)) {
         ESP_LOGW(TAG, "the saved Wi-Fi networks can't be read: not saving another");
-        return;
+        return false;
     }
     // None for a network saved as secured (WPA2, WPA3) keeps its saved password and kind: picked again from a scan
     // (where an open access point showing its name lists as saved too) or typed without one, it never becomes an open
@@ -6142,7 +6142,7 @@ void app_wifi_set_credentials(const char *ssid, const char *username, const char
     // it is: neither open nor a guessed kind with its password; a password given saves it anew.
     if (!pass[0] && saved_there && saved == WIFI_KNOWN_AUTH_UNKNOWN) {
         ESP_LOGW(TAG, "a saved network of a kind this build can't name: not changed without a password");
-        return;
+        return false;
     }
     bool secured = wifi_known_auth_secured(saved);
     char kept[WIFI_KNOWN_PASS_MAX + 1] = "";
@@ -6158,7 +6158,7 @@ void app_wifi_set_credentials(const char *ssid, const char *username, const char
         wifi_known_drop(list);
         if (!listed || !kept[0]) {
             ESP_LOGW(TAG, "a saved secured network's password can't be read: not saving it open");
-            return;
+            return false;
         }
         pass = kept;
     }
@@ -6185,6 +6185,7 @@ void app_wifi_set_credentials(const char *ssid, const char *username, const char
         // The person's own change ends a trial: a revert never undoes it.
         (void)wifi_known_trial_end();
     }
+    return remembered;
 }
 
 bool app_wifi_forget(const char *ssid) {
@@ -6254,10 +6255,8 @@ static void muse_heartbeat_pause(void) {
 #endif
 }
 
-app_wifi_join_t app_wifi_join_saved(int timeout_ms, bool first_only) {
-    // Not while setup waits for the gate: it would only be cancelled.
-    if (atomic_load(&s_join_cancels) > 0) return APP_WIFI_BUSY;
-    if (!operation_gate_take(0, "Muse Wi-Fi connect")) return APP_WIFI_BUSY;
+// app_wifi_join_saved(), with the operation gate held by the caller.
+static app_wifi_join_t join_saved_with_gate_held(int timeout_ms, bool first_only) {
     atomic_store(&s_background_join, true);   // setup may cancel it (provision_gate_take())
     s_muse_napping = false;
 
@@ -6279,7 +6278,33 @@ app_wifi_join_t app_wifi_join_saved(int timeout_ms, bool first_only) {
         s_muse_napping = true;   // off Wi-Fi until the next look
     }
     atomic_store(&s_background_join, false);
+    return result;
+}
+
+app_wifi_join_t app_wifi_join_saved(int timeout_ms, bool first_only) {
+    // Not while setup waits for the gate: it would only be cancelled.
+    if (atomic_load(&s_join_cancels) > 0) return APP_WIFI_BUSY;
+    if (!operation_gate_take(0, "Muse Wi-Fi connect")) return APP_WIFI_BUSY;
+    app_wifi_join_t result = join_saved_with_gate_held(timeout_ms, first_only);
     operation_gate_give();
+    return result;
+}
+
+app_wifi_join_t app_wifi_switch(const char *ssid, const char *password, bool hidden, int timeout_ms, const char **why) {
+    *why = "";
+    wifi_known_list_t *before = wifi_known_snapshot();
+    if (!before || !app_wifi_set_credentials(ssid, "", password, hidden)) {
+        wifi_known_drop(before);
+        return APP_WIFI_FAILED;   // nothing changed: the connection stays
+    }
+    wifi_mgr_disconnect();
+    app_wifi_join_t result = join_saved_with_gate_held(timeout_ms, true);
+    if (result == APP_WIFI_JOINED) {
+        wifi_known_drop(before);
+        return result;
+    }
+    *why = wifi_mgr_last_join_failure();
+    if (!wifi_known_put_back(before)) ESP_LOGW(TAG, "couldn't put the saved Wi-Fi networks back");
     return result;
 }
 

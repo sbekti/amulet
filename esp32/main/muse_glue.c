@@ -139,6 +139,11 @@ static const char *TAG = "link.muse";
 
 _Static_assert(MUSE_WIFI_SAVED_MAX >= WIFI_KNOWN_MAX, "room for every saved network");
 
+// CONFIG_HOMEHUB_WIFI_SSID (a development override, never saved to NVS):
+// Link joins that network itself and wifi_mgr rejoins it, so Muse's keeper
+// leaves Wi-Fi alone instead of dropping a network it has no copy of.
+#define WIFI_OVERRIDE (CONFIG_HOMEHUB_WIFI_SSID[0] != '\0')
+
 static EventGroupHandle_t s_ready;
 static TaskHandle_t s_keeper;
 /* muse_stack.h: the boot task (once; its worker then stays parked). */
@@ -158,6 +163,10 @@ static volatile bool s_joining;
 static volatile bool s_nap;     // Muse's screen off a while: stay off Wi-Fi
 static volatile bool s_left;    // the keeper left Wi-Fi, for a nap or its switch: no join runs or starts by itself
 static char s_fail[40];
+// The network the person picked last that couldn't be joined, and why.
+EXT_RAM_BSS_ATTR static char s_failed[MUSE_SSID_MAX + 1];
+EXT_RAM_BSS_ATTR static char s_why[40];
+static bool s_refused;          // for its password
 
 // The saved networks, most recently joined first; Wi-Fi passwords stay in NVS.
 typedef struct {
@@ -178,6 +187,8 @@ EXT_RAM_BSS_ATTR static network_proxy_config_t s_proxy_next;
 static volatile bool s_editing;
 static unsigned s_edit_setup_gen;   // the setup the oldest unwritten change was made under
 static volatile bool s_chosen;  // s_ssid was just chosen: join it, not whichever is nearest
+static bool s_works;            // the keeper's: s_ssid was joined and hasn't failed since, so a failed switch goes back to it
+static bool s_going_back;       // the keeper's: s_chosen is that way back, not a pick
 static volatile bool s_away;    // no saved network showed up in the last scan
 
 #if CONFIG_MUSE_CHARM_OTA && CONFIG_MUSE_STATIC_BUFFERS_IN_PSRAM
@@ -252,6 +263,25 @@ static void set_fail(const char *why) {
     portEXIT_CRITICAL(&s_lock);
 }
 
+// Why joining ssid failed, for the person: reason is wifi_mgr_last_join_failure()'s.
+static void note_failed(const char *ssid, const char *reason) {
+    bool found = false;
+    wifi_known_auth_t auth = WIFI_KNOWN_AUTH_UNKNOWN;
+    const char *problem = wifi_known_lookup(ssid, &found, &auth) && auth == WIFI_KNOWN_AUTH_EAP ? wifi_enterprise_problem()
+                                                                                              : NULL;
+    bool refused = !strcmp(reason, "wrong_password");
+    const char *why = problem ? problem
+                      : refused ? "Wrong password"
+                      : !strcmp(reason, "not_found") ? "Out of range"
+                      : !strcmp(reason, "no_ip") ? "No IP address"
+                      : "Can't connect";
+    portENTER_CRITICAL(&s_lock);
+    strlcpy(s_failed, ssid, sizeof(s_failed));
+    strlcpy(s_why, why, sizeof(s_why));
+    s_refused = refused && !problem;
+    portEXIT_CRITICAL(&s_lock);
+}
+
 // ---- Wi-Fi ------------------------------------------------------------------
 
 static void op_wifi_status(muse_wifi_status_t *out) {
@@ -265,6 +295,11 @@ static void op_wifi_status(muse_wifi_status_t *out) {
     portENTER_CRITICAL(&s_lock);
     first_ssid_locked(out->ssid, sizeof(out->ssid));
     strlcpy(out->detail, s_fail, sizeof(out->detail));
+    strlcpy(out->failed, s_failed, sizeof(out->failed));
+    strlcpy(out->why, s_why, sizeof(out->why));
+    out->refused = s_refused;
+    // From the tap on, before the keeper leaves the network in use.
+    if (s_chosen && !WIFI_OVERRIDE && muse_settings_wifi_on()) strlcpy(out->joining, s_ssid, sizeof(out->joining));
     portEXIT_CRITICAL(&s_lock);
     char joining[MUSE_SSID_MAX + 1];
 
@@ -289,6 +324,7 @@ static void op_wifi_status(muse_wifi_status_t *out) {
         // Found one: which, when it's not the first saved network.
         out->state = MUSE_WIFI_CONNECTING;
         strlcpy(out->ssid, joining, sizeof(out->ssid));
+        if (!out->joining[0]) strlcpy(out->joining, joining, sizeof(out->joining));
         strlcpy(out->detail, "Joining...", sizeof(out->detail));
     } else if (!out->ssid[0]) {
         out->state = MUSE_WIFI_NO_NETWORK;
@@ -338,7 +374,7 @@ static void op_wifi_sign_in(const char *ssid, const char *username, const char *
     strlcpy(s_username, username, sizeof(s_username));
     strlcpy(s_pass, ssid[0] ? pass : "", sizeof(s_pass));
     s_creds_gen++;
-    s_fail[0] = '\0';
+    s_fail[0] = s_failed[0] = '\0';
     if (!s_editing) s_edit_setup_gen = app_setup_generation();
     s_editing = true;
     s_chosen = ssid[0] != '\0';
@@ -441,6 +477,7 @@ static void op_wifi_forget(const char *ssid) {
     for (int i = 0; i < s_saved_count; i++) {
         if (strcmp(s_saved[i].ssid, ssid) == 0) {
             s_saved[i].forgotten = true;
+            if (!strcmp(s_failed, ssid)) s_failed[0] = '\0';
             if (!s_editing) s_edit_setup_gen = app_setup_generation();
             s_editing = true;
             found = true;
@@ -649,12 +686,33 @@ static void reload_creds(uint32_t *joined_gen) {
     if (load_creds() && *joined_gen == gen && wifi_mgr_is_connected()) *joined_gen = gen + 1;
 }
 
+// Joins the person's pick (s_ssid, as of gen) in place of the network that works, or arranges the way back to that one.
+static void switch_network(const char *ssid, const char *pass, bool hidden, uint32_t gen, uint32_t *joined_gen) {
+    ESP_LOGI(TAG, "switching to %s", ssid);
+    const char *why;
+    s_joining = true;
+    app_wifi_join_t r = app_wifi_switch(ssid, pass, hidden, CONNECT_TIMEOUT_MS, &why);
+    s_joining = false;
+    if (r == APP_WIFI_JOINED) s_away = false;
+    bool connected = wifi_mgr_is_connected();   // to the pick, or still to the old one: the pick couldn't be saved
+    if (connected) *joined_gen = gen;
+    if (r == APP_WIFI_FAILED && s_creds_gen == gen) note_failed(ssid, why);
+    portENTER_CRITICAL(&s_lock);
+    if (s_creds_gen == gen) {   // else another pick waits already
+        s_going_back = r == APP_WIFI_FAILED && !connected;   // not if the phone's setup took over
+        s_chosen = s_going_back;
+    }
+    portEXIT_CRITICAL(&s_lock);
+}
+
 // Writes Muse's changes to the saved networks: s_ssid/s_pass go first, then
 // the ones marked forgotten go. Leaves a forgotten network that's in use.
 // Under the setup operation gate, so none lands during a reset's erase (held
 // until its restart); changes made under an earlier setup are dropped and the
-// copies reload from NVS. false: the gate was busy, try again soon.
-static bool save_saved(uint32_t pending, int64_t *next_try) {
+// copies reload from NVS. A pick made while a network works is joined here:
+// the saved networks only change if that succeeds. false: the gate was busy,
+// try again soon.
+static bool save_saved(uint32_t pending, uint32_t *joined_gen, int64_t *next_try) {
     static bool waiting;   // logged once per wait, not at every retry
     if (!app_setup_gate_try()) {
         if (!waiting) ESP_LOGI(TAG, "saved networks: another setup operation is active; the change waits for it");
@@ -668,6 +726,7 @@ static bool save_saved(uint32_t pending, int64_t *next_try) {
     portENTER_CRITICAL(&s_lock);
     // Before reading the copies: a change after this marks them again.
     s_editing = false;
+    uint32_t gen = s_creds_gen;
     bool stale = s_edit_setup_gen != app_setup_generation();
     for (int i = 0; i < s_saved_count; i++) {
         if (s_saved[i].forgotten) strlcpy(gone[n_gone++], s_saved[i].ssid, sizeof(gone[0]));
@@ -686,8 +745,20 @@ static bool save_saved(uint32_t pending, int64_t *next_try) {
 
     if (pending & KEEP_SAVE) {
         // Link's boot scan may have seen it where Muse's list hadn't.
-        app_wifi_set_credentials(ssid, username, pass, hidden && !wifi_mgr_cached_scan_has(ssid));
-        if (s_trust.ssid[0] && !strcmp(s_trust.ssid, ssid)) wifi_enterprise_trust(&s_trust);
+        hidden = hidden && !wifi_mgr_cached_scan_has(ssid);
+        bool found;
+        wifi_known_auth_t auth;
+        // An enterprise network stays saved whatever its join says: the person may have to trust its certificate first.
+        bool enterprise = username[0] || (wifi_known_lookup(ssid, &found, &auth) && auth == WIFI_KNOWN_AUTH_EAP);
+        s_going_back = false;
+        if (s_works && ssid[0] && !enterprise && !WIFI_OVERRIDE && muse_settings_wifi_on() && !s_nap) {
+            switch_network(ssid, pass, hidden, gen, joined_gen);
+            *next_try = 0;
+        } else {
+            app_wifi_set_credentials(ssid, username, pass, hidden);
+            s_works = false;
+            if (s_trust.ssid[0] && !strcmp(s_trust.ssid, ssid)) wifi_enterprise_trust(&s_trust);
+        }
     }
     s_trust.ssid[0] = '\0';
     network_proxy_wipe(pass, sizeof(pass));
@@ -718,11 +789,6 @@ static bool none_nearby_lately(void) {
     portEXIT_CRITICAL(&s_lock);
     return !seen;
 }
-
-// CONFIG_HOMEHUB_WIFI_SSID (a development override, never saved to NVS):
-// Link joins that network itself and wifi_mgr rejoins it, so Muse's keeper
-// leaves Wi-Fi alone instead of dropping a network it has no copy of.
-#define WIFI_OVERRIDE (CONFIG_HOMEHUB_WIFI_SSID[0] != '\0')
 
 static void save_proxy(int64_t *next_try) {
     // s_proxy_pending owns these fields until the result is published.
@@ -782,7 +848,7 @@ static void keeper_task(void *arg) {
     stack_monitor_t stack = STACK_MONITOR_INIT;
 
     for (;;) {
-        if ((pending & (KEEP_SAVE | KEEP_FORGET)) && !save_saved(pending, &next_try)) {
+        if ((pending & (KEEP_SAVE | KEEP_FORGET)) && !save_saved(pending, &joined_gen, &next_try)) {
             retry = pending & (KEEP_SAVE | KEEP_FORGET);
         } else if (pending & (KEEP_SAVE | KEEP_FORGET)) {
             reload_creds(&joined_gen);
@@ -828,6 +894,7 @@ static void keeper_task(void *arg) {
             }
         }
 
+        uint32_t creds_gen = s_creds_gen;   // before s_editing is read: a pick from here on shows in one of them
         bool have = s_ssid[0] != '\0' || WIFI_OVERRIDE;
         napped = napped && s_nap;
         if (!napped) muse_history_note(MUSE_HISTORY_NAP, 0, NULL);
@@ -855,15 +922,24 @@ static void keeper_task(void *arg) {
                 napped = true;
                 muse_history_note(MUSE_HISTORY_NAP, 1, NULL);
             }
-        } else if (!WIFI_OVERRIDE && wifi_mgr_is_connected() && joined_gen != s_creds_gen) {
+        } else if (!WIFI_OVERRIDE && wifi_mgr_is_connected() && s_editing) {
+            // A pick waits for the setup gate: stay on this network until then.
+        } else if (!WIFI_OVERRIDE && wifi_mgr_is_connected() && joined_gen != creds_gen) {
             ESP_LOGI(TAG, "wifi network changed; rejoining");
             wifi_mgr_disconnect();
             next_try = 0;
         } else if (wifi_mgr_is_connected()) {
-            joined_gen = s_creds_gen;
+            joined_gen = creds_gen;
             backoff = RETRY_MIN_US;
             away_backoff = AWAY_MIN_US;
             s_away = false;
+            s_works = true;
+            portENTER_CRITICAL(&s_lock);
+            if (s_creds_gen == creds_gen) {
+                s_chosen = false;
+                if (!strcmp(s_failed, s_ssid)) s_failed[0] = '\0';
+            }
+            portEXIT_CRITICAL(&s_lock);
         } else if (!WIFI_OVERRIDE && !s_editing && esp_timer_get_time() >= next_try) {
             // NVS has Muse's changes (s_editing is clear), so Link joins from
             // the same list the settings show.
@@ -884,6 +960,11 @@ static void keeper_task(void *arg) {
                 s_joining = false;
             }
             int64_t now = esp_timer_get_time();
+            if (r == APP_WIFI_FAILED && first && !s_going_back) note_failed(s_ssid, wifi_mgr_last_join_failure());
+            if (r != APP_WIFI_BUSY) {
+                s_going_back = false;
+                s_works = r == APP_WIFI_JOINED;
+            }
             if (r == APP_WIFI_JOINED) {
                 set_fail("");
                 s_away = false;
