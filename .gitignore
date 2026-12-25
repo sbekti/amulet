@@ -25,3 +25,6 @@ muse-simulator.ppm
 # Local gadget provisioning and original-device flash backups.
 .sdk-token
 /backups/
+
+# Crash dumps, of a simulator or a host test
+core.[0-9]*
