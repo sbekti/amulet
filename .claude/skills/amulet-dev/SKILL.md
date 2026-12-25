@@ -46,7 +46,7 @@ Uncommitted files in the main checkout are someone's work. Leave them there, and
    `esp32/components/muse/muse_charm_ui.h` in the firmware.
 4. Prefer an app to a firmware screen: it installs and updates by itself.
 5. Write `docs/superpowers/specs/YYYY-MM-DD-NAME-design.md`: goals, what is left out, similar apps with links, every state
-   with its text, icon and next step, the three buttons, and limits for flash and RAM. Ask Codex about a complex one.
+   with its text, icon and next step, the three buttons, and limits for flash and RAM. Get a design review (step 5) of a complex one.
 6. Get the owner's approval before writing code.
 
 ## 3. Build
@@ -77,15 +77,11 @@ Uncommitted files in the main checkout are someone's work. Leave them there, and
 ## 5. Review
 
 Read the whole diff against `main`: first for bugs, then for what can be shorter, clearer or removed. For an app, go through the checklist
-at the end of `apps.md`. Ask Codex about a large change, and always before an app is released.
+at the end of `apps.md`. Get a subagent's code review of a large change, and always before an app is released.
 
-Codex (Astra), if it is on this computer, is an advisor. Check its claims; the owner decides.
-
-    cd MAIN_CHECKOUT && ~/Projects/worklogs/codex-link/ask.py < question.txt
-
-Run it in the background, from the main checkout: it looks for the Codex session opened there. Give the worktree's full
-path, the facts, the options and your recommendation, and say that it must not edit, build or touch hardware. With no
-session open, use `codex exec --sandbox read-only - < question.txt`.
+A review subagent is an advisor. Check its claims; the owner decides. Spawn it with the Agent tool: `general-purpose`,
+`model: "opus"`, and `effort: "high"` for a design review or `effort: "medium"` for a code review. Give it the worktree's
+full path, the facts, the options and your recommendation, and say that it must not edit, build or touch hardware.
 
 ## 6. Finish
 
