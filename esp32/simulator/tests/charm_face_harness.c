@@ -12,7 +12,8 @@ static muse_ble_status_t s_pairing;
 static int s_confirms;
 static void ble_status(muse_ble_status_t *out) { *out = s_pairing; }
 static bool confirm_key_press(void) { s_confirms++; return true; }
-static bool touch_real(void) { return true; }
+static bool s_finger_real = true;   /* no: a press from the console */
+static bool touch_real(void) { return s_finger_real; }
 #define muse_ble_status ble_status
 #define muse_link_confirm_key_press confirm_key_press
 #define muse_touch_real touch_real
@@ -163,13 +164,20 @@ static void check_pairing(void)
     assert(muse_ui_query_point("text=Confirm", &x, &y));
     press(x, y, x, y + 160);   /* it slides off */
     press(x, 60, x, 60);
+    s_finger_real = false;
+    tap("Confirm");
     assert(!s_confirms);
+    s_finger_real = true;
     tap("Confirm");
     assert(s_confirms == 1);
     ask_to_pair(false);
     ask_to_compare(123456);
     see("123456");
     assert(!shows("Confirm"));
+    s_finger_real = false;
+    tap(MUSE_CHARM_ICON_CHECK);
+    assert(!s_compared);
+    s_finger_real = true;
     tap(MUSE_CHARM_ICON_CHECK);
     assert(s_compared == 123456);
     ask_to_compare(0);

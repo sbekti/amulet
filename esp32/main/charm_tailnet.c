@@ -28,7 +28,7 @@ static muse_tailnet_status_t s_status = { .status = "Off" };
 enum mode { OFF, ON, ERASE, DRAIN, QUIESCED };
 static _Atomic enum mode s_mode;
 static atomic_bool s_save_failed;
-static atomic_bool s_identity;   /* stored, from the first time it was turned on until Sign Out */
+static atomic_bool s_identity;   /* stored, from the first connection until Sign Out */
 static pthread_mutex_t s_control = PTHREAD_MUTEX_INITIALIZER;
 static _Atomic(TaskHandle_t) s_worker;
 static EXT_RAM_BSS_ATTR char s_login[MICROLINK_AUTH_URL_MAX];
@@ -180,7 +180,7 @@ void muse_tailnet_status(muse_tailnet_status_t *out)
     *out = s_status;
     portEXIT_CRITICAL(&s_lock);
     out->enabled = s_mode == ON;
-    out->identity = s_identity;
+    out->identity = s_identity || s_mode == ERASE;   /* a sign-out that failed can be tried again */
     if (s_save_failed) {
         out->status = "Couldn't save setting";
         out->help = "Try the switch again.";

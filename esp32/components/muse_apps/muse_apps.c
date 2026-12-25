@@ -1429,7 +1429,7 @@ static void run_native(req_t *r, bool covered, uint8_t *bytes, size_t len)
     bool back = error || (s_app.from_launcher && !request_waits() && !muse_state_asleep());   /* the list lights the screen */
     stop(error ? STOP_TRAP : GADGET_STOP_EXIT, error, back);
     if (back) {
-        show_launcher(error, true);
+        show_launcher(error, s_app.from_launcher);
     }
 }
 #endif

@@ -403,14 +403,14 @@ static void show_map(void)
 
 /* ---- The list ---- */
 
-/* A row's sky, from its top to its foot, by how high the sun is. White text on it has 4.5:1 or more. */
+/* A row's sky, from its top to its foot, by how high the sun is. Text on it has a contrast of 4.5:1 or more. */
 static const struct {
     int8_t height;
     uint8_t top[3], foot[3];
 } SKIES[] = {
     {-90, {10, 14, 38}, {20, 26, 60}},   {-18, {10, 14, 38}, {20, 26, 60}},    {-8, {24, 28, 74}, {74, 58, 110}},
-    {-1, {52, 58, 116}, {178, 86, 62}},  {5, {70, 96, 152}, {166, 106, 66}},   {15, {44, 96, 164}, {64, 118, 172}},
-    {60, {30, 92, 176}, {52, 114, 182}}, {90, {30, 92, 176}, {52, 114, 182}},
+    {-1, {52, 58, 116}, {170, 82, 60}},  {5, {70, 96, 152}, {150, 96, 60}},   {15, {44, 96, 164}, {60, 110, 162}},
+    {60, {30, 92, 176}, {50, 110, 176}}, {90, {30, 92, 176}, {50, 110, 176}},
 };
 
 static int blend(const uint8_t *a, const uint8_t *b, int part, int whole)

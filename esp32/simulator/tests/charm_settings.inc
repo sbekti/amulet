@@ -596,7 +596,6 @@ static void check_proxy_page(void)
 {
     open_network("Office");
     on_wifi_proxy(NULL);
-    tick_proxy();
     assert(lv_obj_has_flag(s_proxy_fields, LV_OBJ_FLAG_HIDDEN));
     lv_obj_send_event(row_card(s_proxy_checks[NETWORK_PROXY_SOCKS5]), LV_EVENT_CLICKED, NULL);
     strcpy(s_proxy_edit.host, "proxy.example.com");

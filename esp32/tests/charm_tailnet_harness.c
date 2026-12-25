@@ -162,6 +162,8 @@ static int advance(int ticks)
         assert(saved == ERASE);
         stale = false;
         muse_tailnet_init();  /* power restored with erase pending */
+        muse_tailnet_status(&status);
+        assert(status.identity);   /* Sign Out is there to try again */
         break;
     case 14:
         assert(!status.identity && resets == 2 && saved == OFF);

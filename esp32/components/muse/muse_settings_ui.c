@@ -2181,7 +2181,13 @@ static void proxy_port_done(const char *text) {
 #define PROXY_MODES 3
 static lv_obj_t *s_proxy_checks[PROXY_MODES], *s_proxy_fields;
 
-static void on_proxy_mode(lv_event_t *e) { s_proxy_edit.type = (intptr_t)lv_event_get_user_data(e); }
+static void tick_proxy(void);
+
+static void on_proxy_mode(lv_event_t *e)
+{
+    s_proxy_edit.type = (intptr_t)lv_event_get_user_data(e);
+    tick_proxy();
+}
 #else
 static void on_proxy_mode(lv_event_t *e) {
     (void)e;
@@ -2236,10 +2242,11 @@ static void on_wifi_proxy(lv_event_t *e) {
     row(fields, NULL, "Password", &s_proxy_pass, on_proxy_field, (void *)3);
     lv_obj_t *save = button(list, "Save", COLOR_ACCENT, on_proxy_save, NULL);
     group(save);
+    s_proxy_status = note(list, "Local connections bypass the proxy.");
 #if CONFIG_MUSE_CHARM_UI
     muse_charm_main_button(save, true);
+    tick_proxy();
 #endif
-    s_proxy_status = note(list, "Local connections bypass the proxy.");
     show(s_proxy);
 }
 

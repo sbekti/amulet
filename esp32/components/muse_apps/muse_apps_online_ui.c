@@ -511,6 +511,7 @@ void muse_apps_online_ui_event(int type, int a, int b)
     } else if (type == MUSE_APPS_EV_ANSWER && s_page == PAGE_ASK) {
         int count;
         if (a) {
+            s_failed[0] = '\0';
             muse_apps_store_remove(&s_origin, muse_apps_online_list(&count)[s_app].app.id);
             if (!s_busy) {
                 s_installing = NO_APP;
