@@ -60,7 +60,8 @@ Settings opens what it controls.
 | Out of range, No IP address, Can't connect | The last pick failed | Tries again | Details if known |
 | Check certificate | Enterprise server not trusted yet | The Trust dialog, as today | Details |
 
-A failure stays on its row until the next pick or a join of that network. Rows never change places while a finger is down.
+A failure stays on its row until the next pick or a join of that network. A wrong new password for the network in use shows there too,
+although it stays connected with the old one. Rows never change places while a finger is down.
 The bars still switch to dBm when tapped.
 
 **Details**: the name; IP address and signal if connected, else Connect (Wi-Fi icon); Check Certificate when needed; Password, as

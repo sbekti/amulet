@@ -2464,16 +2464,17 @@ static void show_net(const net_row_t *r, const muse_wifi_status_t *w)
     const char *ssid = net_name(r->net);
     const muse_wifi_ap_t *ap = heard(ssid);
     bool joining = !strcmp(w->joining, ssid), here = !joining && w->state == MUSE_WIFI_CONNECTED && !strcmp(w->ssid, ssid);
-    bool failed = !strcmp(w->failed, ssid), retrying = w->state == MUSE_WIFI_FAILED && !strcmp(w->ssid, ssid);
+    bool failed = !strcmp(w->failed, ssid) && (!here || w->refused);   /* in use: only that its new password was wrong */
+    bool retrying = w->state == MUSE_WIFI_FAILED && !strcmp(w->ssid, ssid);
     const char *text = joining                       ? "Connecting..."
-                       : here                        ? "Connected"
                        : failed                      ? w->why
+                       : here                        ? "Connected"
                        : retrying                    ? w->detail
                        : !is_saved(ssid)             ? !ap ? "" : ap->secure ? "Secured" : "Open"
                        : r->net >= NET_SAVED && !ap ? "Hidden"
                                                      : "";
     set_text(r->text, text);
-    muse_theme_set_style_text_color(r->text, lv_color_hex(!joining && !here && (failed || retrying) ? COLOR_DANGER : COLOR_DIM), 0);
+    muse_theme_set_style_text_color(r->text, lv_color_hex(!joining && (failed || retrying) ? COLOR_DANGER : COLOR_DIM), 0);
     lv_obj_set_state(r->card, LV_STATE_CHECKED, here);
     if (r->net == NET_TOP) {
         lv_obj_set_flag(r->signal, LV_OBJ_FLAG_HIDDEN, !here && !ap);

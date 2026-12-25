@@ -473,6 +473,12 @@ static void check_wifi(void)
     type_password("long enough");
     assert(!strcmp(saved_ssid, "Office") && !strcmp(saved_pass, "long enough") && s_current == s_wifi);
 
+    /* A wrong new one for the network in use: it stays, and says so. */
+    wifi_becomes(MUSE_WIFI_CONNECTED, "Home", "", "Home", "Wrong password");
+    assert(net_says("Home", "Wrong password") && lv_obj_has_state(net("Home")->card, LV_STATE_CHECKED));
+    wifi_becomes(MUSE_WIFI_CONNECTED, "Home", "", "", "");
+    assert(net_says("Home", "Connected"));
+
     /* Others: a password, or none. */
     net_tap("The coffee shop's guest network", LV_EVENT_SHORT_CLICKED);
     type_password("espresso");
@@ -554,6 +560,7 @@ static void show_wifi_scene(const char *scene)
         lv_obj_update_layout(list);
         lv_obj_scroll_to_y(list, LV_COORD_MAX, LV_ANIM_OFF);
     } else if (!strcmp(scene, "wifi-network")) open_network("Office");
+    else if (!strcmp(scene, "wifi-refused")) wifi_becomes(MUSE_WIFI_CONNECTED, "Home", "", "Home", "Wrong password");
     else if (!strcmp(scene, "wifi-connected")) open_network("Home");
     else assert(!strcmp(scene, "wifi"));
 }
@@ -603,6 +610,29 @@ static void check_sliders(void)
     lv_tick_inc(3100);
     muse_home_tick(&(muse_home_state_t){.paired=true, .token=true, .talks=true, .on_show=true});
     assert(!slider_card("Set by phone"));
+
+    /* Under a finger the brightness keeps the card, so the finger's place never becomes the volume. */
+    hold_quick(QUICK_BRIGHTNESS);
+    lv_obj_update_layout(lv_layer_top());
+    lv_area_t a;
+    lv_obj_get_coords(bar, &a);
+    lv_indev_t *finger = lv_indev_create();
+    lv_indev_set_type(finger, LV_INDEV_TYPE_POINTER);
+    lv_indev_set_read_cb(finger, touch_read);
+    sliding = touching = true;
+    touch_at = (lv_point_t){ (a.x1 + a.x2) / 2, (a.y1 + a.y2) / 2 };
+    touch_settle();
+    touch_at.x = a.x2 - 20;
+    touch_settle();
+    muse_home_volume_by("Set by phone");
+    assert(slider_card("Brightness") && !slider_card("Set by phone") && previewed > 60);
+    touching = false;
+    touch_settle();
+    assert(saved_brightness == previewed && saved_brightness > 60);
+    sliding = false;
+    lv_indev_delete(finger);
+    lv_tick_inc(3100);
+    muse_home_tick(&(muse_home_state_t){.paired=true, .token=true, .talks=true, .on_show=true});
 }
 
 static void charm_snapshot(lv_display_t *display, const char *scenario, const char *path)

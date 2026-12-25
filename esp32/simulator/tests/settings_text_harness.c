@@ -84,7 +84,8 @@ void muse_settings_server_host(char out[MUSE_HOST_MAX + 1]) { SWEEP_ONLY(); strl
 void muse_settings_vm_id(char out[MUSE_VM_MAX + 1]) { SWEEP_ONLY(); strlcpy(out, "vm-1234", MUSE_VM_MAX + 1); }
 int muse_settings_mic_gain(void) { return 30; }
 void muse_settings_set_ble_on(bool v) { (void)v; abort(); }
-void muse_settings_set_brightness(int v) { (void)v; abort(); }
+static int saved_brightness;
+void muse_settings_set_brightness(int v) { if (!sliding) abort(); saved_brightness = v; }
 bool muse_settings_set_server_host(const char *s) { (void)s; abort(); }
 esp_err_t muse_settings_set_device_token(const char *s, bool v) { (void)s; (void)v; abort(); }
 void muse_settings_set_vm_id(const char *s) { (void)s; abort(); }

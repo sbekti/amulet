@@ -228,7 +228,7 @@ static bool app_wifi_set_credentials(const char *ssid, const char *username, con
 }
 static int switches;
 static void (*during_switch)(void);
-static bool unsavable, taken_over;
+static bool unsavable, taken_over, new_password_wrong;   /* the last: the pick has another password than the one saved */
 /* As app.c's, tested in test_wifi_switch.py: the saved networks change only if the pick joins. */
 static app_wifi_join_t app_wifi_switch(const char *ssid, const char *pass, bool hidden, int timeout_ms, const char **why) {
     (void)pass; (void)hidden; (void)timeout_ms;
@@ -239,6 +239,7 @@ static app_wifi_join_t app_wifi_switch(const char *ssid, const char *pass, bool 
     wifi_mgr_disconnect();
     if (during_switch) during_switch();
     if (taken_over) return APP_WIFI_BUSY;
+    if (new_password_wrong) return *why = "wrong_password", APP_WIFI_FAILED;
     if ((*why = failure_of(ssid))) return APP_WIFI_FAILED;
     *why = "";
     strcpy(saved_first, ssid);
@@ -286,6 +287,7 @@ static void pick_steps(uint32_t *pending) {
     if (picks[at]) { pick(picks[at]); *pending = KEEP_SAVE; }
     if (at == 3 && gate_busy) gate_busy = false;
 }
+static void drop_later(uint32_t *pending) { pick_steps(pending); if (at == 4) connected = false; }
 static void pick_office(void) { pick("Office"); }
 static void trust_corp(void) { strcpy(s_trust.ssid, "Corp"); pick("Corp"); }
 static void led_reload(uint32_t *pending) { pick_steps(pending); *pending |= KEEP_RELOAD; }
@@ -470,6 +472,12 @@ int main(int argc, char **argv) {
         step = pick_steps; picks[1] = "Gone"; during_switch = trust_corp; nticks = 2; run();
         assert(!strcmp(s_trust.ssid, "Corp") && !trusts);
         break;
+    case 32: // A wrong new password for the network in use: back on it with the old one, and it says so.
+        step = pick_steps; picks[1] = "Home"; new_password_wrong = true; nticks = 4; run();
+        assert(connected && !strcmp(on_network, "Home") && !strcmp(s_failed, "Home") && s_refused);
+        at = 0; nticks = 7; step = drop_later; run();   // until it joins again by itself
+        assert(connected && switches == 2 && !s_failed[0]);
+        break;
     default: return 2;
     }
     return 0;
@@ -531,7 +539,7 @@ int main(int argc, char **argv) {
                 self.run_case(case)
 
     def test_a_pick_switches_or_goes_back(self):
-        for case in range(20, 32):
+        for case in range(20, 33):
             with self.subTest(case=case):
                 self.run_case(case)
 

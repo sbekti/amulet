@@ -850,6 +850,7 @@ static void keeper_task(void *arg) {
     uint32_t pending = KEEP_BLE;
     bool napped = false;
     bool wifi_stopped = false;
+    bool kept_password = false;   // a new one for the network in use was wrong: s_failed says so while it works
     uint32_t retry = 0;   // changes the setup operation gate kept from being written
     bool setup_done = config_setup_complete();
     if (setup_done && muse_settings_ble_on()) {
@@ -950,7 +951,7 @@ static void keeper_task(void *arg) {
             portENTER_CRITICAL(&s_lock);
             if (s_creds_gen == creds_gen) {
                 s_chosen = false;
-                if (!strcmp(s_failed, s_ssid)) s_failed[0] = '\0';
+                if (!kept_password && !strcmp(s_failed, s_ssid)) s_failed[0] = '\0';
             }
             portEXIT_CRITICAL(&s_lock);
         } else if (!WIFI_OVERRIDE && !s_editing && esp_timer_get_time() >= next_try) {
@@ -975,6 +976,7 @@ static void keeper_task(void *arg) {
             int64_t now = esp_timer_get_time();
             if (r == APP_WIFI_FAILED && first && !s_going_back && s_creds_gen == gen) note_failed(s_ssid, wifi_mgr_last_join_failure());
             if (r != APP_WIFI_BUSY) {
+                kept_password = s_going_back && s_refused && !strcmp(s_failed, s_ssid);
                 s_going_back = false;
                 s_works = r == APP_WIFI_JOINED;
             }
