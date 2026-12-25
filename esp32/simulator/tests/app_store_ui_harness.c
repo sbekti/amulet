@@ -396,7 +396,7 @@ static void grid_picture(void)
     /* Fewer rows while it's scrolled to the end: it stops at the new end. */
     scroll_down();
     int end = lv_obj_get_scroll_y(apps_grid());
-    for (char id[2] = "a"; id[0] <= 'd'; id[0]++) muse_apps_store_remove(NULL, id);
+    for (char id[2] = "a"; id[0] <= 'c'; id[0]++) muse_apps_store_remove(NULL, id);
     run(300);
     assert(lv_obj_get_scroll_y(apps_grid()) < end && lv_obj_get_scroll_bottom(apps_grid()) == 0);
 
@@ -570,10 +570,12 @@ static void flow(void)
     assert(!shows("Pomodoro") && s_closes == 3);
     tap("Activity");
     assert(!s_closed && !strcmp(s_went, "activity"));
+    tap("Settings");
+    assert(!s_closed && !strcmp(s_went, "settings"));
 
     /* Back from what it opened, the grid is where it was, on whole rows; opened afresh, at its top. */
     nine_apps();
-    for (char id[2] = "a"; id[0] <= 'd'; id[0]++) installed(id, id, "", "", OLD);
+    for (char id[2] = "a"; id[0] <= 'c'; id[0]++) installed(id, id, "", "", OLD);
     run(300);
     scroll_down();
     int scrolled = lv_obj_get_scroll_y(apps_grid());
@@ -622,7 +624,6 @@ static void scene(const char *name)
         if (!strcmp(name, "apps-many")) {
             installed("weather", "Weather for the Next Seven Days", "cloud", "blue", OLD);
             installed("notes", "Notes", "", "", OLD);
-            installed("spectrum", "Spectrum", "pulse", "green", OLD);
         }
         run(300);
         if (!strcmp(name, "apps-many")) {

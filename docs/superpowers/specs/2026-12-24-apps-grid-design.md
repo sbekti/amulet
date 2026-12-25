@@ -50,10 +50,10 @@ Calculator Clawdmeter    Music
 | Grid | 414 x 414 px under the 66 px top bar: nine square cells of 138 px (69 dp), all of each touchable |
 | Icon | A 48 px Material icon on the app's color, 84 px across |
 | Name | The 24 px body font, centered under the icon, on one line as wide as the cell. A longer name ends in "..." |
-| Order | The owner's apps, then Activity, then App Store. These two are always last |
+| Order | The owner's apps, then Activity, App Store and Settings. These three are always last |
 | More than nine | The grid scrolls down and stops on whole rows, with the usual scroll indicator |
 
-- **Settings leaves this screen.** Quick Settings has it, and opens from the top edge on every screen.
+- **Settings is last.** Quick Settings has it too, but people look for it among the apps.
 - **New apps** go after the owner's other apps. An update keeps the app's place. An app that is removed and installed again
   is new.
 - **After the firmware update** the apps start in the order the list had.

@@ -1,6 +1,6 @@
 /*
  * The charm's launcher, in place of muse_apps_launcher.c: the installed apps as a grid of icons and names in the
- * owner's order, then the Activity Monitor and the App Store.
+ * owner's order, then the Activity Monitor, the App Store and Settings.
  *
  * Tap a cell to open it. Hold an app for its options: Move, by tapping the app whose place it takes, and Remove.
  * Back (the left button, a swipe right) goes one step back.
@@ -61,9 +61,11 @@ static const struct {
 #if CONFIG_MUSE_APPS_ONLINE
     {"App Store", MUSE_CHARM_ICON_STOREFRONT},
 #endif
+    {"Settings", MUSE_CHARM_ICON_SETTINGS},
 };
-#define ACTIVITY 0
 #define SYSTEM_CELLS (int)(sizeof(SYSTEM) / sizeof(SYSTEM[0]))
+#define ACTIVITY 0
+#define SETTINGS (SYSTEM_CELLS - 1)
 #define CELLS_MAX (MUSE_APPS_MAX + SYSTEM_CELLS)
 
 typedef enum { VIEW_GRID, VIEW_OPTIONS, VIEW_ASK, VIEW_MOVE } view_t;
@@ -549,6 +551,8 @@ static void open_cell(int i)
     } else if (i - s->count == ACTIVITY) {
         muse_ui_open_settings();   /* over the grid */
         muse_settings_ui_open("activity");
+    } else if (i - s->count == SETTINGS) {
+        muse_ui_open_settings();
 #if CONFIG_MUSE_APPS_ONLINE
     } else {
         lv_obj_delete(s->screen);
