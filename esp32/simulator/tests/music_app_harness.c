@@ -405,7 +405,7 @@ static void flow(void)
     /* The icon stays with its text as a drag along the row scrolls the list, also beside a name that doesn't fit. */
     press(240, 120, 240, 420);
     press(240, 300, 240, 200);
-    tap("A Song With a Very Long Title That Go...");
+    tap("A Song With a Very Long Title That Goes On (Liv...");
     asked("play 3");
     swipe_back();
     lv_obj_t *icon = label_of(s_root, ICON_PLAY), *row = lv_obj_get_parent(icon);
@@ -424,7 +424,7 @@ static void flow(void)
     tap("Albums");
     asked("open 1");
     see("Albums");
-    see("A Song With a Very Long Titl...");   /* what plays, from here too */
+    see("A Song With a Very Long Title That Go...");   /* what plays, from here too */
     tap("Second Album");
     asked("open 2");
     see("Second Album");
@@ -475,16 +475,16 @@ static void flow(void)
     tap("Try Again");
     many_songs();
     for (int i = 0; i < 60; i++) press(240, 440, 240, 60);
-    tap("Track 100 with a rather long file n...");
+    tap("Track 100 with a rather long file name");
     asked("play 100");
     see("100 of 100");
     see("Track 100 with a rather long file name");
     for (int i = 0; i < 20; i++) {
         swipe_back();
-        tap("Track 100 with a rather long fil...");   /* less room beside its icon */
+        tap("Track 100 with a rather long file name");
     }
     key(GADGET_BUTTON_SECONDARY);
-    see("Track 100 with a rather long fil...");
+    see("Track 100 with a rather long file name");
     swipe_back();
     assert(s_exited);
 }
@@ -509,7 +509,7 @@ static void scene(const char *name)
         return;
     }
     if (!strcmp(name, "music-long")) press(240, 300, 240, 200);
-    tap(!strcmp(name, "music-long") ? "A Song With a Very Long Title That Go..." : "Another Song");
+    tap(!strcmp(name, "music-long") ? "A Song With a Very Long Title That Goes On (Liv..." : "Another Song");
     s_music[PROGRESS] = 35;
     run(600);
     if (!strcmp(name, "music-paused")) tap(ICON_PAUSE);

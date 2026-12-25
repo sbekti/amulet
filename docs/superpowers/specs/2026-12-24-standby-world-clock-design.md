@@ -74,6 +74,9 @@ default, sends at 80 MHz: Settings scrolls at 51 fps, an app's list at 43, Apps 
 [datasheet](https://files.waveshare.com/wiki/common/Co5300_Datasheet.pdf) allows 50 MHz (6.4), and the chip divides its 80 MHz clock by whole numbers, so
 there is nothing between 40 and 80. A panel that can't keep up shows wrong pixels: then the switch goes off. The clock runs only while something is sent.
 
+A list is 216 dp wide, which leaves Wear's side margins of 5.2 %. It was 180 to fit the pieces LVGL draws in, which no longer matters while it scrolls.
+The wider one costs 3 to 4 fps at 80 MHz (Settings 46, an app's list 39), and more text fits: a name in Music gets 36 dp more.
+
 Tried and left out:
 
 | Change | Measured |

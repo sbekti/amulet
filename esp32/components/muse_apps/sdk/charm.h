@@ -22,6 +22,7 @@ static inline int charm_label(int parent, int font, int y)
 
 /* What charm_tap() needs to hear from whatever can be tapped: ui_on(object, CHARM_TAP). The buttons and lists here have it. */
 #define CHARM_TAP (UI_PRESSED | UI_CLICKED)
+#define CHARM_LIST_WIDTH 216   /* dp: Wear's side margins, 5.2 %, as the firmware's lists have */
 
 typedef struct {
     int button, label;
@@ -294,7 +295,7 @@ static inline int charm_back(int type, int a, int up)
 static inline int charm_list(const char *title)
 {
     int list = ui_create(W_OBJ, UI_ROOT);
-    ui_set(list, P_WIDTH, charm_px(180));
+    ui_set(list, P_WIDTH, charm_px(CHARM_LIST_WIDTH));
     ui_set(list, P_HEIGHT, charm_px(240));
     ui_align(list, ALIGN_CENTER, 0, 0);
     ui_set(list, P_BG_OPA, 0);
@@ -315,8 +316,8 @@ static inline int charm_list(const char *title)
     ui_set(header, P_TEXT_FONT, FONT_BODY);
     ui_set(header, P_TEXT_LETTER_SPACE, 1);
     ui_set(header, P_PAD_BOTTOM, charm_px(12));
-    ui_set(header, P_MAX_WIDTH, charm_px(180));
-    ui_set(header, P_MAX_HEIGHT, ui_text_height(FONT_BODY, charm_px(180), "A") + charm_px(12));
+    ui_set(header, P_MAX_WIDTH, charm_px(CHARM_LIST_WIDTH));
+    ui_set(header, P_MAX_HEIGHT, ui_text_height(FONT_BODY, charm_px(CHARM_LIST_WIDTH), "A") + charm_px(12));
     ui_set(header, P_LONG_MODE, LONG_DOTS);
     ui_set_text(header, P_TEXT, title);
     return list;
@@ -353,7 +354,7 @@ static inline charm_row_style_t charm_compact_row_style(void)
 /* Puts a row's text `left` dp in: 14, or 44 after an icon at 14. */
 static inline void charm_row_indent(charm_action_t row, int left)
 {
-    ui_set(row.label, P_WIDTH, charm_px(180 - 14 - left));
+    ui_set(row.label, P_WIDTH, charm_px(CHARM_LIST_WIDTH - 14 - left));
     ui_align(row.label, ALIGN_LEFT_MID, charm_px(left), 0);
 }
 
@@ -361,7 +362,7 @@ static inline void charm_row_indent(charm_action_t row, int left)
 static inline charm_action_t charm_row(int list, charm_row_style_t style, const char *text)
 {
     charm_action_t row = {ui_create(W_BUTTON, list), 0};
-    ui_set(row.button, P_WIDTH, charm_px(180));
+    ui_set(row.button, P_WIDTH, charm_px(CHARM_LIST_WIDTH));
     ui_set(row.button, P_HEIGHT, style.height);
     ui_set(row.button, P_SCROLLABLE, 0);
     ui_set(row.button, P_EVENT_BUBBLE, 1);
@@ -369,7 +370,7 @@ static inline charm_action_t charm_row(int list, charm_row_style_t style, const 
     ui_style_add(row.button, style.pressed, STATE_PRESSED);
     row.label = ui_create(W_LABEL, row.button);
     ui_style_add(row.label, style.label, PART_MAIN);
-    ui_set(row.label, P_MAX_HEIGHT, ui_text_height(FONT_BODY, charm_px(180), "A\nA"));
+    ui_set(row.label, P_MAX_HEIGHT, ui_text_height(FONT_BODY, charm_px(CHARM_LIST_WIDTH), "A\nA"));
     ui_set(row.label, P_LONG_MODE, LONG_DOTS);
     charm_row_indent(row, 14);
     ui_set_text(row.label, P_TEXT, text);

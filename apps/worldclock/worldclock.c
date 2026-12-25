@@ -144,7 +144,7 @@ static void show_times(void)
 static void add_shown(int list, int of, const char *name)
 {
     charm_action_t row = charm_row(list, row_style, name);
-    ui_set(row.label, P_WIDTH, charm_px(108));
+    ui_set(row.label, P_WIDTH, charm_px(144));
     ui_align(row.label, ALIGN_LEFT_MID, charm_px(14), charm_px(-9));
     int detail = charm_label(row.button, FONT_BODY, 0), time = charm_label(row.button, FONT_BODY, 0);
     ui_align(detail, ALIGN_LEFT_MID, charm_px(14), charm_px(9));

@@ -641,7 +641,7 @@ static void scene(const char *name)
     static const struct { const char *scene, *app, *button; bool fails; } PAGES[] = {
         { "store-install", "Clawdmeter", NULL, false },     { "store-installing", "Clawdmeter", "Install", false },
         { "store-failed", "Clawdmeter", "Install", true },  { "store-update", "Pomodoro", NULL, false },
-        { "store-long", "Weather for t...", NULL, false },  { "store-newer", "Zen", NULL, false },
+        { "store-long", "Weather for the N...", NULL, false },  { "store-newer", "Zen", NULL, false },
         { "store-remove", "Pomodoro", "Remove", false },
     };
     for (size_t i = 0; i < sizeof(PAGES) / sizeof(PAGES[0]); i++) {

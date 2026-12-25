@@ -398,8 +398,7 @@ void muse_charm_top_bar(lv_obj_t *parent)
 
 int muse_charm_list_width(void)
 {
-    /* The scrolling column fits three draw bands on the 480 px panel. */
-    return muse_charm_px(180);
+    return muse_charm_px(216);   /* Wear's side margins, 5.2 %, on even pixels */
 }
 
 lv_obj_t *muse_charm_list(lv_obj_t *parent)
