@@ -196,7 +196,7 @@ void muse_tailnet_status(muse_tailnet_status_t *out) { *out = tailnet; }
 bool muse_tailnet_entry(muse_tailnet_list_t list, int index, char name[MUSE_TAILNET_TEXT], char value[MUSE_TAILNET_TEXT])
 {
     static const char *const entries[][5][2] = {
-        [MUSE_TAILNET_DEVICES] = {{"nas", "100.64.10.2\nDirect connection"}, {"office-router", "100.64.10.7\nRelayed connection"},
+        [MUSE_TAILNET_DEVICES] = {{"nas", "100.64.10.2\nDirect connection, 21 ms"}, {"office-router", "100.64.10.7\nThrough Ashburn, 48 ms"},
                                   {"phone", "100.64.10.3\nOnline"}, {"living-room-media-center-tv", "100.101.102.103\nOffline"}},
         [MUSE_TAILNET_NETWORKS] = {{"192.168.100.0/24", "office-router"}, {"10.20.0.0/16", "nas\nOffline"}},
         [MUSE_TAILNET_DOMAINS] = {{"corp.example.com", "10.30.0.10\n10.30.0.11"}, {"lab.example.com", "No usable server"}},
@@ -781,9 +781,9 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
                        !strcmp(scenario, "tailnet-dns") ? MUSE_TAILNET_DOMAINS : -1;
     if (!strcmp(scenario, "tailnet-connected") || !strcmp(scenario, "tailnet-more") || crowded_bar || tailnet_list >= 0)
         tailnet = (muse_tailnet_status_t){ .enabled = true, .identity = true, .status = "Connected", .ip = 0x64401222, .devices = 4, .online = 3,
-                                          .networks = 2, .domains = 2, .expires = time(NULL) + 170 * 86400 + 3600 };
+                                          .relay = "New York City, 12 ms", .networks = 2, .domains = 2, .expires = time(NULL) + 170 * 86400 + 3600 };
     if (!strcmp(scenario, "tailnet-full"))
-        tailnet = (muse_tailnet_status_t){ .enabled = true, .identity = true, .status = "Connected", .ip = 0x64401222, .devices = 64, .left_out = 6 };
+        tailnet = (muse_tailnet_status_t){ .enabled = true, .identity = true, .status = "Connected", .ip = 0x64401222, .devices = 64, .left_out = 6, .relay = "Not connected" };
     if (!strcmp(scenario, "tailnet-connecting"))
         tailnet = (muse_tailnet_status_t){ .enabled = true, .identity = true, .status = "Connecting...", .connecting = true };
     if (!strcmp(scenario, "tailnet-sign-in") || !strcmp(scenario, "tailnet-login"))
@@ -806,7 +806,7 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
         if (!strcmp(scenario, "tailnet-login")) sign_in(NULL);
         if (!strcmp(scenario, "tailnet-more")) {
             muse_settings_ui_tick(true);
-            lv_obj_scroll_to_view(s_sign_out, LV_ANIM_OFF);
+            lv_obj_scroll_to_view(row_card(s_tailnet_expires), LV_ANIM_OFF);
         }
         if (tailnet_list >= 0) {
             muse_settings_ui_tick(true);

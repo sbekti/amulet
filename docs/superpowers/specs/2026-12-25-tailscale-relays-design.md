@@ -23,7 +23,7 @@ The rules come from Tailscale's [`netcheck.go`](https://github.com/tailscale/tai
 
 | Part | Change |
 |---|---|
-| Nearest relay (`ml_coord.c`) | Once per client, when the list of relays is there: a [STUN](https://www.rfc-editor.org/rfc/rfc8489) request to one address of each region, repeated once where no answer came. The fastest wins. The last one stays unless the new one is over 10 ms faster and takes under 2/3 of its time |
+| Nearest relay (`ml_coord.c`) | Once per client, when the list of relays is there: a [STUN](https://www.rfc-editor.org/rfc/rfc8489) request to one address of each region, three times within a second. The fastest answer of each counts, and the fastest region wins. The last one stays unless the new one is over 10 ms faster and takes under 2/3 of its time |
 | UDP blocked | No answers: the last relay since the start, else Dallas. Traffic to a device goes through *its* relay, so this costs no speed |
 | Telling Tailscale | The charm reports its choice when it registers and when it changes, with or without STUN's answer. The server's older value doesn't replace it |
 | Connecting (`ml_derp.c`) | At most 5 s for TCP. After a failure the region's next server, then the next region, with growing pauses, and never giving up |

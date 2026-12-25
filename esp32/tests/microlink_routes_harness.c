@@ -130,6 +130,43 @@ static void test_traffic_opens_a_session(struct netif *netif, u8_t server)
     CHECK(server_side.delivered == before + 1);
 }
 
+/* Whichever side opened it, an idle session ends. Keepalives don't renew it: that would keep a relay open for ever. */
+static void test_an_idle_session_ends(u8_t server)
+{
+    server_side.dev->peers[0].keepalive_interval = device_side.dev->peers[server].keepalive_interval = 25;
+    for (int turn = 0; turn < 2; turn++) {
+        struct side *from = turn ? &server_side : &device_side, *to = turn ? &device_side : &server_side;
+        const ip_addr_t *from_addr = turn ? &SERVER_ADDR : &DEVICE_ADDR, *to_addr = turn ? &DEVICE_ADDR : &SERVER_ADDR;
+        clock_ms += 200000;
+        wireguardif_periodic(&device_side.netif);
+        wireguardif_periodic(&server_side.netif);
+        ip_addr_t at = *to_addr;
+        wireguardif_update_endpoint(&from->netif, turn ? 0 : server, &at, DEVICE_PORT);
+        CHECK(wireguardif_connect(&from->netif, turn ? 0 : server) == ERR_OK);
+        wireguardif_periodic(&from->netif);
+        REQUIRE(from->wire[0] == MESSAGE_HANDSHAKE_INITIATION);
+        deliver(to, from->wire, from->wire_len, from_addr, DEVICE_PORT);
+        REQUIRE(to->wire[0] == MESSAGE_HANDSHAKE_RESPONSE);
+        deliver(from, to->wire, to->wire_len, to_addr, DEVICE_PORT);
+        CHECK(wireguardif_peer_is_up(&device_side.netif, server, NULL, NULL) == ERR_OK || turn);
+        unsigned handshakes = 0, keepalives = 0;
+        for (int s = 0; s < 600; s++) {
+            clock_ms += 1000;
+            for (int k = 0; k < 2; k++) {
+                struct side *a = k ? from : to, *b = k ? to : from;
+                unsigned sent = a->sent;
+                wireguardif_periodic(&a->netif);
+                if (a->sent == sent) continue;
+                handshakes += a->wire[0] == MESSAGE_HANDSHAKE_INITIATION;
+                keepalives += a->wire[0] == MESSAGE_TRANSPORT_DATA;
+                deliver(b, a->wire, a->wire_len, k ? from_addr : to_addr, DEVICE_PORT);
+            }
+        }
+        CHECK(!handshakes && keepalives > 5);
+        CHECK(wireguardif_peer_is_up(&device_side.netif, server, NULL, NULL) != ERR_OK);
+    }
+}
+
 int main(void)
 {
     IP_ADDR4(&DEVICE_ADDR, 192, 168, 1, 10);
@@ -141,6 +178,7 @@ int main(void)
     test_routes_come_and_go(netif, server);
     test_a_removed_peer_leaves_no_route(netif, server);
     test_traffic_opens_a_session(netif, server);
+    test_an_idle_session_ends(server);
     for (struct side *s = &device_side; s; s = s == &device_side ? &server_side : NULL) {
         wireguardif_shutdown(&s->netif);
         wireguardif_free(&s->netif);

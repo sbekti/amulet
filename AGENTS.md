@@ -58,6 +58,8 @@ Lines starting with `>` are commands (`esp32/components/muse/muse_input.c`); a s
 - `>nap`: deep sleep now, as on battery: the screen and Wi-Fi off, and Bluetooth unless a setting keeps it on. A voice note that waits
   to be sent holds it off. `>timing?`, `>timing.NAME=S`, `>timing.reset`: test values
   for `nap`, `saver_nap`, `saver_screen` and `saver_codecs` (`esp32/components/muse/muse_timing.h`), gone after 15 minutes or a restart.
+- `>tailnet.relay=1`: Tailscale ignores what arrives directly, so all goes through its relays, for 15 minutes or until `=0` or a
+  restart. `>tailnet.relay?`: the seconds left, and the relays connected to.
 - `>history=N`: the usage history from event N on, 32 at a time. `amulet history` reads all of it.
 - `>chime=N`: one of the charm's sounds, by its place in `muse_sound_t` (`esp32/components/muse/muse_voice.h`).
 - `>restart`: a planned restart. The port survives it.

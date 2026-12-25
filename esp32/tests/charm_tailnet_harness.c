@@ -56,12 +56,31 @@ typedef struct {
     uint32_t vpn_ip;
     char hostname[64];
     bool online, direct_path, in_session;
+    int relay;
+    uint32_t latency_ms;
 } microlink_peer_info_t;
+#define MICROLINK_RELAYS 3
+typedef struct {
+    char name[24];
+    uint16_t region;
+    bool connected;
+    uint16_t latency_ms;
+} microlink_relay_t;
+static microlink_relay_t relays[MICROLINK_RELAYS] = {{"New York City", 1, true, 12}, {{0}}, {"Ashburn", 27, true, 0}};
+static bool microlink_get_relay(const microlink_t *client, int i, microlink_relay_t *out)
+{
+    assert(client && live);
+    *out = relays[i];
+    return out->region;
+}
+static int relay_only_s;
+#define microlink_relay_only(seconds) (relay_only_s = (seconds))
+#define microlink_relay_only_left_s() relay_only_s
 typedef struct { uint32_t net; uint8_t len; int peer; } microlink_network_t;
 static const microlink_peer_info_t peers[] = {
-    {0x64400003, "phone.tail1.ts.net", false, false, false}, {0, "", false, false, false},
-    {0x64400002, "router.tail1.ts.net", true, true, true}, {0x64400004, "nas.tail1.ts.net", true, false, true},
-    {0x64400005, "Desk.tail1.ts.net", true, false, false},
+    {0x64400003, "phone.tail1.ts.net", false, false, false, -1}, {0, "", false, false, false, -1},
+    {0x64400002, "router.tail1.ts.net", true, true, true, -1, 21}, {0x64400004, "nas.tail1.ts.net", true, false, true, 2, 48},
+    {0x64400005, "Desk.tail1.ts.net", true, false, true, -1},   /* its relay is closed again */
 };
 static int microlink_get_peer_info(const microlink_t *client, int i, microlink_peer_info_t *out)
 {
@@ -108,8 +127,8 @@ static void check_lists(const muse_tailnet_status_t *status)
     assert(status->devices == 4 && status->online == 3 && status->left_out == 6 && status->expires == 1800000000);
     assert(status->networks == 2 && status->domains == 2);
     entry(MUSE_TAILNET_DEVICES, 0, "Desk", "100.64.0.5\nOnline");   /* online first, then by name */
-    entry(MUSE_TAILNET_DEVICES, 1, "nas", "100.64.0.4\nRelayed connection");
-    entry(MUSE_TAILNET_DEVICES, 2, "router", "100.64.0.2\nDirect connection");
+    entry(MUSE_TAILNET_DEVICES, 1, "nas", "100.64.0.4\nThrough Ashburn, 48 ms");
+    entry(MUSE_TAILNET_DEVICES, 2, "router", "100.64.0.2\nDirect connection, 21 ms");
     entry(MUSE_TAILNET_DEVICES, 3, "phone", "100.64.0.3\nOffline");
     entry(MUSE_TAILNET_DEVICES, 4, NULL, NULL);
     entry(MUSE_TAILNET_NETWORKS, 0, "10.30.0.0/16", "router");
@@ -117,6 +136,16 @@ static void check_lists(const muse_tailnet_status_t *status)
     entry(MUSE_TAILNET_NETWORKS, 2, NULL, NULL);
     entry(MUSE_TAILNET_DOMAINS, 0, "corp.test", "10.30.0.10\n10.30.0.11");
     entry(MUSE_TAILNET_DOMAINS, 1, "none.test", "No usable server");
+    assert(!strcmp(status->relay, "New York City, 12 ms"));
+
+    char json[128];
+    muse_tailnet_relay_only(true);
+    muse_tailnet_relays_json(json, sizeof(json));
+    assert(!strcmp(json, "{\"only_s\":900,\"relays\":[{\"region\":1,\"ms\":12},{\"region\":27,\"ms\":0}]}"));
+    relays[0].connected = false;
+    muse_tailnet_status_t later = {0};
+    look(&live, &later);
+    assert(!strcmp(later.relay, "Not connected"));
 }
 
 static jmp_buf done;

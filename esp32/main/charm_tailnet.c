@@ -39,7 +39,9 @@ static const char RETRY[] = "Turn Tailscale off and on to try again.";
 typedef struct {
     char name[NAME_CAP];
     uint32_t ip;
-    bool online, in_session, direct;
+    bool online, direct;
+    int8_t relay;       /* in s_relays; -1: none */
+    uint16_t ms;        /* 0: not known */
 } device_t;
 typedef struct {
     char router[NAME_CAP];
@@ -56,12 +58,18 @@ static pthread_mutex_t s_lists = PTHREAD_MUTEX_INITIALIZER;
 static EXT_RAM_BSS_ATTR device_t s_devices[CONFIG_ML_MAX_PEERS];
 static EXT_RAM_BSS_ATTR network_t s_networks[NETWORKS];
 static EXT_RAM_BSS_ATTR domain_t s_domains[TAILNET_DNS_DOMAINS];
+static EXT_RAM_BSS_ATTR microlink_relay_t s_relays[MICROLINK_RELAYS];
 
 /* "phone.tail1234.ts.net" is "phone". */
 static void short_name(char out[NAME_CAP], const char *host)
 {
     strlcpy(out, host, NAME_CAP);
     out[strcspn(out, ".")] = '\0';
+}
+
+static void with_time(char *out, size_t cap, const char *what, unsigned ms)
+{
+    snprintf(out, cap, ms ? "%s, %u ms" : "%s", what, ms);
 }
 
 static int by_use(const void *a, const void *b)
@@ -80,10 +88,14 @@ static void look(const microlink_t *client, muse_tailnet_status_t *status)
     while (tailnet_dns_domain(status->domains, domains[status->domains].name, domains[status->domains].servers)) status->domains++;
     pthread_mutex_lock(&s_lists);
     memcpy(s_domains, domains, status->domains * sizeof(domains[0]));
+    for (int i = 0; i < MICROLINK_RELAYS; i++) microlink_get_relay(client, i, &s_relays[i]);
+    with_time(status->relay, sizeof(status->relay), s_relays[0].connected ? s_relays[0].name : "Not connected",
+              s_relays[0].connected ? s_relays[0].latency_ms : 0);
     for (int i = 0; microlink_get_peer_info(client, i, &peer) == ESP_OK; i++) {
         if (!peer.vpn_ip) continue;
         device_t *d = &s_devices[status->devices++];
-        *d = (device_t){ .ip = peer.vpn_ip, .online = peer.online, .in_session = peer.in_session, .direct = peer.direct_path };
+        *d = (device_t){ .ip = peer.vpn_ip, .online = peer.online, .direct = peer.in_session && peer.direct_path,
+                         .relay = peer.relay, .ms = peer.latency_ms };
         short_name(d->name, peer.hostname);
         status->online += peer.online;
     }
@@ -101,7 +113,7 @@ static void look(const microlink_t *client, muse_tailnet_status_t *status)
 
 bool muse_tailnet_entry(muse_tailnet_list_t list, int index, char name[MUSE_TAILNET_TEXT], char value[MUSE_TAILNET_TEXT])
 {
-    char ip[16], other[16];
+    char ip[16], other[44];
     muse_tailnet_status_t status;
     muse_tailnet_status(&status);
     if (index >= (list == MUSE_TAILNET_DEVICES ? status.devices : list == MUSE_TAILNET_NETWORKS ? status.networks : status.domains)) {
@@ -112,8 +124,10 @@ bool muse_tailnet_entry(muse_tailnet_list_t list, int index, char name[MUSE_TAIL
         const device_t *d = &s_devices[index];
         microlink_ip_to_str(d->ip, ip);
         strlcpy(name, d->name, MUSE_TAILNET_TEXT);
-        snprintf(value, MUSE_TAILNET_TEXT, "%s\n%s", ip, d->in_session ? d->direct ? "Direct connection" : "Relayed connection" :
-                 d->online ? "Online" : "Offline");
+        char way[40];
+        snprintf(way, sizeof(way), "Through %s", d->relay >= 0 ? s_relays[d->relay].name : "");
+        with_time(other, sizeof(other), d->direct ? "Direct connection" : d->relay >= 0 ? way : d->online ? "Online" : "Offline", d->ms);
+        snprintf(value, MUSE_TAILNET_TEXT, "%s\n%s", ip, other);
     } else if (list == MUSE_TAILNET_NETWORKS) {
         const network_t *n = &s_networks[index];
         microlink_ip_to_str(n->net, ip);
@@ -129,6 +143,23 @@ bool muse_tailnet_entry(muse_tailnet_list_t list, int index, char name[MUSE_TAIL
     }
     pthread_mutex_unlock(&s_lists);
     return true;
+}
+
+void muse_tailnet_relay_only(bool on) { microlink_relay_only(on ? 15 * 60 : 0); }
+
+void muse_tailnet_relays_json(char *out, size_t cap)
+{
+    muse_tailnet_status_t status;
+    muse_tailnet_status(&status);
+    int n = snprintf(out, cap, "{\"only_s\":%d,\"relays\":[", microlink_relay_only_left_s());
+    pthread_mutex_lock(&s_lists);
+    for (int i = 0; i < MICROLINK_RELAYS && status.ip && n < (int)cap; i++) {
+        if (!s_relays[i].connected) continue;
+        n += snprintf(out + n, cap - n, "%s{\"region\":%u,\"ms\":%u}", out[n - 1] == '[' ? "" : ",", s_relays[i].region,
+                      s_relays[i].latency_ms);
+    }
+    pthread_mutex_unlock(&s_lists);
+    if (n < (int)cap) snprintf(out + n, cap - n, "]}");
 }
 
 static bool save(enum mode mode)

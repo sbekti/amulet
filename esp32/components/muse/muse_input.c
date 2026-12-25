@@ -108,6 +108,7 @@
 #include "muse_state.h"
 #include "muse_history.h"
 #include "muse_timing.h"
+#include "muse_tailnet.h"
 #include "muse_ui.h"
 #if CONFIG_MUSE_BENCH_IMAGE
 #include "muse_ui_query.h"
@@ -3233,6 +3234,23 @@ static bool console_command(char *line, bool whole)
         fflush(stdout);
         return true;
     }
+#if CONFIG_MUSE_CHARM_TAILNET
+    if (!strncmp(line, "tailnet.relay", 13)) {
+        const char *rest = line + 13;
+        if (!strcmp(rest, "=1") || !strcmp(rest, "=0")) {
+            muse_tailnet_relay_only(rest[1] == '1');
+        } else if (strcmp(rest, "?")) {
+            printf("@error tailnet.relay?, tailnet.relay=1 or tailnet.relay=0\n");
+            fflush(stdout);
+            return true;
+        }
+        char json[128];
+        muse_tailnet_relays_json(json, sizeof(json));
+        printf("@tailnet %s\n", json);
+        fflush(stdout);
+        return true;
+    }
+#endif
     unsigned long seq;
     if (sscanf(line, "history=%lu", &seq) == 1) {
         muse_history_print((uint32_t)seq);

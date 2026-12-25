@@ -1345,7 +1345,7 @@ static lv_obj_t *s_update, *s_reset, *s_update_row, *s_reset_row;
 #if CONFIG_MUSE_CHARM_TAILNET
 static lv_obj_t *s_tailnet, *s_login, *s_home_tailnet, *s_tailnet_switch, *s_tailnet_status;
 static lv_obj_t *s_tailnet_devices, *s_tailnet_networks, *s_tailnet_dns, *s_tailnet_expires, *s_tailnet_list, *s_tailnet_rows;
-static lv_obj_t *s_tailnet_ip, *s_tailnet_note, *s_sign_in, *s_sign_out, *s_login_code, *s_login_note;
+static lv_obj_t *s_tailnet_ip, *s_tailnet_relay, *s_tailnet_note, *s_sign_in, *s_sign_out, *s_login_code, *s_login_note;
 #endif
 static lv_obj_t *s_check, *s_check_label, *s_install, *s_previous, *s_source;
 static lv_obj_t *s_update_note, *s_update_build, *s_progress;
@@ -6509,6 +6509,8 @@ static void tick_tailnet(void)
     lv_obj_set_hidden(s_sign_in, !state.needs_login);
     lv_obj_set_hidden(s_sign_out, state.needs_login || !state.identity);
     lv_obj_set_hidden(lv_obj_get_parent(s_tailnet_ip), !state.ip || !state.enabled);
+    lv_obj_set_hidden(lv_obj_get_parent(s_tailnet_relay), !state.ip || !state.enabled);
+    set_text(s_tailnet_relay, state.relay);
     if (state.ip && state.enabled) {
         char address[16];
         unsigned ip = state.ip;
@@ -6553,8 +6555,9 @@ static void build_tailnet(lv_obj_t *tile)
     group(row_card(s_tailnet_devices));
     s_tailnet_networks = tailnet_list_row(list, MUSE_TAILNET_NETWORKS);
     s_tailnet_dns = tailnet_list_row(list, MUSE_TAILNET_DOMAINS);
+    s_tailnet_relay = info_row(list, "Relay");
+    group(row_card(s_tailnet_relay));
     s_tailnet_ip = info_row(list, "Tailscale IP");
-    group(row_card(s_tailnet_ip));
     s_tailnet_expires = info_row(list, "Sign-In Expires");
     s_sign_out = button(list, "Sign Out", COLOR_DANGER, confirm_sign_out, NULL);
     group(s_sign_out);
