@@ -121,8 +121,29 @@
 +            return;
          }
      }
+--- a/src/ml_filter.c
++++ b/src/ml_filter.c
+@@ -13,6 +13,9 @@
+ #include "esp_log.h"
+ #include "freertos/FreeRTOS.h"
+ #include "freertos/semphr.h"
++#include "esp_heap_caps.h"
++/* The rules stay while connected. By default blocks this small take internal RAM. */
++#define calloc(n, size) heap_caps_calloc(n, size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)
+ static const char *TAG = "ml_filter";
+ static SemaphoreHandle_t s_lock;
+ #define FLT_LOCK()   do { if (s_lock) xSemaphoreTake(s_lock, portMAX_DELAY); } while (0)
 --- a/src/ml_wg_mgr.c
 +++ b/src/ml_wg_mgr.c
+@@ -582,7 +582,7 @@
+     key_to_base64(ml->wg_private_key, privkey_b64, sizeof(privkey_b64));
+
+     /* Allocate lwIP netif */
+-    struct netif *netif = (struct netif *)calloc(1, sizeof(struct netif));
++    struct netif *netif = (struct netif *)ml_psram_calloc(1, sizeof(struct netif));
+     if (!netif) {
+         ESP_LOGE(TAG, "Failed to allocate WG netif");
+         return ESP_FAIL;
 @@ -2393,6 +2393,9 @@
           * Inbound DISCO pings from any peer are still answered (don't break remote). */
          bool peer_allowed = ml_config_peer_is_allowed(
@@ -159,3 +180,31 @@
      }
  
      ESP_LOGI(TAG, "Coord registered, initializing WireGuard...");
+--- a/src/nacl_box.c
++++ b/src/nacl_box.c
+@@ -10,6 +10,7 @@
+ #include "x25519.h"
+ #include <string.h>
+ #include <stdbool.h>
++#include "esp_attr.h"
+ #include "freertos/FreeRTOS.h"
+
+ /* ============================================================================
+@@ -458,7 +459,7 @@
+
+ #define NACL_SHARED_CACHE_SLOTS 24
+
+-static struct {
++static EXT_RAM_BSS_ATTR struct {
+     uint8_t peer_pk[32];
+     uint8_t shared_key[32];
+     bool    valid;
+@@ -466,7 +467,7 @@
+
+ static int s_shared_cache_next;
+
+-static uint8_t s_shared_cache_owner_sk[32];
++static EXT_RAM_BSS_ATTR uint8_t s_shared_cache_owner_sk[32];
+ /* Every DISCO caller now runs on the wg_mgr task (ml_tcp.c and ml_udp.c post
+  * requests to it instead of calling in), but the lock is kept: it is cheap,
+  * and the cache must not depend on that invariant. The X25519 itself runs

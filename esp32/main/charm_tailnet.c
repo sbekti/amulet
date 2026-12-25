@@ -4,6 +4,7 @@
 #include <pthread.h>
 #include <stdatomic.h>
 #include <string.h>
+#include "esp_attr.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "lwip/opt.h"
@@ -26,7 +27,7 @@ static _Atomic enum mode s_mode;
 static atomic_bool s_save_failed;
 static pthread_mutex_t s_control = PTHREAD_MUTEX_INITIALIZER;
 static _Atomic(TaskHandle_t) s_worker;
-static char s_login[MICROLINK_AUTH_URL_MAX];
+static EXT_RAM_BSS_ATTR char s_login[MICROLINK_AUTH_URL_MAX];
 static const char RETRY[] = "Turn Tailscale off and on to try again.";
 
 static bool save(enum mode mode)

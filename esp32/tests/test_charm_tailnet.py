@@ -18,7 +18,7 @@ class TailnetTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             shutil.copy(TESTS.parent / "main/charm_tailnet.c", root)
-            for name in ("freertos/FreeRTOS", "freertos/task", "lwip/opt", "microlink",
+            for name in ("esp_attr", "freertos/FreeRTOS", "freertos/task", "lwip/opt", "microlink",
                          "muse_bootguard", "muse_stack", "nvs", "wifi_mgr"):
                 header = root / (name + ".h")
                 header.parent.mkdir(exist_ok=True)

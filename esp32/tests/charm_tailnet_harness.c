@@ -51,6 +51,7 @@ static const char *login = "https://login.tailscale.com/a/example";
 #define microlink_factory_reset() (assert(!live), resets++, ESP_OK)
 
 static int advance(int ticks);
+#define EXT_RAM_BSS_ATTR
 #include "charm_tailnet.c"
 
 static jmp_buf done;
