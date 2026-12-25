@@ -1931,7 +1931,7 @@ void muse_settings_ui_ask_usage_server(const char *app)
 
 /* Where a network is picked, and typing its password ends. */
 #if CONFIG_MUSE_CHARM_UI
-#define PICKED_ON s_wifi
+#define PICKED_ON s_current   /* the networks, or the details of one */
 #else
 #define PICKED_ON s_add
 #endif
@@ -1963,13 +1963,14 @@ static const muse_wifi_ap_t *heard(const char *ssid)
     return NULL;
 }
 
-/* Back to the networks, where a join shows its progress. */
+/* Back to the networks, where a join shows its progress. Pages left open under them would show old networks. */
 static void show_networks(void)
 {
     if (s_current == s_wifi) return;
     s_going_back = true;
     open_page(&WIFI);
     s_going_back = false;
+    drop_all_but(s_wifi);
 }
 #endif
 
@@ -2688,10 +2689,11 @@ static void build_wifi_page(lv_obj_t *tile)
     s_search_start = lv_tick_get();
     muse_wifi_scan_results(s_aps, MAX_APS, &s_shown_scan_gen);
     muse_wifi_scan();
-    s_wifi_scan_btn = button(list, LV_SYMBOL_REFRESH " Scan Again", COLOR_ACCENT, on_wifi_scan, &s_wifi_scan_lbl);
-    s_wifi_add = button(list, LV_SYMBOL_PLUS " Add Network", COLOR_ACCENT, on_wifi_other, NULL);
-    group(s_wifi_scan_btn);
-    row(list, LV_SYMBOL_SETTINGS, "Advanced", NULL, on_nav, (void *)&WIFI_ADVANCED);
+    lv_obj_t *actions = column(list);
+    group(actions);
+    s_wifi_scan_btn = button(actions, LV_SYMBOL_REFRESH " Scan Again", COLOR_ACCENT, on_wifi_scan, &s_wifi_scan_lbl);
+    s_wifi_add = button(actions, LV_SYMBOL_PLUS " Add Network", COLOR_ACCENT, on_wifi_other, NULL);
+    row(actions, LV_SYMBOL_SETTINGS, "Advanced", NULL, on_nav, (void *)&WIFI_ADVANCED);
 #else
     row(list, LV_SYMBOL_WIFI, "Connection", &s_wifi_status, on_connected, NULL);
     s_wifi_add = row(list, LV_SYMBOL_PLUS, "Add Network", NULL, on_nav, (void *)&ADD_NETWORK);
@@ -5048,7 +5050,6 @@ static void tick_history_page(void)
 {
     for (int i = 0; i < HISTORY_COUNT; i++) set_check(s_history_checks[i], HISTORY_KB[i] == muse_settings_history_kb());
     lv_obj_set_hidden(s_history_card, !muse_settings_history_kb());
-    lv_obj_set_hidden(s_history_note, !muse_settings_history_kb());
     static const char *const RESULTS[] = {
         [MUSE_HISTORY_NOT_SAVED] = "Goes to a FAT32 card now and then.",
         [MUSE_HISTORY_SAVING] = "Saving...",
@@ -5057,6 +5058,7 @@ static void tick_history_page(void)
     };
     set_text(s_history_note, muse_settings_history_card() ? RESULTS[muse_history_save_result()]
                                                           : "Keeps it after a restart, on a FAT32 card.");
+    lv_obj_set_hidden(s_history_note, !muse_settings_history_kb());   /* set_text() shows it */
 }
 
 static void on_history_card(lv_event_t *e)

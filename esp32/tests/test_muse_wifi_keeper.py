@@ -152,11 +152,13 @@ static const char *failure_of(const char *ssid) {
 }
 static const char *wifi_mgr_last_join_failure(void) { return join_failure; }
 static void (*step)(uint32_t *pending);   /* a case that plays a person, in place of ticks */
+static void (*during_join)(void);
 static int firsts;                        /* joins of the first saved network alone */
 static app_wifi_join_t app_wifi_join_saved(int timeout, bool first) {
     (void)timeout;
     if (gate_busy) return APP_WIFI_BUSY;
     firsts += first;
+    if (during_join && !strcmp(s_ssid, "Gone")) return during_join(), join_failure = "not_found", APP_WIFI_FAILED;
     if (step && (join_failure = failure_of(s_ssid))) return joins++, APP_WIFI_FAILED;
     if (step) strcpy(on_network, s_ssid);
     assert(radio);   // Bluetooth is back before Wi-Fi
@@ -285,6 +287,7 @@ static void pick_steps(uint32_t *pending) {
     if (at == 3 && gate_busy) gate_busy = false;
 }
 static void pick_office(void) { pick("Office"); }
+static void trust_corp(void) { strcpy(s_trust.ssid, "Corp"); pick("Corp"); }
 static void led_reload(uint32_t *pending) { pick_steps(pending); *pending |= KEEP_RELOAD; }
 int main(int argc, char **argv) {
     assert(argc == 2);
@@ -459,6 +462,14 @@ int main(int argc, char **argv) {
         step = pick_steps; picks[1] = "Corp"; nticks = 6; run();
         assert(!switches && creds_saves == 1 && firsts == 1 && !strcmp(on_network, "Corp"));
         break;
+    case 30: // Offline, another pick during the join: the reason isn't the new one's.
+        step = pick_steps; picks[1] = "Cafe"; picks[3] = "Gone"; home_failure = "not_found"; during_join = pick_office; nticks = 4; run();
+        assert(!strcmp(s_ssid, "Office") && !s_failed[0]);
+        break;
+    case 31: // A certificate trusted during a switch waits for the next pass.
+        step = pick_steps; picks[1] = "Gone"; during_switch = trust_corp; nticks = 2; run();
+        assert(!strcmp(s_trust.ssid, "Corp") && !trusts);
+        break;
     default: return 2;
     }
     return 0;
@@ -520,7 +531,7 @@ int main(int argc, char **argv) {
                 self.run_case(case)
 
     def test_a_pick_switches_or_goes_back(self):
-        for case in range(20, 30):
+        for case in range(20, 32):
             with self.subTest(case=case):
                 self.run_case(case)
 

@@ -30,13 +30,15 @@ HARNESS = r'''
 static const char *TAG = "test";
 typedef enum { APP_WIFI_JOINED, APP_WIFI_NOT_NEARBY, APP_WIFI_FAILED, APP_WIFI_BUSY } app_wifi_join_t;
 
+#include <stdatomic.h>
+static atomic_bool s_background_join;   /* the phone's setup may wait for the gate */
 static bool on_air = true;   /* the connection in use */
 static int joins;
 static app_wifi_join_t outcome;
 static const char *reason = "";
 static char joining[33], joining_pass[65];
-static void wifi_mgr_disconnect(void) { on_air = false; }
-static const char *wifi_mgr_last_join_failure(void) { return reason; }
+static void wifi_mgr_disconnect(void) { CHECK(s_background_join, "setup may take over from here"); on_air = false; }
+static const char *wifi_mgr_last_join_failure(void) { CHECK(s_background_join, "...until the networks are back"); return reason; }
 static app_wifi_join_t join_saved_with_gate_held(int timeout_ms, bool first_only) {
     CHECK(timeout_ms == 20000 && first_only && !on_air, "joins the pick alone, off the old network");
     load();

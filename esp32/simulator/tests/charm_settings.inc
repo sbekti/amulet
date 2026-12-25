@@ -67,7 +67,8 @@ bool muse_settings_ble_asleep(void) { return false; }
 void muse_settings_set_ble_asleep(bool on) { (void)on; }
 int muse_settings_nap_s(void) { return 60; }
 void muse_settings_set_nap_s(int seconds) { (void)seconds; }
-int muse_settings_history_kb(void) { return 64; }
+static int history_kb = 64;
+int muse_settings_history_kb(void) { return history_kb; }
 void muse_settings_set_history_kb(int kb) { (void)kb; }
 bool muse_settings_history_card(void) { return false; }
 void muse_settings_set_history_card(bool on) { (void)on; }
@@ -336,6 +337,11 @@ static void check_list(lv_obj_t *list, const char *page_name)
 
 static void check_every_list(void)
 {
+    history_kb = 0;
+    open_page(&HISTORY);
+    assert(lv_obj_has_flag(s_history_note, LV_OBJ_FLAG_HIDDEN));   /* it's about a switch that isn't there */
+    muse_settings_ui_go_home();
+    history_kb = 64;
     wifi_place = true;
     for (size_t i = 0; i < sizeof(PAGES) / sizeof(PAGES[0]); i++) {
         open_named_page(PAGES[i].name);
@@ -490,6 +496,32 @@ static void check_wifi(void)
     assert(s_current == s_network && !strcmp(s_network_ssid, "Office") && !saved_ssid[0]);
     on_connect(NULL);
     assert(s_current == s_wifi && !strcmp(saved_ssid, "Office"));
+
+    /* Asked for its password there, closing the keyboard comes back to its details, and the next one held has its own. */
+    wifi_becomes(MUSE_WIFI_CONNECTED, "Home", "", "Office", "Wrong password");
+    net_tap("Office", LV_EVENT_LONG_PRESSED);
+    on_connect(NULL);
+    go_back();
+    assert(s_current == s_network && !strcmp(s_network_ssid, "Office"));
+    on_connect(NULL);
+    type_password("long enough");
+    assert(s_current == s_wifi && !s_network && !strcmp(saved_ssid, "Office"));
+    net_tap("Studio", LV_EVENT_LONG_PRESSED);
+    assert(s_current == s_network && s_network_page.parent == &WIFI);
+    go_back();
+    assert(s_current == s_wifi);
+
+    /* From the list of all known ones too: nothing old stays under the networks. */
+    open_page(&WIFI_ADVANCED);
+    open_page(&SAVED_NETWORKS);
+    open_network("Office");
+    on_connect(NULL);
+    go_back();
+    go_back();
+    assert(s_current == s_saved_page);
+    open_network("Studio");
+    on_connect(NULL);
+    assert(s_current == s_wifi && !s_network && !s_saved_page && !s_advanced);
 
     /* All known ones are under Advanced; the rows here still name the right ones after a look there. */
     open_page(&WIFI_ADVANCED);

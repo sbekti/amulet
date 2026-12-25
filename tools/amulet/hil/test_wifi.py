@@ -12,7 +12,7 @@ def type_missing_name(board):
     assert connected["state"] == "connected"
     board.open_settings()
     board.ui(text="Wi-Fi").tap()
-    board.ui(text="Known Networks").wait(10)   # "Searching..." until the scan ends: the networks move the rest
+    until(lambda: not board.ui(text="Searching...").find(), 10, "the scan")   # the networks move the rest
     board.ui(text="Add Network").scroll_into_view().tap()
     for key in ("c", "a", "f", "e", "1#", "2"):
         board.ui(text=key).tap()

@@ -6257,7 +6257,6 @@ static void muse_heartbeat_pause(void) {
 
 // app_wifi_join_saved(), with the operation gate held by the caller.
 static app_wifi_join_t join_saved_with_gate_held(int timeout_ms, bool first_only) {
-    atomic_store(&s_background_join, true);   // setup may cancel it (provision_gate_take())
     s_muse_napping = false;
 
     // Unpaired, the LED keeps showing the pairing state; Wi-Fi is Muse's alone.
@@ -6277,7 +6276,6 @@ static app_wifi_join_t join_saved_with_gate_held(int timeout_ms, bool first_only
     } else if (result == APP_WIFI_NOT_NEARBY) {
         s_muse_napping = true;   // off Wi-Fi until the next look
     }
-    atomic_store(&s_background_join, false);
     return result;
 }
 
@@ -6285,26 +6283,29 @@ app_wifi_join_t app_wifi_join_saved(int timeout_ms, bool first_only) {
     // Not while setup waits for the gate: it would only be cancelled.
     if (atomic_load(&s_join_cancels) > 0) return APP_WIFI_BUSY;
     if (!operation_gate_take(0, "Muse Wi-Fi connect")) return APP_WIFI_BUSY;
+    atomic_store(&s_background_join, true);   // setup may cancel it (provision_gate_take())
     app_wifi_join_t result = join_saved_with_gate_held(timeout_ms, first_only);
+    atomic_store(&s_background_join, false);
     operation_gate_give();
     return result;
 }
 
 app_wifi_join_t app_wifi_switch(const char *ssid, const char *password, bool hidden, int timeout_ms, const char **why) {
     *why = "";
+    app_wifi_join_t result = APP_WIFI_FAILED;
+    atomic_store(&s_background_join, true);   // to the end: setup then waits for the saved networks too
     wifi_known_list_t *before = wifi_known_snapshot();
-    if (!before || !app_wifi_set_credentials(ssid, "", password, hidden)) {
-        wifi_known_drop(before);
-        return APP_WIFI_FAILED;   // nothing changed: the connection stays
+    if (before && app_wifi_set_credentials(ssid, "", password, hidden)) {   // else nothing changed: the connection stays
+        wifi_mgr_disconnect();
+        result = join_saved_with_gate_held(timeout_ms, true);
+        if (result != APP_WIFI_JOINED) {
+            *why = wifi_mgr_last_join_failure();
+            if (!wifi_known_put_back(before)) ESP_LOGW(TAG, "couldn't put the saved Wi-Fi networks back");
+            before = NULL;   // it freed them
+        }
     }
-    wifi_mgr_disconnect();
-    app_wifi_join_t result = join_saved_with_gate_held(timeout_ms, true);
-    if (result == APP_WIFI_JOINED) {
-        wifi_known_drop(before);
-        return result;
-    }
-    *why = wifi_mgr_last_join_failure();
-    if (!wifi_known_put_back(before)) ESP_LOGW(TAG, "couldn't put the saved Wi-Fi networks back");
+    wifi_known_drop(before);
+    atomic_store(&s_background_join, false);
     return result;
 }
 

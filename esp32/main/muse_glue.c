@@ -771,7 +771,9 @@ static bool save_saved(uint32_t pending, uint32_t *joined_gen, int64_t *next_try
             if (s_trust.ssid[0] && !strcmp(s_trust.ssid, ssid)) wifi_enterprise_trust(&s_trust);
         }
     }
-    s_trust.ssid[0] = '\0';
+    portENTER_CRITICAL(&s_lock);
+    if (s_creds_gen == gen) s_trust.ssid[0] = '\0';   // else it may be for the pick that waits
+    portEXIT_CRITICAL(&s_lock);
     network_proxy_wipe(pass, sizeof(pass));
     if (n_gone) {
         wifi_ap_record_t ap;
@@ -971,7 +973,7 @@ static void keeper_task(void *arg) {
                 s_joining = false;
             }
             int64_t now = esp_timer_get_time();
-            if (r == APP_WIFI_FAILED && first && !s_going_back) note_failed(s_ssid, wifi_mgr_last_join_failure());
+            if (r == APP_WIFI_FAILED && first && !s_going_back && s_creds_gen == gen) note_failed(s_ssid, wifi_mgr_last_join_failure());
             if (r != APP_WIFI_BUSY) {
                 s_going_back = false;
                 s_works = r == APP_WIFI_JOINED;

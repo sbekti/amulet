@@ -852,6 +852,7 @@ static void slider_open_by(const char *by)
         build_slider();
     }
 #if CONFIG_MUSE_CHARM_UI
+    if (s_slider_bright && lv_slider_is_dragged(s_slider)) return;   /* it would become the volume under the finger */
     slider_close();   /* the volume, changed from outside, takes the card from the brightness */
     open_card(false, by);
 #else
