@@ -26,6 +26,7 @@
 #define NUB_W 1              /* dp: its nub's width, and the gap before it */
 #define EMPTY 0x8e8e93     /* its empty part: iOS's gray, the black number clear on it and on every fill */
 #define BATTERY_LOW 20     /* %: on battery, the fill turns red at or under it */
+#define RED 0xff453a       /* iOS's */
 #define YELLOW 0xffd60a    /* the fill with Battery Saver, and the bolt: iOS's yellow */
 #define BOLT_EDGE 2        /* px: black around the bolt, for yellow alone hardly shows on the green */
 #define TICK_MS 1000
@@ -152,7 +153,7 @@ static void tick_battery(lv_obj_t *bar)
     }
     lv_color_t fill = lv_color_hex(p.charging || p.charge_done    ? MUSE_CHARM_CHARGING
                                    : muse_battery_saver()         ? YELLOW
-                                   : !p.usb && pct <= BATTERY_LOW ? MUSE_CHARM_ERROR
+                                   : !p.usb && pct <= BATTERY_LOW ? RED
                                                                   : MUSE_CHARM_ON_SURFACE);
     int width = muse_charm_px(BATTERY_W) * pct / 100;
     lv_obj_t *full = lv_obj_get_child(level, 0);
