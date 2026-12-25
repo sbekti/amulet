@@ -18,6 +18,24 @@ Bluetooth and the charm's Software Update remain independent.
 Check the running image and both slots before `amulet protect off`. An ordinary update
 overwrites the inactive slot. Keep the lock set while the fallback is inactive.
 
+## Amulet 1.9.0
+
+**Update if you use Tailscale: this version closes a security hole.** With Tailscale on, a device on the same Wi-Fi could send packets
+through the charm to your other Tailscale devices, though it couldn't see any answer. Muse's own computer, which your charm is linked to,
+could connect to them, as far as your Tailscale access rules let the charm. The charm now blocks both.
+
+The App Store has **Update All**: one tap updates every app that has an update, and shows how far it is. If an app can't be updated, it
+goes on with the others, and that app's page says what went wrong. Without a connection it stops, and you can tap Update All again.
+
+Tailscale uses less of the charm's fast memory, even while it is off.
+
+Clawdmeter can reach your computer over your home network, without Tailscale. On that computer, update your copy of this repository and
+run `amulet usage install`. Then enter the address it prints in Clawdmeter on the charm. See [its guide](usage/README.md).
+
+A screen that missed the end of a touch no longer stays pressed until the next one.
+
+Pairing, settings and installed apps stay.
+
 ## Amulet 1.8.0
 
 On its charger the charm now shows a dim clock when the screen would turn off, with the date and the battery. It moves a little
