@@ -18,6 +18,24 @@ Bluetooth and the charm's Software Update remain independent.
 Check the running image and both slots before `amulet protect off`. An ordinary update
 overwrites the inactive slot. Keep the lock set while the fallback is inactive.
 
+## Amulet 1.8.0
+
+On its charger the charm now shows a dim clock when the screen would turn off, with the date and the battery. It moves a little
+every minute, so nothing burns in. From 10 PM to 7 AM it is red. Settings > Display > Standby Clock sets its brightness, turns the
+red off, and shows the clock never, or on battery too, which uses much more of it.
+
+World Clock and Doom, two new apps in the App Store, need this version. World Clock shows your cities on a map with the day and the
+night, and any time up to 12 hours from now. Doom is the shareware episode, with sound and saved games.
+
+Settings and long lists scroll faster: the screen gets its picture at twice the speed. If you ever see wrong pixels, turn off
+Settings > Developer > Fast Screen Updates and restart. Lists are wider, and Settings is back among the apps. The power menu opens
+from Quick Settings too.
+
+The charging screen's ring fills up to the level, the battery's bolt is yellow while it charges, and a low battery is red. A swipe
+that starts on a button no longer presses it. Update the apps from the App Store to get that in them.
+
+Pairing, settings and installed apps stay.
+
 ## Amulet 1.7.0
 
 Your apps are now a grid of named icons, nine to a screen, in the order you want. Hold an app to move or remove it, and pull
