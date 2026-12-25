@@ -464,7 +464,15 @@
          /* Online is the control plane's own liveness view. A full peer record
           * always settles it — absent means "not reported", which we take as
           * offline rather than assuming reachable. */
-@@ -2343,6 +2357,7 @@
+@@ -1908,6 +1922,7 @@
+     }
+
+     /* Parse KeyExpiry (ISO 8601: "YYYY-MM-DDTHH:MM:SSZ") */
++    ml->key_expiry_epoch = 0;   /* absent, or the year 1: never */
+     cJSON *key_expiry = cJSON_GetObjectItem(node, "KeyExpiry");
+     if (key_expiry && key_expiry->valuestring) {
+         int yr, mo, dy, hr, mn, sc;
+@@ -2343,6 +2358,7 @@
      /* Parse peers */
      parse_peers_from_map_response(ml, map_json);
      ml_filter_update_from_map(map_json);
@@ -472,7 +480,7 @@
      ml_wg_mgr_wake(ml);
 
      /* Extract DERPMap if present — parse all regions and nodes */
-@@ -2525,6 +2540,7 @@
+@@ -2525,6 +2541,7 @@
 
      parse_peers_from_map_response(ml, update_json);
      ml_filter_update_from_map(update_json);
@@ -480,7 +488,7 @@
      ml_wg_mgr_wake(ml);
 
      /* With streaming_map_fetch, DERPMap updates also arrive on this stream. */
-@@ -2839,6 +2855,7 @@
+@@ -2839,6 +2856,7 @@
      parse_self_node_from_map(ml, map_json);
      parse_peers_from_map_response(ml, map_json);
      ml_filter_update_from_map(map_json);
@@ -488,7 +496,7 @@
      ml_wg_mgr_wake(ml);
      parse_derp_map_from_map(ml, map_json);
      cJSON_Delete(map_json);
-@@ -3018,6 +3035,7 @@
+@@ -3018,6 +3036,7 @@
          if (wb & ML_EVT_SHUTDOWN_REQUEST) {
              ESP_LOGI(TAG, "Shutdown requested before WiFi, exiting");
              ml_task_exit(ml, ML_TASK_BIT_COORD);
@@ -508,6 +516,29 @@
  static const char *TAG = "ml_filter";
  static SemaphoreHandle_t s_lock;
  #define FLT_LOCK()   do { if (s_lock) xSemaphoreTake(s_lock, portMAX_DELAY); } while (0)
+--- a/src/ml_peer_nvs.c
++++ b/src/ml_peer_nvs.c
+@@ -239,19 +239,7 @@
+         s_table->entries[slot] = entry;
+         s_table->count++;
+     } else {
+-        /* LRU eviction: find entry with lowest lru_counter */
+-        int lru_idx = 0;
+-        uint16_t min_lru = s_table->entries[0].lru_counter;
+-        for (int i = 1; i < s_table->count; i++) {
+-            if (s_table->entries[i].lru_counter < min_lru) {
+-                min_lru = s_table->entries[i].lru_counter;
+-                lru_idx = i;
+-            }
+-        }
+-        ESP_LOGI(TAG, "LRU evict: %s (slot=%d lru=%d)",
+-                 s_table->entries[lru_idx].hostname_short, lru_idx, min_lru);
+-        s_table->entries[lru_idx] = entry;
+-        slot = lru_idx;
++        return ESP_OK;   /* full: with more peers than places, each connection would rewrite the flash */
+     }
+
+     esp_err_t err = flush_table();
 --- a/src/ml_routes.c
 +++ b/src/ml_routes.c
 @@ -190,6 +190,14 @@
@@ -568,7 +599,20 @@
  #include "ml_config_httpd.h"
  #include "esp_log.h"
  #include "esp_random.h"
-@@ -347,6 +348,7 @@
+@@ -48,6 +49,12 @@
+
+ /* Forward declarations */
+ static void disco_send_call_me_maybe(microlink_t *ml, int peer_idx);
++
++/* To every peer, one at a time: all at once they would push each other, and handshakes, out of the relay's queue. */
++static void cmm_sweep_start(microlink_t *ml) {
++    ml->cmm_sweep_active = true;
++    ml->cmm_sweep_next = 0;
++}
+ static void disco_ping_round(microlink_t *ml, int peer_idx, bool force);
+ static void wg_mgr_send_cmm(microlink_t *ml, uint32_t peer_vpn_ip);
+ static esp_err_t wg_mgr_trigger_handshake(microlink_t *ml, uint32_t dest_vpn_ip);
+@@ -347,6 +354,7 @@
      netif_list = ctx->netif;
      netif_set_up(ctx->netif);
      netif_set_link_up(ctx->netif);
@@ -576,7 +620,7 @@
  #if IP_NAPT
      /* lwIP translates forwarded packets whose *input* netif has NAPT on:
       * tailnet traffic for an advertised route leaves the LAN interface
-@@ -385,9 +387,10 @@
+@@ -385,9 +393,10 @@
   * so no per-call context struct needed beyond the semaphore. */
  static SemaphoreHandle_t s_wg_output_pcb_done;
  static void wg_output_pcb_create_in_tcpip(void *arg) {
@@ -589,7 +633,7 @@
          /* Set source port to 51820 (matching DISCO socket) WITHOUT calling
           * udp_bind — avoids registering for input which would steal WG
           * responses from the DISCO BSD socket. udp_sendto uses local_port. */
-@@ -423,6 +426,7 @@
+@@ -423,6 +432,7 @@
  #endif
      netif_set_link_down(netif);
      netif_set_down(netif);
@@ -597,7 +641,7 @@
      netif_remove(netif);
  #if LWIP_NETIF_LOOPBACK
      /* netif_remove leaves looped-back packets queued on the netif. */
-@@ -522,6 +526,53 @@
+@@ -522,6 +532,53 @@
  }
  #endif
 
@@ -651,7 +695,7 @@
  /* Add the peer's tailnet IPv6 /128 to its WireGuard peer (exit node only),
   * so its IPv6 passes the inner-source check and replies find it. */
  static void wg_peer_sync_ip6(microlink_t *ml, ml_peer_t *p) {
-@@ -582,7 +633,7 @@
+@@ -582,7 +639,7 @@
      key_to_base64(ml->wg_private_key, privkey_b64, sizeof(privkey_b64));
 
      /* Allocate lwIP netif */
@@ -660,7 +704,7 @@
      if (!netif) {
          ESP_LOGE(TAG, "Failed to allocate WG netif");
          return ESP_FAIL;
-@@ -675,7 +726,9 @@
+@@ -675,7 +732,9 @@
 
      /* Create raw UDP PCB for WG output (avoids BSD sendto deadlock on TCPIP
       * thread).  Bind to port 51820 to match the DISCO socket source port. */
@@ -671,7 +715,7 @@
          /* netif is already linked into netif_list at this
           * point, so it must not be freed on failure; fall through with
           * s_wg_output_pcb == NULL (output cb returns ERR_CONN, DERP still
-@@ -683,7 +736,7 @@
+@@ -683,7 +742,7 @@
          s_wg_output_pcb_done = xSemaphoreCreateBinary();
          if (!s_wg_output_pcb_done) {
              ESP_LOGE(TAG, "Failed to allocate WG output PCB semaphore");
@@ -680,7 +724,7 @@
              ESP_LOGE(TAG, "tcpip_callback failed to queue WG output PCB creation");
              vSemaphoreDelete(s_wg_output_pcb_done);
              s_wg_output_pcb_done = NULL;
-@@ -878,6 +931,7 @@
+@@ -878,6 +937,7 @@
                  e->ip6_installed = false;
              }
              wg_peer_sync_ip6(ml, e);
@@ -688,7 +732,7 @@
              if (merge_endpoints(e, update)) persist = true;
              if (persist) ml_peer_nvs_save(e);   /* only write flash when something changed */
              ESP_LOGD(TAG, "Refreshed peer %s (idx=%d)", e->hostname, idx);
-@@ -946,19 +1000,22 @@
+@@ -946,19 +1006,22 @@
 
          /* Table full: an ONLINE peer may replace an OFFLINE one that has no
           * WireGuard session (e.g. expired or long-gone nodes), so stale
@@ -715,7 +759,7 @@
                           c->hostname, update->hostname);
                  remove_peer_idx(ml, i);
                  idx = i;
-@@ -1082,6 +1139,7 @@
+@@ -1082,6 +1145,7 @@
          if (wg_err == ERR_OK && wg_peer_idx != WIREGUARDIF_INVALID_INDEX) {
              p->wg_peer_index = wg_peer_idx;
              wg_peer_sync_ip6(ml, p);
@@ -723,7 +767,18 @@
 
              /* Verify the WG internal peer key matches what we passed */
              struct wireguard_device *dev = (struct wireguard_device *)netif->state;
-@@ -1224,6 +1282,14 @@
+@@ -1114,9 +1178,7 @@
+     /* Send CallMeMaybe to trigger peer-initiated handshake (NAT traversal).
+      * Skip on cellular: our endpoints are behind carrier-grade NAT and
+      * unreachable — all traffic goes through DERP relay. */
+-    if (!ml_at_socket_is_ready()) {
+-        disco_send_call_me_maybe(ml, idx);
+-    }
++    cmm_sweep_start(ml);
+
+     /* Immediately probe known endpoints (throttled to avoid flooding with 100s of peers).
+      * Only force-ping if fewer than 5 peers added in the last second;
+@@ -1224,6 +1286,14 @@
              re->endpoints[i].port = src_eps ? src_eps->endpoints[i].port : p->endpoints[i].port;
              re->endpoints[i].is_ipv6 = src_eps ? src_eps->endpoints[i].is_ipv6 : p->endpoints[i].is_ipv6;
          }
@@ -738,7 +793,7 @@
          ESP_LOGI(TAG, "Peer %s rotated its node key, re-installing", p->hostname);
          remove_peer_idx(ml, idx);
          add_peer(ml, re);
-@@ -1271,6 +1337,11 @@
+@@ -1271,6 +1341,11 @@
          if (!update) continue;
          switch (update->action) {
          case ML_PEER_ADD:
@@ -750,7 +805,7 @@
              add_peer(ml, update);
              break;
          case ML_PEER_REMOVE:
-@@ -1281,6 +1352,8 @@
+@@ -1281,6 +1356,8 @@
              break;
          case ML_PEER_SYNC_DONE:
              sweep_stale_peers(ml, update->netmap_gen);
@@ -759,7 +814,30 @@
              break;
          case ML_PEER_REQ_HANDSHAKE:
              wg_mgr_trigger_handshake(ml, update->vpn_ip);
-@@ -2376,6 +2449,14 @@
+@@ -1288,8 +1365,7 @@
+             break;
+         case ML_PEER_REQ_CMM_ALL:
+             /* (Re)start from the first slot; cmm_sweep_step() paces it. */
+-            ml->cmm_sweep_active = true;
+-            ml->cmm_sweep_next = 0;
++            cmm_sweep_start(ml);
+             break;
+         }
+         free(update);
+@@ -1311,10 +1387,10 @@
+         return;
+     }
+     uint64_t now = ml_get_time_ms();
+-    if (now - ml->cmm_sweep_last_ms < ML_CMM_SWEEP_INTERVAL_MS) return;
++    if (now - ml->cmm_sweep_last_ms < ML_CMM_SWEEP_INTERVAL_MS || !(xEventGroupGetBits(ml->events) & ML_EVT_DERP_CONNECTED)) return;
+
+     while (ml->cmm_sweep_next < ml->peer_count &&
+-           !ml->peers[ml->cmm_sweep_next].active) {
++           (!ml->peers[ml->cmm_sweep_next].active || ml->peers[ml->cmm_sweep_next].has_direct_path)) {
+         ml->cmm_sweep_next++;
+     }
+     if (ml->cmm_sweep_next >= ml->peer_count) {
+@@ -2376,6 +2452,14 @@
 
  static int disco_probe_start_idx = 0;
 
@@ -774,7 +852,7 @@
  static void disco_periodic_probes(microlink_t *ml) {
      uint64_t now = ml_get_time_ms();
      int upgrade_probes_sent = 0;
-@@ -2393,6 +2474,9 @@
+@@ -2393,6 +2477,9 @@
           * Inbound DISCO pings from any peer are still answered (don't break remote). */
          bool peer_allowed = ml_config_peer_is_allowed(
              ml->config_httpd, p->vpn_ip);
@@ -784,7 +862,7 @@
 
          /* Check if direct path trust has expired (always runs, not throttled) */
          if (p->has_direct_path && now > p->trust_until_ms) {
-@@ -2401,7 +2485,7 @@
+@@ -2401,7 +2488,7 @@
 
              /* Only do DERP fallback + re-probe for allowed peers.
               * Non-allowed peers just get their state cleaned above. */
@@ -793,7 +871,7 @@
                  /* Re-initiate DERP handshake only if we have an active WG session. */
                  if (ml->wg_netif && p->wg_peer_index >= 0) {
                      struct netif *netif = (struct netif *)ml->wg_netif;
-@@ -2420,7 +2504,8 @@
+@@ -2420,7 +2507,8 @@
              }
          }
 
@@ -803,7 +881,7 @@
 
          /* Probe for direct path upgrade (every UPGRADE_INTERVAL when on DERP).
           * Skip on cellular: direct paths impossible through carrier-grade NAT.
-@@ -2428,6 +2513,7 @@
+@@ -2428,6 +2516,7 @@
          if (!ml_at_socket_is_ready() && !p->has_direct_path &&
              now - p->last_upgrade_ms > ML_DISCO_UPGRADE_INTERVAL_MS) {
              if (upgrade_probes_sent < DISCO_PROBES_PER_TICK) {
@@ -811,7 +889,7 @@
                  disco_ping_round(ml, i, false);
                  p->last_upgrade_ms = now;
                  upgrade_probes_sent++;
-@@ -2497,6 +2583,7 @@
+@@ -2497,6 +2586,7 @@
      if (wait_bits & ML_EVT_SHUTDOWN_REQUEST) {
          ESP_LOGI(TAG, "Shutdown requested before registration, exiting");
          ml_task_exit(ml, ML_TASK_BIT_WG_MGR);
@@ -819,6 +897,22 @@
      }
 
      ESP_LOGI(TAG, "Coord registered, initializing WireGuard...");
+@@ -2544,14 +2634,7 @@
+         if (!stun_cmm_sent && !ml_at_socket_is_ready() &&
+             ml->stun_public_ip != 0 && ml->peer_count > 0) {
+             stun_cmm_sent = true;
+-            int cmm_count = 0;
+-            for (int i = 0; i < ml->peer_count; i++) {
+-                if (!ml->peers[i].active) continue;
+-                if (ml->peers[i].has_direct_path) continue;
+-                disco_send_call_me_maybe(ml, i);
+-                cmm_count++;
+-            }
+-            ESP_LOGI(TAG, "STUN complete — sent CallMeMaybe to %d peers", cmm_count);
++            cmm_sweep_start(ml);
+         }
+
+         /* Process DISCO packets */
 --- a/src/nacl_box.c
 +++ b/src/nacl_box.c
 @@ -10,6 +10,7 @@

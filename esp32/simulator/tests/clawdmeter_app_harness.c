@@ -129,6 +129,9 @@ static void flow(void)
     see("Can't reach your computer");
     tap("Address");
     assert(s_addresses == 2);
+    see("Getting your limits...");
+    next_answer();
+    see("Can't reach your computer");
     s_answer = GADGET_ERR_OFFLINE;
     tap("Try Again");
     see("No Wi-Fi");
@@ -209,8 +212,25 @@ static void flow(void)
     press(400, 300, 160, 300);   /* the numbers are in the way of the buttons, but not here */
     see("Can't reach your computer");
     see("Address");
+    s_slow = true;
+    next_answer();
+    tap("Try Again");
+    see("Getting your limits...");   /* not Connected before an answer says so */
+    s_slow = false;
+    s_into = NULL;
+    muse_apps_post(GADGET_EV_DONE, 7, GADGET_ERR_FAILED);
+    run(100);
+    see("Can't reach your computer");
     healthy();
     tap("Try Again");
+    see("Connected");
+    tap("Change Address");
+    see("Getting your limits...");
+    s_answer = GADGET_ERR_FAILED;
+    next_answer();
+    see("Can't reach your computer");   /* at the first failure: the new address is wrong */
+    healthy();
+    next_answer();
     see("Connected");
     key(GADGET_BUTTON_PRIMARY);
     see("Claude");
@@ -218,9 +238,9 @@ static void flow(void)
     assert(!shows("Can't reach your computer"));
 
     /* The service answers, but its numbers get old. */
-    claude(0, AGO(1600), 25, IN(45 * 60), 40, IN(5 * DAY));
+    claude(0, AGO(1600) + (int)(s_now / 1000), 25, IN(45 * 60), 40, IN(5 * DAY));
     run(6000);
-    see("Updated 29m ago");
+    see("Updated 27m ago");
 
     /* A service that starts again keeps the last numbers on the screen. */
     claude(2, 0, -1, 0, -1, 0);

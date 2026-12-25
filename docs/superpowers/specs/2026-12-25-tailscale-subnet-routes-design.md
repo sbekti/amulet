@@ -56,13 +56,13 @@ The three pages are one, with other rows. `charm_tailnet.c` copies the lists onc
 | | Cost |
 |---|---|
 | Internal RAM | none |
-| PSRAM, connected | 96 bytes for the table |
+| PSRAM, connected | 1.5 KB for each of the 64 places, 96 bytes for the networks. 192 KB while the list of devices arrives |
 
 ## Verification
 
 - `tests/test_tailnet_forward.py`, on ESP-IDF's own lwIP: which way packets go at home and elsewhere, and what is never forwarded.
 - `tests/test_microlink_routes.py`, on MicroLink as patched: two real WireGuard ends exchange packets for a network behind one of them. Withdrawn routes, a
   removed peer, lost and repeated handshakes.
-- No host test covers `ml_coord.c` and `ml_wg_mgr.c`: reading `AllowedIPs`, the 16 places, and the sockets bound to Wi-Fi. The trial on the charm does, but for a
+- No host test covers `ml_coord.c` and `ml_wg_mgr.c`: reading `AllowedIPs`, the places, looking for a direct path, and the sockets bound to Wi-Fi. The trial on the charm does, but for a
   full table.
 - On the charm, from a phone's hotspot: Clawdmeter at its home address, and internal RAM before and after.

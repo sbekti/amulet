@@ -216,7 +216,7 @@ static void draw_meter(struct meter *m, period_t p, int length, const char *old)
 
 static int missing(const account_t *a)
 {
-    if (shown == COMPUTER) return problem && (lost() || !usage.now) ? problem : usage.now ? CONNECTED : STARTING;
+    if (shown == COMPUTER) return problem ? problem : usage.now ? CONNECTED : STARTING;
     return a->state == READ ? NOTHING : problem ? problem : a->state == SIGNED_OUT ? SIGN_IN : STARTING;
 }
 
@@ -397,9 +397,10 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
         if (page != COMPUTER) state_local_save(&shown, sizeof(shown));
     } else if (tapped && (tapped == change.button || tapped == enter.button)) {
         dev_call(device, 0, 0, 0, "");
+        problem = STARTING;   /* the last answer says nothing about a new address */
+        draw();
     } else if (tapped && tapped == retry.button) {
-        problem = NOTHING;
-        failures = 0;
+        problem = STARTING;
         if (!reading) ask();
         draw();
     } else if (tapped && tapped == greet) {

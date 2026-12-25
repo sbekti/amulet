@@ -6006,7 +6006,7 @@ static const char *const TAILNET_LISTS[] = {
 static muse_tailnet_list_t s_tailnet_shown;
 
 /* The rows stay where they are, and only what changed is drawn: someone may be reading. */
-static void tick_tailnet_list(void)
+static bool fill_tailnet_list(void)
 {
     char name[MUSE_TAILNET_TEXT], value[MUSE_TAILNET_TEXT];
     int n = 0;
@@ -6017,6 +6017,7 @@ static void tick_tailnet_list(void)
         set_text(lv_obj_get_child(entry, 1), value);
     }
     while ((int)lv_obj_get_child_count(s_tailnet_rows) > n) lv_obj_delete(lv_obj_get_child(s_tailnet_rows, -1));
+    return n;
 }
 
 static void build_tailnet_list(lv_obj_t *tile)
@@ -6024,7 +6025,7 @@ static void build_tailnet_list(lv_obj_t *tile)
     lv_obj_t *list;
     s_tailnet_list = page(tile, TAILNET_LISTS[s_tailnet_shown], true, &list);
     s_tailnet_rows = column(list);
-    tick_tailnet_list();
+    fill_tailnet_list();
 }
 
 static const page_t TAILNET_LIST = { &s_tailnet_list, build_tailnet_list, &TAILNET };
@@ -6068,7 +6069,7 @@ static void tick_tailnet(void)
         return;
     }
     if (s_current == s_tailnet_list) {
-        tick_tailnet_list();
+        if (!fill_tailnet_list()) go_back();   /* the page before says why there is nothing */
         return;
     }
     lv_obj_set_state(s_tailnet_switch, LV_STATE_CHECKED, state.enabled);
@@ -6087,7 +6088,7 @@ static void tick_tailnet(void)
     tailnet_value(s_tailnet_dns, state.domains, "%d", state.domains);
     int days = (int)((state.expires - time(NULL)) / 86400);
     tailnet_value(s_tailnet_expires, state.ip && state.expires && days < 1000 /* the clock is set */,
-                  days > 1 ? "In %d days" : days == 1 ? "Tomorrow" : "Today", days);
+                  days > 1 ? "In %d days" : days == 1 ? "In %d day" : "Within a day", days);
     char text[48];
     snprintf(text, sizeof(text), "Only %d of %d devices fit.", state.devices, state.devices + state.left_out);
     set_text(s_tailnet_note, state.help ? state.help : state.left_out > 0 ? text : state.enabled ? "Pauses when Wi-Fi sleeps." :

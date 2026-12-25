@@ -73,7 +73,12 @@ static void look(const microlink_t *client, muse_tailnet_status_t *status)
 {
     microlink_peer_info_t peer;
     microlink_network_t networks[NETWORKS];
+    domain_t domains[TAILNET_DNS_DOMAINS];
+    /* These wait for the network's lock, so not with the screen's. */
+    int found = microlink_get_networks(client, networks, NETWORKS);
+    while (tailnet_dns_domain(status->domains, domains[status->domains].name, domains[status->domains].servers)) status->domains++;
     pthread_mutex_lock(&s_lists);
+    memcpy(s_domains, domains, status->domains * sizeof(domains[0]));
     for (int i = 0; microlink_get_peer_info(client, i, &peer) == ESP_OK; i++) {
         if (!peer.vpn_ip) continue;
         device_t *d = &s_devices[status->devices++];
@@ -82,14 +87,12 @@ static void look(const microlink_t *client, muse_tailnet_status_t *status)
         status->online += peer.online;
     }
     qsort(s_devices, status->devices, sizeof(s_devices[0]), by_use);
-    int found = microlink_get_networks(client, networks, NETWORKS);
     for (int i = 0; i < found; i++) {
         if (microlink_get_peer_info(client, networks[i].peer, &peer) != ESP_OK) continue;
         network_t *n = &s_networks[status->networks++];
         *n = (network_t){ .net = networks[i].net, .len = networks[i].len, .online = peer.online };
         short_name(n->router, peer.hostname);
     }
-    while (tailnet_dns_domain(status->domains, s_domains[status->domains].name, s_domains[status->domains].servers)) status->domains++;
     status->left_out = microlink_get_left_out(client);
     status->expires = microlink_get_key_expiry(client);
     pthread_mutex_unlock(&s_lists);
@@ -191,6 +194,7 @@ void muse_tailnet_login_url(char url[256])
 static void worker(void *arg)
 {
     microlink_t *client = NULL;
+    muse_tailnet_status_t seen = {0};
     bool stopping = false, failed = false;
     for (;;) {
         enum mode mode = s_mode;
@@ -256,6 +260,7 @@ static void worker(void *arg)
                 status.status = status.ip ? "Connected" : "Connecting";
                 status.connecting = !status.ip;
                 if (status.ip) look(client, &status);
+                seen = status;
                 break;
             case ML_STATE_AUTH_FAILED:   /* waiting for approval, or removed or expired */
                 status.status = "Not approved";
@@ -271,7 +276,12 @@ static void worker(void *arg)
                     status.help = RETRY;
                 }
                 break;
-            case ML_STATE_RECONNECTING: status.status = "Reconnecting"; status.connecting = true; break;
+            case ML_STATE_RECONNECTING:   /* the lists stay: someone may be reading */
+                status = seen;
+                status.ip = 0;
+                status.status = "Reconnecting";
+                status.connecting = true;
+                break;
             case ML_STATE_ERROR: status.status = "Couldn't connect"; status.help = RETRY; break;
             default: status.status = "Connecting"; status.connecting = true; break;
             }
