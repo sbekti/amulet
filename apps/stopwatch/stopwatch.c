@@ -13,7 +13,7 @@ typedef struct {
 } state_t;
 
 static state_t state = {.version = 1}, saved;
-static int running, load_op, box, cents, laps, list;
+static int running, asks, load_op, box, cents, laps, list;
 static charm_clock_t face;
 static charm_action_t left, right;
 
@@ -66,9 +66,10 @@ static void draw(void)
     ui_set(laps, P_HIDDEN, dim);
     ui_set(left.button, P_HIDDEN, dim);
     ui_set(right.button, P_HIDDEN, dim);
+    ui_set_text(face.title, P_TEXT, dim ? "Stopwatch" : asks ? "Reset Laps?" : "");
     charm_enable(left, running || state.time_ms);
-    ui_set_text(left.label, P_TEXT, running ? "Lap" : "Reset");
-    ui_set_text(right.label, P_TEXT, running ? "Stop" : "Start");
+    ui_set_text(left.label, P_TEXT, running ? "Lap" : asks ? "Cancel" : "Reset");
+    ui_set_text(right.label, P_TEXT, running ? "Stop" : asks ? "Reset" : "Start");
     sys_frame_rate(running && !dim ? 20 : 0);
     sys_ambient(running);
     show_time();
@@ -87,20 +88,33 @@ static void start_stop(void)
     draw();
 }
 
+static void ask(int on)
+{
+    asks = on;
+    draw();
+}
+
+static void reset(void)
+{
+    state.time_ms = state.count = 0;
+    save();
+    show_laps();
+    ask(0);
+}
+
 static void lap_reset(void)
 {
-    if (running) {
+    if (!running) {
+        if (state.count) ask(!asks);   /* the laps would be gone for good */
+        else reset();
+    } else {
         if (state.count >= LAPS) {
             for (int i = 1; i < LAPS; i++) state.laps[i - 1] = state.laps[i];
         }
         state.count++;
         state.laps[kept_laps() - 1] = now();
-    } else {
-        state.time_ms = state.count = 0;
-        save();
+        show_laps();
     }
-    show_laps();
-    draw();
 }
 
 /* Goes on from what was saved, and from the time the charm kept while the app was closed. */
@@ -123,6 +137,7 @@ GADGET_EXPORT(on_start) void on_start(void)
     ui_set(box, P_FLEX_FLOW, FLEX_ROW);
     ui_set(box, P_FLEX_MAIN_PLACE, PLACE_CENTER);
     ui_set(box, P_FLEX_CROSS_PLACE, PLACE_END);
+    ui_set(box, P_FLEX_TRACK_PLACE, PLACE_CENTER);
     ui_set(box, P_PAD_COLUMN, charm_px(2));
     ui_set_parent(face.time, box);
     cents = charm_label(box, FONT_HEADLINE, 0);
@@ -159,13 +174,17 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
 {
     int button = charm_button_up(type, a, b), tapped = charm_tap(type, a, b);
     if (type == EV_DONE && a == load_op) restore(b);
-    else if (charm_back(type, a, button)) sys_exit();
-    else if (type == EV_TIMER && a == TICK) show_time();   /* the dim look has no frames */
+    else if (charm_back(type, a, button)) {
+        if (asks) ask(0);
+        else sys_exit();
+    } else if (type == EV_TIMER && a == TICK) show_time();   /* the dim look has no frames */
     else if (type == EV_SCREEN) {
         if (a != 1) save();
         charm_clock_dim(&face, a == 2);
-        draw();
+        ask(0);
     } else if (load_op) return;
-    else if (button == BUTTON_PRIMARY || tapped == right.button) start_stop();
-    else if (tapped == left.button) lap_reset();
+    else if (button == BUTTON_PRIMARY || tapped == right.button) {
+        if (asks) reset();
+        else start_stop();
+    } else if (tapped == left.button) lap_reset();
 }

@@ -314,8 +314,8 @@ static void reopen(int state)
 static void messages(void)
 {
     static const struct { int state; const char *text; } WAITS[] = {
-        { IN_CALL, "End your call first" }, { TIMER_RUNS, "Stop the timer first" }, { MUSIC_PLAYS, "Stop the music first" },
-        { NOTE_WAITS, "Connect your phone to send your voice note first" }, { UPDATING, "Wait for the update to finish" },
+        { IN_CALL, "End your call first." }, { TIMER_RUNS, "Stop the timer first." }, { MUSIC_PLAYS, "Stop the music first." },
+        { NOTE_WAITS, "Connect your phone to send your voice note first." }, { UPDATING, "Wait for the update to finish." },
     };
     s_seen = 0;
     for (size_t i = 0; i < sizeof(WAITS) / sizeof(WAITS[0]); i++) {
@@ -328,7 +328,7 @@ static void messages(void)
     assert(!s_fps && !s_kept_awake);
     s_state = OFF;
     key(GADGET_BUTTON_PRIMARY);  /* no longer, and the note hasn't been read yet */
-    see("Go offline\nto listen?");
+    see("Go Offline\nto Listen?");
     assert(!s_starts);
     key(GADGET_BUTTON_PRIMARY);
     see("Opening Spectrum...");
@@ -338,13 +338,13 @@ static void messages(void)
     see("Opening Spectrum...");
     assert(s_starts == 1);
     reopen(FAILED);
-    see("The radio isn't responding");
+    see("The radio isn't responding.");
     tap("Try Again");
     see("Opening Spectrum...");
     assert(s_starts == 1);
     s_refuse = true;
     reopen(OFF);
-    see("The radio isn't responding");
+    see("The radio isn't responding.");
     s_refuse = false;
     tap("Try Again");
     see("Opening Spectrum...");
@@ -356,7 +356,7 @@ static void messages(void)
     run(1000);
     s_state = FAILED;
     run(300);
-    see("The radio isn't responding");
+    see("The radio isn't responding.");
     tap("Try Again");
     see("Opening Spectrum...");
     assert(s_starts == 1);

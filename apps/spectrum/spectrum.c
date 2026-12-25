@@ -16,7 +16,7 @@ enum { FPS = 30, HOLD_MS = 1000, FALL_DB = 20 /* a second */, LISTEN_MS = 10 * 1
 enum { SIDE = 16, PLOT_TOP = 52, PLOT = 176, HANDLE = 10 };
 enum { TRACE = 80, WATER_TOP = 98, WATER = 78, AXIS_TOP = PLOT_TOP + TRACE + 1 };   /* on Live */
 enum { MAP_TOP = 6, MAP = 135 };                                                     /* the density */
-enum { BASE = 113, NUMBERS_TOP = PLOT_TOP + BASE + 2, SWITCH_X = 166, SWITCH_Y = 5, SWITCH_WIDTH = 60, SWITCH_HEIGHT = 24 };   /* Channels */
+enum { BASE = 105, NUMBERS_TOP = PLOT_TOP + BASE + 2, SWITCH_X = 166, SWITCH_Y = 5, SWITCH_WIDTH = 60, SWITCH_HEIGHT = 24 };   /* Channels */
 enum { ROWS = WATER * 2, ROW_MS = 10 * 1000 / ROWS };
 enum { SHADE = 0x3d315e };   /* under the trace */
 
@@ -328,7 +328,7 @@ static void name_ssids(int channel)
         if (end != names) end = charm_add_text(end, ", ");
         end = charm_add_text(end, n->name[0] ? n->name : "Hidden");
     }
-    ui_set_text(channels.about, P_TEXT, end == names ? "No SSIDs" : names);
+    ui_set_text(channels.about, P_TEXT, end == names ? "No networks" : names);
 }
 
 static void draw_channels(void)
@@ -383,8 +383,7 @@ static void make_channels(void)
     for (int i = 0; i < 2; i++) {
         channels.radio[i] = charm_action(0, 0, 86, 0);
         ui_set_parent(channels.radio[i].button, parent);
-        ui_set(channels.radio[i].button, P_HEIGHT, charm_px(40));
-        ui_align(channels.radio[i].button, ALIGN_TOP_LEFT, charm_px(32 + i * 90), charm_px(188));
+        ui_align(channels.radio[i].button, ALIGN_TOP_LEFT, charm_px(32 + i * 90), charm_px(180));
         ui_set_text(channels.radio[i].label, P_TEXT, i ? "Zigbee" : "Wi-Fi");
     }
     draw_picture();
@@ -483,7 +482,7 @@ static void show_note(void)
     int title = charm_label(UI_ROOT, FONT_HEADLINE, -68);
     ui_set(title, P_TEXT_ALIGN, TEXT_ALIGN_CENTER);
     ui_set(title, P_TEXT_COLOR, MUSE_CHARM_ON_SURFACE);
-    ui_set_text(title, P_TEXT, "Go offline\nto listen?");
+    ui_set_text(title, P_TEXT, "Go Offline\nto Listen?");
     ui_set_text(charm_lines(-5, 196, MUSE_CHARM_ON_SURFACE_VARIANT), P_TEXT, "Muse, Wi-Fi and Bluetooth pause until you close Spectrum.");
 }
 
@@ -530,7 +529,7 @@ static void show_pages(void)
 static void fail(void)
 {
     state = FAILED;
-    show_message("The radio isn't responding", "Try Again");
+    show_message("The radio isn't responding.", "Try Again");
 }
 
 static void start(void)
@@ -551,11 +550,11 @@ static void open(void)
     starting = 0;
     state = read_state();
     if (state == RUNNING) show_pages();
-    else if (state == IN_CALL) show_message("End your call first", "Try Again");
-    else if (state == TIMER_RUNS) show_message("Stop the timer first", "Try Again");
-    else if (state == MUSIC_PLAYS) show_message("Stop the music first", "Try Again");
-    else if (state == NOTE_WAITS) show_message("Connect your phone to send your voice note first", "Try Again");
-    else if (state == UPDATING) show_message("Wait for the update to finish", "Try Again");
+    else if (state == IN_CALL) show_message("End your call first.", "Try Again");
+    else if (state == TIMER_RUNS) show_message("Stop the timer first.", "Try Again");
+    else if (state == MUSIC_PLAYS) show_message("Stop the music first.", "Try Again");
+    else if (state == NOTE_WAITS) show_message("Connect your phone to send your voice note first.", "Try Again");
+    else if (state == UPDATING) show_message("Wait for the update to finish.", "Try Again");
     else if (state == FAILED) fail();
     else if (seen) start();
     else show_note();

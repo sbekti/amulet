@@ -127,7 +127,7 @@ static void flow(void)
     s_answer = GADGET_ERR_FAILED;
     run(6000);
     see("Can't reach your computer");
-    tap("Address");
+    tap("Change");
     assert(s_addresses == 2);
     see("Getting your limits...");
     next_answer();
@@ -142,7 +142,7 @@ static void flow(void)
     codex(2, 0, -1, 0, -1, 0);
     run(6000);
     see("Getting your limits...");
-    assert(!shows("Try Again") && !shows("Address"));
+    assert(!shows("Try Again") && !shows("Change"));
     healthy();
     run(6000);
     see("25%");
@@ -214,7 +214,7 @@ static void flow(void)
     press(400, 300, 160, 300);
     press(400, 300, 160, 300);   /* the numbers are in the way of the buttons, but not here */
     see("Can't reach your computer");
-    see("Address");
+    see("Change");
     s_slow = true;
     next_answer();
     tap("Try Again");
@@ -254,7 +254,7 @@ static void flow(void)
     run(6000);
     see("Signed out");
     see("Sign in again on your computer.");
-    assert(!shows("Address"));
+    assert(!shows("Change"));
 
     /* A weekly plan, a period that hasn't started, and one that ends while it shows. */
     claude(0, NOW + 100, -1, 0, 12, IN(3 * DAY));

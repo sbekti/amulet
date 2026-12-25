@@ -36,10 +36,10 @@ static void draw(void)
     ui_set(picker, P_HIDDEN, screen != CUSTOM);
     ui_set(ring, P_HIDDEN, !lit);
     ui_set(face.time, P_HIDDEN, !counting);
-    ui_set(face.title, P_HIDDEN, !lit);
+    ui_set(face.title, P_HIDDEN, !counting);
     ui_set(left.button, P_HIDDEN, !lit);
     ui_set(right.button, P_HIDDEN, !lit);
-    ui_set_text(face.title, P_TEXT, screen == OVER ? "Time's up" : running ? "Timer" : "Paused");
+    ui_set_text(face.title, P_TEXT, screen == OVER ? "Time's Up" : running ? "Timer" : "Paused");
     ui_set_text(left.label, P_TEXT, screen == OVER ? MUSE_CHARM_ICON_RESTART_ALT : MUSE_CHARM_ICON_CLOSE);
     ui_set_text(right.label, P_TEXT, screen == OVER ? MUSE_CHARM_ICON_CHECK : running ? MUSE_CHARM_ICON_PAUSE : MUSE_CHARM_ICON_PLAY_ARROW);
     show_left();
@@ -60,7 +60,7 @@ static void show(int next)
 static void run(int left_ms)
 {
     state.left_ms = left_ms;
-    running = sys_keep(KEEP_COUNTDOWN, left_ms, "Time's up") >= 0;
+    running = sys_keep(KEEP_COUNTDOWN, left_ms, "Time's Up") >= 0;
     show(COUNTING);
 }
 

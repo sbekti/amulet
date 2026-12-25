@@ -474,9 +474,10 @@ static lv_obj_t *short_list(lv_obj_t *parent)
 
 void muse_apps_ask_remove(lv_obj_t *parent, const char *app)
 {
-    char name[MUSE_APPS_NAME_MAX + 8];
+    char name[MUSE_APPS_NAME_MAX + 8], what[MUSE_APPS_NAME_MAX + 40];
     shown_name(app, name, sizeof(name));
-    lv_obj_t *list = muse_charm_dialog(parent, "Remove App?", name);
+    snprintf(what, sizeof(what), "%s and its data", name);
+    lv_obj_t *list = muse_charm_dialog(parent, "Remove App?", what);
     answer_button(list, NULL, "Remove", MUSE_CHARM_ERROR, ANSWER_REMOVE);
     answer_button(list, NULL, "Cancel", MUSE_CHARM_ON_SURFACE, ANSWER_CANCEL);
 }

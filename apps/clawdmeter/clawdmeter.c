@@ -175,7 +175,7 @@ static struct meter meter(const char *period)
 {
     struct meter m;
     m.card = charm_shape(UI_ROOT, 224, 74, 16, MUSE_CHARM_SURFACE);
-    m.percent = text(m.card, FONT_48, ALIGN_LEFT_MID, INSET, -19);
+    m.percent = text(m.card, FONT_HEADLINE, ALIGN_LEFT_MID, INSET, -19);
     m.period = text(m.card, FONT_BODY, ALIGN_RIGHT_MID, -INSET, -19);
     ui_set_text(m.period, P_TEXT, period);
     m.track = charm_shape(m.card, 224 - 2 * INSET, 7, 3, MUSE_CHARM_SURFACE_HIGH);
@@ -201,14 +201,15 @@ static void draw_meter(struct meter *m, period_t p, int length, const char *old)
     ui_set_text(m->note, P_TEXT, old && *old ? old : left ? line : "Not started yet");
     ui_set_text(m->pace, P_TEXT, gray ? "" : used >= 100 ? "Used up" : fast ? "Too fast" : "");
     ui_set(m->pace, P_TEXT_COLOR, color);
-    ui_set(m->percent, P_TEXT_COLOR, gray ? MUSE_CHARM_DIM : MUSE_CHARM_ON_SURFACE);
-    ui_set(m->period, P_TEXT_COLOR, gray ? MUSE_CHARM_DIM : MUSE_CHARM_ON_SURFACE);
+    int text_color = dim ? MUSE_CHARM_DIM : old ? MUSE_CHARM_STALE : MUSE_CHARM_ON_SURFACE;
+    ui_set(m->percent, P_TEXT_COLOR, text_color);
+    ui_set(m->period, P_TEXT_COLOR, text_color);
     ui_set(m->note, P_TEXT_COLOR, dim ? MUSE_CHARM_DIM : MUSE_CHARM_ON_SURFACE_VARIANT);
     ui_set(m->card, P_BG_OPA, dim ? 0 : 255);
     ui_set(m->track, P_HIDDEN, dim);
     ui_set(m->mark, P_HIDDEN, gray || !left);
     ui_set(m->fill, P_HIDDEN, !used);
-    ui_set(m->fill, P_BG_COLOR, old ? MUSE_CHARM_DIM : color);
+    ui_set(m->fill, P_BG_COLOR, old ? text_color : color);
     int width = charm_px(224 - 2 * INSET);
     ui_set(m->fill, P_WIDTH, charm_px(7) + (width - charm_px(7)) * used / 100);
     ui_align(m->mark, ALIGN_LEFT_MID, charm_px(INSET - 1) + width * passed / 100, charm_px(4));
@@ -352,7 +353,7 @@ GADGET_EXPORT(on_start) void on_start(void)
     greet = charm_box(STAGE_Y, 110, 74);
     ui_align(greet, ALIGN_CENTER, charm_px(STAGE_X), charm_px(STAGE_Y));
     ui_on(greet, CHARM_TAP);
-    clock_label = charm_label(UI_ROOT, FONT_48, 0);
+    clock_label = charm_label(UI_ROOT, FONT_HEADLINE, 0);
     ui_align(clock_label, ALIGN_CENTER, charm_px(60), charm_px(-98));
     alert = charm_shape(UI_ROOT, 96, 30, 15, 0);
     ui_align(alert, ALIGN_CENTER, charm_px(60), charm_px(-96));
@@ -372,7 +373,7 @@ GADGET_EXPORT(on_start) void on_start(void)
     title = paragraph(-10);
     next = paragraph(12);
     retry = action("Try Again", -56, 1);
-    change = action("Address", 56, 0);
+    change = action("Change", 56, 0);
     enter = action("", 0, 1);
 
     loading = state_local_load(&saved, sizeof(saved));

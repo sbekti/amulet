@@ -15,6 +15,7 @@
 #define MUSE_CHARM_ERROR 0xf2b8b5
 
 /* Apps' own additions. */
-#define MUSE_CHARM_DIM 0x6e6a80                  /* text on the dim screen, and numbers that are out of date */
+#define MUSE_CHARM_DIM 0x6e6a80                  /* text on the dim screen, over black only */
+#define MUSE_CHARM_STALE 0x9a96aa                /* numbers that are out of date: 4.5:1 on Surface */
 #define MUSE_CHARM_PLOT 0xa48fd6                 /* Primary's darker tones, for bars and curves */
 #define MUSE_CHARM_PLOT_LOW 0x6f5aa8

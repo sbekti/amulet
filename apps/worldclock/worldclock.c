@@ -363,7 +363,7 @@ static void look_at(int place)
 /* A round button over the map, at a corner of it. */
 static charm_action_t map_button(int x, const char *icon)
 {
-    charm_action_t a = charm_icon_action(x, -92, 44, 0);
+    charm_action_t a = charm_icon_action(x, -90, 48, 0);
     ui_set_text(a.label, P_TEXT, icon);
     return a;
 }
@@ -406,14 +406,14 @@ static void show_map(void)
 
 /* ---- The list ---- */
 
-/* A row's sky, from its top to its foot, by how high the sun is. */
+/* A row's sky, from its top to its foot, by how high the sun is. White text on it has 4.5:1 or more. */
 static const struct {
     int8_t height;
     uint8_t top[3], foot[3];
 } SKIES[] = {
     {-90, {10, 14, 38}, {20, 26, 60}},   {-18, {10, 14, 38}, {20, 26, 60}},    {-8, {24, 28, 74}, {74, 58, 110}},
-    {-1, {52, 58, 116}, {196, 98, 72}},  {5, {70, 104, 164}, {214, 142, 88}},  {15, {44, 102, 176}, {92, 148, 206}},
-    {60, {30, 96, 184}, {78, 146, 214}}, {90, {30, 96, 184}, {78, 146, 214}},
+    {-1, {52, 58, 116}, {178, 86, 62}},  {5, {70, 96, 152}, {166, 106, 66}},   {15, {44, 96, 164}, {64, 118, 172}},
+    {60, {30, 92, 176}, {52, 114, 182}}, {90, {30, 92, 176}, {52, 114, 182}},
 };
 
 static int blend(const uint8_t *a, const uint8_t *b, int part, int whole)

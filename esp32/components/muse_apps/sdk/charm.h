@@ -208,8 +208,7 @@ static inline char *charm_time(char *s, int seconds)
     return charm_two_digits(s, seconds % 60);
 }
 
-/* A big time under a title. While the screen is dim (EV_SCREEN 2) it's whole minutes, grey, with "min" in the title's
- * place under it. */
+/* A big time under a title. While the screen is dim (EV_SCREEN 2) it's whole minutes, grey, with "min" under them. */
 typedef struct {
     int title, time, unit, dim, shown;
 } charm_clock_t;
@@ -219,6 +218,7 @@ static inline charm_clock_t charm_clock(int y)
     charm_clock_t c = {.shown = -1};
     c.title = charm_label(UI_ROOT, FONT_BODY, y - 30);
     ui_set_text(c.title, P_TEXT, "");
+    ui_set(c.title, P_TEXT_COLOR, MUSE_CHARM_ON_SURFACE);
     c.unit = charm_label(UI_ROOT, FONT_BODY, y + 30);
     ui_set_text(c.unit, P_TEXT, "min");
     ui_set(c.unit, P_TEXT_COLOR, MUSE_CHARM_DIM);
@@ -233,8 +233,8 @@ static inline void charm_clock_dim(charm_clock_t *c, int dim)
     c->dim = dim;
     c->shown = -1;
     ui_set(c->time, P_TEXT_COLOR, dim ? MUSE_CHARM_DIM : MUSE_CHARM_ON_SURFACE);
+    ui_set(c->title, P_TEXT_COLOR, dim ? MUSE_CHARM_DIM : MUSE_CHARM_ON_SURFACE);
     ui_set(c->unit, P_HIDDEN, !dim);
-    ui_set(c->title, P_HIDDEN, dim);
 }
 
 /* A countdown rounds up: 0 is when it's over. */
@@ -245,7 +245,7 @@ static inline void charm_clock_show(charm_clock_t *c, int ms, int countdown)
     if (value == c->shown) return;
     c->shown = value;
     char text[12];
-    *(c->dim ? charm_two_digits(text, value) : charm_time(text, value)) = 0;
+    *(c->dim ? charm_add_number(text, value) : charm_time(text, value)) = 0;
     ui_set_text(c->time, P_TEXT, text);
 }
 

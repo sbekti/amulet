@@ -156,7 +156,7 @@ void muse_call_start_touch(const char *why, int x, int y, uint32_t ms) { (void)w
 #endif
 static const char *opened = "";
 bool muse_app_view_home(const char *app) { opened = app ? app : ""; return true; }
-static muse_keep_t kept = {.app="pomodoro", .name="Pomodoro", .text="Focus done", .kind=MUSE_KEEP_COUNTDOWN};
+static muse_keep_t kept = {.app="pomodoro", .name="Pomodoro", .text="Focus Done", .kind=MUSE_KEEP_COUNTDOWN};
 static int kept_ms = 753001;
 bool muse_keep_first(muse_keep_t *out) { *out = kept; return kept.kind != MUSE_KEEP_NONE; }
 int32_t muse_keep_ms(const muse_keep_t *k) { (void)k; return kept_ms; }

@@ -32,7 +32,7 @@ SETTINGS = {
     "tailnet-devices": "nas", "tailnet-networks": "192.168.100.0/24", "tailnet-dns": "corp.example.com",
     "passcode": "Enter Passcode", "passcode-wait": "Try again in 0:29", "passcode-forgot": "Hold to Erase (3 s)",
     "page-microphone": "Mic Level", "page-sound": "Volume", "page-bluetooth": "Phone Setup", "page-system": "Software Update", "page-time": "Hour",
-    "home-countdown": "12:34", "home-stopwatch": "1:02:03", "home-over": "Focus done",
+    "home-countdown": "12:34", "home-stopwatch": "1:02:03", "home-over": "Focus Done",
     "home-music": "Morning Light", "home-music-long": "A Song With a Very Long Title", "home-music-timer": "12:34",
 }
 APPS = {
@@ -44,8 +44,8 @@ APPS = {
 }
 TIME_APPS = {
     "pomodoro": "Focus", "pomodoro-dim": "min", "timer": "Custom", "timer-custom": "sec", "timer-running": "Timer",
-    "timer-paused": "Paused", "timer-over": "Time's up", "timer-dim": "min", "stopwatch": "Start",
-    "stopwatch-laps": "Reset", "stopwatch-hours": "Reset", "calculator": "1,234.5",
+    "timer-paused": "Paused", "timer-over": "Time's Up", "timer-dim": "min", "stopwatch": "Start",
+    "stopwatch-laps": "Reset", "stopwatch-reset": "Reset Laps?", "stopwatch-dim": "min", "stopwatch-hours": "Reset", "calculator": "1,234.5",
     "calculator-long": "-123,456,789,012", "calculator-tip": "Tip on 48.50", "calculator-tips": "Each",
     "calculator-tips-most": "9,600.00",
     "worldclock": "World Clock", "worldclock-more": "Add City", "worldclock-map": "Tokyo", "worldclock-map-shifted": "Here at 13:45", "worldclock-map-around": "Singapore", "worldclock-12h": "World Clock", "worldclock-new": "Add City", "worldclock-waiting": "The time isn't set yet. See Settings, Date & Time.",

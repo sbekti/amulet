@@ -10,7 +10,7 @@ enum { NONE, RESET, SKIP };
 
 static const int minutes[] = {25, 5, 15};
 static const char *const names[] = {"Focus", "Short Break", "Long Break"};
-static const char *const done[] = {"Focus done", "Break done", "Break done"};
+static const char *const done[] = {"Focus Done", "Break Done", "Break Done"};
 
 typedef struct {
     int32_t version, phase, completed, left_ms;
@@ -68,7 +68,7 @@ static void draw(void)
     if (confirm == SKIP) title = session.phase == FOCUS ? "Go to Break?" : "Go to Focus?";
     int dim = face.dim;
     ui_set_text(face.title, P_TEXT, title);
-    ui_set(face.title, P_TEXT_COLOR, color);
+    ui_set(face.title, P_TEXT_COLOR, dim ? MUSE_CHARM_DIM : color);
     ui_set(ring, P_HIDDEN, dim);
     ui_style(ring, PART_INDICATOR, P_ARC_COLOR, color);
     for (int i = 0; i < 4; i++) {

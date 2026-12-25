@@ -17,7 +17,7 @@ def test_both_accounts(board):
         board.ui(text="Codex").wait()
     board.swipe("next")   # the computer's page: always a way to the address
     board.ui(text="Computer").wait()
-    until(lambda: any(board.ui(text=button).exists() for button in ("Change Address", "Address", "Enter Address")),
+    until(lambda: any(board.ui(text=button).exists() for button in ("Change Address", "Change", "Enter Address")),
           ANSWER_S, "a button for the address")
     board.swipe("back")
     board.ui(text="Codex").wait()

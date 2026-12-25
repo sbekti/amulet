@@ -202,7 +202,7 @@ static void pomodoro_first(void)
     see("25:00");
     tap(PLAY);
     see(PAUSE);
-    assert(s_ambient && s_charm->kind == GADGET_KEEP_COUNTDOWN && !strcmp(s_charm->text, "Focus done"));
+    assert(s_ambient && s_charm->kind == GADGET_KEEP_COUNTDOWN && !strcmp(s_charm->text, "Focus Done"));
 }
 static void pomodoro_running(void)
 {
@@ -227,7 +227,7 @@ static void pomodoro_over(void)
     assert(!s_charm->notes && s_charm->kind == GADGET_KEEP_NONE);
     key(GADGET_BUTTON_PRIMARY);
     see(PAUSE);
-    assert(!strcmp(s_charm->text, "Break done"));
+    assert(!strcmp(s_charm->text, "Break Done"));
     run(5 * 60 * 1000 + 300);
     see("Focus");
     assert(s_charm->notes == 4 && s_charm->kind == GADGET_KEEP_NONE);   /* open, it says so itself */
@@ -266,7 +266,7 @@ static void timer_first(void)
     tap("3 min");
     see("Timer");
     see(PAUSE);
-    assert(s_charm->kind == GADGET_KEEP_COUNTDOWN && !strcmp(s_charm->text, "Time's up"));
+    assert(s_charm->kind == GADGET_KEEP_COUNTDOWN && !strcmp(s_charm->text, "Time's Up"));
     run(1000);
     tap(PAUSE);
     see("Paused");
@@ -282,7 +282,8 @@ static void timer_paused(void)
     see("Timer");
     screen(2);
     see("min");
-    assert(!shows(PAUSE) && !shows("Timer"));
+    see("Timer");   /* whose time it is */
+    assert(!shows(PAUSE));
     screen(1);
     see(PAUSE);
 }
@@ -292,11 +293,11 @@ static void timer_running(void)
     about(1, 56);
     run(60 * 1000);
     screen(2);
-    see("01");
+    see("1");
     screen(1);
     about(0, 56);
     run(60 * 1000);
-    see("Time's up");
+    see("Time's Up");
     see("03:00");
     assert(s_awake && s_charm->notes >= 3 && s_charm->notes <= 6 && s_charm->kind == GADGET_KEEP_NONE);
     run(60000);
@@ -307,7 +308,7 @@ static void timer_running(void)
     run(3 * 60 * 1000 + 300);
     int notes = s_charm->notes;
     key(GADGET_BUTTON_PRIMARY);   /* the first press is only for the ringing */
-    see("Time's up");
+    see("Time's Up");
     assert(!s_awake);
     tap(CHECK);
     see("5 min");
@@ -317,7 +318,7 @@ static void timer_running(void)
 }
 static void timer_over(void)
 {
-    see("Time's up");
+    see("Time's Up");
     see("01:00");
     run(5000);
     assert(!s_awake && s_charm->kind == GADGET_KEEP_NONE);
@@ -352,6 +353,13 @@ static void timer_unused(void)
 
 /* ---- Stopwatch ---- */
 
+static bool label_has(lv_obj_t *o, const char *text)
+{
+    if (lv_obj_check_type(o, &lv_label_class) && strstr(lv_label_get_text(o), text)) return true;
+    for (uint32_t i = 0; i < lv_obj_get_child_count(o); i++) if (label_has(lv_obj_get_child(o, i), text)) return true;
+    return false;
+}
+
 static void stopwatch_first(void)
 {
     see("00:00");
@@ -373,7 +381,8 @@ static void stopwatch_running(void)
     see("min");
     assert(!s_fps && !shows("Stop"));
     run(60000);
-    see("02");
+    see("2");
+    see("Stopwatch");
     screen(1);
     see("Lap");
     tap("Stop");
@@ -389,16 +398,23 @@ static void stopwatch_stopped(void)
         key(GADGET_BUTTON_PRIMARY);
     }
     tap("Reset");
+    see("Reset Laps?");
+    tap("Cancel");
+    assert(label_has(s_root, "Lap 70"));
+    tap("Reset");
+    swipe_back();
+    see("Start");
+    assert(!s_exited && label_has(s_root, "Lap 70"));
+    tap("Reset");
+    key(GADGET_BUTTON_PRIMARY);
+    see("00:00");
+    assert(!label_has(s_root, "Lap ") && s_charm->kind == GADGET_KEEP_NONE);
+    tap("Start");
+    tap("Stop");
+    tap("Reset");   /* no laps to lose */
     see("00:00");
     swipe_back();
     assert(s_exited);
-}
-
-static bool label_has(lv_obj_t *o, const char *text)
-{
-    if (lv_obj_check_type(o, &lv_label_class) && strstr(lv_label_get_text(o), text)) return true;
-    for (uint32_t i = 0; i < lv_obj_get_child_count(o); i++) if (label_has(lv_obj_get_child(o, i), text)) return true;
-    return false;
 }
 
 /* An empty battery, or a crash: no app gets to say goodbye. */
@@ -889,6 +905,11 @@ static void scene(const char *name)
         }
         if (!strcmp(name, "stopwatch-hours")) run(3700 * 1000);
         tap("Stop");
+        if (!strcmp(name, "stopwatch-reset")) tap("Reset");
+        if (!strcmp(name, "stopwatch-dim")) {
+            tap("Start");
+            screen(2);
+        }
     }
 }
 
