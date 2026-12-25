@@ -601,6 +601,22 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_simulator.py
         target_compile_options(muse_charm_slide_test PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
         target_link_options(muse_charm_slide_test PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
     endif()
+    # The charm UI's scrolling picture (muse_charm_scroll.c) against this LVGL.
+    add_executable(muse_charm_scroll_test tests/charm_scroll_harness.c "${MUSE_COMPONENT_DIR}/muse_charm_slide.c")
+    target_include_directories(muse_charm_scroll_test PRIVATE ${caption_includes})
+    target_compile_definitions(muse_charm_scroll_test PRIVATE CONFIG_MUSE_CHARM_UI=1)
+    target_link_libraries(muse_charm_scroll_test PRIVATE ${MUSE_SIM_LVGL_TARGET} ${MUSE_SIM_SDL_TARGET}
+                          Threads::Threads m)
+    target_compile_options(muse_charm_scroll_test PRIVATE -Wall -Wextra -Werror)
+    add_test(NAME muse_charm_scroll COMMAND muse_charm_scroll_test)
+    set_tests_properties(muse_charm_scroll PROPERTIES TIMEOUT 60)
+    if(APPLE)
+        target_link_libraries(muse_charm_scroll_test PRIVATE ${MUSE_SIM_IOKIT_FRAMEWORK})
+    endif()
+    if(MUSE_SIM_SANITIZERS)
+        target_compile_options(muse_charm_scroll_test PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
+        target_link_options(muse_charm_scroll_test PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
+    endif()
     # What covers an app: the lock and a talk turn.
     add_executable(muse_app_view_test tests/app_view_harness.c)
     target_include_directories(muse_app_view_test PRIVATE ${caption_includes} "${MUSE_COMPONENT_DIR}/../muse_restart/include")
@@ -627,7 +643,7 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_simulator.py
         "${MUSE_COMPONENT_DIR}/../muse_apps/muse_apps_grid.c"
         "${MUSE_COMPONENT_DIR}/../muse_apps/muse_apps_online_ui.c"
         "${MUSE_COMPONENT_DIR}/../muse_apps/muse_apps_icons.c"
-        "${MUSE_COMPONENT_DIR}/muse_charm_slide.c" "${MUSE_COMPONENT_DIR}/muse_charm_ui.c" "${MUSE_COMPONENT_DIR}/muse_nav_core.c"
+        "${MUSE_COMPONENT_DIR}/muse_charm_scroll.c" "${MUSE_COMPONENT_DIR}/muse_charm_slide.c" "${MUSE_COMPONENT_DIR}/muse_charm_ui.c" "${MUSE_COMPONENT_DIR}/muse_nav_core.c"
         "${MUSE_COMPONENT_DIR}/muse_text.c" "${MUSE_COMPONENT_DIR}/muse_type.c" ${MUSE_TYPE_FONTS}
         "${MUSE_COMPONENT_DIR}/muse_ui_query.c" ../tests/link_fakes/cJSON.c)
     target_include_directories(amulet_apps PRIVATE ${caption_includes} ../tests/link_fakes ../tests/app_store_fakes
@@ -660,7 +676,7 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_simulator.py
             "${MUSE_COMPONENT_DIR}/../muse_apps/muse_apps_text.c"
             "${MUSE_COMPONENT_DIR}/../muse_apps/muse_apps_plot.c"
             "${MUSE_COMPONENT_DIR}/../muse_apps/muse_apps_charm_theme.c"
-            "${MUSE_COMPONENT_DIR}/muse_charm_slide.c" "${MUSE_COMPONENT_DIR}/muse_charm_ui.c" "${MUSE_COMPONENT_DIR}/muse_type.c" ${MUSE_TYPE_FONTS}
+            "${MUSE_COMPONENT_DIR}/muse_charm_scroll.c" "${MUSE_COMPONENT_DIR}/muse_charm_slide.c" "${MUSE_COMPONENT_DIR}/muse_charm_ui.c" "${MUSE_COMPONENT_DIR}/muse_type.c" ${MUSE_TYPE_FONTS}
             "${MUSE_COMPONENT_DIR}/muse_ui_query.c" ../tests/link_fakes/cJSON.c)
         target_include_directories(amulet_${harness} BEFORE PRIVATE tests/apps_ui_fakes)
         target_include_directories(amulet_${harness} PRIVATE ${caption_includes} ../tests/link_fakes
@@ -819,7 +835,7 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_simulator.py
         "${MUSE_COMPONENT_DIR}/fonts/charm/muse_font_charm_digit_480.c"
         "${MUSE_COMPONENT_DIR}/fonts/charm/muse_font_charm_face_time_480.c"
         "${MUSE_COMPONENT_DIR}/fonts/charm/muse_font_charm_face_date_480.c"
-        "${MUSE_COMPONENT_DIR}/muse_charm_slide.c" "${MUSE_COMPONENT_DIR}/muse_charm_ui.c" ${charm_fonts})
+        "${MUSE_COMPONENT_DIR}/muse_charm_scroll.c" "${MUSE_COMPONENT_DIR}/muse_charm_slide.c" "${MUSE_COMPONENT_DIR}/muse_charm_ui.c" ${charm_fonts})
     foreach(prop INCLUDE_DIRECTORIES LINK_LIBRARIES COMPILE_OPTIONS LINK_OPTIONS COMPILE_DEFINITIONS)
         get_target_property(value muse_settings_text_test ${prop})
         if(value)

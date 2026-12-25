@@ -421,6 +421,7 @@ lv_obj_t *muse_charm_list(lv_obj_t *parent)
     lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_OFF);
     muse_charm_top_bar(parent);
     muse_charm_scroll_indicator(list, true);
+    muse_charm_scroll_picture(list);
     return list;
 }
 

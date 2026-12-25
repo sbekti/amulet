@@ -3386,6 +3386,11 @@ static void count_frame(int64_t now)
     if (us > s_frames.max_us) s_frames.max_us = us;
 }
 
+void muse_ui_fps_add(int32_t px)
+{
+    s_frames.px += px;
+}
+
 void muse_ui_fps_end(int32_t px)
 {
     s_frames.px += px;

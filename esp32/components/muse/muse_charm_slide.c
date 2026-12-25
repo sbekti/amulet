@@ -123,8 +123,7 @@ static bool any_shown(lv_obj_t *parent, uint32_t from)
     return false;
 }
 
-/* The screen shows, with nothing over it. */
-static bool on_top(lv_obj_t *screen)
+bool muse_charm_on_top(lv_obj_t *screen)
 {
     lv_obj_t *parent;
     for (; (parent = lv_obj_get_parent(screen)); screen = parent) {
@@ -223,7 +222,7 @@ static void hold_display(bool hold)
 static void step(void *screen, int32_t offset)
 {
     muse_ui_fps_begin();
-    if (!on_top(screen) || (!s.picture && !begin(screen, offset))) {
+    if (!muse_charm_on_top(screen) || (!s.picture && !begin(screen, offset))) {
         lv_anim_delete(screen, step);   /* LVGL draws what shows */
         return;
     }

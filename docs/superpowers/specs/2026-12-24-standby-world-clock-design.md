@@ -59,19 +59,28 @@ the ring that was added. The screen closes after 3 s or a tap, as before.
 
 ## Faster lists
 
-Tried on the charm and left out: none gained the 3 fps that a change has to. `amulet fps` on `main`: Settings scrolls at 31 fps, with 28 ms to
-draw a frame and 4 ms to move the widgets. A page's first frame comes 220 to 240 ms after the finger goes down.
+While a list scrolls, only a few rows are new. `muse_charm_scroll.c` keeps the list in a picture in PSRAM, draws the rows that come into view and
+sends the picture straight to the panel, as slides do. LVGL draws the top bar and the scroll indicator, and everything when something covers the
+list or there is no memory. The picture takes up to 350 KB, and only during a scroll.
+
+| `amulet fps` | Before | After |
+|---|---|---|
+| Settings | 31 fps | 37 |
+| An app's list | 30 | 31.5 |
+| Apps, which has a picture of its own | 36 | 36 |
+
+About 20 of a frame's 25 ms are now the panel's: 360 x 422 pixels at 40 MHz on four lines take 15 ms at best. An app's list is the taller one.
+
+Tried and left out:
 
 | Change | Measured |
 |---|---|
-| Fill the background only where no row covers it | Settings 31.1 to 32.3 fps, an app's list 29.9 to 30.4 |
-| Draw only a button's round ends through LVGL's corner mask | Slower: 29.1 for 29.8 |
+| Fill the background only where no row covers it | 1 fps |
+| Draw only a button's round ends through LVGL's corner mask | Slower |
 | Draw the scroll indicator's thumb without a widget | No gain |
 | Refresh a new page's styles once instead of after each property | Slower: 64 ms for 56 |
 
-A page takes about 45 ms to build, 42 to lay out and 22 to draw. The top bar is 9 of them, and asking for Wi-Fi's status 0.3. While a list scrolls, the
-core that draws idles for half the time, waiting for LVGL's bookkeeping on the other. More speed needs less of that: draw only the rows that come
-into view, and send the rest from the last frame, as slides do.
+A page's first frame comes 220 to 240 ms after the finger goes down: about 45 ms to build it, 42 to lay it out and 22 to draw it.
 
 ## World Clock
 

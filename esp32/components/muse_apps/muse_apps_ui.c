@@ -843,6 +843,10 @@ static int32_t obj_set(slot_t *s, int32_t prop, int32_t v)
             return GADGET_ERR_ARG;
         }
 #if CONFIG_MUSE_CHARM_UI
+        if (v == GADGET_SCROLLBAR_ON && !muse_charm_has_scroll_indicator(o)) {
+            lv_obj_remove_style(o, NULL, LV_PART_SCROLLBAR | LV_STATE_ANY);   /* its fade would redraw the whole list */
+            muse_charm_scroll_picture(o);
+        }
         muse_charm_scroll_indicator(o, v == GADGET_SCROLLBAR_ON);
         v = v == GADGET_SCROLLBAR_ON ? GADGET_SCROLLBAR_OFF : v;   /* not LVGL's own as well */
 #endif
