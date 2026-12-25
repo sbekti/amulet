@@ -243,12 +243,14 @@ static char s_noise_host[256] = NOISE_DEFAULT_HOST;
 // reply frames ("REPLY TOO LONG"). The payload starts at rx_buf[0] and is
 // dispatched before the next read, and mbedtls's AES-GCM decrypts in place, as
 // it does TLS records. A frame that can't be decoded ends the session, so
-// nothing retries the payload it overwrote.
+// nothing retries the payload it overwrote. The charm does it to save PSRAM.
 #if SMALL_CONTROL_SESSION && (CONFIG_MUSE_BOARD_M5STACK_CARDPUTER_ADV || \
                               CONFIG_MUSE_BOARD_M5STACK_CARDPUTER_V11)
 #define INBOUND_IN_PLACE 1
+#define KEEP_SESSION_BUFFERS 1
 #else
-#define INBOUND_IN_PLACE 0
+#define INBOUND_IN_PLACE CONFIG_MUSE_CHARM_UI
+#define KEEP_SESSION_BUFFERS 0
 #endif
 
 // A device-key msg2 arrives whole in the WebSocket buffer. One from a VM that
@@ -328,7 +330,7 @@ static void reserve_stack(void) {}
 static void release_stack(void) {}
 #endif
 
-#if INBOUND_IN_PLACE
+#if KEEP_SESSION_BUFFERS
 extern "C" {
 #include "config_store.h"
 }
@@ -3714,7 +3716,7 @@ static session_result_t run_session(stack_monitor_t *stack) {
     // WS_HEADROOM in front of the payload for its frame header; the buffer is
     // cache-line aligned so the payload Noise seals in place is too.
     size_t ws_buf_size = WS_HEADROOM + WS_BUF_SIZE;
-#if INBOUND_IN_PLACE
+#if KEEP_SESSION_BUFFERS
     if (keep_session_buffers()) {
         ws_buf = s_keep_ws;
         rx_buf = s_keep_rx;
@@ -3743,13 +3745,17 @@ static session_result_t run_session(stack_monitor_t *stack) {
     env_scratch = static_cast<uint8_t *>(
         heap_caps_malloc(OUT_ENV_SCRATCH, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
     if (!env_scratch) env_scratch = static_cast<uint8_t *>(malloc(OUT_ENV_SCRATCH));
+#if INBOUND_IN_PLACE
+    tf_scratch = rx_buf;
+#else
     tf_scratch = static_cast<uint8_t *>(
         heap_caps_malloc(SVC_FRAME_SCRATCH, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
     if (!tf_scratch) tf_scratch = static_cast<uint8_t *>(malloc(SVC_FRAME_SCRATCH));
+#endif
     sr_scratch = static_cast<uint8_t *>(
         heap_caps_malloc(SVC_FRAME_SCRATCH, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
     if (!sr_scratch) sr_scratch = static_cast<uint8_t *>(malloc(SVC_FRAME_SCRATCH));
-#endif  // INBOUND_IN_PLACE
+#endif  // KEEP_SESSION_BUFFERS
 
     if (!ws_buf || !rx_buf || !svc_scratch || !env_scratch
         || !tf_scratch || !sr_scratch) {
@@ -4188,7 +4194,7 @@ static session_result_t run_session(stack_monitor_t *stack) {
 cleanup:
     clear_pending_json_body(control_tx);
     drop_held_control_message();
-#if INBOUND_IN_PLACE
+#if KEEP_SESSION_BUFFERS
     free(identity.body);
     // Kept for the next session (keep_session_buffers); only the decrypted
     // traffic they held is wiped.
@@ -4200,10 +4206,10 @@ cleanup:
 #else
     free(ws_buf);
     free(identity.body);
-    free(rx_buf);
     free(svc_scratch);
     free(env_scratch);
-    free(tf_scratch);
+    if (tf_scratch != rx_buf) free(tf_scratch);
+    free(rx_buf);
     free(sr_scratch);
 #endif
     esp_tls_conn_destroy(tls);
@@ -5412,7 +5418,7 @@ extern "C" void noise_ctrl_init(const char *node_id, const char *display_name,
     s_result_q = xQueueCreate(8, sizeof(pending_result));
     (void)req_init();   // without it (no memory) every request is refused; nothing on Wi-Fi takes the lock then
     reserve_stack();
-#if INBOUND_IN_PLACE
+#if KEEP_SESSION_BUFFERS
     // Not while unpaired: setup runs BLE beside Wi-Fi and a TLS connection,
     // and the board restarts once it ends, before any session.
     if (config_setup_complete() && !keep_session_buffers()) {
