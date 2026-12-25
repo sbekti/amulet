@@ -1610,7 +1610,11 @@ void muse_home_tick(const muse_home_state_t *st)
         color = COLOR_TEXT;
     } else {
         if (synced) {
+#if CONFIG_MUSE_CHARM_UI
+            strftime(date, sizeof(date), "%a, %b %e", &tm);
+#else
             strftime(date, sizeof(date), "%a %b %e", &tm);
+#endif
             /* "%e" pads single days with a space: "Oct  8" -> "Oct 8". */
             char *dbl = strstr(date, "  ");
             if (dbl) memmove(dbl, dbl + 1, strlen(dbl));

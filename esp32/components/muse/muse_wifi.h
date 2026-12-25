@@ -74,6 +74,7 @@ typedef struct muse_wifi_cert {
 typedef struct {
     char ssid[MUSE_SSID_MAX + 1];
     bool hidden;              /* joined by name; doesn't show in scans */
+    bool open;                /* it has no password */
 } muse_wifi_saved_t;
 
 esp_err_t muse_wifi_start(void);

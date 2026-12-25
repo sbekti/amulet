@@ -76,8 +76,14 @@ int muse_link_wifi_proxy_get(const char *s, network_proxy_config_t *p) { (void)s
 #else
 int muse_link_wifi_proxy_get(const char *s, network_proxy_config_t *p) { (void)s; (void)p; abort(); }
 #endif
+#if CONFIG_MUSE_CHARM_UI
+static network_proxy_config_t proxy_saved;
+bool muse_link_wifi_proxy_set(const char *s, const network_proxy_config_t *p) { assert(!strcmp(s, "Office")); proxy_saved = *p; return true; }
+bool network_proxy_valid(const network_proxy_config_t *p) { (void)p; return true; }
+#else
 bool muse_link_wifi_proxy_set(const char *s, const network_proxy_config_t *p) { (void)s; (void)p; abort(); }
 bool network_proxy_valid(const network_proxy_config_t *p) { (void)p; abort(); }
+#endif
 void network_proxy_wipe(void *data, unsigned len) { memset(data, 0, len); }
 bool muse_settings_ble_on(void) { SWEEP_ONLY(); return true; }
 int muse_settings_brightness(void) { return 60; }
@@ -150,8 +156,8 @@ int muse_wifi_saved(muse_wifi_saved_t *out, int max)
     assert(max >= 1);
 #if CONFIG_MUSE_CHARM_UI
     if (wifi_place) {
-        static const muse_wifi_saved_t KNOWN[] = { { "Home", false }, { "Office", false }, { "Studio", false }, { "Workshop", true },
-                                                   { "Cabin", false } };
+        static const muse_wifi_saved_t KNOWN[] = { { "Home", false, false }, { "Office", false, false }, { "Studio", false, true },
+                                                   { "Workshop", true, false }, { "Cabin", false, false } };
         memcpy(out, KNOWN, sizeof(KNOWN));
         return sizeof(KNOWN) / sizeof(KNOWN[0]);
     }

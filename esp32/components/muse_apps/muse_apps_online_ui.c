@@ -119,7 +119,7 @@ static const char *problem(muse_apps_online_result_t result, bool app)
     case MUSE_APPS_ONLINE_INTERRUPTED: return "The download stopped partway. Check your Wi-Fi connection.";
     case MUSE_APPS_ONLINE_DAMAGED: return "The download was damaged, so nothing was installed.";
     case MUSE_APPS_ONLINE_CHANGED: return "There's a newer version of this app. Refresh to get it.";
-    case MUSE_APPS_ONLINE_BUSY: return "Your charm is busy right now. Give it a moment.";
+    case MUSE_APPS_ONLINE_BUSY: return "Your charm is busy. Try again.";
     case MUSE_APPS_ONLINE_NO_SPACE: return "There's no room for this app. Remove one you don't use first.";
     case MUSE_APPS_ONLINE_TOO_MANY:
         return "Your charm is full, with 24 apps. Remove one you don't use first.";

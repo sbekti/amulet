@@ -203,7 +203,7 @@ static void worker(void *arg)
     charm_action_t action = (charm_action_t)(uintptr_t)arg;
     bool gate = app_setup_gate_try();
     if (!gate || !ota_claim(OTA_OWNER_WIFI)) {
-        charm_result(false, "Charm busy. Wait a moment.");
+        charm_result(false, "Your charm is busy. Try again.");
     } else {
         muse_power_t power = muse_state_power();
         if (charm_trial()) {

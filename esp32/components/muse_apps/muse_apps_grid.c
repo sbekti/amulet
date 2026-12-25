@@ -548,7 +548,7 @@ static void open_cell(int i)
     if (i < s->count) {
         drop_picture();
         bool opening = muse_apps_store_open(&s_origin, s->apps[i].id);
-        note(opening ? "Opening %s..." : "Busy: try again", s->apps[i].name);
+        note(opening ? "Opening %s..." : "Your charm is busy. Try again.", s->apps[i].name);
     } else if (i - s->count == ACTIVITY) {
         muse_ui_open_settings();   /* over the grid */
         muse_settings_ui_open("activity");
@@ -566,7 +566,7 @@ static void remove_picked(void)
 {
     int i = find(s->picked);
     bool removing = muse_apps_store_remove(&s_origin, s->picked);
-    note(removing ? "Removed %s" : "Busy: try again", s->apps[i].name);
+    note(removing ? "Removed %s" : "Your charm is busy. Try again.", s->apps[i].name);
     go(VIEW_GRID, MUSE_CHARM_BACK);
 }
 
@@ -578,7 +578,7 @@ static void place(int to)
         return;
     }
     if (!muse_apps_store_move(s->picked, to)) {
-        note("Busy: try again", "");
+        note("Your charm is busy. Try again.", "");
         return;
     }
     muse_apps_entry_t app = s->apps[from];

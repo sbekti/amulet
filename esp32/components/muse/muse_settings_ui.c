@@ -2009,15 +2009,17 @@ static void on_wifi_pass(const char *pass)
 #endif
 }
 
-static bool is_saved(const char *ssid)
+static const muse_wifi_saved_t *saved_net(const char *ssid)
 {
     for (int i = 0; i < s_saved_n; i++) {
         if (!strcmp(s_saved[i].ssid, ssid)) {
-            return true;
+            return &s_saved[i];
         }
     }
-    return false;
+    return NULL;
 }
+
+static bool is_saved(const char *ssid) { return saved_net(ssid); }
 
 #if CONFIG_MUSE_ENTERPRISE_WIFI
 /* An enterprise network: a username and a password, then its server's certificate to check before the password goes. */
@@ -2165,7 +2167,7 @@ static bool same_saved(const muse_wifi_saved_t *a, int n)
         return false;
     }
     for (int i = 0; i < n; i++) {
-        if (strcmp(a[i].ssid, s_saved[i].ssid) || a[i].hidden != s_saved[i].hidden) {
+        if (strcmp(a[i].ssid, s_saved[i].ssid) || a[i].hidden != s_saved[i].hidden || a[i].open != s_saved[i].open) {
             return false;
         }
     }
@@ -2183,12 +2185,19 @@ static void proxy_port_done(const char *text) {
     s_proxy_edit.port = *text && !*end && port > 0 && port <= 65535 ? port : 0;
 }
 
+#if CONFIG_MUSE_CHARM_UI
+#define PROXY_MODES 3
+static lv_obj_t *s_proxy_checks[PROXY_MODES], *s_proxy_fields;
+
+static void on_proxy_mode(lv_event_t *e) { s_proxy_edit.type = (intptr_t)lv_event_get_user_data(e); }
+#else
 static void on_proxy_mode(lv_event_t *e) {
     (void)e;
     s_proxy_edit.type = s_proxy_edit.type == NETWORK_PROXY_OFF ? NETWORK_PROXY_HTTP
                        : s_proxy_edit.type == NETWORK_PROXY_HTTP ? NETWORK_PROXY_SOCKS5 : NETWORK_PROXY_OFF;
     if (s_proxy_edit.type == NETWORK_PROXY_OFF) network_proxy_wipe(&s_proxy_edit, sizeof(s_proxy_edit));
 }
+#endif
 
 static void on_proxy_field(lv_event_t *e) {
     int field = (int)(intptr_t)lv_event_get_user_data(e);
@@ -2202,6 +2211,7 @@ static void on_proxy_field(lv_event_t *e) {
 
 static void on_proxy_save(lv_event_t *e) {
     (void)e;
+    if (s_proxy_edit.type == NETWORK_PROXY_OFF) network_proxy_wipe(&s_proxy_edit, sizeof(s_proxy_edit));
     if (!network_proxy_valid(&s_proxy_edit)) {
         set_text(s_proxy_status, "Check server, port and authentication");
         return;
@@ -2217,24 +2227,42 @@ static void on_wifi_proxy(lv_event_t *e) {
     s_proxy_saving = false;
     lv_obj_t *list;
     s_proxy = page(s_tile, "Proxy", true, &list);
+#if CONFIG_MUSE_CHARM_UI
+    subtitle(list, s_proxy_ssid);
+    static const char *const MODES[PROXY_MODES] = { [NETWORK_PROXY_OFF] = "Off", [NETWORK_PROXY_HTTP] = "HTTP", [NETWORK_PROXY_SOCKS5] = "SOCKS5" };
+    for (int i = 0; i < PROXY_MODES; i++) choice_row(list, MODES[i], &s_proxy_checks[i], on_proxy_mode, (void *)(intptr_t)i);
+    lv_obj_t *fields = s_proxy_fields = column(list);
+    group(fields);
+#else
     note(list, s_proxy_ssid);
     row(list, NULL, "Mode", &s_proxy_mode, on_proxy_mode, NULL);
-    row(list, NULL, "Server", &s_proxy_host, on_proxy_field, (void *)0);
-    row(list, NULL, "Port", &s_proxy_port, on_proxy_field, (void *)1);
-    row(list, NULL, "Username", &s_proxy_user, on_proxy_field, (void *)2);
-    row(list, NULL, "Password", &s_proxy_pass, on_proxy_field, (void *)3);
-    group(button(list, "Save", COLOR_ACCENT, on_proxy_save, NULL));
+    lv_obj_t *fields = list;
+#endif
+    row(fields, NULL, "Server", &s_proxy_host, on_proxy_field, (void *)0);
+    row(fields, NULL, "Port", &s_proxy_port, on_proxy_field, (void *)1);
+    row(fields, NULL, "Username", &s_proxy_user, on_proxy_field, (void *)2);
+    row(fields, NULL, "Password", &s_proxy_pass, on_proxy_field, (void *)3);
+    lv_obj_t *save = button(list, "Save", COLOR_ACCENT, on_proxy_save, NULL);
+    group(save);
+#if CONFIG_MUSE_CHARM_UI
+    muse_charm_main_button(save, true);
+#endif
     s_proxy_status = note(list, "Local connections bypass the proxy.");
     show(s_proxy);
 }
 
 static void tick_proxy(void) {
+#if CONFIG_MUSE_CHARM_UI
+    for (int i = 0; i < PROXY_MODES; i++) set_check(s_proxy_checks[i], (int)s_proxy_edit.type == i);
+    lv_obj_set_hidden(s_proxy_fields, s_proxy_edit.type == NETWORK_PROXY_OFF);
+#else
     const char *mode = s_proxy_edit.type == NETWORK_PROXY_OFF ? "Off"
         : s_proxy_edit.type == NETWORK_PROXY_HTTP ? "Manual: HTTP CONNECT"
         : s_proxy_edit.type == NETWORK_PROXY_SOCKS5 ? "Manual: SOCKS5" : "Invalid; select mode";
+    set_text(s_proxy_mode, mode);
+#endif
     char port[6];
     snprintf(port, sizeof(port), "%u", s_proxy_edit.port);
-    set_text(s_proxy_mode, mode);
     set_text(s_proxy_host, s_proxy_edit.host);
     set_text(s_proxy_port, s_proxy_edit.port ? port : "");
     set_text(s_proxy_user, s_proxy_edit.username);
@@ -2252,6 +2280,7 @@ static void tick_proxy(void) {
 
 #if CONFIG_MUSE_CHARM_UI
 static int s_net_n = -1;   /* the Wi-Fi page's networks as listed (below); -1: list them again */
+static lv_obj_t *wifi_signal_icon(lv_obj_t *row, int rssi);
 #endif
 
 static void rebuild_saved_list(void)
@@ -2268,9 +2297,15 @@ static void rebuild_saved_list(void)
 #endif
 
     lv_obj_clean(s_wifi_saved);
-    if (!n) note(s_wifi_saved, "No saved networks");
+    if (!n) note(s_wifi_saved, CHARM_OR("No known networks", "No saved networks"));
     for (int i = 0; i < n; i++) {
+#if CONFIG_MUSE_CHARM_UI
+        lv_obj_t *known = row(s_wifi_saved, NULL, saved[i].ssid, &s_saved_vals[i], on_wifi_saved, (void *)(intptr_t)i);
+        const muse_wifi_ap_t *ap = heard(saved[i].ssid);
+        if (ap) wifi_signal_icon(known, ap->rssi);
+#else
         row(s_wifi_saved, LV_SYMBOL_WIFI, saved[i].ssid, &s_saved_vals[i], on_wifi_saved, (void *)(intptr_t)i);
+#endif
     }
 }
 
@@ -2636,7 +2671,8 @@ static void build_network(lv_obj_t *tile)
 #if CONFIG_MUSE_CHARM_UI
     lv_obj_t *password, *proxy;
     group(row(list, NULL, "Password", &password, on_password, NULL));
-    set_text(password, "********");
+    const muse_wifi_saved_t *known = saved_net(s_network_ssid);
+    set_text(password, known && known->open ? "None" : "********");
     s_proxy_row = row(list, NULL, "Proxy", &proxy, on_wifi_proxy, NULL);
     network_proxy_config_t config;
     muse_link_wifi_proxy_get(s_network_ssid, &config);
@@ -4194,7 +4230,7 @@ static void build_calibration(lv_obj_t *tile)
     s_calibration = page(tile, "Calibrate Motion", true, &list);
     build_level(list);
     s_calibration_status = note(list, "");
-    button(list, "Calibrate", COLOR_ACCENT, calibrate, NULL);
+    muse_charm_main_button(button(list, "Calibrate", COLOR_ACCENT, calibrate, NULL), true);
     group(button(list, "Clear Offsets", COLOR_DANGER, ask_clear_level, NULL));
 #else
     s_calibration = page(tile, "Motion", true, &list);
@@ -4995,7 +5031,7 @@ static void tick_battery(void)
     } else {
         snprintf(buf, sizeof(buf), T("%d%% so far"), used > 0 ? used : 0);
         set_text(s_batt_drain, buf);
-        set_text(s_batt_full, "measuring");
+        set_text(s_batt_full, CHARM_OR("Measuring...", "measuring"));
     }
 
     set_pm(s_batt_off, b.started ? b.screen_off_pm : -1);
@@ -5052,7 +5088,7 @@ static void on_restart_row(lv_event_t *e)
 #if CONFIG_MUSE_CHARM_OTA
     if (charm_busy()) return;
 #endif
-    confirm_action("Restart?", NULL, "Restart", restart);
+    confirm_button("Restart?", NULL, "Restart", CHARM_OR(COLOR_ACCENT, COLOR_DANGER), restart);
 }
 
 /* ---------- Developer (only in developer mode) ---------- */
@@ -5105,13 +5141,13 @@ static void tick_history_page(void)
     for (int i = 0; i < HISTORY_COUNT; i++) set_check(s_history_checks[i], HISTORY_KB[i] == muse_settings_history_kb());
     lv_obj_set_hidden(s_history_card, !muse_settings_history_kb());
     static const char *const RESULTS[] = {
-        [MUSE_HISTORY_NOT_SAVED] = "Goes to a FAT32 card now and then.",
+        [MUSE_HISTORY_NOT_SAVED] = "Goes to the microSD card now and then.",
         [MUSE_HISTORY_SAVING] = "Saving...",
         [MUSE_HISTORY_SAVED] = "Saved as amulet-history.txt. Whoever has the card can read it.",
-        [MUSE_HISTORY_NOT_WRITTEN] = "Couldn't save. Put in a FAT32 card with free space.",
+        [MUSE_HISTORY_NOT_WRITTEN] = "Couldn't save. Insert a microSD card formatted as FAT32, with free space.",
     };
     set_text(s_history_note, muse_settings_history_card() ? RESULTS[muse_history_save_result()]
-                                                          : "Keeps it after a restart, on a FAT32 card.");
+                                                          : "Keeps it after a restart, on a microSD card.");
     lv_obj_set_hidden(s_history_note, !muse_settings_history_kb());   /* set_text() shows it */
 }
 
@@ -5143,7 +5179,7 @@ static void build_history_page(lv_obj_t *tile)
     for (int i = 0; i < HISTORY_COUNT; i++) {
         choice_row(list, HISTORY_NAMES[i], &s_history_checks[i], on_history_choice, (void *)(intptr_t)HISTORY_KB[i]);
     }
-    lv_obj_t *card = switch_row(list, "Save to SD Card", muse_settings_history_card(), on_history_card);
+    lv_obj_t *card = switch_row(list, "Save to microSD Card", muse_settings_history_card(), on_history_card);
     s_history_card = lv_obj_get_parent(card);
     group(s_history_card);
     s_history_note = note(list, "");
@@ -5265,7 +5301,14 @@ static void pair_computer(lv_event_t *e)
 static void forget_computer(lv_event_t *e)
 {
     (void)e;
+    go_back();
     muse_wireless_forget();
+}
+
+static void ask_forget_computer(lv_event_t *e)
+{
+    (void)e;
+    confirm_action("Forget Computer?", "Pair again to control the charm over Wi-Fi.", "Forget", forget_computer);
 }
 
 static void wireless_note(void)
@@ -5284,6 +5327,9 @@ static void build_dev_page(lv_obj_t *tile)
     s_dev = page(tile, "Developer", true, &list);
     s_dev_tests = NULL;
     s_dev_sw = switch_row(list, CHARM_OR("Developer", "Developer Mode"), muse_settings_developer(), on_dev_sw);
+#if CONFIG_MUSE_CHARM_UI
+    note(list, "Allows control over USB. Connect only to a computer you trust.");
+#endif
 #if CONFIG_MUSE_CHARM_OTA
     section(list, "Updates");
     s_custom_switch = switch_row(list, "Custom Update Server", charm_server_enabled(), custom_server);
@@ -5299,7 +5345,7 @@ static void build_dev_page(lv_obj_t *tile)
     muse_charm_text(s_wireless_pin, MUSE_CHARM_TITLE);
     s_wireless_note = note(list, "");
     wireless_note();
-    button(list, "Forget Computer", COLOR_DANGER, forget_computer, NULL);
+    button(list, "Forget Computer", COLOR_DANGER, ask_forget_computer, NULL);
 #endif
 #if CONFIG_MUSE_CHARM_UI
     section(list, "Deep Sleep");
@@ -5326,8 +5372,10 @@ static void build_dev_page(lv_obj_t *tile)
     if (muse_board->audio_init) {
         group(button(list, CHARM_OR(LV_SYMBOL_VOLUME_MAX " Test Tone", "Test Tone"), COLOR_ACCENT, on_dev_tone, NULL));
     }
-    group(button(list, CHARM_OR(LV_SYMBOL_LOOP " Restart", "Restart"), COLOR_DANGER, on_restart_row, NULL));
+    group(button(list, CHARM_OR(LV_SYMBOL_LOOP " Restart", "Restart"), CHARM_OR(COLOR_ACCENT, COLOR_DANGER), on_restart_row, NULL));
+#if !CONFIG_MUSE_CHARM_UI
     note(list, "USB console enabled. Connect only to a trusted computer.");
+#endif
 }
 
 static void tick_dev(void)
@@ -6460,7 +6508,7 @@ static void tick_tailnet(void)
     lv_obj_set_state(s_tailnet_switch, LV_STATE_CHECKED, state.enabled);
     set_text(s_tailnet_status, state.status);
     lv_obj_set_hidden(s_sign_in, !state.needs_login);
-    lv_obj_set_hidden(s_sign_out, state.needs_login);
+    lv_obj_set_hidden(s_sign_out, state.needs_login || !state.identity);
     lv_obj_set_hidden(lv_obj_get_parent(s_tailnet_ip), !state.ip || !state.enabled);
     if (state.ip && state.enabled) {
         char address[16];
@@ -6501,6 +6549,7 @@ static void build_tailnet(lv_obj_t *tile)
     s_tailnet_status = info_row(list, "Status");
     s_tailnet_note = note(list, "");
     s_sign_in = button(list, "Sign In", COLOR_ACCENT, sign_in, NULL);
+    muse_charm_main_button(s_sign_in, true);
     s_tailnet_devices = tailnet_list_row(list, MUSE_TAILNET_DEVICES);
     group(row_card(s_tailnet_devices));
     s_tailnet_networks = tailnet_list_row(list, MUSE_TAILNET_NETWORKS);
@@ -6534,10 +6583,10 @@ static void home_rows(lv_obj_t *list)
     lv_obj_move_to_index(mark, 0);
 #endif
     icon_row(list, MUSE_ICON_HOME, "Muse", &s_home_muse, on_nav, (void *)&MUSE);
+    group(icon_row(list, MUSE_ICON_DISPLAY, "Display", &s_home_sleep, on_nav, (void *)&SLEEP));
     s_home_face = icon_row(list, MUSE_ICON_DISPLAY, "Home Screen", NULL, on_nav, (void *)&FACE);
     set_charm_icon(s_home_face, MUSE_CHARM_ICON_HOME_SCREEN);
     lv_obj_set_flag(s_home_face, LV_OBJ_FLAG_HIDDEN, !muse_link_face_available());
-    group(icon_row(list, MUSE_ICON_DISPLAY, "Display", &s_home_sleep, on_nav, (void *)&SLEEP));
     s_home_sound = NULL;
     if (!screen_only()) {
         icon_row(list, MUSE_ICON_VOLUME_UP, "Sound", &s_home_sound, on_nav, (void *)&SOUND);
@@ -6674,7 +6723,8 @@ static void tick_home(void)
     sync_dev_row();
     muse_wifi_status_t w;
     muse_wifi_status(&w);
-    static const char *const WIFI_VALUES[] = { "Off", "Not set", "Joining", "", "Failed", "Not nearby" };
+    static const char *const WIFI_VALUES[] = { "Off", "Not set", CHARM_OR("Connecting...", "Joining"), "",
+                                                CHARM_OR("Can't connect", "Failed"), CHARM_OR("Out of range", "Not nearby") };
     if (s_home_wifi) {
         set_text(s_home_wifi, w.state == MUSE_WIFI_CONNECTED ? w.ssid : WIFI_VALUES[w.state]);
     }
@@ -6701,7 +6751,11 @@ static void tick_home(void)
     } else {
         set_text(s_home_sound, "Muted");
     }
+#if CONFIG_MUSE_CHARM_UI
+    set_val(s_home_sleep, "%d%%", muse_settings_brightness());
+#else
     set_text(s_home_sleep, sleep_name(muse_settings_sleep_s()));
+#endif
     bool faces = muse_link_face_available();
     if (faces == lv_obj_has_flag(s_home_face, LV_OBJ_FLAG_HIDDEN)) {
         lv_obj_set_flag(s_home_face, LV_OBJ_FLAG_HIDDEN, !faces);

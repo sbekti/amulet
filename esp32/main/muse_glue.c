@@ -171,7 +171,7 @@ static bool s_refused;          // for its password
 // The saved networks, most recently joined first; Wi-Fi passwords stay in NVS.
 typedef struct {
     char ssid[MUSE_SSID_MAX + 1];
-    bool hidden;
+    bool hidden, open;
     bool forgotten;             // KEEP_FORGET will forget it
     network_proxy_config_t proxy;
 } saved_net_t;
@@ -219,6 +219,7 @@ static bool load_creds(void) {
         for (int i = 0; i < n; i++) {
             strlcpy(saved[i].ssid, list->nets[i].ssid, sizeof(saved[i].ssid));
             saved[i].hidden = list->nets[i].hidden;
+            saved[i].open = list->nets[i].auth == WIFI_KNOWN_AUTH_OPEN || list->nets[i].auth == WIFI_KNOWN_AUTH_OWE;
             saved[i].forgotten = false;
             saved[i].proxy = list->nets[i].proxy;
         }
@@ -391,11 +392,13 @@ static void op_wifi_sign_in(const char *ssid, const char *username, const char *
         // as it was, and whether a new one is hidden isn't known (Link saves
         // it so, app_wifi_set_credentials()), not taken to be.
         bool hidden = !seen_in_scan_locked(ssid) && at < s_saved_count && s_saved[at].hidden;
+        bool open = !pass[0] && (at == s_saved_count || s_saved[at].open);   // without one, a known network keeps its own
         if (at == s_saved_count && s_saved_count < MUSE_WIFI_SAVED_MAX) s_saved_count++;
         if (at == MUSE_WIFI_SAVED_MAX) at--;
         memmove(&s_saved[1], &s_saved[0], at * sizeof(s_saved[0]));
         strlcpy(s_saved[0].ssid, ssid, sizeof(s_saved[0].ssid));
         s_saved[0].hidden = hidden;
+        s_saved[0].open = open;
         s_saved[0].forgotten = false;
         s_saved[0].proxy = proxy;
         network_proxy_wipe(&proxy, sizeof(proxy));
@@ -427,6 +430,7 @@ static int op_wifi_saved(muse_wifi_saved_t *out, int max) {
         if (s_saved[i].forgotten) continue;
         strlcpy(out[n].ssid, s_saved[i].ssid, sizeof(out[n].ssid));
         out[n].hidden = s_saved[i].hidden;
+        out[n].open = s_saved[i].open;
         n++;
     }
     portEXIT_CRITICAL(&s_lock);
@@ -1007,7 +1011,7 @@ static void keeper_task(void *arg) {
                 ESP_LOGI(TAG, "no saved wifi network nearby; looking again in %d s", (int)(wait / 1000000));
             } else if (r == APP_WIFI_FAILED) {
                 const char *problem = wifi_enterprise_problem();
-                set_fail(problem ? problem : "Can't join; retrying");
+                set_fail(problem ? problem : "Can't connect. Trying again.");
                 s_away = false;
                 // Waking the screen or a talk press retries at once
                 // (muse_wifi_apply).

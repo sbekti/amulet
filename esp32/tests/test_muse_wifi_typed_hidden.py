@@ -54,7 +54,7 @@ typedef struct { int type; } network_proxy_config_t;
 typedef struct { char ssid[MUSE_SSID_MAX + 1]; int8_t rssi; bool secure; } muse_wifi_ap_t;
 typedef struct {
     char ssid[MUSE_SSID_MAX + 1];
-    bool hidden;
+    bool hidden, open;
     bool forgotten;
     network_proxy_config_t proxy;
 } saved_net_t;
@@ -97,6 +97,11 @@ int main(void) {
     EXPECT(!strcmp(s_saved[0].ssid, "Typed") && s_saved[0].hidden, "saved hidden: stays hidden");
     op_wifi_set("Cafe", "");
     EXPECT(!strcmp(s_saved[0].ssid, "Cafe") && !s_saved[0].hidden, "saved, in the scan: not hidden");
+    // No password: an open network, unless it is known to have one.
+    op_wifi_set("Airport", "");
+    EXPECT(s_saved[0].open, "new, without a password: open");
+    op_wifi_set("Typed", "");
+    EXPECT(!s_saved[0].open, "known with a password: it keeps that");
     puts("PASS typed hidden");
     return 0;
 }

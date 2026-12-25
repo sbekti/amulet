@@ -28,6 +28,7 @@ static muse_tailnet_status_t s_status = { .status = "Off" };
 enum mode { OFF, ON, ERASE, DRAIN, QUIESCED };
 static _Atomic enum mode s_mode;
 static atomic_bool s_save_failed;
+static atomic_bool s_identity;   /* stored, from the first time it was turned on until Sign Out */
 static pthread_mutex_t s_control = PTHREAD_MUTEX_INITIALIZER;
 static _Atomic(TaskHandle_t) s_worker;
 static EXT_RAM_BSS_ATTR char s_login[MICROLINK_AUTH_URL_MAX];
@@ -139,17 +140,23 @@ static bool save(enum mode mode)
     return ok;
 }
 
+static bool nothing_in(const char *namespace)
+{
+    nvs_iterator_t it = NULL;
+    esp_err_t err = nvs_entry_find("nvs", namespace, NVS_TYPE_ANY, &it);
+    nvs_release_iterator(it);
+    return err == ESP_ERR_NVS_NOT_FOUND;
+}
+
 static bool erase_identity(void)
 {
     /* The pinned library ignores individual NVS failures. Check all three namespaces. */
     if (microlink_factory_reset() != ESP_OK) return false;
     const char *const names[] = { "microlink", "ml_config", "ml_peers" };
     for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); ++i) {
-        nvs_iterator_t it = NULL;
-        esp_err_t err = nvs_entry_find("nvs", names[i], NVS_TYPE_ANY, &it);
-        nvs_release_iterator(it);
-        if (err != ESP_ERR_NVS_NOT_FOUND) return false;
+        if (!nothing_in(names[i])) return false;
     }
+    s_identity = false;
     return save(OFF);
 }
 
@@ -173,6 +180,7 @@ void muse_tailnet_status(muse_tailnet_status_t *out)
     *out = s_status;
     portEXIT_CRITICAL(&s_lock);
     out->enabled = s_mode == ON;
+    out->identity = s_identity;
     if (s_save_failed) {
         out->status = "Couldn't save setting";
         out->help = "Try the switch again.";
@@ -204,7 +212,7 @@ static void worker(void *arg)
         muse_tailnet_status_t status = { .status = on ? "Waiting for Wi-Fi" : "Off" };
         if (stopping || !online || !muse_bootguard_is_healthy()) {
             if (client) {
-                status.status = "Disconnecting";
+                status.status = "Disconnecting...";
                 publish(&status, NULL);
                 if (microlink_stop(client) != ESP_OK) {
                     stopping = true;
@@ -227,29 +235,30 @@ static void worker(void *arg)
                 }
             }
             if (on && failed && !client) {
-                status.status = "Couldn't connect";
+                status.status = "Can't connect";
                 status.help = RETRY;
             } else if (online && !muse_bootguard_is_healthy()) {
-                status.status = "Starting";
+                status.status = "Starting...";
                 status.connecting = true;
             }
             if (!on) failed = false;
         } else if (failed) {
-            status.status = "Couldn't connect";
+            status.status = "Can't connect";
             status.help = RETRY;
         } else if (!client) {
             const microlink_config_t config = {
                 .device_name = "amulet", .enable_derp = true, .enable_stun = true,
                 .enable_disco = true, .max_peers = CONFIG_ML_MAX_PEERS,
             };
-            status.status = "Connecting";
+            status.status = "Connecting...";
             status.connecting = true;
             publish(&status, NULL);
             client = microlink_init(&config);
+            s_identity = true;
             if (!client || microlink_start(client) != ESP_OK) {
                 failed = true;
                 stopping = client != NULL;
-                status.status = "Couldn't connect";
+                status.status = "Can't connect";
                 status.connecting = false;
                 status.help = RETRY;
             }
@@ -257,7 +266,7 @@ static void worker(void *arg)
             switch (microlink_get_state(client)) {
             case ML_STATE_CONNECTED:
                 status.ip = microlink_get_vpn_ip(client);
-                status.status = status.ip ? "Connected" : "Connecting";
+                status.status = status.ip ? "Connected" : "Connecting...";
                 status.connecting = !status.ip;
                 if (status.ip) look(client, &status);
                 seen = status;
@@ -279,11 +288,11 @@ static void worker(void *arg)
             case ML_STATE_RECONNECTING:   /* the lists stay: someone may be reading */
                 status = seen;
                 status.ip = 0;
-                status.status = "Reconnecting";
+                status.status = "Reconnecting...";
                 status.connecting = true;
                 break;
-            case ML_STATE_ERROR: status.status = "Couldn't connect"; status.help = RETRY; break;
-            default: status.status = "Connecting"; status.connecting = true; break;
+            case ML_STATE_ERROR: status.status = "Can't connect"; status.help = RETRY; break;
+            default: status.status = "Connecting..."; status.connecting = true; break;
             }
         }
         publish(&status, status.needs_login ? url : NULL);
@@ -323,6 +332,7 @@ static void request(enum mode mode, bool restore)
 void muse_tailnet_init(void)
 {
     pthread_mutex_lock(&s_control);
+    s_identity = !nothing_in("microlink");
     nvs_handle_t nvs;
     if (nvs_open(MUSE_SETTINGS_NS, NVS_READONLY, &nvs) == ESP_OK) {
         uint8_t mode;

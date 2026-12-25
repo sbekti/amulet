@@ -584,6 +584,28 @@ static void check_wifi(void)
     assert(s_net_n == 6);
 }
 
+/* A mode is picked, not cycled through, and Off forgets the fields only once it's saved. */
+static void check_proxy_page(void)
+{
+    open_network("Office");
+    on_wifi_proxy(NULL);
+    tick_proxy();
+    assert(lv_obj_has_flag(s_proxy_fields, LV_OBJ_FLAG_HIDDEN));
+    lv_obj_send_event(row_card(s_proxy_checks[NETWORK_PROXY_SOCKS5]), LV_EVENT_CLICKED, NULL);
+    strcpy(s_proxy_edit.host, "proxy.example.com");
+    s_proxy_edit.port = 1080;
+    lv_obj_send_event(row_card(s_proxy_checks[NETWORK_PROXY_OFF]), LV_EVENT_CLICKED, NULL);
+    lv_obj_send_event(row_card(s_proxy_checks[NETWORK_PROXY_HTTP]), LV_EVENT_CLICKED, NULL);
+    tick_proxy();
+    assert(s_proxy_edit.type == NETWORK_PROXY_HTTP && !strcmp(lv_label_get_text(s_proxy_host), "proxy.example.com") &&
+           !lv_obj_has_flag(s_proxy_fields, LV_OBJ_FLAG_HIDDEN));
+    on_proxy_save(NULL);
+    assert(proxy_saved.type == NETWORK_PROXY_HTTP && proxy_saved.port == 1080);
+    lv_obj_send_event(row_card(s_proxy_checks[NETWORK_PROXY_OFF]), LV_EVENT_CLICKED, NULL);
+    on_proxy_save(NULL);
+    assert(proxy_saved.type == NETWORK_PROXY_OFF && !proxy_saved.host[0] && !proxy_saved.port);
+}
+
 static void show_wifi_scene(const char *scene)
 {
     check_wifi();
@@ -602,6 +624,13 @@ static void show_wifi_scene(const char *scene)
     } else if (!strcmp(scene, "wifi-network")) open_network("Office");
     else if (!strcmp(scene, "wifi-refused")) wifi_becomes(MUSE_WIFI_CONNECTED, "Home", "", "Home", "Wrong password");
     else if (!strcmp(scene, "wifi-connected")) open_network("Home");
+    else if (!strncmp(scene, "wifi-proxy", 10)) {
+        check_proxy_page();
+        if (!strcmp(scene, "wifi-proxy")) {
+            s_proxy_edit = (network_proxy_config_t){.type=NETWORK_PROXY_SOCKS5, .host="proxy.example.com", .port=1080};
+            tick_proxy();
+        }
+    } else if (!strcmp(scene, "wifi-open")) open_network("Studio");
     else assert(!strcmp(scene, "wifi"));
 }
 
@@ -745,24 +774,27 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
     int tailnet_list = !strcmp(scenario, "tailnet-devices") ? MUSE_TAILNET_DEVICES : !strcmp(scenario, "tailnet-networks") ? MUSE_TAILNET_NETWORKS :
                        !strcmp(scenario, "tailnet-dns") ? MUSE_TAILNET_DOMAINS : -1;
     if (!strcmp(scenario, "tailnet-connected") || !strcmp(scenario, "tailnet-more") || crowded_bar || tailnet_list >= 0)
-        tailnet = (muse_tailnet_status_t){ .enabled = true, .status = "Connected", .ip = 0x64401222, .devices = 4, .online = 3,
+        tailnet = (muse_tailnet_status_t){ .enabled = true, .identity = true, .status = "Connected", .ip = 0x64401222, .devices = 4, .online = 3,
                                           .networks = 2, .domains = 2, .expires = time(NULL) + 170 * 86400 + 3600 };
     if (!strcmp(scenario, "tailnet-full"))
-        tailnet = (muse_tailnet_status_t){ .enabled = true, .status = "Connected", .ip = 0x64401222, .devices = 64, .left_out = 6 };
+        tailnet = (muse_tailnet_status_t){ .enabled = true, .identity = true, .status = "Connected", .ip = 0x64401222, .devices = 64, .left_out = 6 };
     if (!strcmp(scenario, "tailnet-connecting"))
-        tailnet = (muse_tailnet_status_t){ .enabled = true, .status = "Connecting", .connecting = true };
+        tailnet = (muse_tailnet_status_t){ .enabled = true, .identity = true, .status = "Connecting...", .connecting = true };
     if (!strcmp(scenario, "tailnet-sign-in") || !strcmp(scenario, "tailnet-login"))
-        tailnet = (muse_tailnet_status_t){ .enabled = true, .status = "Not signed in", .needs_login = true,
+        tailnet = (muse_tailnet_status_t){ .enabled = true, .identity = true, .status = "Not signed in", .needs_login = true,
                                           .help = "Sign in with your phone." };
     if (!strcmp(scenario, "tailnet-refused"))
-        tailnet = (muse_tailnet_status_t){ .enabled = true, .status = "Not approved",
+        tailnet = (muse_tailnet_status_t){ .enabled = true, .identity = true, .status = "Not approved",
                                           .help = "Approve this device in Tailscale, or sign out and sign in again." };
     if (!strcmp(scenario, "tailnet-failed"))
-        tailnet = (muse_tailnet_status_t){ .enabled = true, .status = "Couldn't connect",
+        tailnet = (muse_tailnet_status_t){ .enabled = true, .identity = true, .status = "Can't connect",
                                           .help = "Turn Tailscale off and on to try again." };
     muse_settings_ui_build(s_tile);
     if (!strcmp(scenario, "settings")) check_every_list();
-    if (!strcmp(scenario, "settings") || crowded_bar) muse_settings_ui_tick(true);
+    if (!strncmp(scenario, "settings", 8) || crowded_bar) {
+        muse_settings_ui_tick(true);
+        if (!strcmp(scenario, "settings-charm")) lv_obj_scroll_to_view(s_home_face, LV_ANIM_OFF);
+    }
     else if (on_tailnet) {
         open_page(&TAILNET);
         if (!strcmp(scenario, "tailnet-login")) sign_in(NULL);
@@ -807,6 +839,11 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
     }
     else if (!strcmp(scenario, "display")) open_page(&SLEEP);
     else if (!strcmp(scenario, "developer")) open_page(&DEV);
+    else if (!strcmp(scenario, "developer-more")) {
+        open_page(&DEV);
+        lv_obj_update_layout(lv_obj_get_child(s_dev, 0));
+        lv_obj_scroll_to_y(lv_obj_get_child(s_dev, 0), LV_COORD_MAX, LV_ANIM_OFF);
+    }
     else if (!strcmp(scenario, "history")) open_page(&HISTORY);
     else if (!strcmp(scenario, "developer-pairing")) {
         open_page(&DEV);
@@ -1017,7 +1054,7 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
         lv_obj_t *mark = lv_obj_get_child(lv_obj_get_child(s_tailnet, 2), 4);
         for (int second = 0; second < 6; second++) {
             bool gray = lv_obj_has_state(mark, LV_STATE_DISABLED);
-            if (second == 3) tailnet = (muse_tailnet_status_t){ .enabled = true, .status = "Connected", .ip = 1 };
+            if (second == 3) tailnet = (muse_tailnet_status_t){ .enabled = true, .identity = true, .status = "Connected", .ip = 1 };
             lv_tick_inc(1000);
             lv_timer_handler();
             assert(lv_obj_has_state(mark, LV_STATE_DISABLED) == (second < 3 && !gray));
@@ -1046,7 +1083,10 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
         assert(!lv_label_get_text(arcs)[0] && !strcmp(lv_label_get_text(fan), MUSE_CHARM_ICON_WIFI));
     }
     if (!strcmp(scenario, "tailnet")) {
-        assert(!tailnet.enabled);
+        assert(!tailnet.enabled && !lv_obj_is_visible(s_sign_out));
+        tailnet.identity = true;   /* off, but still signed in */
+        tick_tailnet();
+        assert(!lv_obj_has_flag(s_sign_out, LV_OBJ_FLAG_HIDDEN));
         lv_obj_add_state(s_tailnet_switch, LV_STATE_CHECKED);
         lv_obj_send_event(s_tailnet_switch, LV_EVENT_VALUE_CHANGED, NULL);
         assert(tailnet.enabled);

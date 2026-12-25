@@ -5,6 +5,7 @@
 
 typedef struct {
     bool enabled;
+    bool identity;      /* there is something to sign out of */
     const char *status;
     uint32_t ip;
     bool needs_login;

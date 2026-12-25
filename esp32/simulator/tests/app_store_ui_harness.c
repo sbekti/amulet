@@ -340,7 +340,7 @@ static void options(void)
     tap("Move");
     s_store_full = true;
     tap("Timer");
-    see("Busy: try again");
+    see("Your charm is busy. Try again.");
     see("Move Music");
     s_store_full = false;
     s_move_fails = true;

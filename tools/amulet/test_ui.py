@@ -13,10 +13,10 @@ TOOLS = Path(__file__).resolve().parent
 BUILD = TOOLS.parents[1] / "esp32/simulator/build"
 GOLDENS = TOOLS / "hil/goldens"
 SETTINGS = {
-    "settings": "Settings", "wifi": "Known Networks", "wifi-more": "Scan Again", "wifi-joining": "Connecting...", "wifi-failed": "Wrong password", "wifi-refused": "Wrong password",
-    "wifi-off": "Advanced", "wifi-network": "Connect", "wifi-connected": "IP Address", "page-advanced": "MAC Address", "page-saved": "Studio",
+    "settings": "Settings", "settings-charm": "Home Screen", "wifi": "Known Networks", "wifi-more": "Scan Again", "wifi-joining": "Connecting...", "wifi-failed": "Wrong password", "wifi-refused": "Wrong password",
+    "wifi-off": "Advanced", "wifi-network": "Connect", "wifi-connected": "IP Address", "wifi-open": "None", "wifi-proxy": "SOCKS5", "page-advanced": "MAC Address", "page-saved": "Studio",
     "wifi-trust": "CA Fingerprint", "display": "Brightness",
-    "developer": "Server Address", "developer-pairing": "012 345", "history": "256 KB", "computer-address": "Computer Address",
+    "developer": "Updates", "developer-pairing": "012 345", "developer-more": "Restart", "history": "256 KB", "computer-address": "Computer Address",
     "reset": "Cancel", "reset-factory": "Hold to Erase (3 s)", "reset-pairing": "Hold to Erase (3 s)", "available": "Download & Install",
     "download": "Downloading 42%", "verify": "Verifying update...", "current": "Up to date",
     "failed": "Try Again", "activity": "31%", "activity-more": "Pomodoro, 108 KB",
@@ -26,8 +26,8 @@ SETTINGS = {
     "battery-saver": "Battery Saver", "alert": "Turn Off Saver", "crash": "OK", "plugged": "Charging slowly to stay cool", "plugged-full": "Fully charged", "plugged-in": "Plugged in",
     "standby": "21:41", "standby-full": "9:41", "standby-night": "23:41", "standby-setting": "While Charging", "standby-look": "Red at Night", "quick": "Quick Settings", "quick-usb": "Quick Settings", "quick-volume": "Volume", "quick-brightness": "Brightness",
     "charging": "Maximum Current",
-    "tailnet": "Off", "tailnet-connecting": "Connecting", "tailnet-connected": "3 online",
-    "tailnet-sign-in": "Sign In", "tailnet-refused": "Not approved", "tailnet-failed": "Couldn't connect",
+    "tailnet": "Off", "tailnet-connecting": "Connecting...", "tailnet-connected": "3 online",
+    "tailnet-sign-in": "Sign In", "tailnet-refused": "Not approved", "tailnet-failed": "Can't connect",
     "tailnet-crowded": "Tailscale", "tailnet-more": "In 170 days", "tailnet-full": "Only 64 of 70 devices fit.",
     "tailnet-devices": "nas", "tailnet-networks": "192.168.100.0/24", "tailnet-dns": "corp.example.com",
     "passcode": "Enter Passcode", "passcode-wait": "Try again in 0:29", "passcode-forgot": "Hold to Erase (3 s)",
