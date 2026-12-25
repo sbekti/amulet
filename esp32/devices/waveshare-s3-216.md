@@ -180,6 +180,8 @@ Without it:
   command `0x51`; sleep is plain `SLPIN`/`SLPOUT` (`0x10`/`0x11`), because the
   driver's own sleep enters deep standby and its wake pulses the reset line,
   and panel (GPIO39) and touch (GPIO40) resets are separate lines here.
+- **Moving pictures tear a little.** The CO5300's tearing effect line (LCD_TE) ends at a test point, so `muse_lcd_bands_set_te()` has no GPIO to
+  watch, and the panel scans across the bands that LVGL draws: its picture is turned (36h, `0xA0`).
 - The AXP2101's charge current (REG 62) is set only through `muse_pmu.c` and kept only in the charger. Its stop current
   (REG 63) at 25 mA marks a charger already set up. The TS thermistor (RP4) is on the board, so the charger doesn't
   sense the battery's own temperature.

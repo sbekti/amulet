@@ -98,7 +98,7 @@ charm shows half the world at a time and the map goes around. Similar: Apple Wat
 | Screen | Shows | Next step |
 |---|---|---|
 | First run | "See the time in other cities." | Add City, then the map at that city |
-| Map | Land and sea, light by day; the day's edge; a line an hour; each city's dot, name and time, the charm's own in white; a bar to travel 12 hours each way in steps of 15 minutes, with "Now" or "Here at 13:45" under it | Drag: moves the map, without an end. Tap a city. List, or Add at the top right |
+| Map | Land and sea, light by day; the day's edge; a line an hour; each city's dot, name and time, the charm's own in white; a bar to travel 12 hours each way in steps of 15 minutes, with "Now" or "Here at 13:45" under it | Drag: moves the map, without an end. Tap a city. List, or at the top right Add, which is Now while the time is another |
 | Cities | The charm's own, then up to 8, west to east: name, time, hours from here, and the weekday where it differs. Each row has its sky: day, sunrise or sunset, night with stars | Tap a city; Add City while there are fewer than 8 |
 | A city | Its name, date and large time with a sun or a moon, the time here, and the bar | Now, Remove |
 | Add City | Regions, then a region's cities, without those already there | Tap one: back to where Add City was. The map shows the new city |
@@ -107,6 +107,9 @@ charm shows half the world at a time and the map goes around. Similar: Apple Wat
 - **Buttons:** left goes back. Right goes back to now after traveling in time, else to the list, and there to Add City.
 - **What a gesture does, a button does too:** a swipe up on the map is the list. On the map a swipe right moves it, and goes back from the left edge, as Wear's
   [edge swipe](https://developer.android.com/training/wearables/compose/navigation) does.
+- **Days:** a time has its weekday where that isn't the day here at the chosen time: "03:45 Fri". The time here has it where it isn't today:
+  "Here at 21:45 Wed". "Tomorrow" would leave open which day it follows once the time is another.
+- **Now is five steps wide on the bar,** the others one, so a finger finds it again.
 - **List and Add are at the map's top corners,** as Edit and + are on the iPad. Beside the bar, + would read as "more", as on the brightness slider.
 - Remove asks nothing: adding a city again takes three taps.
 - UTC has no place, nor has the charm's own zone when only the phone knows it. They are in the list alone.

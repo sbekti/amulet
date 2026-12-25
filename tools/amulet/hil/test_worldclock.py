@@ -15,9 +15,11 @@ def test_a_city_on_the_map(board):
     board.ui(text="Atlantic").scroll_into_view().tap()
     city.scroll_into_view().tap()
     city.wait()                           # the map, which moved there
-    board.ui(text="Now").wait()
+    board.ui(text=ADD).wait()
     board.press(240, 420, 312, 420, 250)  # along the bar
-    board.ui(text="Now").wait_gone()
+    board.ui(text=ADD).wait_gone()
+    board.ui(text="Now").tap()            # it took the place of Add
+    board.ui(text=ADD).wait()
     board.press(300, 250, 60, 250, 400)   # the map goes around
     board.press(60, 250, 300, 250, 400)
     board.ui(text=LIST).tap()

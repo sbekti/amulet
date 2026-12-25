@@ -585,18 +585,31 @@ static void worldclock_map(void)
     for (int i = 0; i < 12 && !shows("Tokyo"); i++) press(390, 200, 240, 200), run(1500);
     press(340, 200, 240, 200);   /* its time too */
     run(1500);
-    press(240, 420, 312, 420);
-    assert(!shows("Now"));
+    press(240, 420, 248, 420);   /* near its middle it stays now */
+    assert(shows(ADD_ICON) && !shows("Here at 09:45"));
+    press(240, 420, 252, 420);
+    see("Here at 09:45");
+    press(252, 420, 316, 420);
     see("Here at 13:45");
-    see("03:45");
+    see("03:45 Fri");
     tap("Tokyo");
     see("Fri, Dec 25");
     see("03:45");   /* the same moment */
+    see("13:45 here");
     swipe_back();
     see("Here at 13:45");
-    key(GADGET_BUTTON_PRIMARY);
+    press(316, 420, 440, 420);   /* our own day is another now, and Tokyo's is the same */
+    see("Here at 21:30");
+    press(440, 420, 40, 420);
+    see("Here at 21:45 Wed");
+    see("11:45 Thu");
+    tap("Now");
+    see(ADD_ICON);
     see("Now");
-    assert(!shows("03:45"));
+    press(240, 420, 316, 420);
+    key(GADGET_BUTTON_PRIMARY);
+    see(ADD_ICON);
+    assert(!shows("03:45 Fri"));
     tap("Tokyo");
     tap(DELETE_ICON);
     assert(on_map() && !shows("Tokyo"));
@@ -623,11 +636,11 @@ static void worldclock_city(void)
     see("Thu, Dec 24");
     see("14 h ahead");
     see("Now");
-    press(240, 322, 285, 322);   /* the bar's middle, 3 hours on */
+    press(240, 322, 290, 322);   /* the bar's middle, 3 hours on */
     see("Fri, Dec 25");
     see("02:30");
     see("12:30 here");
-    press(285, 322, 60, 322);   /* a drag to the left end is no swipe, nor is one to the right */
+    press(290, 322, 60, 322);   /* a drag to the left end is no swipe, nor is one to the right */
     see("Thu, Dec 24");
     press(60, 322, 440, 322);
     see("Now");
@@ -770,7 +783,7 @@ static void scene(const char *name)
             add_city("Pacific", "Honolulu");
             press(200, 200, 290, 200);
             run(1500);
-            if (!strcmp(of, "-map-shifted")) press(240, 420, 312, 420);
+            if (!strcmp(of, "-map-shifted")) press(240, 420, 316, 420);
             for (int i = 0; i < 2 && !strcmp(of, "-map-around"); i++) press(90, 200, 390, 200), run(1500);   /* over the Pacific */
             return;
         }
@@ -778,7 +791,7 @@ static void scene(const char *name)
         if (!strcmp(of, "-city") || !strcmp(of, "-shifted")) {
             reach("Tokyo");
             tap("Tokyo");
-            if (!strcmp(of, "-shifted")) press(240, 322, 285, 322);
+            if (!strcmp(of, "-shifted")) press(240, 322, 290, 322);
         }
     } else {
         app_open(&STOPWATCH);

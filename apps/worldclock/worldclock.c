@@ -38,7 +38,7 @@ static struct {
     int zone, pin, time;
 } pins[TURNS * (MAX_CITIES + 1)];
 static int view, land, passed, caption, pinned, view_x;   /* view_x: how far it was moved */
-static charm_action_t list_button, add_button;
+static charm_action_t list_button, add_button;   /* Add is Now while the time is another */
 static int date, sky, half, difference, here;
 static charm_clock_t face;
 static charm_seek_t bar;
@@ -159,6 +159,13 @@ static char *add_weekday(char *s, int at)
     return charm_add_text(s, DAYS[at / DAY % 7]);
 }
 
+/* "11:41 PM", and its weekday if that isn't `day`'s: "11:41 PM Fri" */
+static char *add_moment(char *s, int at, int day)
+{
+    s = add_clock(s, at, ' ');
+    return at / DAY == day / DAY ? s : add_weekday(charm_add_text(s, " "), at);
+}
+
 /* "Fri, Dec 25" */
 static void add_date(char *s, int at)
 {
@@ -186,10 +193,12 @@ static char *add_hours(char *s, int minutes)
 
 /* ---- The bar ---- */
 
-/* From 12 hours ago to 12 hours on, with now in its middle. */
+/* From 12 hours ago to 12 hours on. Now is in its middle, and a little wider than the other steps: easy to come back to. */
+enum { WIDER = 2, MIDDLE = NOW + WIDER };
+
 static void add_bar(int y, int width)
 {
-    bar = charm_seek_bar(y, width, STEPS);
+    bar = charm_seek_bar(y, width, 2 * MIDDLE);
     ui_set(bar.dot, P_BG_COLOR, MUSE_CHARM_PRIMARY);
     ui_style(bar.bar, PART_INDICATOR, P_BG_OPA, 0);   /* filled from now on, not from its start */
     passed = charm_shape(UI_ROOT, 0, 6, 3, MUSE_CHARM_PRIMARY);
@@ -199,8 +208,9 @@ static void add_bar(int y, int width)
 
 static void show_bar(void)
 {
-    int away = charm_px(bar.width) * (step - NOW) / STEPS;
-    charm_seek_show(bar, step);
+    int from_middle = step > NOW ? step - NOW + WIDER : step < NOW ? step - NOW - WIDER : 0;
+    int away = charm_px(bar.width) * from_middle / bar.max;
+    charm_seek_show(bar, MIDDLE + from_middle);
     ui_set(passed, P_WIDTH, away < 0 ? -away : away);
     ui_set(passed, P_X, away / 2);
 }
@@ -228,19 +238,22 @@ static void draw_day(int at)
 static void show_map_times(void)
 {
     char text[32];
-    int at = chosen();
+    int at = chosen(), from = local(at, HERE), away = step != NOW;
     draw_day(at);
     for (int i = 0; i < pinned; i++) {
-        add_clock(text, local(at, pins[i].zone), ' ');
+        add_moment(text, local(at, pins[i].zone), from);
         ui_set_text(pins[i].time, P_TEXT, text);
     }
-    if (step == NOW) charm_add_text(text, "Now");
-    else add_clock(charm_add_text(text, "Here at "), local(at, HERE), ' ');
+    if (away) add_moment(charm_add_text(text, "Here at "), from, local(minute(), HERE));
+    else charm_add_text(text, "Now");
     ui_set_text(caption, P_TEXT, text);
+    ui_set(add_button.label, P_TEXT_FONT, away ? FONT_SMALL : FONT_ICON);
+    ui_set_text(add_button.label, P_TEXT, away ? "Now" : MUSE_CHARM_ICON_ADD);
+    ui_set(add_button.button, P_HIDDEN, !away && count == MAX_CITIES);
     show_bar();
 }
 
-enum { PIN_LINE = 25, PIN_TIME = 112 };   /* pixels: a line's height, the longest time's width */
+enum { PIN_LINE = 25 };   /* pixels: a line's height */
 
 typedef struct {
     int x, y, x2, y2;
@@ -300,10 +313,11 @@ static void add_pins(void)
         dots[i] = (box_t){x - DOT, y - DOT, x + DOT, y + DOT};
     }
     pinned = 0;
+    int longest = ui_text_width(FONT_SMALL, sys_info(INFO_CLOCK_24H) == 1 ? "00:00 Wed" : "10:00 AM Wed") + 4;
     for (int i = 0; i < n; i++) {
         char name[NAME];
         int x = PLACES[place[i]].x, y = PLACES[place[i]].y, width = ui_text_width(FONT_SMALL, city_of(zone_of[i], name)) + 4;
-        if (width < PIN_TIME) width = PIN_TIME;
+        if (width < longest) width = longest;
         for (int side = 0, free = 0; side < SIDE_COUNT && !free; side++) {
             box_t at = {SIDES[side][0] > 0 ? x + GAP : x - GAP - width, y + SIDES[side][1] - PIN_LINE, 0, 0};
             at.x2 = at.x + width;
@@ -383,7 +397,6 @@ static void show_map(void)
     ui_set(edge, P_CLICKABLE, 1);
     list_button = map_button(-92, MUSE_CHARM_ICON_FORMAT_LIST_BULLETED);
     add_button = map_button(92, MUSE_CHARM_ICON_ADD);
-    ui_set(add_button.button, P_HIDDEN, count == MAX_CITIES);
     add_bar(90, 200);
     caption = charm_label(UI_ROOT, FONT_SMALL, 109);
     ui_set(caption, P_TEXT_COLOR, MUSE_CHARM_ON_SURFACE);
@@ -543,7 +556,7 @@ static void show_city_time(void)
         charm_add_text(text, "Same time as here");
     }
     ui_set_text(difference, P_TEXT, text);
-    charm_add_text(add_clock(text, from, ' '), " here");
+    charm_add_text(add_moment(text, from, local(minute(), HERE)), " here");
     ui_set_text(here, P_TEXT, text);
     charm_enable(now, step != NOW);
     show_bar();
@@ -588,7 +601,8 @@ static void go_to(int to)
 static void drag(int event)
 {
     seeking = event != UI_RELEASED;
-    go_to(ui_get(bar.bar, P_VALUE));
+    int from_middle = ui_get(bar.bar, P_VALUE) - MIDDLE;
+    go_to(from_middle > WIDER ? NOW + from_middle - WIDER : from_middle < -WIDER ? NOW + from_middle + WIDER : NOW);
 }
 
 /* ---- Adding and removing ---- */
@@ -706,6 +720,7 @@ static void tapped(int button)
             }
         }
         if (button == list_button.button) show_cities();
+        else if (button == add_button.button && step != NOW) go_to(NOW);
         else if (button == add_button.button && count < MAX_CITIES) show_regions();
         return;
     }
