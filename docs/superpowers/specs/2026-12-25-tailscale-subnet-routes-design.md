@@ -14,6 +14,7 @@ address at home and elsewhere, and so does all that the firmware fetches for an 
 | Which way out (`ml_tunnel.c`, `lwip_hooks/tailnet_route.h`) | What no local network has goes into the tunnel, if a peer has it |
 | Tailscale's own packets | Its two UDP sockets are bound to Wi-Fi, or they'd enter the tunnel that they carry |
 | Sessions (`wireguardif.c`) | Traffic to a peer without a session opens one. Before, only a direct ping or the peer did, so a peer behind a relay stayed out of reach |
+| Direct paths (`ml_wg_mgr.c`) | Traffic to a device without a session also looks for a direct path. The charm has one relay, and relays don't pass packets to each other, so this is the only way to most routers |
 | Places (`ml_wg_mgr.c`) | The charm keeps 16 peers. A router takes the place of a device without a session, and keeps its own |
 
 - **Always on with Tailscale**, as on phones. No switch.
@@ -32,6 +33,7 @@ the other question, from `ip4_route()`. Otherwise home traffic would go into the
 
 - A foreign network can claim the home range, and while the tunnel is down the traffic goes to the foreign gateway. An address alone never proves that the
   other side is home: what is secret needs TLS.
+- A router that can be reached through a relay only, and whose relay isn't the charm's, stays out of reach.
 - With more than 8 networks in all, those that found no room stay out until their router's next full record.
 - The first packet of a session is lost, and TCP sends it again after about 3 s.
 

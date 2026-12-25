@@ -658,7 +658,22 @@
          ESP_LOGI(TAG, "Peer %s rotated its node key, re-installing", p->hostname);
          remove_peer_idx(ml, idx);
          add_peer(ml, re);
-@@ -2393,6 +2441,9 @@
+@@ -2376,6 +2424,14 @@
+
+ static int disco_probe_start_idx = 0;
+
++/* Its traffic asks for a session: a handshake left within the last REKEY_TIMEOUT. */
++static bool wants_session(const microlink_t *ml, const ml_peer_t *p) {
++    const struct wireguard_device *dev = ml->wg_netif ? ((struct netif *)ml->wg_netif)->state : NULL;
++    if (!dev || p->wg_peer_index < 0 || p->wg_peer_index >= WIREGUARD_MAX_PEERS) return false;
++    uint32_t sent = dev->peers[p->wg_peer_index].last_initiation_tx;
++    return sent && !wireguard_expired(sent, REKEY_TIMEOUT);
++}
++
+ static void disco_periodic_probes(microlink_t *ml) {
+     uint64_t now = ml_get_time_ms();
+     int upgrade_probes_sent = 0;
+@@ -2393,6 +2449,9 @@
           * Inbound DISCO pings from any peer are still answered (don't break remote). */
          bool peer_allowed = ml_config_peer_is_allowed(
              ml->config_httpd, p->vpn_ip);
@@ -668,7 +683,7 @@
 
          /* Check if direct path trust has expired (always runs, not throttled) */
          if (p->has_direct_path && now > p->trust_until_ms) {
-@@ -2401,7 +2452,7 @@
+@@ -2401,7 +2460,7 @@
 
              /* Only do DERP fallback + re-probe for allowed peers.
               * Non-allowed peers just get their state cleaned above. */
@@ -677,16 +692,25 @@
                  /* Re-initiate DERP handshake only if we have an active WG session. */
                  if (ml->wg_netif && p->wg_peer_index >= 0) {
                      struct netif *netif = (struct netif *)ml->wg_netif;
-@@ -2420,7 +2471,7 @@
+@@ -2420,7 +2479,8 @@
              }
          }
 
 -        if (!peer_allowed) continue;
-+        if (!peer_allowed || !in_session) continue;
++        bool opens = !in_session && wants_session(ml, p);
++        if (!peer_allowed || (!in_session && !opens)) continue;
 
          /* Probe for direct path upgrade (every UPGRADE_INTERVAL when on DERP).
           * Skip on cellular: direct paths impossible through carrier-grade NAT.
-@@ -2497,6 +2548,7 @@
+@@ -2428,6 +2488,7 @@
+         if (!ml_at_socket_is_ready() && !p->has_direct_path &&
+             now - p->last_upgrade_ms > ML_DISCO_UPGRADE_INTERVAL_MS) {
+             if (upgrade_probes_sent < DISCO_PROBES_PER_TICK) {
++                if (opens) disco_send_call_me_maybe(ml, i);
+                 disco_ping_round(ml, i, false);
+                 p->last_upgrade_ms = now;
+                 upgrade_probes_sent++;
+@@ -2497,6 +2558,7 @@
      if (wait_bits & ML_EVT_SHUTDOWN_REQUEST) {
          ESP_LOGI(TAG, "Shutdown requested before registration, exiting");
          ml_task_exit(ml, ML_TASK_BIT_WG_MGR);
