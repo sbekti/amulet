@@ -26,7 +26,8 @@
 #define NUB_W 1              /* dp: its nub's width, and the gap before it */
 #define EMPTY 0x8e8e93     /* its empty part: iOS's gray, the black number clear on it and on every fill */
 #define BATTERY_LOW 20     /* %: on battery, the fill turns red at or under it */
-#define SAVER 0xffd60a     /* the fill with Battery Saver: iOS's yellow */
+#define YELLOW 0xffd60a    /* the fill with Battery Saver, and the bolt: iOS's yellow */
+#define BOLT_EDGE 2        /* px: black around the bolt, for yellow alone hardly shows on the green */
 #define TICK_MS 1000
 #define JOIN_MS 300          /* while Wi-Fi joins, each arc's turn */
 
@@ -67,7 +68,7 @@ static void shown(lv_obj_t *obj, bool show)
 }
 
 /* The battery's parts. The fill is as large as the body, and the level shows only its left part. */
-enum { BODY, LEVEL, NUMBER, NUB };
+enum { BODY, LEVEL, TEXT, NUB };   /* TEXT: the number, then the bolt */
 
 static lv_obj_t *box(lv_obj_t *parent, int w, int h, int radius)
 {
@@ -80,16 +81,51 @@ static lv_obj_t *box(lv_obj_t *parent, int w, int h, int radius)
     return obj;
 }
 
+static void on_bolt_draw(lv_event_t *e)
+{
+    static const lv_point_t AROUND[] = { {2, 0}, {-2, 0}, {0, 2}, {0, -2}, {1, 1}, {1, -1}, {-1, 1}, {-1, -1} };
+    lv_obj_t *bolt = lv_event_get_current_target(e);
+    if (lv_event_get_code(e) == LV_EVENT_REFR_EXT_DRAW_SIZE) {
+        lv_event_set_ext_draw_size(e, BOLT_EDGE);
+        return;
+    }
+    lv_draw_label_dsc_t dsc;
+    lv_draw_label_dsc_init(&dsc);
+    lv_obj_init_draw_label_dsc(bolt, LV_PART_MAIN, &dsc);
+    dsc.text = MUSE_CHARM_ICON_BOLT;
+    dsc.color = lv_color_black();
+    lv_area_t at;
+    lv_obj_get_coords(bolt, &at);
+    for (size_t i = 0; i < sizeof(AROUND) / sizeof(AROUND[0]); i++) {
+        lv_area_t a = at;
+        lv_area_move(&a, AROUND[i].x, AROUND[i].y);
+        lv_draw_label(lv_event_get_layer(e), &dsc, &a);
+    }
+}
+
+static lv_obj_t *battery_label(lv_obj_t *parent, uint32_t color, const char *text)
+{
+    lv_obj_t *l = lv_label_create(parent);
+    lv_obj_set_style_text_font(l, muse_charm_battery_font(), 0);
+    lv_obj_set_style_text_color(l, lv_color_hex(color), 0);
+    lv_label_set_text(l, text);
+    return l;
+}
+
 static void build_battery(lv_obj_t *bar)
 {
     lv_obj_t *battery = box(bar, BATTERY_W + 2 * NUB_W, BATTERY_H, 0);
     lv_obj_set_style_bg_color(box(battery, BATTERY_W, BATTERY_H, 4), lv_color_hex(EMPTY), 0);
     box(box(battery, BATTERY_W, BATTERY_H, 0), BATTERY_W, BATTERY_H, 4);
-    lv_obj_t *number = lv_label_create(battery);
-    lv_obj_set_style_text_font(number, muse_charm_battery_font(), 0);
-    lv_obj_set_style_text_color(number, lv_color_black(), 0);
-    lv_label_set_text(number, "");
-    lv_obj_align(number, LV_ALIGN_CENTER, -muse_charm_px(NUB_W), 0);
+    lv_obj_t *text = box(battery, BATTERY_W, BATTERY_H, 0);
+    lv_obj_set_flex_flow(text, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(text, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(text, BOLT_EDGE, 0);
+    battery_label(text, 0, "");
+    lv_obj_t *bolt = battery_label(text, YELLOW, MUSE_CHARM_ICON_BOLT);
+    lv_obj_add_event_cb(bolt, on_bolt_draw, LV_EVENT_DRAW_MAIN_BEGIN, NULL);
+    lv_obj_add_event_cb(bolt, on_bolt_draw, LV_EVENT_REFR_EXT_DRAW_SIZE, NULL);
+    lv_obj_refresh_ext_draw_size(bolt);
     lv_obj_align(box(battery, NUB_W, 4, NUB_W), LV_ALIGN_RIGHT_MID, 0, 0);
 }
 
@@ -108,15 +144,14 @@ static void tick_battery(lv_obj_t *bar)
     if (muse_settings_battery_percent()) {
         snprintf(text, sizeof(text), "%d", pct);
     }
-    if (p.charging) {
-        strlcat(text, MUSE_CHARM_ICON_BOLT, sizeof(text));
-    }
-    lv_obj_t *level = lv_obj_get_child(battery, LEVEL), *number = lv_obj_get_child(battery, NUMBER);
+    lv_obj_t *level = lv_obj_get_child(battery, LEVEL), *number = lv_obj_get_child(lv_obj_get_child(battery, TEXT), 0);
+    shown(number, text[0]);
+    shown(lv_obj_get_child(lv_obj_get_child(battery, TEXT), 1), p.charging);
     if (strcmp(lv_label_get_text(number), text)) {
         lv_label_set_text(number, text);
     }
     lv_color_t fill = lv_color_hex(p.charging || p.charge_done    ? MUSE_CHARM_CHARGING
-                                   : muse_battery_saver()         ? SAVER
+                                   : muse_battery_saver()         ? YELLOW
                                    : !p.usb && pct <= BATTERY_LOW ? MUSE_CHARM_ERROR
                                                                   : MUSE_CHARM_ON_SURFACE);
     int width = muse_charm_px(BATTERY_W) * pct / 100;
