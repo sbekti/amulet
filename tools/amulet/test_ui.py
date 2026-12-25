@@ -21,7 +21,7 @@ SETTINGS = {
     "download": "Downloading 42%", "verify": "Verifying update...", "current": "Up to date",
     "failed": "Try Again", "activity": "31%", "activity-more": "Pomodoro, 108 KB",
     "activity-start": "CPU 1",
-    "battery": "Up to 200 mA", "battery-hot": "Charging slowly to stay cool",
+    "battery": "Works on battery only.", "battery-hot": "Charging slowly to stay cool",
     "battery-full": "Fully charged", "battery-low": "18%  3.61 V",
     "battery-saver": "Battery Saver", "alert": "Turn Off Saver", "crash": "OK", "plugged": "Charging slowly to stay cool", "plugged-full": "Fully charged",
     "standby": "21:41", "standby-full": "9:41", "standby-night": "23:41", "standby-setting": "While Charging", "standby-look": "Red at Night", "quick": "Quick Settings", "quick-usb": "Quick Settings", "quick-volume": "Volume", "quick-brightness": "Brightness",

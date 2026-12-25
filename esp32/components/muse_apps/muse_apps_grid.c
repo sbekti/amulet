@@ -453,10 +453,11 @@ static void on_answer(lv_event_t *e)
     muse_apps_post(MUSE_APPS_EV_ANSWER, (int)(intptr_t)lv_event_get_user_data(e), 0);
 }
 
-static void answer_button(lv_obj_t *list, const char *icon, const char *text, uint32_t color, int answer)
+static lv_obj_t *answer_button(lv_obj_t *list, const char *icon, const char *text, uint32_t color, int answer)
 {
     lv_obj_t *b = muse_charm_text_button(list, icon, text, color);
     lv_obj_add_event_cb(b, on_answer, LV_EVENT_SHORT_CLICKED, (void *)(intptr_t)answer);
+    return b;
 }
 
 /* It fits its screen: nothing to scroll. */
@@ -486,7 +487,7 @@ static void build_options(lv_obj_t *parent, const muse_apps_entry_t *app)
     if (s->count > 1) {
         answer_button(list, MUSE_CHARM_ICON_OPEN_WITH, "Move", MUSE_CHARM_ON_SURFACE, ANSWER_MOVE);
     }
-    answer_button(list, MUSE_CHARM_ICON_DELETE, "Remove", MUSE_CHARM_ERROR, ANSWER_ASK);
+    muse_charm_group(answer_button(list, MUSE_CHARM_ICON_DELETE, "Remove", MUSE_CHARM_ERROR, ANSWER_ASK));
 }
 
 /* Over the top bar, which keeps its place under it. */

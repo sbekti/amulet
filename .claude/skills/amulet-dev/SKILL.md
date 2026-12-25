@@ -52,6 +52,14 @@ Uncommitted files in the main checkout are someone's work. Leave them there, and
 ## 3. Build
 
 - Build a firmware screen from `muse_charm_list()` or `muse_charm_dialog()`, not by placing text by hand.
+- Lists look alike on every screen:
+  - Only what can be tapped has a button's look. Information is plain text: `info_row()` in Settings.
+  - A label alone is centered; with an icon or a second line it starts at the left. A group's labels all do the same, so a row that
+    opens a page gets an icon or a second line.
+  - 4 dp between a group's items, 16 between groups: `muse_charm_group()`, or a header if the group needs a name. A note ends its group.
+  - What erases, signs out or restarts is a group of its own, after what it is about.
+  - `amulet test-ui settings` checks the first two on every Settings page. Add a new page to `PAGES` in
+    `esp32/simulator/tests/charm_settings.inc`.
 - Reuse what `charm.h` (apps) and `muse_charm_ui.h` (firmware) have, and match the code and screens around yours. What two places need goes there.
 - If an app needs something the firmware lacks, add a general call to the app API that other apps can use
   (`esp32/components/muse_apps/sdk/api/README.md`).

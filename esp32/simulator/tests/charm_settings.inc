@@ -5,6 +5,26 @@
 #include "muse_quick_ui.h"
 #include "muse_standby.h"
 #include "muse_ui_query.h"
+#include "src/misc/lv_event_private.h"   /* what an event callback listens to */
+
+#include "muse_motion.h"
+
+/* The charm's motion sensor, lying flat. */
+bool muse_settings_rotation_auto(void) { return true; }
+void muse_settings_set_rotation_auto(bool on) { (void)on; }
+bool muse_ui_set_rotation_live(int quarter_turns) { (void)quarter_turns; return true; }
+bool muse_settings_lift_wake(void) { return true; }
+void muse_settings_set_lift_wake(bool on) { (void)on; }
+bool muse_settings_tap_wake(void) { return false; }
+void muse_settings_set_tap_wake(bool on) { (void)on; }
+bool muse_settings_face_down_quiet(void) { return true; }
+void muse_settings_set_face_down_quiet(bool on) { (void)on; }
+void muse_motion_calibrate(bool reset) { (void)reset; }
+const char *muse_motion_calibration_status(void) { return ""; }
+bool muse_motion_active(void) { return true; }
+void muse_motion_view(void) {}
+void muse_motion_tilt(muse_motion_sample_t *out) { *out = (muse_motion_sample_t){ .z = 1000 }; }
+bool muse_motion_quiet(void) { return false; }
 
 static bool started;
 /* An enterprise network whose server's certificate waits for the person. */
@@ -236,31 +256,93 @@ static void show_passcode(const char *scenario)
     if (reset) assert(muse_passcode_ui_bench_point("reset", &at));
 }
 
-/* A page of Settings by its name, with a "+" for its foot. */
+/* Every page of Settings. */
+static const struct { const char *name; const page_t *page; } PAGES[] = {
+    { "wifi", &WIFI }, { "saved", &SAVED_NETWORKS }, { "advanced", &WIFI_ADVANCED }, { "account", &ACCOUNT },
+    { "muse", &MUSE }, { "bluetooth", &BLE }, { "sound", &SOUND }, { "microphone", &MIC }, { "timeout", &TIMEOUT },
+    { "rotation", &ROTATION }, { "passcode", &PASS },
+    { "passcode-lock", &PASS_LOCK }, { "usage", &USAGE }, { "deepsleep", &NAP }, { "tests", &TESTS }, { "talk", &TALK },
+    { "about", &ABOUT }, { "system", &SYSTEM }, { "datetime", &DATE_TIME }, { "syncfrom", &SYNC_FROM },
+    { "timezone", &ZONES }, { "cities", &REGION }, { "date", &PICK_DATE }, { "time", &PICK_TIME }, { "reset", &RESET_OPTIONS },
+    { "homescreen", &FACE }, { "display", &SLEEP }, { "standby", &STANDBY }, { "gestures", &GESTURES }, { "motion", &CALIBRATION },
+    { "battery", &BATTERY }, { "charging", &CHARGING }, { "developer", &DEV }, { "history", &HISTORY }, { "update", &UPDATE },
+    { "tailscale", &TAILNET }, { "activity", &ACTIVITY },
+};
+
+/* A page of Settings by its name, with a "+" for its foot, or "+N" for N px down. */
 static void open_named_page(const char *name)
 {
-    static const struct { const char *name; const page_t *page; } PAGES[] = {
-        { "wifi", &WIFI }, { "saved", &SAVED_NETWORKS }, { "advanced", &WIFI_ADVANCED }, { "account", &ACCOUNT },
-        { "muse", &MUSE }, { "bluetooth", &BLE }, { "sound", &SOUND }, { "microphone", &MIC }, { "timeout", &TIMEOUT },
-        { "rotation", &ROTATION }, { "passcode", &PASS },
-        { "passcode-lock", &PASS_LOCK }, { "usage", &USAGE }, { "deepsleep", &NAP }, { "tests", &TESTS }, { "talk", &TALK },
-        { "about", &ABOUT }, { "system", &SYSTEM }, { "datetime", &DATE_TIME }, { "syncfrom", &SYNC_FROM },
-        { "timezone", &ZONES }, { "cities", &REGION }, { "date", &PICK_DATE }, { "time", &PICK_TIME }, { "reset", &RESET_OPTIONS },
-        { "homescreen", &FACE },
-    };
     size_t n = strcspn(name, "+");
     for (size_t i = 0; i < sizeof(PAGES) / sizeof(PAGES[0]); i++) {
         if (strlen(PAGES[i].name) != n || strncmp(PAGES[i].name, name, n)) continue;
-        open_page(PAGES[i].page);
+        const page_t *path[4];
+        int depth = 0;
+        for (const page_t *p = PAGES[i].page; p; p = p->parent) path[depth++] = p;
+        while (depth) open_page(path[--depth]);   /* as a person gets there: a page's tick fills in the ones above too */
         muse_settings_ui_tick(true);
         if (name[n]) {
             lv_obj_t *list = lv_obj_get_child(s_current, 0);
             lv_obj_update_layout(list);
-            lv_obj_scroll_to_y(list, LV_COORD_MAX, LV_ANIM_OFF);
+            lv_obj_scroll_to_y(list, name[n + 1] ? atoi(name + n + 1) : LV_COORD_MAX, LV_ANIM_OFF);
         }
         return;
     }
     abort();
+}
+
+static bool tappable(lv_obj_t *o)
+{
+    for (uint32_t i = 0; i < lv_obj_get_event_count(o); i++) {
+        lv_event_code_t code = lv_obj_get_event_dsc(o, i)->filter;
+        if (code == LV_EVENT_CLICKED || code == LV_EVENT_SHORT_CLICKED || code == LV_EVENT_PRESSED) return true;
+    }
+    return false;
+}
+
+static bool centered(lv_obj_t *button)
+{
+    lv_obj_t *l = lv_obj_get_child(button, -1);
+    while (!lv_obj_check_type(l, &lv_label_class) && lv_obj_get_child_count(l)) l = lv_obj_get_child(l, 0);
+    return lv_obj_get_style_text_align(l, 0) == LV_TEXT_ALIGN_CENTER;
+}
+
+/* The lists' rules (the amulet-dev skill, "Lists"): what looks like a button is one, and a group's labels all start at the left
+ * or are all centred. */
+static void check_list(lv_obj_t *list, const char *page_name)
+{
+    int group = 0;   /* 1: at the left, 2: centred */
+    for (uint32_t i = 0; i < lv_obj_get_child_count(list); i++) {
+        lv_obj_t *o = lv_obj_get_child(list, i);
+        if (lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN)) continue;
+        bool pill = lv_obj_get_style_bg_opa(o, 0) == LV_OPA_COVER && lv_obj_get_style_radius(o, 0) == muse_charm_px(26);
+        if (!pill && lv_obj_get_style_flex_flow(o, 0) == LV_FLEX_FLOW_COLUMN && lv_obj_get_style_pad_left(o, 0) == 0) check_list(o, page_name);
+        if (!pill || lv_obj_get_style_margin_top(o, 0)) group = 0;
+        if (!pill || !lv_obj_has_flag(o, LV_OBJ_FLAG_CLICKABLE)) continue;   /* a slider's: - and + are its buttons */
+        lv_obj_t *first = o;
+        while (lv_obj_get_child_count(first)) first = lv_obj_get_child(first, 0);
+        const char *text = lv_obj_check_type(first, &lv_label_class) ? lv_label_get_text(first) : "";
+        if (!tappable(o)) {
+            fprintf(stderr, "%s: \"%s\" looks like a button and does nothing\n", page_name, text);
+            abort();
+        }
+        int is = centered(o) ? 2 : 1;
+        if (group && group != is) {
+            fprintf(stderr, "%s: \"%s\" isn't aligned with the buttons above it\n", page_name, text);
+            abort();
+        }
+        group = is;
+    }
+}
+
+static void check_every_list(void)
+{
+    wifi_place = true;
+    for (size_t i = 0; i < sizeof(PAGES) / sizeof(PAGES[0]); i++) {
+        open_named_page(PAGES[i].name);
+        check_list(lv_obj_get_child(s_current, 0), PAGES[i].name);
+        muse_settings_ui_go_home();
+    }
+    wifi_place = false;
 }
 
 /* A day on the charger, as an OLED sees it: few pixels lit at a time, and none for long. */
@@ -526,6 +608,7 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
         tailnet = (muse_tailnet_status_t){ .enabled = true, .status = "Couldn't connect",
                                           .help = "Turn Tailscale off and on to try again." };
     muse_settings_ui_build(s_tile);
+    if (!strcmp(scenario, "settings")) check_every_list();
     if (!strcmp(scenario, "settings") || crowded_bar) muse_settings_ui_tick(true);
     else if (on_tailnet) {
         open_page(&TAILNET);
@@ -718,6 +801,7 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
         assert(lv_obj_has_flag(lv_obj_get_parent(s_tailnet_ip), LV_OBJ_FLAG_HIDDEN) == !tailnet.ip);
         if (tailnet.ip) assert(!strcmp(lv_label_get_text(s_tailnet_ip), "100.64.18.34"));
     }
+    if (s_current && s_current != s_text) check_list(lv_obj_get_child(s_current, 0), scenario);
     screenshot(path);
     if (!strcmp(scenario, "activity")) {
         assert(sensors == 1);

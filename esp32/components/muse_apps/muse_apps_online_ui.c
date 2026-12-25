@@ -30,7 +30,6 @@ enum { INSTALL = -1, OPEN = -2, REMOVE = -3, RELOAD = -4, WIFI = -5, SYSTEM = -6
 
 #define NO_APP (-1)
 #define APP_DISC 40       /* on its page, in dp */
-#define ACTION_GAP 6      /* over the main action, in dp */
 
 typedef enum { PAGE_LIST, PAGE_APP, PAGE_ASK } page_t;
 
@@ -95,7 +94,7 @@ static lv_obj_t *main_action(lv_obj_t *list, const char *icon, const char *label
 {
     lv_obj_t *b = action(list, icon, label, MUSE_CHARM_ON_SURFACE, what);
     muse_charm_main_button(b, true);
-    lv_obj_set_style_margin_top(b, muse_charm_px(ACTION_GAP), 0);
+    if (lv_obj_get_index(b) > 1) muse_charm_group(b);   /* the header has its own space under it */
     return b;
 }
 
@@ -216,9 +215,11 @@ static void build_list(lv_obj_t *list)
     int count;
     const muse_apps_online_t *apps = muse_apps_online_list(&count);
     build_update_all(list, apps, count);
+    uint32_t first = lv_obj_get_child_count(list);
     for (int i = 0; i < count; i++) {
         app_row(list, &apps[i], i);
     }
+    if (count && first > 1) muse_charm_group(lv_obj_get_child(list, first));
     if (apps) {
         return;
     }
@@ -283,6 +284,7 @@ static void build_app(lv_obj_t *list, const muse_apps_online_t *o)
                              : main_action(list, icon, open, OPEN);
         muse_charm_button_enable(b, !s_busy);   /* they'd wait for the download */
         b = action(list, MUSE_CHARM_ICON_DELETE, "Remove", MUSE_CHARM_ERROR, REMOVE);
+        muse_charm_group(b);
         muse_charm_button_enable(b, !s_busy);
     }
 }
