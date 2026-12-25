@@ -242,7 +242,22 @@
  } ml_peer_update_t;
 
  /* ============================================================================
-@@ -563,6 +566,8 @@
+@@ -390,12 +393,11 @@
+  * ========================================================================== */
+
+ #define ML_MAX_DERP_REGIONS     32
+-#define ML_MAX_DERP_NODES       4
++#define ML_MAX_DERP_NODES       2
+
+ typedef struct {
+     char hostname[64];
+-    char ipv4[16];
+-    char ipv6[46];
++    uint32_t ipv4;          /* host byte order; 0 = unknown */
+     uint16_t stun_port;     /* 0 = default 3478 */
+     uint16_t derp_port;     /* 0 = default 443 */
+     bool stun_only;         /* true if node only serves STUN, not DERP */
+@@ -563,6 +565,8 @@
      /* Peers (owned exclusively by wg_mgr task) */
      ml_peer_t peers[ML_MAX_PEERS];
      int peer_count;
@@ -251,7 +266,7 @@
 
      /* VPN IPs of peers with a usable WireGuard session (0 = none), written
       * only by wg_mgr with atomic stores and read by ml_wg_mgr_peer_is_up()
-@@ -684,10 +689,11 @@
+@@ -684,10 +688,11 @@
   *  network timeout. */
  bool ml_shutdown_requested(const microlink_t *ml);
 
@@ -312,10 +327,11 @@
  #include <string.h>
  #include <stdio.h>
  #include <fcntl.h>
-@@ -118,14 +122,6 @@
+@@ -117,14 +121,6 @@
+     return ESP_OK;
  }
 
- /* ============================================================================
+-/* ============================================================================
 - * cJSON PSRAM Hooks
 - * ========================================================================== */
 -
@@ -323,10 +339,9 @@
 -    return ml_psram_malloc(size);
 -}
 -
--/* ============================================================================
+ /* ============================================================================
   * Factory Reset
   * ========================================================================== */
-
 @@ -220,8 +216,6 @@
          /* From here on ml may be freed by another task at any moment. */
          __atomic_fetch_and(&ml->tasks_alive, ~task_bit, __ATOMIC_RELEASE);
@@ -472,7 +487,52 @@
      cJSON *key_expiry = cJSON_GetObjectItem(node, "KeyExpiry");
      if (key_expiry && key_expiry->valuestring) {
          int yr, mo, dy, hr, mn, sc;
-@@ -2343,6 +2358,7 @@
+@@ -1978,6 +1993,7 @@
+             cJSON *node_obj;
+             cJSON_ArrayForEach(node_obj, nodes) {
+                 if (r->node_count >= ML_MAX_DERP_NODES) break;
++                if (cJSON_IsTrue(cJSON_GetObjectItem(node_obj, "STUNOnly"))) continue;   /* no relay */
+                 ml_derp_node_t *n = &r->nodes[r->node_count];
+                 memset(n, 0, sizeof(*n));
+
+@@ -1988,12 +2004,8 @@
+
+                 cJSON *ip4 = cJSON_GetObjectItem(node_obj, "IPv4");
+                 if (ip4 && ip4->valuestring) {
+-                    strncpy(n->ipv4, ip4->valuestring, sizeof(n->ipv4) - 1);
+-                }
+-
+-                cJSON *ip6 = cJSON_GetObjectItem(node_obj, "IPv6");
+-                if (ip6 && ip6->valuestring) {
+-                    strncpy(n->ipv6, ip6->valuestring, sizeof(n->ipv6) - 1);
++                    n->ipv4 = ntohl(ipaddr_addr(ip4->valuestring));
++                    if (n->ipv4 == UINT32_MAX) n->ipv4 = 0;   /* "none", or not an address */
+                 }
+
+                 cJSON *sp = cJSON_GetObjectItem(node_obj, "STUNPort");
+@@ -2002,9 +2014,6 @@
+                 cJSON *dp = cJSON_GetObjectItem(node_obj, "DERPPort");
+                 if (dp) n->derp_port = (uint16_t)dp->valuedouble;
+
+-                cJSON *so = cJSON_GetObjectItem(node_obj, "STUNOnly");
+-                if (so && cJSON_IsTrue(so)) n->stun_only = true;
+-
+                 r->node_count++;
+             }
+         }
+@@ -2013,10 +2022,8 @@
+                  r->region_id, r->code, r->node_count,
+                  r->avoid ? " [avoid]" : "");
+         for (int ni = 0; ni < r->node_count; ni++) {
+-            ESP_LOGI(TAG, "    node: %s (v4=%s v6=%s stun=%d derp=%d%s)",
++            ESP_LOGI(TAG, "    node: %s (stun=%d derp=%d%s)",
+                      r->nodes[ni].hostname,
+-                     r->nodes[ni].ipv4[0] ? r->nodes[ni].ipv4 : "-",
+-                     r->nodes[ni].ipv6[0] ? r->nodes[ni].ipv6 : "-",
+                      r->nodes[ni].stun_port ? r->nodes[ni].stun_port : 3478,
+                      r->nodes[ni].derp_port ? r->nodes[ni].derp_port : 443,
+                      r->nodes[ni].stun_only ? " stun-only" : "");
+@@ -2343,6 +2350,7 @@
      /* Parse peers */
      parse_peers_from_map_response(ml, map_json);
      ml_filter_update_from_map(map_json);
@@ -480,7 +540,7 @@
      ml_wg_mgr_wake(ml);
 
      /* Extract DERPMap if present — parse all regions and nodes */
-@@ -2525,6 +2541,7 @@
+@@ -2525,6 +2533,7 @@
 
      parse_peers_from_map_response(ml, update_json);
      ml_filter_update_from_map(update_json);
@@ -488,7 +548,7 @@
      ml_wg_mgr_wake(ml);
 
      /* With streaming_map_fetch, DERPMap updates also arrive on this stream. */
-@@ -2839,6 +2856,7 @@
+@@ -2839,6 +2848,7 @@
      parse_self_node_from_map(ml, map_json);
      parse_peers_from_map_response(ml, map_json);
      ml_filter_update_from_map(map_json);
@@ -496,7 +556,7 @@
      ml_wg_mgr_wake(ml);
      parse_derp_map_from_map(ml, map_json);
      cJSON_Delete(map_json);
-@@ -3018,6 +3036,7 @@
+@@ -3018,6 +3028,7 @@
          if (wb & ML_EVT_SHUTDOWN_REQUEST) {
              ESP_LOGI(TAG, "Shutdown requested before WiFi, exiting");
              ml_task_exit(ml, ML_TASK_BIT_COORD);
@@ -556,6 +616,27 @@
  bool ml_routes_contain(const ml_route_t *routes, int n, uint32_t ip) {
      for (int i = 0; i < n; i++) {
          if ((ip & prefix_mask(routes[i].len)) == routes[i].net) return true;
+--- a/src/ml_stun.c
++++ b/src/ml_stun.c
+@@ -164,16 +164,8 @@
+                     primary_port = ml->derp_regions[i].nodes[0].stun_port;
+                 }
+                 /* If node has direct IPv4, use it to skip DNS */
+-                if (ml->stun_primary_ip == 0 && ml->derp_regions[i].nodes[0].ipv4[0]) {
+-                    unsigned a, b, c, d;
+-                    if (sscanf(ml->derp_regions[i].nodes[0].ipv4, "%u.%u.%u.%u",
+-                               &a, &b, &c, &d) == 4) {
+-                        ml->stun_primary_ip = (a << 24) | (b << 16) | (c << 8) | d;
+-                        char ip_str[16];
+-                        microlink_ip_to_str(ml->stun_primary_ip, ip_str);
+-                        ESP_LOGI(TAG, "STUN primary from DERPMap: %s:%u (region %d)",
+-                                 ip_str, primary_port, target_region);
+-                    }
++                if (ml->stun_primary_ip == 0) {
++                    ml->stun_primary_ip = ml->derp_regions[i].nodes[0].ipv4;
+                 }
+                 break;
+             }
 --- /dev/null
 +++ b/src/ml_tunnel.c
 @@ -0,0 +1,30 @@
