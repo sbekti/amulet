@@ -15,7 +15,8 @@
 #include "lwip/prot/udp.h"
 #include "lwip/timeouts.h"
 #include "lwip/udp.h"
-#include "tailnet_dns.h"
+#include "microlink.h"
+#include "tailnet_device.h"
 
 static u32_t s_ms = 1000;
 u32_t sys_now(void) { return s_ms; }
@@ -42,7 +43,6 @@ static err_t out(struct netif *netif, struct pbuf *p, const ip4_addr_t *to)
 
 static err_t start(struct netif *netif)
 {
-    memcpy(netif->name, netif->state, 2);
     netif->output = out;
     netif->mtu = 1280;
     return ERR_OK;
@@ -52,21 +52,10 @@ static void add(struct netif *netif, char *name, const char *ip, const char *mas
 {
     ip4_addr_t a, m, none = {0};
     assert(ip4addr_aton(ip, &a) && ip4addr_aton(mask, &m));
-    assert(netif_add(netif, &a, &m, &none, name, start, ip4_input));
+    assert(netif_add(netif, &a, &m, &none, &s_device, start, ip4_input));
+    memcpy(netif->name, name, 2);
     netif_set_up(netif);
     netif_set_link_up(netif);
-}
-
-struct netif *ip4_route_src_hook(const ip4_addr_t *src, const ip4_addr_t *dest)
-{
-    (void)src, (void)dest;
-    return NULL;
-}
-
-/* As microlink_route(): the owner's 10.30.0.0/16 is behind a subnet router. */
-struct netif *microlink_route(const ip4_addr_t *dest)
-{
-    return netif_is_up(&tunnel) && ip4_addr1(dest) == 10 && ip4_addr2(dest) == 30 ? &tunnel : NULL;
 }
 
 static void pass(int ms)
@@ -160,6 +149,9 @@ int main(void)
     add(&wifi, "st", "172.20.10.3", "255.255.255.240");
     add(&tunnel, "wg", "100.64.0.1", "255.192.0.0");
     netif_set_default(&wifi);
+    add_device(0, "100.64.0.2", "10.30.0.0", "255.255.0.0");   /* the owner's servers are behind it */
+    ml_tunnel_set(&tunnel);
+    netif_set_link_down(&tunnel);                              /* no session yet */
     assert(ipaddr_aton("172.20.10.1", &local));
     dns_setserver(0, &local);
 
@@ -252,6 +244,15 @@ int main(void)
     assert(look_up("vm.corp.example.com", &r) == ERR_VAL && s_count == count);   /* only a server that the charm can't use */
     assert(look_up("x.none.test", &r) == ERR_INPROGRESS && asked(&wifi, "172.20.10.1"));
     pass(20000);
+
+    /* An IPv6 server isn't taken for an IPv4 one, and one at a Tailscale address is reached. */
+    settings("{\"Routes\":{\"six.test\":[{\"Addr\":\"2606:4700:4700::1111\"},{\"Addr\":\"2001:4860:4860::8888\"}],"
+             "\"both.test\":[{\"Addr\":\"2606:4700:4700::1111\"},{\"Addr\":\"fd7a::1\"},{\"Addr\":\"100.64.0.2\"}]}}", false);
+    count = s_count;
+    assert(look_up("x.six.test", &r) == ERR_VAL && s_count == count);
+    assert(look_up("x.both.test", &r) == ERR_INPROGRESS && asked(&tunnel, "100.64.0.2"));
+    settings("{\"Routes\":{\"lab.corp.example.com\":[{\"Addr\":\"10.30.0.20\"},{\"Addr\":\"10.30.0.21:53\"}]}}", false);
+    assert(r.calls == 1 && !r.ok);
 
     /* The longest domain counts, and its servers take turns. One that refuses gives way at once. */
     assert(look_up("x.lab.corp.example.com", &r) == ERR_INPROGRESS && asked(&tunnel, "10.30.0.20"));

@@ -2,16 +2,17 @@
  * Split DNS (docs/superpowers/specs/2026-12-25-tailscale-split-dns-design.md): while Tailscale is up, names in a domain
  * that has servers of its own are asked there, through the tunnel. lwIP hands every lookup to the hook at the end first.
  *
- * All of it runs under lwIP's core lock. A caller waits for found() without a time limit, so each lookup taken calls it
+ * All of it but the parsing of the settings runs under lwIP's core lock. A caller waits for found() without a time limit, so each lookup taken calls it
  * exactly once, from finish(), and never before the hook has returned.
  */
-#include "tailnet_dns.h"
+#include "microlink.h"
 
 #include <ctype.h>
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
 
+#include "cJSON.h"
 #include "esp_attr.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
@@ -294,7 +295,8 @@ static bool parse_server(const char *text, ip4_addr_t *ip, uint16_t *port)
     char address[IP4ADDR_STRLEN_MAX];
     size_t n = text ? strcspn(text, ":") : sizeof(address);
     int number = 53;
-    if (n >= sizeof(address) || (text[n] && (sscanf(text + n, ":%5d", &number) != 1 || number < 1 || number > 65535))) return false;
+    char more;
+    if (n >= sizeof(address) || (text[n] && sscanf(text + n, ":%5d%c", &number, &more) != 1) || number < 1 || number > 65535) return false;
     memcpy(address, text, n);
     address[n] = '\0';
     *port = (uint16_t)number;
@@ -334,8 +336,11 @@ void microlink_dns_config(const cJSON *config, bool first)
         memset(s_domains, 0, sizeof(s_domains));
         if (domains) memcpy(s_domains, domains, sizeof(s_domains));
         for (int i = 0; i < LOOKUPS; i++) {
-            if (s_lookups[i].state == RUNNING) finish(&s_lookups[i], false, 0);
-            s_lookups[i].state = FREE;
+            if (s_lookups[i].state == RUNNING) {
+                finish(&s_lookups[i], false, 0);   /* its place may hold a new one now */
+            } else {
+                s_lookups[i].state = FREE;
+            }
         }
     }
     UNLOCK_TCPIP_CORE();

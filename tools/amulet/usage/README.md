@@ -14,8 +14,9 @@ Then open Clawdmeter on the charm and enter what `install` prints:
 - **This computer's address**, such as `192.168.1.2`.
 - **Its name**, such as `mycomputer.local`, which stays right when the address changes. It needs Avahi here, and a network
   that passes [multicast DNS](https://datatracker.ietf.org/doc/html/rfc6762) from Wi-Fi to this computer.
-- **Its Tailscale address** (`tailscale ip -4`) works too, from anywhere, with Tailscale on in the charm. The charm can't use
-  [subnet routes](https://tailscale.com/docs/features/subnet-routers).
+- **Its Tailscale address** (`tailscale ip -4`) works too, from anywhere, with Tailscale on in the charm.
+- **Its home address through a [subnet router](https://tailscale.com/docs/features/subnet-routers)**, or its name in a
+  [split DNS](https://tailscale.com/docs/reference/dns-in-tailscale) domain, works at home and elsewhere, with Tailscale on in the charm.
 
 The service refuses internet addresses, so don't forward a port or a proxy to it. It is plain HTTP, so others on your network
 can read the percentages. To allow Tailscale only, which encrypts them, run `amulet usage install` with that address.

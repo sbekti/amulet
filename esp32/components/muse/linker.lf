@@ -43,12 +43,13 @@ entries:
     else:
         * (default)
 
-# MicroLink's pending DISCO probes and flow filters are CPU-only network state.
+# MicroLink's pending DISCO probes, flow filters and route are CPU-only network state.
 [mapping:amulet_tailnet]
 archive: libmicrolink.a
 entries:
     if MUSE_CHARM_TAILNET = y && MUSE_STATIC_BUFFERS_IN_PSRAM = y:
         ml_wg_mgr (muse_extram_bss)
         ml_filter (muse_extram_bss)
+        ml_tunnel (muse_extram_bss)
     else:
         * (default)

@@ -5,6 +5,11 @@
 #undef main
 #include "ml_routes.h"
 
+/* lwIP's core lock is one that a thread can't take twice. */
+static int s_locked;
+void core_lock(void) { REQUIRE(!s_locked++); }
+void core_unlock(void) { REQUIRE(!--s_locked); }
+
 static bool usable(const char *cidr)
 {
     ml_route_t route;

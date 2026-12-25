@@ -1,11 +1,21 @@
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -82,4 +82,5 @@
+@@ -11,6 +11,7 @@
+     "src/ml_udp.c"
+     "src/ml_filter.c"
+     "src/ml_routes.c"
++    "src/ml_tunnel.c"
+     "src/ml_nat66.c"
+     "src/ml_ota.c"
+     "src/ml_tcp.c"
+@@ -81,6 +82,7 @@
+     PRIV_INCLUDE_DIRS
          "${WG_DIR}"
          "${WG_DIR}/crypto/refc"
 +    PRIV_REQUIRES muse_restart
      REQUIRES ${REQUIRES}
  )
+
 --- a/components/wireguard_lwip/src/wireguard-filter.c
 +++ b/components/wireguard_lwip/src/wireguard-filter.c
 @@ -62,6 +62,22 @@
@@ -171,15 +181,10 @@
 
 --- a/include/microlink.h
 +++ b/include/microlink.h
-@@ -469,6 +469,15 @@
+@@ -469,6 +469,10 @@
   */
  void microlink_tcp_close(microlink_tcp_socket_t *sock);
 
-+/* lwIP's choice for a destination on none of the local networks: the tunnel, if a subnet router has it, else NULL. */
-+struct netif;
-+struct ip4_addr;
-+struct netif *microlink_route(const struct ip4_addr *dest);
-+
 +/* The application's: DNSConfig of the network's settings. NULL: unchanged, or none in the first settings of a connection. */
 +struct cJSON;
 +void microlink_dns_config(const struct cJSON *config, bool first);
@@ -189,16 +194,15 @@
  #endif
 --- a/include/microlink_internal.h
 +++ b/include/microlink_internal.h
-@@ -18,6 +18,8 @@
- #include "microlink.h"
- #include "ml_config_httpd.h"
- #include "ml_routes.h"
-+
-+#define ML_PEER_ROUTES 4
- #include "sdkconfig.h"
- #include "freertos/FreeRTOS.h"
- #include "freertos/task.h"
-@@ -321,6 +323,8 @@
+@@ -108,6 +108,7 @@
+ /* Protocol limits */
+ #define ML_MAX_PEERS            CONFIG_ML_MAX_PEERS
+ #define ML_MAX_ENDPOINTS        8
++#define ML_PEER_ROUTES          4
+ #define ML_MAX_PACKET_SIZE      1500
+ #define ML_DERP_MAX_FRAME       (ML_MAX_PACKET_SIZE + 64)
+
+@@ -321,6 +322,8 @@
      int endpoint_count;
      bool online;                /* Node.Online from MapResponse */
      bool online_valid;          /* false when a patch omitted Online */
@@ -207,7 +211,7 @@
  } ml_peer_update_t;
 
  /* ============================================================================
-@@ -684,10 +688,11 @@
+@@ -684,10 +687,11 @@
   *  network timeout. */
  bool ml_shutdown_requested(const microlink_t *ml);
 
@@ -236,6 +240,22 @@
  /* True if ip (host byte order) is inside one of the routes. */
  bool ml_routes_contain(const ml_route_t *routes, int n, uint32_t ip);
 
+--- /dev/null
++++ b/include/ml_tunnel.h
+@@ -0,0 +1,13 @@
++/*
++ * lwIP's choice of the tunnel for a destination that none of its local networks has.
++ */
++#pragma once
++
++#include "lwip/ip4_addr.h"
++#include "lwip/netif.h"
++
++/* The tunnel's interface, or NULL once it goes. Under lwIP's core lock. */
++void ml_tunnel_set(struct netif *netif);
++
++/* The tunnel, if a peer or a subnet router has dest, else NULL. Under lwIP's core lock. */
++struct netif *microlink_route(const struct ip4_addr *dest);
 --- a/src/microlink.c
 +++ b/src/microlink.c
 @@ -18,7 +18,11 @@
@@ -444,32 +464,57 @@
  bool ml_routes_contain(const ml_route_t *routes, int n, uint32_t ip) {
      for (int i = 0; i < n; i++) {
          if ((ip & prefix_mask(routes[i].len)) == routes[i].net) return true;
+--- /dev/null
++++ b/src/ml_tunnel.c
+@@ -0,0 +1,29 @@
++/*
++ * Which packets lwIP sends into the tunnel (ml_tunnel.h).
++ */
++#include "ml_tunnel.h"
++
++#include "lwip/def.h"
++#include "lwip/dns.h"
++#include "ml_routes.h"
++#include "wireguard.h"
++#include "wireguard-filter.h"
++
++static struct netif *s_tunnel;
++
++void ml_tunnel_set(struct netif *netif) { s_tunnel = netif; }
++
++/* The tailnet's own range is here too: while no peer has a session the tunnel's link is down, and lwIP then passes over
++ * its network. The first packet has to get through to open one. */
++struct netif *microlink_route(const struct ip4_addr *dest) {
++    static const ml_route_t tailnet = { 0x64400000, 10 };
++    const uint32_t ip = lwip_ntohl(dest->addr);
++    const ml_route_t one = { ip, 32 };
++    ip_addr_t addr;
++    if (!s_tunnel || !netif_is_up(s_tunnel) || (!ml_route_is_private(&one) && !ml_routes_contain(&tailnet, 1, ip))) return NULL;
++    ip_addr_copy_from_ip4(addr, *dest);
++    for (int i = 0; i < DNS_MAX_SERVERS; i++) {
++        if (ip_addr_cmp(dns_getserver(i), &addr)) return NULL;   /* without it Tailscale couldn't connect again */
++    }
++    return wg_peer_lookup_by_allowed_ip((struct wireguard_device *)s_tunnel->state, &addr) ? s_tunnel : NULL;
++}
 --- a/src/ml_wg_mgr.c
 +++ b/src/ml_wg_mgr.c
-@@ -25,6 +25,7 @@
- #include "lwip/ip4_addr.h"
- #include "lwip/ip_addr.h"
- #include "lwip/ip.h"
-+#include "lwip/dns.h"
- #include "lwip/tcpip.h"
- #include "lwip/mem.h"
- #if IP_NAPT
-@@ -341,12 +342,14 @@
-     uint8_t ip6addr[16];
- } wg_netif_up_ctx_t;
-
-+static struct netif *s_tunnel;
- static void wg_netif_bring_up_in_tcpip(void *arg) {
-     wg_netif_up_ctx_t *ctx = (wg_netif_up_ctx_t *)arg;
-     ctx->netif->next = netif_list;
+@@ -15,6 +15,7 @@
+ #include "microlink_internal.h"
+ #include "ml_filter.h"
+ #include "ml_nat66.h"
++#include "ml_tunnel.h"
+ #include "ml_config_httpd.h"
+ #include "esp_log.h"
+ #include "esp_random.h"
+@@ -347,6 +348,7 @@
      netif_list = ctx->netif;
      netif_set_up(ctx->netif);
      netif_set_link_up(ctx->netif);
-+    s_tunnel = ctx->netif;
++    ml_tunnel_set(ctx->netif);
  #if IP_NAPT
      /* lwIP translates forwarded packets whose *input* netif has NAPT on:
       * tailnet traffic for an advertised route leaves the LAN interface
-@@ -385,9 +388,10 @@
+@@ -385,9 +387,10 @@
   * so no per-call context struct needed beyond the semaphore. */
  static SemaphoreHandle_t s_wg_output_pcb_done;
  static void wg_output_pcb_create_in_tcpip(void *arg) {
@@ -482,18 +527,18 @@
          /* Set source port to 51820 (matching DISCO socket) WITHOUT calling
           * udp_bind — avoids registering for input which would steal WG
           * responses from the DISCO BSD socket. udp_sendto uses local_port. */
-@@ -423,6 +427,7 @@
+@@ -423,6 +426,7 @@
  #endif
      netif_set_link_down(netif);
      netif_set_down(netif);
-+    s_tunnel = NULL;
++    ml_tunnel_set(NULL);
      netif_remove(netif);
  #if LWIP_NETIF_LOOPBACK
      /* netif_remove leaves looped-back packets queued on the netif. */
-@@ -524,6 +529,48 @@
+@@ -522,6 +526,35 @@
+ }
+ #endif
 
- /* Add the peer's tailnet IPv6 /128 to its WireGuard peer (exit node only),
-  * so its IPv6 passes the inner-source check and replies find it. */
 +/* The peer's routes as this record has them. */
 +static void wg_peer_sync_routes(microlink_t *ml, const ml_peer_t *p, const ml_peer_update_t *update) {
 +    struct wireguard_route routes[ML_PEER_ROUTES];
@@ -515,19 +560,6 @@
 +    return false;
 +}
 +
-+/* Under lwIP's core lock, for a destination on none of the local networks. A name server stays outside: without it
-+ * Tailscale couldn't connect again. */
-+struct netif *microlink_route(const ip4_addr_t *dest) {
-+    const ml_route_t one = { lwip_ntohl(dest->addr), 32 };
-+    if (!s_tunnel || !netif_is_up(s_tunnel) || !ml_route_is_private(&one)) return NULL;
-+    ip_addr_t addr;
-+    ip_addr_copy_from_ip4(addr, *dest);
-+    for (int i = 0; i < DNS_MAX_SERVERS; i++) {
-+        if (ip_addr_cmp(dns_getserver(i), &addr)) return NULL;
-+    }
-+    return wg_peer_lookup_by_allowed_ip((struct wireguard_device *)s_tunnel->state, &addr) ? s_tunnel : NULL;
-+}
-+
 +void ml_bind_underlay(int fd) {
 +    struct ifreq wifi = {0};
 +    esp_netif_t *sta = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
@@ -536,10 +568,10 @@
 +    }
 +}
 +
+ /* Add the peer's tailnet IPv6 /128 to its WireGuard peer (exit node only),
+  * so its IPv6 passes the inner-source check and replies find it. */
  static void wg_peer_sync_ip6(microlink_t *ml, ml_peer_t *p) {
- #ifdef CONFIG_ML_ROUTER_IPV6
-     if (!v6fwd_active(ml) || !p->has_ip6 || p->ip6_installed || p->wg_peer_index < 0 || !ml->wg_netif) return;
-@@ -582,7 +629,7 @@
+@@ -582,7 +615,7 @@
      key_to_base64(ml->wg_private_key, privkey_b64, sizeof(privkey_b64));
 
      /* Allocate lwIP netif */
@@ -548,7 +580,7 @@
      if (!netif) {
          ESP_LOGE(TAG, "Failed to allocate WG netif");
          return ESP_FAIL;
-@@ -675,7 +722,9 @@
+@@ -675,7 +708,9 @@
 
      /* Create raw UDP PCB for WG output (avoids BSD sendto deadlock on TCPIP
       * thread).  Bind to port 51820 to match the DISCO socket source port. */
@@ -559,7 +591,7 @@
          /* netif is already linked into netif_list at this
           * point, so it must not be freed on failure; fall through with
           * s_wg_output_pcb == NULL (output cb returns ERR_CONN, DERP still
-@@ -683,7 +732,7 @@
+@@ -683,7 +718,7 @@
          s_wg_output_pcb_done = xSemaphoreCreateBinary();
          if (!s_wg_output_pcb_done) {
              ESP_LOGE(TAG, "Failed to allocate WG output PCB semaphore");
@@ -568,7 +600,7 @@
              ESP_LOGE(TAG, "tcpip_callback failed to queue WG output PCB creation");
              vSemaphoreDelete(s_wg_output_pcb_done);
              s_wg_output_pcb_done = NULL;
-@@ -878,6 +927,7 @@
+@@ -878,6 +913,7 @@
                  e->ip6_installed = false;
              }
              wg_peer_sync_ip6(ml, e);
@@ -576,7 +608,7 @@
              if (merge_endpoints(e, update)) persist = true;
              if (persist) ml_peer_nvs_save(e);   /* only write flash when something changed */
              ESP_LOGD(TAG, "Refreshed peer %s (idx=%d)", e->hostname, idx);
-@@ -946,19 +996,22 @@
+@@ -946,19 +982,22 @@
 
          /* Table full: an ONLINE peer may replace an OFFLINE one that has no
           * WireGuard session (e.g. expired or long-gone nodes), so stale
@@ -603,7 +635,7 @@
                           c->hostname, update->hostname);
                  remove_peer_idx(ml, i);
                  idx = i;
-@@ -1082,6 +1135,7 @@
+@@ -1082,6 +1121,7 @@
          if (wg_err == ERR_OK && wg_peer_idx != WIREGUARDIF_INVALID_INDEX) {
              p->wg_peer_index = wg_peer_idx;
              wg_peer_sync_ip6(ml, p);
@@ -611,7 +643,7 @@
 
              /* Verify the WG internal peer key matches what we passed */
              struct wireguard_device *dev = (struct wireguard_device *)netif->state;
-@@ -1224,6 +1278,14 @@
+@@ -1224,6 +1264,14 @@
              re->endpoints[i].port = src_eps ? src_eps->endpoints[i].port : p->endpoints[i].port;
              re->endpoints[i].is_ipv6 = src_eps ? src_eps->endpoints[i].is_ipv6 : p->endpoints[i].is_ipv6;
          }
@@ -626,7 +658,7 @@
          ESP_LOGI(TAG, "Peer %s rotated its node key, re-installing", p->hostname);
          remove_peer_idx(ml, idx);
          add_peer(ml, re);
-@@ -2393,6 +2455,9 @@
+@@ -2393,6 +2441,9 @@
           * Inbound DISCO pings from any peer are still answered (don't break remote). */
          bool peer_allowed = ml_config_peer_is_allowed(
              ml->config_httpd, p->vpn_ip);
@@ -636,7 +668,7 @@
 
          /* Check if direct path trust has expired (always runs, not throttled) */
          if (p->has_direct_path && now > p->trust_until_ms) {
-@@ -2401,7 +2466,7 @@
+@@ -2401,7 +2452,7 @@
 
              /* Only do DERP fallback + re-probe for allowed peers.
               * Non-allowed peers just get their state cleaned above. */
@@ -645,7 +677,7 @@
                  /* Re-initiate DERP handshake only if we have an active WG session. */
                  if (ml->wg_netif && p->wg_peer_index >= 0) {
                      struct netif *netif = (struct netif *)ml->wg_netif;
-@@ -2420,7 +2485,7 @@
+@@ -2420,7 +2471,7 @@
              }
          }
 
@@ -654,7 +686,7 @@
 
          /* Probe for direct path upgrade (every UPGRADE_INTERVAL when on DERP).
           * Skip on cellular: direct paths impossible through carrier-grade NAT.
-@@ -2497,6 +2562,7 @@
+@@ -2497,6 +2548,7 @@
      if (wait_bits & ML_EVT_SHUTDOWN_REQUEST) {
          ESP_LOGI(TAG, "Shutdown requested before registration, exiting");
          ml_task_exit(ml, ML_TASK_BIT_WG_MGR);

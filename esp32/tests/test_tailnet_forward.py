@@ -7,6 +7,7 @@ import unittest
 
 from host_sanitizers import sanitizer_flags
 from test_lwip_tcp_options import LWIP_CORE, ROOT, TESTS, lwip_source, shipped_tcp
+from test_microlink_routes import tunnel_sources
 
 
 class TailnetForwardTest(unittest.TestCase):
@@ -17,11 +18,12 @@ class TailnetForwardTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             binary = Path(tmp) / "forward"
             subprocess.run([os.environ.get("CC", "cc"), "-g", "-Wall", "-Wextra", "-Werror", *sanitizer_flags(),
-                            "-DCONFIG_MUSE_CHARM_TAILNET=1", "-DIP_FORWARD=1",
+                            "-DCONFIG_MUSE_CHARM_TAILNET=1", "-DIP_FORWARD=1", "-DLWIP_UDP=1", "-DLWIP_DNS=1",
                             "-DLWIP_HOOK_IP4_ROUTE_SRC=ip4_route_src_hook",   # as in ESP-IDF's lwipopts.h
                             *(f"-DGADGET_TCP_{name}={value}" for name, value in shipped_tcp().items()),
                             "-I", TESTS / "lwip_host", "-I", ROOT / "main/lwip_hooks", "-I", lwip / "src/include",
-                            TESTS / "tailnet_forward_harness.c", *(lwip / "src" / name for name in LWIP_CORE),
+                            *tunnel_sources(self), TESTS / "tailnet_forward_harness.c",
+                            *(lwip / "src" / name for name in [*LWIP_CORE, "core/udp.c", "core/dns.c"]),
                             "-o", binary], check=True)
             subprocess.run([binary], check=True, timeout=30)
 
