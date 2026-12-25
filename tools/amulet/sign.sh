@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run in the pinned IDF image, with a read-only key and only the checked application.
+# Run in the pinned IDF image, with a read-only key and only the checked application or native app.
 set -euo pipefail
 umask 077
 key=${1:?signing key}

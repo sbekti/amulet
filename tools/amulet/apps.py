@@ -17,7 +17,8 @@ ROOT = Path(__file__).resolve().parents[2]
 SDK = ROOT / "esp32/components/muse_apps/sdk"
 ICONS = SDK.parent / "muse_apps_icons.c"
 CATALOG = "apps.json"
-NATIVE = {"doom"}   # built and signed by `amulet NAME`, into their build-charm
+NATIVE = {"doom"}   # built and signed by `amulet NAME` or a firmware release, into their build-charm
+SIGNATURE = 4096    # the end of a native app's file, another one each time it is signed
 # What the charm takes: muse_apps_catalog.h and muse_apps_online.h.
 MAX_APPS, MAX_CATALOG = 24, 8192
 MAX_BYTES = {"id": 31, "name": 47, "description": 95}
@@ -70,7 +71,20 @@ def add(name, module, out):
     return app
 
 
-def build(sources, out):
+def native(name, built, published):
+    """A signed app and its data. published: the App Store's copy, kept when only the signature is new, so no charm gets an
+    update that changes nothing."""
+    module = (built / f"{name}.wasm").read_bytes()
+    code = read_module(module)[2].get("gadget.native")
+    check(code, f"{name}: no signed module")
+    data = built / f"{code[32:96].decode()}.data"   # muse_native_header_t names it
+    check(data.exists() and hashlib.sha256(data.read_bytes()).hexdigest() == data.stem, f"{name}: no {data.name}")
+    if published and module[:-SIGNATURE] == published[:-SIGNATURE]:
+        module = published
+    return module, data
+
+
+def build(sources, out, published=None):
     out.mkdir(parents=True, exist_ok=True)
     for old in [*out.glob("*.wasm"), *out.glob("*.data"), out / CATALOG]:
         old.unlink(missing_ok=True)
@@ -81,9 +95,8 @@ def build(sources, out):
             if not (built / f"{folder.name}.wasm").exists():
                 print(f"Left out {folder.name}: run `amulet {folder.name}` first")
                 continue
-            module = (built / f"{folder.name}.wasm").read_bytes()
-            for data in built.glob("*.data"):
-                shutil.copy(data, out)
+            module, data = native(folder.name, built, published and (published / f"{folder.name}.wasm").read_bytes())
+            shutil.copy(data, out)
             apps.append(add(folder.name, module, out))
             continue
         with tempfile.TemporaryDirectory() as tmp:
@@ -99,4 +112,6 @@ def build(sources, out):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("out", type=Path, help=f"where {CATALOG} and the apps go")
-    build(ROOT / "apps", parser.parse_args().out)
+    parser.add_argument("--published", type=Path, help="a folder with the native apps that the App Store has now")
+    args = parser.parse_args()
+    build(ROOT / "apps", args.out, args.published)

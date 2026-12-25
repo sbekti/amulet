@@ -147,7 +147,7 @@ where needed. Point the last variable at the existing key. App source now uses `
 2. Push a matching vX.Y.Z tag on that commit. The [workflow](../../.github/workflows/amulet-release.yml) checks ancestry, version and release order. It builds without device credentials, then signs in the `firmware-release` environment using `AMULET_SIGNING_KEY`.
 3. Check the public [latest asset](https://github.com/sbekti/amulet/releases/latest/download/amulet-s3-216.bin). Publish fixes under a higher version. Avoid unrelated stable releases because the charm follows GitHub's latest release.
 
-Only the signed application belongs in the release. Keep the RSA-3072 private key outside the checkout with a protected offline backup. Protect release tags and the signing environment. Anyone with the key can authorize firmware. These builds use [ESP-IDF signed updates without hardware Secure Boot](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/security/secure-boot-v2.html). Physical USB reflashing remains possible.
+Only the signed application and Doom, signed in the same step, belong in the release. Keep the RSA-3072 private key outside the checkout with a protected offline backup. Protect release tags and the signing environment. Anyone with the key can authorize firmware. These builds use [ESP-IDF signed updates without hardware Secure Boot](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/security/secure-boot-v2.html). Physical USB reflashing remains possible.
 
 ## Publish apps
 
@@ -162,7 +162,9 @@ Don't delete the `app-store` release. This repository's releases are [immutable]
 
 To try apps before publishing them, run `tools/amulet/amulet apps --serve` and turn on **Custom Update Server** as described below. It serves the apps only, so Software Update finds nothing there.
 
-Doom is machine code with the firmware's signature, which the workflow can't give it. `amulet apps` takes it, and its data, from the last `amulet doom`, and leaves it out if there is none. So the workflow's list has no Doom: after each run, upload its `.wasm` and `.data`, and then `apps.json`, from `build/apps` by hand.
+Doom is machine code with the firmware's signature. The firmware workflow builds and signs it, and Publish Apps takes it from the latest release. So a change to Doom reaches the App Store with a firmware release and Publish Apps after it. When only its signature is new, Publish Apps keeps the published file. It stops when the release has no Doom, as 1.8.0 and older don't, when the published list has none to compare with, or when `app-store` doesn't have the data that Doom names: upload a new `.data` there by hand first. After a change of the signing key, publish the newly signed Doom by hand too, because an equal one would be kept.
+
+Here `amulet apps` takes Doom and its data from the last `amulet doom`, and leaves it out if there is none.
 
 ## Local development
 

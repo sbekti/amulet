@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Build Doom as a native app of the charm (muse_native_api.h): `amulet doom` runs this, then signs and packs it.
 
-  build.py link               the module, build-charm/doom.mod, inside the ESP-IDF environment
-  build.py pack SIGNED DATA   the app's files for the App Store: doom.wasm, from the signed module, and its data
+  build.py link                 the module, build-charm/doom.mod, inside the ESP-IDF environment
+  build.py pack SIGNED [DATA]   the app for the App Store, doom.wasm, from the signed module, and its data
 
 The module is linked twice, at two addresses. The words that differ are the ones that hold an address, and the loader
 moves them. SPDX-License-Identifier: GPL-3.0-or-later
@@ -95,15 +95,17 @@ def leb(n):
     return bytes([*out, n])
 
 
-def pack(signed, data):
+def pack(signed, data=None):
     """A WebAssembly module without code: the App Store and the charm take it as any app."""
     def section(name, content):
         body = leb(len(name)) + name.encode() + content
         return b"\0" + leb(len(body)) + body
 
-    data = data.read_bytes()
-    assert hashlib.sha256(data).hexdigest() == DATA_SHA256, "Not the doom1.whx that this Doom reads"
-    (BUILD / f"{DATA_SHA256}.data").write_bytes(data)
+    BUILD.mkdir(exist_ok=True)
+    if data:
+        content = data.read_bytes()
+        assert hashlib.sha256(content).hexdigest() == DATA_SHA256, "Not the doom1.whx that this Doom reads"
+        (BUILD / f"{DATA_SHA256}.data").write_bytes(content)
     out = BUILD / "doom.wasm"
     out.write_bytes(b"\0asm\1\0\0\0" + section("gadget.manifest", json.dumps(MANIFEST).encode())
                     + section("gadget.native", signed.read_bytes()))
@@ -114,4 +116,4 @@ if __name__ == "__main__":
     if sys.argv[1] == "link":
         build()
     else:
-        pack(Path(sys.argv[2]), Path(sys.argv[3]))
+        pack(*map(Path, sys.argv[2:]))

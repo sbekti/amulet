@@ -17,12 +17,25 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+      # Doom comes signed from the latest firmware release. Without it, or without its data, this fails: a list that
+      # leaves Doom out would take it from every charm's App Store.
+      - name: Get Doom
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          mkdir -p apps/doom/build-charm published
+          gh release download --pattern doom.wasm --dir apps/doom/build-charm
+          gh release download app-store --pattern '*.data' --dir apps/doom/build-charm
+          gh release download app-store --pattern apps.json --dir published
+          sha=$(jq -er '.apps[] | select(.id == "doom") | .sha256' published/apps.json)
+          gh release download app-store --pattern "$sha.wasm" --output published/doom.wasm
       - name: Build the apps and their list
         run: |
           python3 -m unittest discover -s tools/amulet -p test_apps.py
           python3 -m venv "$RUNNER_TEMP/sdk"
           "$RUNNER_TEMP/sdk/bin/pip" install --require-hashes -r esp32/components/muse_apps/sdk/zig.txt
-          "$RUNNER_TEMP/sdk/bin/python" tools/amulet/apps.py build/apps
+          "$RUNNER_TEMP/sdk/bin/python" tools/amulet/apps.py build/apps --published published
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: apps

@@ -31,11 +31,14 @@ jobs:
       - name: Build without credentials
         run: |
           docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/repo" -w /repo/esp32 "$IDF" \
-            python ../tools/amulet/firmware.py
+            bash -c 'python ../tools/amulet/firmware.py && python ../apps/doom/charm/build.py link'
+          mv apps/doom/build-charm/doom.mod esp32/build-amulet/   # one folder, or the artifact keeps both paths
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: unsigned
-          path: esp32/build-amulet/muse-gadget.bin
+          path: |
+            esp32/build-amulet/muse-gadget.bin
+            esp32/build-amulet/doom.mod
           if-no-files-found: error
           retention-days: 1
 
@@ -69,14 +72,21 @@ jobs:
           trap 'rm -f "$key"' EXIT
           printf '%s\n' "$SIGNING_KEY" > "$key"
           unset SIGNING_KEY
-          docker run --rm --network none -v "$key:/key:ro" -v "$PWD/image:/image" \
-            -v "$PWD/tools/amulet/sign.sh:/sign.sh:ro" "$IDF" bash /sign.sh \
-            /key /image/muse-gadget.bin /image/amulet-s3-216.bin
-          docker run --rm --network none -v "$PWD/image:/image:ro" \
-            -v "$PWD/tools/amulet/signing-public.pem:/public.pem:ro" "$IDF" \
-            espsecure verify-signature --version 2 --keyfile /public.pem /image/amulet-s3-216.bin
-          sudo chmod 644 image/amulet-s3-216.bin
-      - name: Publish the signed app
+          sign() {
+            docker run --rm --network none -v "$key:/key:ro" -v "$PWD/image:/image" \
+              -v "$PWD/tools/amulet/sign.sh:/sign.sh:ro" "$IDF" bash /sign.sh /key "/image/$1" "/image/$2"
+            docker run --rm --network none -v "$PWD/image:/image:ro" \
+              -v "$PWD/tools/amulet/signing-public.pem:/public.pem:ro" "$IDF" \
+              espsecure verify-signature --version 2 --keyfile /public.pem "/image/$2"
+            sudo chmod 644 "image/$2"
+          }
+          sign muse-gadget.bin amulet-s3-216.bin
+          sign doom.mod doom.signed
+      - name: Pack Doom for the App Store
+        run: python3 apps/doom/charm/build.py pack image/doom.signed
+      - name: Publish the signed firmware and Doom
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" image/amulet-s3-216.bin --verify-tag --generate-notes --latest
+        run: >-
+          gh release create "$GITHUB_REF_NAME" image/amulet-s3-216.bin apps/doom/build-charm/doom.wasm
+          --verify-tag --generate-notes --latest
