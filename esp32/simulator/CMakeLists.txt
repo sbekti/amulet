@@ -665,8 +665,28 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_simulator.py
     endif()
     add_test(NAME amulet_apps_flow COMMAND amulet_apps flow)
     set_tests_properties(amulet_apps_flow PROPERTIES TIMEOUT 60)
+    # The charm's face with the cards over it.
+    set(face_sources ${caption_sources})
+    list(REMOVE_ITEM face_sources src/sim_board.c "${MUSE_COMPONENT_DIR}/muse_settings_ui.c" "${MUSE_COMPONENT_DIR}/muse_passcode_ui.c")
+    add_executable(amulet_face tests/charm_face_harness.c ${face_sources} ${charm_fonts}
+        "${MUSE_COMPONENT_DIR}/fonts/charm/muse_font_charm_digit_480.c"
+        "${MUSE_COMPONENT_DIR}/fonts/charm/muse_font_charm_face_time_480.c"
+        "${MUSE_COMPONENT_DIR}/fonts/charm/muse_font_charm_face_date_480.c"
+        "${MUSE_COMPONENT_DIR}/fonts/charm/muse_font_charm_standby_480.c"
+        "${MUSE_COMPONENT_DIR}/muse_charm_scroll.c" "${MUSE_COMPONENT_DIR}/muse_charm_slide.c" "${MUSE_COMPONENT_DIR}/muse_charm_ui.c"
+        "${MUSE_COMPONENT_DIR}/muse_status_bar.c" "${MUSE_COMPONENT_DIR}/muse_ui_query.c" ../tests/link_fakes/cJSON.c)
+    target_include_directories(amulet_face BEFORE PRIVATE tests/confirm_fakes)
+    target_include_directories(amulet_face PRIVATE ${caption_includes} ../tests/link_fakes)
+    target_compile_definitions(amulet_face PRIVATE CONFIG_MUSE_CHARM_UI=1 CONFIG_MUSE_APP_VIEW=1)
+    target_link_libraries(amulet_face PRIVATE ${caption_libraries})
+    target_compile_options(amulet_face PRIVATE ${caption_compile_options} -Wno-unused-function -include esp_attr.h)
+    if(MUSE_SIM_SANITIZERS)
+        target_link_options(amulet_face PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
+    endif()
+    add_test(NAME amulet_face_flow COMMAND amulet_face flow)
+    set_tests_properties(amulet_face_flow PROPERTIES TIMEOUT 60)
     # The charm's apps (apps/) with the firmware's app widgets, and their screens for amulet test-ui.
-    add_custom_target(amulet_screens DEPENDS amulet_apps)   # what tools/amulet/test_ui.py runs
+    add_custom_target(amulet_screens DEPENDS amulet_apps amulet_face)   # what tools/amulet/test_ui.py runs
     foreach(harness time_apps music_app clawdmeter_app sampler_app spectrum_app)
         add_executable(amulet_${harness} tests/${harness}_harness.c ${charm_fonts}
             "${MUSE_COMPONENT_DIR}/fonts/charm/muse_font_charm_digit_480.c"
@@ -853,10 +873,10 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_simulator.py
         "${MUSE_COMPONENT_DIR}/muse_quick_ui.c" "${MUSE_COMPONENT_DIR}/muse_timing.c"
         "${MUSE_COMPONENT_DIR}/muse_passcode_ui.c" "${MUSE_COMPONENT_DIR}/muse_passcode_core.c")
     set_source_files_properties("${MUSE_COMPONENT_DIR}/muse_passcode_ui.c" PROPERTIES
-        COMPILE_DEFINITIONS muse_passcode_ui_flow=real_passcode_ui_flow)   # Settings' part of the harness stands in for it
+        COMPILE_DEFINITIONS "$<$<STREQUAL:$<TARGET_PROPERTY:NAME>,amulet_settings>:muse_passcode_ui_flow=real_passcode_ui_flow>")   # Settings' part of the harness stands in for it
     # charm_settings.inc shows it on the battery and Tailscale pages only.
     set_source_files_properties("${MUSE_COMPONENT_DIR}/muse_status_bar.c" PROPERTIES
-        COMPILE_DEFINITIONS muse_status_bar_create=real_status_bar_create)
+        COMPILE_DEFINITIONS "$<$<STREQUAL:$<TARGET_PROPERTY:NAME>,amulet_settings>:muse_status_bar_create=real_status_bar_create>")
     foreach(scene tailnet tailnet-sign-in tailnet-login tailnet-connecting tailnet-connected tailnet-refused
             tailnet-failed tailnet-crowded tailnet-more tailnet-full tailnet-devices tailnet-networks tailnet-dns)
         add_test(NAME amulet_settings_${scene}

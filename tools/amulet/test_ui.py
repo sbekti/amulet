@@ -30,7 +30,7 @@ SETTINGS = {
     "tailnet-sign-in": "Sign In", "tailnet-refused": "Not approved", "tailnet-failed": "Can't connect",
     "tailnet-crowded": "Tailscale", "tailnet-more": "In 170 days", "tailnet-full": "Only 64 of 70 devices fit.",
     "tailnet-devices": "nas", "tailnet-networks": "192.168.100.0/24", "tailnet-dns": "corp.example.com",
-    "passcode": "Enter Passcode", "passcode-wait": "Try again in 0:29", "passcode-forgot": "Hold to Erase (3 s)",
+    "passcode": "Enter Passcode", "passcode-choose": "Choose a Passcode", "passcode-wait": "Try again in 0:29", "passcode-forgot": "Hold to Erase (3 s)",
     "page-microphone": "Mic Level", "page-sound": "Volume", "page-bluetooth": "Phone Setup", "page-system": "Software Update", "page-time": "Hour",
     "home-countdown": "12:34", "home-stopwatch": "1:02:03", "home-over": "Focus Done",
     "home-music": "Morning Light", "home-music-long": "A Song With a Very Long Title", "home-music-timer": "12:34",
@@ -42,6 +42,7 @@ APPS = {
     "store-long": "Install", "store-newer": "Update Charm", "store-remove": "Remove App?",
     "store-updating-all": "Updating 2 of 3...", "store-update-stopped": "Wi-Fi Settings",
 }
+FACE = {"pair": "Confirm", "pair-code": "123456", "question": "Pasta"}
 TIME_APPS = {
     "pomodoro": "Focus", "pomodoro-dim": "min", "timer": "Custom", "timer-custom": "sec", "timer-running": "Timer",
     "timer-paused": "Paused", "timer-over": "Time's Up", "timer-dim": "min", "stopwatch": "Start",
@@ -71,7 +72,7 @@ SPECTRUM = {
 }
 # Each harness (esp32/simulator/CMakeLists.txt) with its screens, and a text that each shows.
 HARNESSES = {
-    "amulet_settings": SETTINGS, "amulet_apps": APPS, "amulet_time_apps": TIME_APPS, "amulet_music_app": MUSIC,
+    "amulet_settings": SETTINGS, "amulet_face": FACE, "amulet_apps": APPS, "amulet_time_apps": TIME_APPS, "amulet_music_app": MUSIC,
     "amulet_clawdmeter_app": CLAWDMETER, "amulet_sampler_app": SAMPLER, "amulet_spectrum_app": SPECTRUM,
 }
 HARNESS = {scene: harness for harness, scenes in HARNESSES.items() for scene in scenes}

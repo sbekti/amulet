@@ -22,6 +22,8 @@ static esp_err_t esp_timer_create(const esp_timer_create_args_t *args, esp_timer
 static esp_err_t esp_timer_start_once(esp_timer_handle_t t, uint64_t us) { (void)t; (void)us; return ESP_OK; }
 static esp_err_t esp_timer_stop(esp_timer_handle_t t) { (void)t; return ESP_OK; }
 
+static void task_delay(int ms);
+#define vTaskDelay task_delay
 #include "../../components/muse/muse_app_view.c"
 
 #define SIZE 480
@@ -61,7 +63,13 @@ static void input(int type, int a, int b)
     s_presses += type == MUSE_APP_EV_BUTTON && b == MUSE_APP_BTN_DOWN;
     s_releases += type == MUSE_APP_EV_BUTTON && b == MUSE_APP_BTN_UP;
 }
-static void leave(int reason) { (void)reason; s_exits++; }
+static int s_reason, s_closes_in_ms = -1;   /* the app closes this long after it's told to, or never */
+static void leave(int reason) { s_reason = reason; s_exits++; }
+static void task_delay(int ms)
+{
+    s_us += ms * 1000;
+    if (s_exits && s_closes_in_ms > 0 && (s_closes_in_ms -= ms) <= 0) muse_app_view_close();
+}
 
 static uint32_t now(void) { return (uint32_t)(s_us / 1000); }
 static void flush(lv_display_t *d, const lv_area_t *a, uint8_t *px) { (void)a; (void)px; lv_display_flush_ready(d); }
@@ -145,5 +153,18 @@ int main(void)
     frame();
     assert(!muse_app_view_is_open() && !s_root);
     printf("ok  going home from there, it doesn't come back\n");
+
+    assert(muse_app_view_open(&cbs));
+    s_closes_in_ms = 500;   /* it saves first */
+    int64_t from = s_us;
+    muse_app_view_finish();
+    assert(!muse_app_view_is_open() && s_reason == MUSE_APP_STOP_UPDATE && s_us - from == 500 * 1000);
+    from = s_us;
+    muse_app_view_finish();   /* nothing is open: no wait */
+    assert(s_us == from);
+    assert(muse_app_view_open(&cbs));
+    muse_app_view_finish();   /* it hangs */
+    assert(muse_app_view_is_open() && s_us - from == FINISH_MS * 1000);
+    printf("ok  a restart waits for an app to save, but not for one that hangs\n");
     return 0;
 }

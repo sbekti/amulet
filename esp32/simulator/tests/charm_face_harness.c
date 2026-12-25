@@ -1,0 +1,239 @@
+/* The charm's face (muse_ui.c) with what comes over it: a phone that pairs, Muse's question with its answers, and the alerts. Settings,
+ * Quick Settings, the passcode and the apps have harnesses of their own: stand-ins here. */
+#undef NDEBUG
+#define CONFIG_MUSE_GADGET_BLE_AUDIO 1
+#include "sim_platform.h"
+#include "sim_services.h"
+#include "muse_ble.h"
+#include "muse_history.h"
+#include "muse_options.h"
+
+static muse_ble_status_t s_pairing;
+static int s_confirms;
+static void ble_status(muse_ble_status_t *out) { *out = s_pairing; }
+static bool confirm_key_press(void) { s_confirms++; return true; }
+static bool touch_real(void) { return true; }
+#define muse_ble_status ble_status
+#define muse_link_confirm_key_press confirm_key_press
+#define muse_touch_real touch_real
+#include "../../components/muse/muse_ui.c"
+
+#define CHARM_SIM_PLATFORM
+#include "charm_sim.h"
+
+static void run(int ms)
+{
+    for (; ms > 0; ms -= 20) {
+        s_now += 20;
+        sim_time_set_us(s_now * 1000LL);
+        lv_timer_handler();
+    }
+}
+
+/* ---- Stand-ins ---- */
+
+void mg_ble_update_ui_clear(void) {}
+uint8_t mg_ble_update_ui(uint8_t *pct) { *pct = 0; return 0; }
+const char *mg_ble_update_stop_text(void) { return ""; }
+void mg_ble_update_ui_shown(uint8_t state) { (void)state; }
+bool mg_ble_ptt_ready(void) { return false; }
+bool muse_local_press_prompting(void) { return false; }
+bool muse_local_press_note(const char *what) { (void)what; return false; }
+void muse_local_press_cancel(const char *what) { (void)what; }
+bool muse_touch_bench_pressing(void) { return false; }
+static uint32_t s_compared;
+void muse_ble_compare_answer(uint32_t passkey, bool same) { s_compared = same ? passkey : 0; }
+
+void muse_passcode_ui_build(void) {}
+void muse_passcode_ui_tick(bool face) { (void)face; }
+void muse_passcode_ui_screen_off(void) {}
+bool muse_passcode_ui_locked_face(void) { return false; }
+bool muse_passcode_ui_covering(void) { return false; }
+const char *muse_passcode_ui_page_name(void) { return NULL; }
+
+static bool s_went_home;
+void muse_settings_ui_build(lv_obj_t *tile) { (void)tile; }
+void muse_settings_ui_tick(bool visible) { (void)visible; }
+bool muse_settings_ui_typing(void) { return false; }
+bool muse_settings_ui_in_subpage(void) { return false; }
+void muse_settings_ui_go_home(void) { s_went_home = true; }
+void muse_settings_ui_enter(muse_charm_move_t move) { (void)move; }
+void muse_settings_ui_open(const char *name) { (void)name; }
+const char *muse_settings_ui_page_name(void) { return "settings"; }
+const char *muse_settings_ui_charge_status(const muse_power_t *p) { return p->charge_done ? "Fully charged" : "Charging"; }
+void muse_quick_ui_build(lv_obj_t *panel) { (void)panel; }
+void muse_quick_ui_refresh(void) {}
+
+static char s_opened_app[32];
+bool muse_app_view_is_open(void) { return false; }
+bool muse_app_view_tick(void) { return false; }
+void muse_app_view_cover_tick(void) {}
+bool muse_app_view_enter(muse_charm_move_t move) { (void)move; return false; }
+bool muse_app_view_home(const char *app) { snprintf(s_opened_app, sizeof(s_opened_app), "%s", app); return true; }
+
+static bool s_due;
+bool muse_keep_first(muse_keep_t *out) { (void)out; return false; }
+int32_t muse_keep_ms(const muse_keep_t *k) { (void)k; return 0; }
+void muse_keep_seen(const char *app) { assert(!strcmp(app, "timer")); }
+bool muse_keep_due(muse_keep_t *out)
+{
+    if (!s_due) return false;
+    s_due = false;
+    *out = (muse_keep_t){ .app = "timer", .name = "Timer", .text = "Time's Up", .kind = MUSE_KEEP_COUNTDOWN };
+    return true;
+}
+
+bool muse_battery_saver(void) { return false; }
+void muse_battery_set_saver(bool on) { (void)on; }
+bool muse_settings_battery_percent(void) { return true; }
+void muse_history_note(muse_history_kind_t kind, int value, const char *text) { (void)kind; (void)value; (void)text; }
+void muse_history_note_power(const muse_power_t *power) { (void)power; }
+
+/* ---- The charm ---- */
+
+const muse_board_t *muse_board_get(void) { return muse_board; }
+
+static lv_display_t *display_start(lv_indev_t **touch)
+{
+    glass_on();
+    *touch = lv_indev_get_next(NULL);
+    return lv_display_get_default();
+}
+
+static bool lock(int timeout_ms) { (void)timeout_ms; return true; }
+static void unlock(void) {}
+static void set_brightness(int pct) { (void)pct; }
+static esp_err_t audio_init(esp_codec_dev_handle_t *spk, esp_codec_dev_handle_t *mic) { (void)spk; (void)mic; return ESP_OK; }
+
+static void charm_on(void)
+{
+    static muse_board_t board;
+    board = BOARD;
+    board.no_ring = true;
+    board.frame_ms = 40;
+    board.talk_button = "right";
+    board.display_start = display_start;
+    board.display_lock = lock;
+    board.display_unlock = unlock;
+    board.set_brightness = set_brightness;
+    board.audio_init = audio_init;
+    muse_board = &board;
+    sim_time_reset();
+    sim_services_reset();
+    muse_state_init();
+    muse_state_set_power(&(muse_power_t){ .battery_pct = 80 });
+    assert(muse_ui_start() == ESP_OK);
+    muse_state_set_mode(MUSE_MODE_IDLE);
+    muse_state_set_asleep(false);
+    run(1000);
+}
+
+static bool card_shown(void) { return lv_obj_is_visible(s_pair); }
+
+/* Muse on a phone asks to pair with the charm. */
+static void ask_to_pair(bool ask)
+{
+    sim_services_set_link_state(ask ? MUSE_LINK_CONFIRM : MUSE_LINK_UNPAIRED);
+    run(1000);
+    assert(card_shown() == ask);
+}
+
+/* A phone pairs over Bluetooth: its code is on both screens. */
+static void ask_to_compare(uint32_t code)
+{
+    s_pairing = (muse_ble_status_t){ .state = MUSE_BLE_CONNECTED, .passkey = code, .compare = code };
+    run(1000);
+    assert(card_shown() == (code != 0));
+}
+
+static void ask_a_question(void)
+{
+    muse_options_t question = { .count = 3, .selected = -1, .widget_id = "widget", .message_id = "message",
+                                .question = "What do you want for lunch?", .labels = { "Pasta", "Salad", "Something else" } };
+    assert(muse_options_publish(&question));
+    run(1000);
+    assert(muse_options_ui_open());
+}
+
+static void check_pairing(void)
+{
+    int x, y;
+    ask_to_pair(true);
+    see("Pair with Muse");
+    assert(muse_ui_query_point("text=Confirm", &x, &y));
+    press(x, y, x, y + 160);   /* it slides off */
+    press(x, 60, x, 60);
+    assert(!s_confirms);
+    tap("Confirm");
+    assert(s_confirms == 1);
+    ask_to_pair(false);
+    ask_to_compare(123456);
+    see("123456");
+    assert(!shows("Confirm"));
+    tap(MUSE_CHARM_ICON_CHECK);
+    assert(s_compared == 123456);
+    ask_to_compare(0);
+}
+
+static void check_question(void)
+{
+    ask_a_question();
+    press(100, 240, 380, 240);   /* back */
+    assert(!muse_options_ui_open());
+    tap("Options");
+    tap("Salad");
+    assert(!muse_options_ui_open() && muse_options_pending());
+    muse_options_clear();
+    run(1000);
+}
+
+static void plug_in(void)
+{
+    muse_state_set_power(&(muse_power_t){ .battery_pct = 80, .usb = true, .charging = true });
+    muse_ui_plugged_in();
+    run(500);
+}
+
+static void check_alerts(void)
+{
+    plug_in();
+    see("Charging");
+    run(CHARGING_MS);
+    assert(!shows("Charging"));
+    /* A timer that ends takes the charging screen's place, and that one's end doesn't close it. */
+    plug_in();
+    s_due = true;
+    run(CHARGING_MS + 1000);
+    see("Time's Up");
+    /* Nothing else takes its place while it rings. */
+    plug_in();
+    muse_ui_low_battery(true);
+    run(1000);
+    see("Time's Up");
+    show_panel(s_settings);
+    tap("Open");
+    assert(s_went_home && !settings_shown() && !strcmp(s_opened_app, "timer") && !muse_ui_ringing());
+    run(1000);
+    see("Battery Low");
+    tap("OK");
+    run(CHARGING_MS);
+    assert(!shows("Charging"));   /* old news */
+}
+
+int main(int argc, char **argv)
+{
+    assert(argc == 2 || argc == 3);
+    charm_on();
+    if (!strcmp(argv[1], "flow")) {
+        check_pairing();
+        check_question();
+        check_alerts();
+        return 0;
+    }
+    if (!strcmp(argv[1], "pair")) ask_to_pair(true);
+    else if (!strcmp(argv[1], "pair-code")) ask_to_compare(123456);
+    else if (!strcmp(argv[1], "question")) ask_a_question();
+    else assert(!"a scene");
+    view_answer(argv[2]);
+    return 0;
+}

@@ -25,7 +25,9 @@ static bool s_down;
 /* ---- The clock, the panel, the finger ---- */
 
 static uint32_t now_ms(void) { return s_now; }
+#ifndef CHARM_SIM_PLATFORM   /* defined by a harness that links src/sim_platform.c, which has it */
 int64_t esp_timer_get_time(void) { return s_now * 1000LL; }
+#endif
 
 static void flush(lv_display_t *d, const lv_area_t *a, uint8_t *px)
 {
@@ -43,7 +45,9 @@ static void read_finger(lv_indev_t *indev, lv_indev_data_t *data)
     data->state = s_down ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
 }
 
+#ifndef CHARM_SIM_PLATFORM
 size_t muse_sim_strlcpy(char *dst, const char *src, size_t cap) { return (size_t)snprintf(dst, cap, "%s", src); }
+#endif
 
 static void glass_on(void)
 {

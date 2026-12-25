@@ -545,6 +545,7 @@ static lv_obj_t *s_pair;
  * one-line hint, sized to fit each update screen's card. */
 #define MUSE_UPDATE_HINT_WRITING "Don't touch it until it's done"
 static lv_obj_t *s_pair_code;
+static lv_obj_t *s_pair_confirm;   /* what a tap confirms on: the code line, or the charm's own button */
 static lv_obj_t *s_pair_title;
 static lv_obj_t *s_pair_hint;
 #if CONFIG_MUSE_BOARD_WXM_WG1200
@@ -661,7 +662,7 @@ static void on_pair_ok(lv_event_t *e)
         return;
     }
     lv_indev_get_point(indev, &pt);
-    if (!lv_obj_hit_test(s_pair_code, &pt)) {
+    if (!lv_obj_hit_test(s_pair_confirm, &pt)) {
         return;   /* let go off the control: no tap */
     }
 #if CONFIG_MUSE_GADGET_BLE_AUDIO
@@ -732,12 +733,17 @@ static void set_pair_ok(pair_ok_t card)
     lv_obj_set_flag(s_pair_compare, LV_OBJ_FLAG_HIDDEN, card != PAIR_OK_COMPARE);
 #endif
     bool on = card == PAIR_OK_SETUP || card == PAIR_OK_UPDATE;
+#if CONFIG_MUSE_CHARM_UI
+    lv_obj_set_flag(s_pair_code, LV_OBJ_FLAG_HIDDEN, on);
+    lv_obj_set_flag(s_pair_confirm, LV_OBJ_FLAG_HIDDEN, !on);
+#else
     lv_obj_set_flag(s_pair_code, LV_OBJ_FLAG_CLICKABLE, on);
     /* A generous hit area: the control and its ring, and a margin of a tenth of the screen's shorter side. */
     lv_obj_set_ext_click_area(s_pair_code, on ? (s_w < s_h ? s_w : s_h) / 10 : 0);
     lv_obj_set_style_border_width(s_pair_code, on ? 2 : 0, 0);
     lv_obj_set_style_pad_hor(s_pair_code, on ? 14 : 0, 0);
     lv_obj_set_style_pad_ver(s_pair_code, on ? 4 : 0, 0);
+#endif
 }
 static lv_obj_t *s_upd_bar;   /* the update's bar, made at the first update (none before) */
 static lv_obj_t *s_canvas;
@@ -3538,7 +3544,7 @@ static void on_any_press(lv_event_t *e)
             return;
         }
         lv_indev_get_point(indev, &pt);
-        lv_obj_get_coords(s_pair_code, &ok);
+        lv_obj_get_coords(s_pair_confirm, &ok);
         bool on = !lv_obj_has_flag(s_pair, LV_OBJ_FLAG_HIDDEN) && lv_area_is_point_on(&ok, &pt, 0);
         if (!touch_confirms()) {
             ESP_LOGW(TAG, "update prompt: a real press is needed");
@@ -3842,9 +3848,7 @@ static void build_overlays(void)
     muse_theme_set_style_border_color(s_pair_code, lv_color_hex(COLOR_ACCENT), 0);
     lv_obj_set_style_border_width(s_pair_code, 0, 0);
     lv_obj_remove_flag(s_pair_code, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_event_cb(s_pair_code, on_pair_ok, LV_EVENT_PRESSED, NULL);
-    lv_obj_add_event_cb(s_pair_code, on_pair_ok, LV_EVENT_CLICKED, NULL);
-    lv_obj_add_event_cb(s_pair_code, on_pair_ok, LV_EVENT_PRESS_LOST, NULL);
+    s_pair_confirm = s_pair_code;
     s_pair_hint = make_label(s_pair, font_pick(&lv_font_montserrat_14, FONT_COMPACT), COLOR_DIM);
     lv_obj_set_style_text_font(s_pair_hint, muse_lang_montserrat(lv_obj_get_style_text_font(s_pair_hint, 0)), 0);   /* and the UI language's letters */
     lv_label_set_text(s_pair_hint, muse_lang_menu(s_small ? "Enter on phone" : "Enter it on your phone"));
@@ -3853,11 +3857,18 @@ static void build_overlays(void)
     lv_label_set_long_mode(s_pair_hint, LV_LABEL_LONG_MODE_WRAP);
 #if CONFIG_MUSE_CHARM_UI
     charm_dialog(s_pair, s_pair_title, s_pair_hint);
+    s_pair_confirm = muse_charm_text_button(s_pair, NULL, muse_lang_menu("Confirm"), MUSE_CHARM_ON_SURFACE);
+    muse_charm_main_button(s_pair_confirm, true);
+    lv_obj_set_style_margin_top(s_pair_confirm, muse_charm_px(8), 0);
+    lv_obj_add_flag(s_pair_confirm, LV_OBJ_FLAG_HIDDEN);
     build_compare();
     lv_obj_set_style_text_font(s_pair_code, &muse_font_charm_face_date_480, 0);
     lv_obj_set_style_text_color(s_pair_code, lv_color_hex(MUSE_CHARM_PRIMARY), 0);
     lv_obj_set_style_text_letter_space(s_pair_code, muse_charm_px(2), 0);
 #endif
+    lv_obj_add_event_cb(s_pair_confirm, on_pair_ok, LV_EVENT_PRESSED, NULL);
+    lv_obj_add_event_cb(s_pair_confirm, on_pair_ok, LV_EVENT_CLICKED, NULL);
+    lv_obj_add_event_cb(s_pair_confirm, on_pair_ok, LV_EVENT_PRESS_LOST, NULL);
 
 #if CONFIG_MUSE_REPLY_NOTIFY
     /* Reply flash: drawn over everything, never takes a touch. */
@@ -4370,9 +4381,14 @@ static void update_chrome(float now)
         s_upd_bar = lv_bar_create(s_pair);
         lv_obj_set_size(s_upd_bar, lv_pct(80), s_small ? 6 : 10);
         lv_bar_set_range(s_upd_bar, 0, 100);
+#if CONFIG_MUSE_CHARM_UI
+        lv_obj_set_style_bg_color(s_upd_bar, lv_color_hex(MUSE_CHARM_SURFACE), LV_PART_MAIN);
+        lv_obj_set_style_bg_color(s_upd_bar, lv_color_hex(MUSE_CHARM_PRIMARY), LV_PART_INDICATOR);
+#else
         lv_obj_set_style_bg_color(s_upd_bar, lv_color_hex(COLOR_METER_OFF), LV_PART_MAIN);
-        lv_obj_set_style_bg_opa(s_upd_bar, LV_OPA_COVER, LV_PART_MAIN);
         lv_obj_set_style_bg_color(s_upd_bar, lv_color_hex(COLOR_CAPTION), LV_PART_INDICATOR);   /* neutral, never red */
+#endif
+        lv_obj_set_style_bg_opa(s_upd_bar, LV_OPA_COVER, LV_PART_MAIN);
         lv_obj_set_style_radius(s_upd_bar, LV_RADIUS_CIRCLE, 0);
         lv_obj_move_to_index(s_upd_bar, 2);   /* under the percent, above the hint */
     }
