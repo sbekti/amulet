@@ -90,7 +90,7 @@ static inline void muse_vol_set(int pct)
 }
 
 /* What such a control says: "70%" or "Muted". */
-static inline const char *muse_vol_text(bool muted, int pct, char out[8])
+static inline const char *muse_vol_label(bool muted, int pct, char out[8])
 {
     snprintf(out, 8, muted ? "Muted" : "%d%%", pct);
     return out;

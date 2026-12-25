@@ -93,8 +93,8 @@ typedef int lv_event_code_t;
 #define LV_EVENT_CLICKED 4
 typedef struct { int x, y; } lv_point_t;
 typedef struct lv_indev lv_indev_t;
-static int s_pair_code_obj, indev_obj;
-static void *s_pair_code = &s_pair_code_obj;
+static int s_pair_confirm_obj, indev_obj;
+static void *s_pair_confirm = &s_pair_confirm_obj;
 static bool s_ok_down;
 static uint32_t s_ok_seq;   /* the setup prompt's showing at the tap's down (muse_link_prompt_seq) */
 static lv_indev_t *lv_indev_active(void) { return (lv_indev_t *)&indev_obj; }

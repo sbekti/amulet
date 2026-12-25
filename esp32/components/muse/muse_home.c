@@ -738,7 +738,7 @@ static int slider_saved(void) { return s_slider_bright ? muse_settings_brightnes
 static void slider_text(bool muted)
 {
     char text[8];
-    lv_label_set_text(s_slider_val, muse_vol_text(muted, lv_slider_get_value(s_slider), text));
+    lv_label_set_text(s_slider_val, muse_vol_label(muted, lv_slider_get_value(s_slider), text));
 }
 #endif
 

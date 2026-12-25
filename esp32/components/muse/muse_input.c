@@ -82,6 +82,8 @@
 #include "muse_motion.h"
 #if !CONFIG_MUSE_UI_FREEINK
 #include "muse_home.h"
+#endif
+#if CONFIG_MUSE_CHARM_UI
 #include "muse_options_ui.h"
 #endif
 #include "muse_menu.h"

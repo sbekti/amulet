@@ -3560,7 +3560,7 @@ static void on_volume(lv_event_t *e)
     int v = lv_slider_get_value(s_vol_sl);
 #if CONFIG_MUSE_CHARM_UI
     char text[8];
-    set_text(s_vol_val, muse_vol_text(!v, v, text));
+    set_text(s_vol_val, muse_vol_label(!v, v, text));
     if (slider_done(e)) {
         muse_vol_set(v);
 #else
@@ -3784,7 +3784,7 @@ static void tick_sound(void)
 #if CONFIG_MUSE_CHARM_UI
     if (s_vol_sl && !lv_obj_has_state(s_vol_sl, LV_STATE_PRESSED)) {
         char text[8];
-        set_text(s_vol_val, muse_vol_text(!on, muse_settings_volume(), text));
+        set_text(s_vol_val, muse_vol_label(!on, muse_settings_volume(), text));
         if (on || lv_slider_get_value(s_vol_sl)) lv_slider_set_value(s_vol_sl, muse_settings_volume(), LV_ANIM_OFF);   /* else drawn to 0 */
     }
 #else
