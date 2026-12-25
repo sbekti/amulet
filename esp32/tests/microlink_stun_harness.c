@@ -64,6 +64,7 @@ int main(void)
     memset(asked, 0, sizeof(asked));
     relay_only = false;
 
+    regions[SLOW].ms = regions[MUTE].ms = 1;   /* measured before: no longer true */
     uint64_t start = ml_get_time_ms();
     ml_stun_measure_regions(&client);
     assert(ml_get_time_ms() - start < 1300);

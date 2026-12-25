@@ -6,11 +6,12 @@
 
 static ml_derp_region_t at(uint16_t id, uint16_t ms) { return (ml_derp_region_t){.region_id = id, .ms = ms, .node_count = 1}; }
 
-static uint16_t nearest(uint16_t last_ms, uint16_t other_ms)
+static uint16_t nearest_while(bool up, uint16_t last_ms, uint16_t other_ms)
 {
     ml_derp_region_t map[] = {at(1, other_ms), at(9, last_ms), at(12, 200)};
-    return ml_relay_nearest(map, 3, 9);
+    return ml_relay_nearest(map, 3, 9, up);
 }
+static uint16_t nearest(uint16_t last_ms, uint16_t other_ms) { return nearest_while(false, last_ms, other_ms); }
 
 static void choice(void)
 {
@@ -19,11 +20,15 @@ static void choice(void)
     assert(nearest(25, 14) == 1);   /* 11 ms, and 56 % of the time */
     assert(nearest(100, 70) == 9);  /* 30 ms, but 70 % of the time */
     assert(nearest(0, 150) == 1);   /* the last one doesn't answer */
+    assert(nearest_while(true, 0, 150) == 9);   /* ... but its connection is up: only the answers were lost */
+    assert(nearest_while(true, 100, 20) == 1);
     ml_derp_region_t map[] = {at(1, 5), at(2, 0), at(3, 0)};
     map[0].avoid = true;
-    assert(ml_relay_nearest(map, 3, 3) == 3);   /* UDP blocked: the last one */
-    assert(ml_relay_nearest(map, 3, 9) == 2);   /* ... which this list doesn't have */
-    assert(ml_relay_nearest(map, 0, 9) == 9);
+    assert(ml_relay_nearest(map, 3, 3, false) == 3);   /* UDP blocked: the last one */
+    assert(ml_relay_nearest(map, 3, 9, false) == 2);   /* ... which this list doesn't have */
+    assert(ml_relay_nearest(map, 0, 9, false) == 9);
+    map[1].ms = 90, map[2].ms = 100;
+    assert(ml_relay_nearest(map, 3, 0, false) == 2);   /* none before: simply the fastest */
 
     ml_derp_region_t next[] = {at(1, 30), at(2, 10), at(3, 20)};
     assert(ml_relay_next(next, 3, 2) == 3 && ml_relay_next(next, 3, 3) == 1);
@@ -51,7 +56,7 @@ static uint32_t pause_of(int conn)
 static void routes(void)
 {
     assert(route(4, DATA) == -1);   /* no nearest one yet */
-    ml_relay_stay_at(&r, 1);
+    ml_relay_stay_at(&r, 1, true);
     ml_relay_connected(&r, 0, 1, now);
     for (int i = 0; i < 4; i++) ml_relay_peer(&r, i, KEY[i], 1 + i);
     assert(route(0, SEARCH) == 0 && route(4, SEARCH) == 0);
@@ -95,7 +100,7 @@ static void routes(void)
 
     /* One that is open becomes the nearest: a relay takes one connection of ours. */
     one = route(2, DATA);
-    ml_relay_stay_at(&r, 3);
+    ml_relay_stay_at(&r, 3, true);
     assert(!wanted(one) && wanted(0) == 3 && route(2, DATA) == 0);
 }
 
@@ -114,7 +119,7 @@ static void failures(void)
     assert(r.conn[0].tries >= ML_RELAY_TRIES);
 
     /* Another region is tried at once, but pauses go on growing. */
-    ml_relay_stay_at(&r, 5);
+    ml_relay_stay_at(&r, 5, false);
     assert(!r.conn[0].tries && !pause_of(0));
     ml_relay_failed(&r, 0, 5, now);
     assert(pause_of(0) == 60000);
@@ -127,6 +132,18 @@ static void failures(void)
     now += 60000;
     ml_relay_failed(&r, 0, 5, now);
     assert(r.conn[0].tries == 1 && pause_of(0) == 1000 && !r.conn[0].up);
+
+    /* Measured again: the same one or another is tried at once, with short pauses, and a connection stays. */
+    for (uint16_t region = 5; region <= 6; region++) {
+        for (int i = 0; i < 8; i++) ml_relay_failed(&r, 0, 5, now);
+        ml_relay_stay_at(&r, region, true);
+        assert(!r.conn[0].tries && !pause_of(0));
+        ml_relay_failed(&r, 0, region, now);
+        assert(pause_of(0) == 1000);
+    }
+    ml_relay_connected(&r, 0, 6, now);
+    ml_relay_stay_at(&r, 6, true);
+    assert(r.conn[0].up);
 }
 
 int main(void)

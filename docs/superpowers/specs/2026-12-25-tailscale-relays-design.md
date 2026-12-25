@@ -23,10 +23,10 @@ The rules come from Tailscale's [`netcheck.go`](https://github.com/tailscale/tai
 
 | Part | Change |
 |---|---|
-| Nearest relay (`ml_coord.c`) | Once per client, when the list of relays is there: a [STUN](https://www.rfc-editor.org/rfc/rfc8489) request to one address of each region, three times within a second. The fastest answer of each counts, and the fastest region wins. The last one stays unless the new one is over 10 ms faster and takes under 2/3 of its time |
-| UDP blocked | No answers: the last relay since the start, else Dallas. Traffic to a device goes through *its* relay, so this costs no speed |
+| Nearest relay (`ml_coord.c`) | For each connection to Tailscale's server, once the list of relays is there: a [STUN](https://www.rfc-editor.org/rfc/rfc8489) request to one address of each region, three times within a second. The fastest answer of each counts, and the fastest region wins. The last one stays unless the new one is over 10 ms faster and takes under 2/3 of its time, or while it is connected and only its answers are missing |
+| UDP blocked | No answers: the last relay since the start, else the first one in the list. Traffic to a device goes through *its* relay, so this costs no speed |
 | Telling Tailscale | The charm reports its choice when it registers and when it changes, with or without STUN's answer. The server's older value doesn't replace it |
-| Connecting (`ml_derp.c`) | At most 5 s for TCP. After a failure the region's next server, then the next region, with growing pauses, and never giving up |
+| Connecting (`ml_derp.c`) | At most 5 s for TCP. After a failure the region's next server, then the next region, with growing pauses, and never giving up. After an outage, when the charm has measured again, at once |
 | Which relay (`ml_relay.c`) | For a packet without a direct path: the open one of the device's region, else the one it was heard on in the last 60 s, else its region's is opened |
 | What opens one | Handshakes and data. Searches for direct paths and keepalives use an open one, or are dropped |
 | Closing | 60 s after the last handshake or data. A third region takes the place of the least recently used, but not of one used in the last 10 s |
@@ -53,7 +53,7 @@ it, and each open relay.
 
 ## Limits
 
-- After a restart on a network that blocks UDP, devices reach the charm through Dallas until it has measured elsewhere.
+- After a restart on a network that blocks UDP, devices reach the charm through the first relay in the list until it has measured elsewhere.
 - Three regions at once. A fourth waits until one was idle for 10 s.
 - A device that moves to another relay can be out of reach for up to 60 s.
 - The first packet to a new relay waits for its connection, 1 to 2 s.

@@ -243,7 +243,7 @@ static void start(uint16_t home)
         }
     }
     for (int i = 0; i < 4; i++) ml_relay_peer(&ml->relay, i, PEER[i], i + 1);
-    ml_relay_stay_at(&ml->relay, home);
+    ml_relay_stay_at(&ml->relay, home, true);
     left = ML_RELAYS;
     for (int i = 0; i < ML_RELAYS; i++) {
         ml->derp[i] = (ml_derp_conn_t){.ml = ml, .index = i, .sockfd = -1, .wake_fd = eventfd(0, 0)};
@@ -393,7 +393,7 @@ static void trouble(void)
 
     /* The nearest one becomes another. */
     portENTER_CRITICAL(&ml->relay_lock);
-    ml_relay_stay_at(&ml->relay, 4);
+    ml_relay_stay_at(&ml->relay, 4, true);
     portEXIT_CRITICAL(&ml->relay_lock);
     ml_derp_wake(&ml->derp[0]);
     UNTIL(servers[FOURTH].noted == 1 && servers[HOME].fd < 0);
