@@ -4,22 +4,26 @@ A service on the computer where you use Claude Code and Codex. It reads your lim
 gives the charm only percentages, reset times and whether a session is working. Sign-ins stay with the tools.
 
 ```sh
-tools/amulet/amulet usage install ADDRESS   # start it now and at every boot
-tools/amulet/amulet usage status            # is it running, and what it answers
+tools/amulet/amulet usage install     # start it now and at every boot
+tools/amulet/amulet usage status      # is it running, who asked last, and what it answers
 tools/amulet/amulet usage uninstall
 ```
 
-`ADDRESS` is this computer's own:
+Then open Clawdmeter on the charm and enter what `install` prints:
 
-- **On Tailscale** (`tailscale ip -4`): encrypted, and only your devices reach it. The charm needs Tailscale on.
-- **On your home network:** plain HTTP, so others on that network could read the numbers.
+- **This computer's address**, such as `192.168.1.2`.
+- **Its name**, such as `mycomputer.local`, which stays right when the address changes. It needs Avahi here, and a network
+  that passes [multicast DNS](https://datatracker.ietf.org/doc/html/rfc6762) from Wi-Fi to this computer.
+- **Its Tailscale address** (`tailscale ip -4`) works too, from anywhere, with Tailscale on in the charm. The charm can't use
+  [subnet routes](https://tailscale.com/docs/features/subnet-routers).
 
-Then open Clawdmeter on the charm and enter the address that `install` prints.
+The service refuses internet addresses, so don't forward a port or a proxy to it. It is plain HTTP, so others on your network
+can read the percentages. To allow Tailscale only, which encrypts them, run `amulet usage install` with that address.
 
 It needs Linux with systemd and Python 3.11 or later. To start before you sign in, a user service needs
 [lingering](https://www.freedesktop.org/software/systemd/man/latest/loginctl.html): `loginctl enable-linger`.
 `install` runs a copy of `usage.py` from `~/.local/share/amulet/usage/`. Run it again to update that copy, or after
-moving either tool.
+moving either tool, with the address if you gave one.
 
 ## Where the numbers come from
 
@@ -40,9 +44,9 @@ tells the service that a session asks something, or that you haven't answered fo
 when the session goes on, or after 10 minutes. Sessions of an account in another `CLAUDE_CONFIG_DIR` or `CODEX_HOME` don't
 count, as their limits aren't the ones on the screen. The service keeps nothing but the session's log path and the time.
 
-The hooks contain the address that the service listens on, which on Tailscale can be `127.0.0.1`. After `install` with
-another address, run `usage hooks` again and change both settings. On a home network address the service takes hooks from
-this computer only. Through Tailscale it can't tell your devices apart, so any of them could send one.
+The service takes hooks from this computer only. Where Tailscale has no network interface (`--tun=userspace-networking`), its
+connections look local, so your other devices could send one too. After `install` with an address, or without one again, run
+`usage hooks` and compare both settings: the address in them can change.
 
 ## The answer
 

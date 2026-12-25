@@ -80,6 +80,16 @@ class Codex(unittest.TestCase):
         self.assertEqual(usage.codex_windows(codex((SESSION, 0, NOW + SESSION * 60)), NOW), {SESSION: (0, 0)})
 
 
+def coming_from(address):
+    """A handler's setup, as if the connection came from address."""
+    setup = usage.Handler.setup
+
+    def pretend(handler):
+        handler.client_address = address, 1
+        setup(handler)
+    return pretend
+
+
 class Service(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -192,10 +202,41 @@ class Service(unittest.TestCase):
             time.sleep(0.01)
         self.assertRegex(line, rf"^{usage.OK} \d+ 0 37 {NOW} 42 {NOW + 1}$")
         self.assertEqual(self.replies, [])
-        with self.assertRaises(HTTPError) as missing:
+        self.assertEqual(self.refusal(url), 404)
+
+    def refusal(self, url):
+        with self.assertRaises(HTTPError) as refused:
             urlopen(url)
-        self.addCleanup(missing.exception.close)
-        self.assertEqual(missing.exception.code, 404)
+        refused.exception.close()
+        return refused.exception.code
+
+    def test_only_private_addresses_get_an_answer(self):
+        self.replies.append({WEEK: (42, NOW)})
+        url = self.serve()
+        for client, refused in (("8.8.8.8", True), ("10.20.100.134", False), ("100.107.5.69", False)):
+            with self.subTest(client=client), \
+                    patch.object(usage.Handler, "setup", coming_from(client)):
+                if refused:
+                    self.assertEqual(self.refusal(url + "usage"), 403)
+                else:
+                    urlopen(url + "usage").close()
+                    self.assertEqual(self.refusal(url + "status"), 404)
+                    with self.assertRaises(HTTPError) as hook:
+                        urlopen(url + "test", b"{}")
+                    hook.exception.close()
+                    self.assertEqual(hook.exception.code, 404)
+
+    def test_status_says_who_asked_without_asking(self):
+        self.replies.append({WEEK: (42, NOW)})
+        url = self.serve()
+
+        def status():
+            with urlopen(url + "status") as reply:
+                return reply.read().decode()
+        self.assertTrue(status().startswith("Nobody has asked"))
+        self.assertTrue(status().startswith("Nobody has asked"))
+        urlopen(url + "usage").close()
+        self.assertTrue(status().startswith("Last asked from this computer or through Tailscale, 0 min ago."))
 
 
 class Install(unittest.TestCase):
@@ -211,6 +252,15 @@ class Install(unittest.TestCase):
             self.assertIn(f'"{usage.COPY}" serve 127.0.0.1\n', unit)
             usage.uninstall()
             self.assertFalse(usage.UNIT.exists() or usage.COPY.exists())
+
+    def test_everywhere_the_hooks_stay_on_this_computer(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(usage, "UNIT", Path(folder, "it.service")), \
+                patch("builtins.print") as said:
+            usage.UNIT.write_text('ExecStart=python3 "usage.py" serve 0.0.0.0\n')
+            usage.hooks()
+        text = "".join(str(call.args[0]) for call in said.call_args_list)
+        self.assertIn("http://127.0.0.1:4557/claude", text)
+        self.assertNotIn("0.0.0.0", text)
 
     def test_tailscale_without_an_interface_is_reached_on_loopback(self):
         with patch.object(usage.shutil, "which"), patch.object(usage.subprocess, "run") as run:

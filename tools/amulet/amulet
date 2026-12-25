@@ -21,7 +21,7 @@
 #   amulet [--wifi] sampler [--install]  Sampler with your recordings (~/.local/share/amulet/sampler), as an app of its own
 #                                      (mysampler). Both are for the owner's charm only: never commit or publish them
 #   amulet [--wifi] doom [--install]   Doom, signed as the firmware is, with doom1.whx from ~/.local/share/amulet/doom
-#   amulet usage install ADDRESS | status | hooks | uninstall   the service here that feeds Clawdmeter (usage/README.md)
+#   amulet usage install [ADDRESS] | status | hooks | uninstall   the service here that feeds Clawdmeter (usage/README.md)
 #
 # Test
 #   amulet test PATTERN                esp32 host tests matching PATTERN (test_*.py: all, about an hour)

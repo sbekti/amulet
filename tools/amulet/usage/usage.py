@@ -2,6 +2,7 @@
 import argparse
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from ipaddress import ip_address
 import json
 import logging
 import os
@@ -13,9 +14,11 @@ import subprocess
 import sys
 import threading
 import time
+from urllib.error import HTTPError
 from urllib.request import urlopen
 
 PORT = 4557
+EVERYWHERE, HERE = "0.0.0.0", "127.0.0.1"
 SESSION, WEEK = 300, 10080   # the windows' lengths, minutes
 OK, SIGNED_OUT, UNREAD = 0, 1, 2
 POLL_S = 300
@@ -177,6 +180,7 @@ class Server(ThreadingHTTPServer):
     def __init__(self, address, providers):
         super().__init__(address, Handler)
         self.providers, self.asked = providers, threading.Event()
+        self.last = None   # who asked last, and when
         threading.Thread(target=self.poll, daemon=True).start()
 
     def poll(self):
@@ -192,6 +196,13 @@ class Server(ThreadingHTTPServer):
         head = f"1 {int(now)} {time.localtime(now).tm_gmtoff}"
         return "\n".join([head, *(provider.line(now) for provider in self.providers), ""])
 
+    def status(self):
+        if not self.last:
+            return f"Nobody has asked since the service started.\n\n{self.text()}"
+        client, when = self.last
+        who = "this computer or through Tailscale" if client == HERE else client
+        return f"Last asked from {who}, {int(time.time() - when) // 60} min ago.\n\n{self.text()}"
+
 
 class Handler(BaseHTTPRequestHandler):
     timeout = 10
@@ -199,11 +210,24 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
+    def from_here(self):
+        """From this computer: such a connection comes from the address it goes to. Through Tailscale without an
+        interface, others' do too."""
+        return self.client_address[0] == self.connection.getsockname()[0]
+
     def do_GET(self):
-        if self.path != "/usage":
+        client = self.client_address[0]
+        if ip_address(client).is_global:   # only home networks, Tailscale and this computer
+            self.send_error(403)
+            return
+        if self.path == "/usage":
+            self.server.last = client, time.time()
+            body = self.server.text().encode()
+        elif self.path == "/status" and self.from_here():
+            body = self.server.status().encode()
+        else:
             self.send_error(404)
             return
-        body = self.server.text().encode()
         self.server.asked.set()
         self.send_response(200)
         self.send_header("Content-Type", "text/plain")
@@ -212,10 +236,10 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_POST(self):
-        """A hook of Claude Code or Codex. Tailscale's connections can come from this computer's address too."""
+        """A hook of Claude Code or Codex."""
         provider = next((p for p in self.server.providers if self.path == f"/{p.name.lower()}"), None)
         length = int(self.headers.get("Content-Length") or 0)
-        if not provider or self.client_address[0] != self.server.server_address[0] or not 0 < length <= HOOK_MAX_BYTES:
+        if not provider or not self.from_here() or not 0 < length <= HOOK_MAX_BYTES:
             self.send_error(404)
             return
         try:
@@ -247,7 +271,7 @@ def listening(address):
         # Tailscale's userspace networking has no interface: it hands its connections to loopback.
         if shutil.which("tailscale") and address in subprocess.run(["tailscale", "ip"], capture_output=True,
                                                                    text=True).stdout.split():
-            return "127.0.0.1"
+            return HERE
     sys.exit(f"{address} isn't an address of this computer.")
 
 
@@ -257,24 +281,46 @@ def installed_address():
     return UNIT.read_text().split(" serve ")[1].split()[0]
 
 
-def answer(tries=1):
+def reached_here():
+    """The address at which this computer reaches the service."""
     address = installed_address()
+    return HERE if address == EVERYWHERE else address
+
+
+def answer(tries=1):
+    address = reached_here()
     for left in reversed(range(tries)):
         try:
-            with urlopen(f"http://{address}:{PORT}/usage", timeout=5) as reply:
+            with urlopen(f"http://{address}:{PORT}/status", timeout=5) as reply:
                 return reply.read().decode()
+        except HTTPError:
+            sys.exit("An older version of the service runs. Run `amulet usage install` again, with its address if you gave one.")
         except OSError as error:
             if not left:
                 sys.exit(f"The service doesn't answer: {error}. See journalctl --user -u {NAME}.")
             time.sleep(0.5)
 
 
+def home_address():
+    """This computer's address on its network. Connecting a UDP socket sends nothing."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        try:
+            probe.connect(("192.0.2.1", 9))
+        except OSError:
+            sys.exit("Connect this computer to your home network first.")
+        return probe.getsockname()[0]
+
+
 def install(address):
     """Run a copy as a user service, so what this checkout holds next doesn't change it."""
-    local = listening(address)
+    local, enter = listening(address), address
+    if address == EVERYWHERE:
+        enter = f"{home_address()}\nor its name, for when that changes: {socket.gethostname().split('.')[0]}.local"
     folders = dict.fromkeys(str(Path(found).parent) for tool in ("claude", "codex") if (found := shutil.which(tool)))
     if not folders:
         sys.exit("Install and sign in to Claude Code or Codex first.")
+    if UNIT.exists() and (old := installed_address()) != local:
+        print(f"It listened on {old} before.")
     COPY.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(__file__, COPY)
     UNIT.parent.mkdir(parents=True, exist_ok=True)
@@ -296,12 +342,12 @@ WantedBy=default.target
     systemctl("enable", "--quiet", NAME)
     systemctl("restart", NAME)
     answer(tries=10)
-    print(f"On the charm, enter {address}")
+    print(f"On the charm, enter {enter}")
 
 
 def hooks():
     """What to add to both tools' settings for the charm to say when a session waits for you."""
-    address = installed_address()
+    address = reached_here()
 
     def run(name, matcher=None):
         command = f"curl -s -m 2 --data-binary @- http://{address}:{PORT}/{name} || true"
@@ -335,7 +381,8 @@ def main():
         command = commands.add_parser(run.__name__)
         command.set_defaults(run=run)
         if run in (install, serve):
-            command.add_argument("address", help="this computer's address on Tailscale or your home network")
+            command.add_argument("address", nargs="?", default=EVERYWHERE,
+                                 help="listen only on this one of the computer's addresses")
     args = vars(parser.parse_args())
     args.pop("command")
     args.pop("run")(**args)
