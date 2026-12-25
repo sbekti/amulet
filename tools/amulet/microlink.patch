@@ -171,11 +171,13 @@
 
 --- a/include/microlink.h
 +++ b/include/microlink.h
-@@ -469,6 +469,9 @@
+@@ -469,6 +469,11 @@
   */
  void microlink_tcp_close(microlink_tcp_socket_t *sock);
 
 +/* lwIP's choice for a destination on none of the local networks: the tunnel, if a subnet router has it, else NULL. */
++struct netif;
++struct ip4_addr;
 +struct netif *microlink_route(const struct ip4_addr *dest);
 +
  #ifdef __cplusplus
