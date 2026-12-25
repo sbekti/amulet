@@ -196,6 +196,15 @@ static inline char *charm_two_digits(char *s, int v)
     return s;
 }
 
+/* "23:41", or "11:41" for a 12-hour clock: the time of day, in minutes, as the charm shows its own. */
+static inline char *charm_time_of_day(char *s, int minutes)
+{
+    int hour = minutes / 60;
+    s = sys_info(INFO_CLOCK_24H) == 1 ? charm_two_digits(s, hour) : charm_add_number(s, (hour + 11) % 12 + 1);
+    *s++ = ':';
+    return charm_two_digits(s, minutes % 60);
+}
+
 /* "MM:SS", or "HH:MM:SS" from an hour. Returns its end: up to 10 bytes, and the 0 is the caller's. */
 static inline char *charm_time(char *s, int seconds)
 {

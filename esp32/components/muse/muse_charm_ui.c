@@ -1135,6 +1135,8 @@ lv_obj_t *muse_charm_dialog(lv_obj_t *parent, const char *title, const char *det
     return list;
 }
 
+lv_obj_t *muse_charm_dialog_detail(lv_obj_t *dialog) { return lv_obj_get_child(lv_obj_get_child(dialog, 0), 1); }
+
 static lv_obj_t *s_alert;
 static void (*s_on_dismiss)(void);
 

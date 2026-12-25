@@ -132,7 +132,7 @@ static const char *TAG = "link.muse";
 #define AWAY_AWAKE_MAX_US (60LL * 1000 * 1000)
 #define AWAY_MAX_US (10LL * 60 * 1000 * 1000)
 #define AWAY_FRESH_US (10LL * 1000 * 1000)   // a look this recent that found none stands
-#define SCAN_MAX 16
+#define SCAN_MAX MUSE_WIFI_SCAN_MAX
 
 #define SPECTRUM_LOOK_MS 100
 #define SPECTRUM_OPENS_MS 15000   // else it was removed, or can't open

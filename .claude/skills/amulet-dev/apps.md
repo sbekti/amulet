@@ -33,7 +33,7 @@ Start from the app nearest to yours:
 | Time and progress | `charm_clock()`, `charm_ring()`, `charm_progress()`, `charm_seek_bar()` |
 | Dots, bars and cards | `charm_shape()`, `charm_box()` to place or hide several things together |
 | Saving | `charm_save()`, which writes only what changed |
-| Text from pieces | `charm_add_text()`, `charm_add_number()`, `charm_two_digits()`, `charm_time()` |
+| Text from pieces | `charm_add_text()`, `charm_add_number()`, `charm_two_digits()`, `charm_time()`, `charm_time_of_day()` |
 
   A part that two apps need belongs in `charm.h`. Move it there instead of copying it.
 - **One [main action](https://developer.android.com/design/ui/wear/guides/components/buttons) a screen**, filled (`primary` 1). The rest are tonal (0).

@@ -143,14 +143,11 @@ static int sun_height(sun_t sun, int place)
 /* "23:41", or "11:41" with AM or PM after the sign; without one, neither. */
 static char *add_clock(char *s, int at, char sign)
 {
-    int h = at % DAY / 60, h24 = sys_info(INFO_CLOCK_24H) == 1;
-    s = h24 ? charm_two_digits(s, h) : charm_add_number(s, (h + 11) % 12 + 1);
-    *s++ = ':';
-    s = charm_two_digits(s, at % 60);
+    s = charm_time_of_day(s, at % DAY);
     *s = 0;
-    if (h24 || !sign) return s;
+    if (sys_info(INFO_CLOCK_24H) == 1 || !sign) return s;
     *s++ = sign;
-    return charm_add_text(s, h < 12 ? "AM" : "PM");
+    return charm_add_text(s, at % DAY < DAY / 2 ? "AM" : "PM");
 }
 
 static char *add_weekday(char *s, int at)

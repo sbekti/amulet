@@ -71,6 +71,7 @@ typedef struct muse_wifi_cert {
 } muse_wifi_cert_t;
 
 #define MUSE_WIFI_SAVED_MAX 8
+#define MUSE_WIFI_SCAN_MAX 16   /* what a scan keeps */
 typedef struct {
     char ssid[MUSE_SSID_MAX + 1];
     bool hidden;              /* joined by name; doesn't show in scans */

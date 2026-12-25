@@ -41,7 +41,7 @@ jobs:
           name: apps
           path: build/apps
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7   # to upload the list again by hand, should every try below fail
 
   publish:
     needs: build
@@ -67,4 +67,9 @@ jobs:
           for app in apps/*.wasm; do
             grep -qxF "$(basename "$app")" "$RUNNER_TEMP/published" || gh release upload app-store "$app" --clobber
           done
-          gh release upload app-store apps/apps.json --clobber
+          # --clobber deletes the old list first: until the new one is up, no charm finds an app.
+          for wait in 5 15 45 0; do
+            gh release upload app-store apps/apps.json --clobber && exit
+            sleep "$wait"
+          done
+          exit 1

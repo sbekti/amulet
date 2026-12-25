@@ -756,7 +756,7 @@ static lv_obj_t *choice(lv_obj_t *list, const char *text, uint32_t color, lv_eve
 static void open_wait(void)
 {
     lv_obj_t *list = dialog(S_WAIT, "Too Many Tries", "");
-    s_wait_lbl = lv_obj_get_child(lv_obj_get_child(list, 0), 1);
+    s_wait_lbl = muse_charm_dialog_detail(list);
     s_forgot_card = choice(list, "Forgot Passcode", COLOR_TEXT, on_forgot_card);
     wait_text();
 }

@@ -102,7 +102,7 @@ Without it:
   on Home for Apps. On every screen, swipe down from the top 40 px for Quick Settings, which opens over an app and
   leaves it running, and up from the bottom 40 px for Home. Swipe right to go back to the screen it was opened from.
   An upward swipe also closes Quick Settings. In an app, holding BOOT for 2 s goes Home too.
-  Closing an app stops it. The list closes itself after 30 s. Run apps starts on. `amulet app SRC.c` builds an
+  Closing an app stops it. The list closes itself after 30 s. `amulet app SRC.c` builds an
   app (the SDK's `build.py` and its pinned Zig) for the device tests.
 - **Charm UI** (`CONFIG_MUSE_CHARM_UI`): Wear OS's layout and elements. Settings is last in Apps
   and opens at the top. Swipe right to return one level, keeping your place in the

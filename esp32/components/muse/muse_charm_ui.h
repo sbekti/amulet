@@ -171,9 +171,10 @@ void muse_charm_picker_separator(lv_obj_t *pickers, const char *text);
 void muse_charm_picker_activate(lv_obj_t *picker);
 /* A picker's confirm button (EdgeButton, small, as a pill: this glass has no round edge to follow). */
 lv_obj_t *muse_charm_confirm_button(lv_obj_t *parent);
-/* What Wear's dialogs are built on, on a screen of its own: a title and what it means, in a list for its buttons. The meaning is
- * the second child of the list's first. */
+/* What Wear's dialogs are built on, on a screen of its own: a title and what it means, in a list for its buttons. */
 lv_obj_t *muse_charm_dialog(lv_obj_t *parent, const char *title, const char *detail);
+/* The label with a dialog's meaning, to change it. */
+lv_obj_t *muse_charm_dialog_detail(lv_obj_t *dialog);
 /* Wear's AlertDialog, over everything, the lock screen too: a title, what it means, a button that only closes it, and
  * under that another for action (NULL: none). A swipe right closes it as dismiss does. A new one takes the place of the
  * last. on_dismiss may be NULL. Say nothing private in one. LVGL task. */

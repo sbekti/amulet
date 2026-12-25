@@ -120,11 +120,7 @@ static atomic_bool s_rotation_auto = true;
 #endif
 #endif
 #if CONFIG_MUSE_APP_VIEW
-#if CONFIG_MUSE_APPS_NAV
-static bool s_apps_on = true;   /* until a stored choice says otherwise */
-#else
 static bool s_apps_on;
-#endif
 #endif
 #if CONFIG_MUSE_UI_THEME
 static atomic_uint s_theme;

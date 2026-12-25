@@ -40,9 +40,7 @@ CONFIG_MUSE_BOOTGUARD=y
 # ATT MTU 247: a full 244-byte write is one link-layer packet.
 CONFIG_BT_NIMBLE_ATT_PREFERRED_MTU=247
 
-# The Gadgets UI's type made for a 480 px panel (components/muse/fonts/type), as the
-# ESP-Mosaico's: the home's large time, Settings and the passcode in their reference
-# sizes instead of LVGL's built-in Montserrat. About 134 KB of flash.
+# Type made for a 480 px panel. The charm UI needs it, and brings its own (components/muse/fonts/charm).
 CONFIG_MUSE_UI_PANEL_TYPE=y
 
 # The QMI8658 accelerometer: Settings > Display gains Lift to Wake and Face-Down Quiet
@@ -53,7 +51,7 @@ CONFIG_MUSE_AUTO_ROTATE=y
 
 # WebAssembly apps (amulet builds with devices/sdkconfig.muse-apps too) reached like a charm's:
 # swipe up on the home screen for the apps list, swipe up from the bottom edge or hold
-# BOOT 2 s to go home; Run apps starts on.
+# BOOT 2 s to go home.
 CONFIG_MUSE_APPS_NAV=y
 
 # Always-on dim look for apps that ask for it, and for a home screen held lit

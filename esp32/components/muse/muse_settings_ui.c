@@ -124,7 +124,7 @@
 #define LIST_TOP_REF 84
 #define ROW_H_REF 58
 #if CONFIG_MUSE_CHARM_UI
-#define MAX_APS 16   /* all that a scan keeps: a weak known network shows too */
+#define MAX_APS MUSE_WIFI_SCAN_MAX   /* all of them: a weak known network shows too */
 #else
 #define MAX_APS 12
 #endif
@@ -2034,9 +2034,7 @@ static void on_enterprise_pass(const char *pass)
 {
     s_signing_in = true;
     muse_wifi_sign_in(s_join_ssid, s_join_username, pass);
-#if CONFIG_MUSE_CHARM_UI
     show_networks();
-#endif
 }
 
 static void on_enterprise_username(const char *username)
@@ -2087,12 +2085,6 @@ static void on_wifi_ap(lv_event_t *e)
 {
     const muse_wifi_ap_t *ap = &s_aps[(int)(intptr_t)lv_event_get_user_data(e)];
     strlcpy(s_join_ssid, ap->ssid, sizeof(s_join_ssid));
-#if CONFIG_MUSE_ENTERPRISE_WIFI
-    if (ap->enterprise) {
-        open_text(ap->ssid, "", false, MUSE_WIFI_USER_MAX, "Username", on_enterprise_username, s_add);
-        return;
-    }
-#endif
     if (ap->secure) {
         open_text(ap->ssid, "", true, MUSE_PASS_MAX, "Password", on_wifi_pass, s_add);
     } else {
@@ -2137,9 +2129,6 @@ static void on_connected(lv_event_t *e)
     muse_wifi_status_t w;
     muse_wifi_status(&w);
     if (w.state == MUSE_WIFI_CONNECTED) open_network(w.ssid);
-#if CONFIG_MUSE_ENTERPRISE_WIFI
-    else open_certificate();
-#endif
 }
 #endif
 
@@ -7045,6 +7034,9 @@ void muse_settings_ui_open(const char *name)
 #if CONFIG_MUSE_CHARM_UI
         { "datetime", &DATE_TIME }, { "system", &SYSTEM }, { "microphone", &MIC },
 #endif
+#if CONFIG_MUSE_CHARM_TAILNET
+        { "tailscale", &TAILNET },
+#endif
 #if CONFIG_MUSE_APPS_NAV
         { "activity", &ACTIVITY },
 #endif
@@ -7264,6 +7256,9 @@ const char *muse_settings_ui_page_name(void)
         { s_charging, "charging" }, { s_nap_page, "deepsleep" }, { s_history_page, "history" },
 #if CONFIG_MUSE_CHARM_OTA
         { s_update, "update" }, { s_reset, "reset" },
+#endif
+#if CONFIG_MUSE_CHARM_TAILNET
+        { s_tailnet, "tailscale" }, { s_tailnet_list, "tailscale_list" }, { s_login, "tailscale_login" },
 #endif
 #endif
 #if CONFIG_MUSE_UI_THEME

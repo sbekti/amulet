@@ -409,7 +409,7 @@ static const char *get_data(const muse_native_header_t *h, const void *data, con
     }
     muse_app_view_lock();
     lv_obj_t *dialog = muse_charm_dialog(muse_app_view_root(), title, "");
-    d.text = lv_obj_get_child(lv_obj_get_child(dialog, 0), 1);
+    d.text = muse_charm_dialog_detail(dialog);
     muse_app_view_unlock();
     char file[MUSE_APPS_SHA_HEX + 6];
     snprintf(file, sizeof(file), "%.64s.data", h->data_sha256);

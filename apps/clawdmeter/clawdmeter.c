@@ -230,11 +230,7 @@ static void draw(void)
     minute = now() / 60;
     int local = usage.now ? (now() + usage.offset) / 60 % 1440 : -1;
     char *end = line;
-    if (local >= 0) {
-        int hour = local / 60;
-        end = sys_info(INFO_CLOCK_24H) ? charm_two_digits(end, hour) : charm_add_number(end, (hour + 11) % 12 + 1);
-        end = charm_two_digits(charm_add_text(end, ":"), local % 60);
-    }
+    if (local >= 0) end = charm_time_of_day(end, local);
     *end = 0;
     ui_set_text(clock_label, P_TEXT, line);
     ui_set(clock_label, P_TEXT_COLOR, dim ? MUSE_CHARM_DIM : MUSE_CHARM_ON_SURFACE);

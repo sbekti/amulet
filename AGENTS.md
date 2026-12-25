@@ -62,7 +62,7 @@ Lines starting with `>` are commands (`esp32/components/muse/muse_input.c`); a s
 - `>chime=N`: one of the charm's sounds, by its place in `muse_sound_t` (`esp32/components/muse/muse_voice.h`).
 - `>restart`: a planned restart. The port survives it.
 - `>page=face|settings|settings/PAGE`, `>page?`: go to a page (wifi, bluetooth, muse, sound, display, battery,
-  about, passcode, datetime, developer, activity); what shows now, `passcode/locked|keypad|wait|forgot` on a locked charm.
+  about, passcode, datetime, developer, activity, tailscale); what shows now, `passcode/locked|keypad|wait|forgot` on a locked charm.
 - `>ui?text=TEXT`, `>ui?name=NAME`, `>ui?`: `@ui {"w","h","items":[...]}`, each visible label, key or
   named widget, topmost first, with its box and the tapped widget's name, role, `checked` and `enabled`
   (`esp32/components/muse/muse_ui_query.h`).
