@@ -548,6 +548,19 @@ static void worldclock_first(void)
     key(GADGET_BUTTON_PRIMARY);
     see("World Clock");
 }
+/* As quick as a finger is, then `ms` for the map to glide. All the while it shows the map's grays, not what is behind its end. */
+static void flick(int way, int ms)
+{
+    for (int t = 0; t < 60 + ms; t += 10) {
+        s_down = t < 60;
+        if (s_down) s_finger = (lv_point_t){ 240 + way * (t - 30) * 7, 200 };
+        run(10);
+        for (int x = 2; x < SIZE; x += SIZE - 5) {
+            uint16_t c = s_frame[380 * SIZE + x];
+            assert(c >> 11 == (c & 31));
+        }
+    }
+}
 /* The map goes around both ways, and the time with the bar. */
 static void worldclock_map(void)
 {
@@ -563,13 +576,11 @@ static void worldclock_map(void)
         }
         assert(seen >= 5 && seen < 14);
     }
-    for (int i = 0; i < 24; i++) {   /* quicker than it comes to rest */
-        press(90, 200, 390, 200);
-        for (int x = 2; x < SIZE; x += SIZE - 5) {   /* the map's grays, not what is behind its end */
-            uint16_t c = s_frame[380 * SIZE + x];
-            assert(c >> 11 == (c & 31));
-        }
-    }
+    for (int i = 0; i < 60; i++) flick(i < 30 ? 1 : -1, i % 10 ? 60 : 1500);
+    press(240, 200, 240, 200);
+    s_finger = (lv_point_t){ 90, 200 }, s_down = true;   /* a finger that rests before it moves on */
+    run(5000);
+    flick(1, 1500);
     run(1500);
     for (int i = 0; i < 12 && !shows("Tokyo"); i++) press(390, 200, 240, 200), run(1500);
     press(340, 200, 240, 200);   /* its time too */

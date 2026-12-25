@@ -12,7 +12,7 @@ GADGET_MANIFEST("{\"api\":\"1.15\",\"name\":\"worldclock\",\"title\":\"World Clo
                 "\"description\":\"The time in other cities, now or at another hour.\"}");
 
 enum { WAITING, EMPTY, MAP, CITIES, CITY, REGIONS, ADD };   /* the screens */
-enum { TICK = 1, MAX_CITIES = 8, MAX_ROWS = 40, NAME = 40, HERE = -1, STARS = 8, TURNS = 3 };
+enum { TICK = 1, MOVING, MAX_CITIES = 8, MAX_ROWS = 40, NAME = 40, HERE = -1, STARS = 8, TURNS = 3 };
 enum { DAY = 24 * 60, QUARTER = 15, NOW = 12 * 60 / QUARTER, STEPS = 2 * NOW };   /* the bar's middle is now */
 
 typedef struct {
@@ -32,8 +32,8 @@ static struct {
     int zone, button, detail, time, half, stars;
 } shown[MAX_CITIES + 1];
 
-/* The map goes around: it is there TURNS times, one after the other. Now and then it is moved, unseen, by whole turns to
- * the one in the middle. */
+/* The map goes around: it is there TURNS times, one after the other. While it moves it is taken back, unseen, by whole
+ * turns to the one in the middle, so it has no end. */
 static struct {
     int zone, pin, time;
 } pins[TURNS * (MAX_CITIES + 1)];
@@ -265,7 +265,7 @@ static void add_pin(int of, int x, int y, box_t box)
     ui_set(pin, P_BG_OPA, 0);
     ui_set(pin, P_PAD_ALL, 0);
     ui_set(pin, P_SCROLLABLE, 0);
-    ui_on(pin, CHARM_TAP);
+    ui_on(pin, CHARM_TAP | UI_RELEASED);
     for (int i = 0; i < 2; i++) {
         int l = ui_create(W_LABEL, pin);
         ui_set(l, P_TEXT_FONT, FONT_SMALL);
@@ -321,12 +321,23 @@ static void add_pins(void)
     }
 }
 
-/* To the same place in the middle of the turns, with room on both sides: when it comes to rest, or a finger stops it. */
+/* To the same place in the middle of the turns, with room on both sides. */
 static void center_map(void)
 {
     enum { ROOM = (TURNS * MAP_WIDTH - 480 - MAP_WIDTH) / 2 };
     view_x = ROOM + ((view_x - ROOM) % MAP_WIDTH + MAP_WIDTH) % MAP_WIDTH;
-    ui_scroll_to(view, view_x, 0, 0);
+    if (view_x != ui_get(view, P_SCROLL_X)) ui_scroll_to(view, view_x, 0, 0);   /* else it would stop a little on its way */
+}
+
+/* While it moves: from a finger's touch, or its leaving, until the map has been still for a while. */
+static void follow_map(int touched)
+{
+    static int still;
+    int was = view_x;
+    view_x = ui_get(view, P_SCROLL_X);
+    still = touched || view_x != was ? 0 : still + 1;
+    center_map();
+    if (still < 10) sys_timer(MOVING, 100, 0);
 }
 
 /* Where the map opens: the place a little left of the middle, for the name beside it. */
@@ -357,7 +368,7 @@ static void show_map(void)
     ui_set(view, P_PAD_ALL, 0);
     ui_set(view, P_SCROLL_DIR, DIR_HOR);
     ui_set(view, P_SCROLLBAR_MODE, SCROLLBAR_OFF);
-    ui_on(view, UI_PRESSED | UI_SCROLL_END);
+    ui_on(view, UI_PRESSED | UI_RELEASED);
     land = ui_create(W_PLOT, view);
     ui_set(land, P_WIDTH, TURNS * MAP_WIDTH);
     ui_set(land, P_HEIGHT, MAP_HEIGHT);
@@ -769,10 +780,7 @@ GADGET_EXPORT(on_stop) void on_stop(int32_t reason)
 GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
 {
     int up = charm_button_up(type, a, b), touched = charm_tap(type, a, b);
-    if (screen == MAP && type == EV_UI && (b == UI_PRESSED || b == UI_SCROLL_END)) {
-        view_x = ui_get(view, P_SCROLL_X);
-        center_map();
-    }
+    if (screen == MAP && type == EV_UI && (b == UI_PRESSED || b == UI_RELEASED)) follow_map(1);
     if (up == BUTTON_PRIMARY) {
         if (screen == CITY || (screen == MAP && step != NOW)) go_to(NOW);
         else if (screen == MAP) show_cities();
@@ -785,6 +793,8 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
         back();
     } else if (type == EV_DONE && a == load_op) {
         restore(b);
+    } else if (type == EV_TIMER && a == MOVING) {
+        if (screen == MAP) follow_map(0);
     } else if (type == EV_TIMER && a == TICK) {
         if (!asleep) tick();
     } else if (type == EV_SCREEN) {
