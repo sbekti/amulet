@@ -456,6 +456,9 @@ static void power_off(void)
     }
     ESP_LOGI(TAG, "shutting down");
     muse_voice_shutdown(3000);   /* bounded best effort; never drop power before requesting end-call */
+#if CONFIG_MUSE_APP_VIEW
+    muse_app_view_finish();
+#endif
     muse_history_save_now(2000);
     muse_state_set_asleep(false);
     update_power();

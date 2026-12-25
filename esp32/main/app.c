@@ -142,6 +142,7 @@
 #include "setup_boot.h"
 #if CONFIG_MUSE_ENABLED
 #include "muse_glue.h"
+#include "muse_app_view.h"
 #include "muse_history.h"
 #include "muse_input.h"
 #include "muse_spectrum.h"
@@ -2193,6 +2194,7 @@ static void token_rotation_drain(void) {
 
 static void drain_before_restart(void) {
 #if CONFIG_MUSE_CHARM_UI
+    muse_app_view_finish();
     muse_history_save_now(2000);   // to the SD card, if it's kept there
 #endif
     token_rotation_drain();

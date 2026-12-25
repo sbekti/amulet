@@ -44,6 +44,7 @@ static struct {
 static bool s_ambient, s_awake;
 static int s_fps;
 static void *s_load_into;
+static bool s_slow_load;   /* the flash is busy when the app opens */
 
 int32_t sys_keep(int32_t kind, int32_t ms, const char *text)
 {
@@ -71,7 +72,7 @@ int32_t state_local_load(void *buf, int32_t size)
 {
     int n = s_charm->size < size ? s_charm->size : size;
     s_load_into = buf;
-    muse_apps_post(GADGET_EV_DONE, 7, s_charm->size ? n : GADGET_ERR_NOT_FOUND);
+    if (!s_slow_load) muse_apps_post(GADGET_EV_DONE, 7, s_charm->size ? n : GADGET_ERR_NOT_FOUND);
     return 7;
 }
 /* The charm is in New York, and it's Thursday, December 24, 2026, 9:41 when it starts. */
@@ -138,17 +139,25 @@ static void app_open(const app_t *app)
     view_open();
     app->start();
     run(300);
+    if (!s_slow_load) return;
+    int kind = s_charm->kind;   /* nothing changes until what was saved is known */
+    int64_t at = s_charm->at;
+    key(GADGET_BUTTON_PRIMARY);
+    run(300);
+    assert(s_charm->kind == kind && s_charm->at == at && !s_charm->saves);
+    muse_apps_post(GADGET_EV_DONE, 7, s_charm->size ? s_charm->size : GADGET_ERR_NOT_FOUND);
+    run(10);
 }
 
-/* Opens app, lets steps work it, closes it; then the charm goes on without it for a while. */
-static void visit(const app_t *app, void (*steps)(void), int then_s)
+/* Opens app, lets steps work it, closes it (or not: the battery is empty); then the charm goes on without it for a while. */
+static void visit_and(bool close, const app_t *app, void (*steps)(void), int then_s)
 {
     pid_t child = fork();
     assert(child >= 0);
     if (!child) {
         app_open(app);
         steps();
-        if (app->stop) app->stop(GADGET_STOP_USER);
+        if (close && app->stop) app->stop(GADGET_STOP_USER);
         s_charm->now = s_now;
         view_close();
         exit(0);
@@ -161,6 +170,7 @@ static void visit(const app_t *app, void (*steps)(void), int then_s)
     }
     s_charm->now += (uint32_t)then_s * 1000;
 }
+static void visit(const app_t *app, void (*steps)(void), int then_s) { visit_and(true, app, steps, then_s); }
 
 static void charm_new(void) { memset(s_charm, 0, sizeof(*s_charm)); }
 static void swipe_back(void) { press(120, 440, 360, 440); }
@@ -245,6 +255,10 @@ static void pomodoro_over(void)
 static void timer_first(void)
 {
     see("Timer");
+    key(GADGET_BUTTON_PRIMARY);   /* there is no last one to start again */
+    run(1000);
+    see("Custom");
+    assert(s_charm->kind == GADGET_KEEP_NONE && !s_awake);
     tap("Custom");
     see("min");
     swipe_back();
@@ -310,6 +324,9 @@ static void timer_over(void)
     tap(CHECK);
     see("10 min");
     tap("10 min");
+    tap(CLOSE);
+    key(GADGET_BUTTON_PRIMARY);   /* the last one again */
+    about(9, 59);
     tap(CLOSE);
     see("10 min");
     assert(s_charm->kind == GADGET_KEEP_NONE);
@@ -377,6 +394,50 @@ static void stopwatch_stopped(void)
     assert(s_exited);
 }
 
+static bool label_has(lv_obj_t *o, const char *text)
+{
+    if (lv_obj_check_type(o, &lv_label_class) && strstr(lv_label_get_text(o), text)) return true;
+    for (uint32_t i = 0; i < lv_obj_get_child_count(o); i++) if (label_has(lv_obj_get_child(o, i), text)) return true;
+    return false;
+}
+
+/* An empty battery, or a crash: no app gets to say goodbye. */
+static void lap_and_stop(void)
+{
+    tap("Start");
+    run(2000);
+    tap("Lap");
+    run(1000);
+    tap("Stop");
+}
+static void lap_kept(void)
+{
+    about(0, 3);
+    see("Reset");
+    assert(label_has(s_root, "Lap 01   00:02"));
+    tap("Start");
+    tap("Lap");
+    screen(0);
+}
+static void laps_kept(void)
+{
+    see("Lap");
+    assert(label_has(s_root, "Lap 01   00:02") && label_has(s_root, "Lap 02"));
+}
+static void pause_timer(void)
+{
+    tap("3 min");
+    tap(PAUSE);
+}
+static void timer_kept(void)
+{
+    see("Paused");
+    about(2, 59);
+}
+static void start_five(void) { tap("5 min"); }
+static void five_goes_on(void) { see(PAUSE); about(3, 59); }
+static void pomodoro_goes_on(void) { see(PAUSE); about(23, 59); }
+
 /* ---- Calculator ---- */
 
 /* Presses keys: digits and . + - * / = % as they are, C is AC, ~ is +/- and < deletes. */
@@ -388,6 +449,9 @@ static void keys(const char *s)
             *s == '<' ? "\xEE\x85\x8A" : *s == 'C' ? "AC" : *s == '~' ? "+/-" : digit);
     }
 }
+
+static void count(void) { keys("12"); screen(0); }
+static void count_kept(void) { see("12"); }
 
 static void calculator_sums(void)
 {
@@ -717,6 +781,27 @@ static void flow(void)
     visit(&STOPWATCH, stopwatch_first, 60);
     visit(&STOPWATCH, stopwatch_running, 3600);
     visit(&STOPWATCH, stopwatch_stopped, 0);
+    charm_new();
+    charm_new();
+    visit_and(false, &STOPWATCH, lap_and_stop, 60);
+    visit_and(false, &STOPWATCH, lap_kept, 60);
+    visit(&STOPWATCH, laps_kept, 0);
+    charm_new();
+    visit_and(false, &TIMER, pause_timer, 60);
+    visit(&TIMER, timer_kept, 0);
+    charm_new();
+    visit_and(false, &CALCULATOR, count, 60);
+    visit(&CALCULATOR, count_kept, 0);
+    charm_new();
+    visit(&TIMER, start_five, 60);
+    s_charm->saves = 0;
+    s_slow_load = true;
+    visit(&TIMER, five_goes_on, 0);
+    charm_new();
+    visit(&POMODORO, pomodoro_first, 60);
+    s_charm->saves = 0;
+    visit(&POMODORO, pomodoro_goes_on, 0);
+    s_slow_load = false;
     charm_new();
     visit(&CALCULATOR, calculator_sums, 3600);
     visit(&CALCULATOR, calculator_again, 0);

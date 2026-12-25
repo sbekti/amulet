@@ -17,17 +17,14 @@ typedef struct {
 } session_t;
 
 static session_t session = {1, FOCUS, 0, 25 * 60000}, saved;
-static int running, test_mode, confirm, load_op, dirty;   /* running: the charm keeps the time (sys_keep) */
+static int running, confirm, load_op;   /* running: the charm keeps the time (sys_keep) */
 static uint32_t chime_ms;
 static int reminder;
 static int ring, marks[4];
 static charm_clock_t face;
 static charm_action_t primary, reset, skip;
 
-static int duration(int phase)
-{
-    return minutes[phase] * (test_mode ? 1000 : 60000);
-}
+static int duration(int phase) { return minutes[phase] * 60000; }
 
 static int valid(const session_t *s)
 {
@@ -54,7 +51,6 @@ static void chime(int up)
     static const charm_note_t UP[] = {{523, 140}, {784, 140}, {1047, 220}, {1047, 600}};
     if (up) charm_play(UP, 4);
     else charm_play(DOWN, 3);
-    sys_log(up ? "chime up" : "chime down");
 }
 
 static void countdown(void)
@@ -102,19 +98,13 @@ static void back(void)
     draw();
 }
 
-static void save(void)
-{
-    if (!test_mode && dirty && state_local_save(&session, sizeof(session)) < 0) sys_log("save unavailable");
-}
-
 static void set_running(int on)
 {
     if (sys_keep(on ? KEEP_COUNTDOWN : KEEP_NONE, session.left_ms, done[session.phase]) < 0) on = 0;
     running = on;
-    dirty = 1;
     confirm = NONE;
     sys_ambient(on);
-    if (!on) save();
+    if (!on) charm_save(&saved, &session, sizeof session);
     draw();
 }
 
@@ -129,12 +119,11 @@ static void tick(void)
             chime(session.phase == FOCUS);
             reminder = 1;
             chime_ms = now;
-            sys_log(names[session.phase]);
         } else {
             countdown();
         }
     }
-    if (reminder && now - chime_ms >= (test_mode ? 1000u : 60000u)) {
+    if (reminder && now - chime_ms >= 60000) {
         reminder = 0;
         chime(session.phase == FOCUS);
     }
@@ -149,7 +138,6 @@ static void action(int button)
             if (!running) return;
         }
         set_running(!running);
-        sys_log(running ? "start" : "pause");
         return;
     }
     if (!confirm) {
@@ -165,7 +153,26 @@ static void action(int button)
     if (choice == RESET) session.left_ms = duration(session.phase);
     else advance(0);
     set_running(0);
-    sys_log(choice == RESET ? "reset" : "skip");
+}
+
+/* Goes on from what was saved, and from the time the charm kept while the app was closed. */
+static void restore(int size)
+{
+    load_op = 0;
+    if (size == sizeof(saved) && valid(&saved)) session = saved;
+    else saved = session;
+    int kept = sys_kept();
+    running = kept > 0;
+    if (running) {
+        session.left_ms = kept;
+        sys_ambient(1);
+        draw();
+    } else if (!kept) {
+        advance(1);   /* over while closed, and the charm said so */
+        set_running(0);
+    } else {
+        draw();
+    }
 }
 
 GADGET_EXPORT(on_start) void on_start(void)
@@ -180,51 +187,30 @@ GADGET_EXPORT(on_start) void on_start(void)
     primary = charm_icon_action(0, 44, 60, 1);
     reset = charm_icon_action(-62, 44, 48, 0);
     skip = charm_icon_action(62, 44, 48, 0);
-    load_op = state_local_load(&saved, sizeof(saved));
     sys_timer(TICK, 250, 1);
-    draw();
-}
-
-/* Goes on from what was saved, and from the time the charm kept while the app was closed. */
-static void restore(int size)
-{
-    if (dirty || test_mode) return;
-    if (size == sizeof(saved) && valid(&saved)) session = saved;
-    int kept = sys_kept();
-    running = kept > 0;
-    if (running) {
-        session.left_ms = kept;
-        sys_ambient(1);
-        draw();
-    } else if (!kept) {
-        advance(1);   /* over while closed, and the charm said so */
-        set_running(0);
-    } else {
-        draw();
-    }
-    sys_log("restored");
+    load_op = state_local_load(&saved, sizeof(saved));
+    if (load_op < 0) restore(0);
+    else draw();
 }
 
 GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
 {
     int button = charm_button_up(type, a, b), tapped = charm_tap(type, a, b);
-    if (button == BUTTON_PRIMARY) {
-        action(confirm ? skip.button : primary.button);   /* its check mark, while it asks */
+    if (type == EV_DONE && a == load_op) {
+        restore(b);
     } else if (charm_back(type, a, button)) {
         back();
-    } else if (type == EV_DONE && a == load_op) {
-        restore(b);
     } else if (type == EV_TIMER && a == TICK) {
         tick();
     } else if (type == EV_SCREEN) {
         charm_clock_dim(&face, a == 2);
         confirm = NONE;
         draw();
+    } else if (load_op) {
+        return;
+    } else if (button == BUTTON_PRIMARY) {
+        action(confirm ? skip.button : primary.button);   /* its check mark, while it asks */
     } else if (tapped) {
         action(tapped);
-    } else if (type == EV_BUTTON && a == BUTTON_UP && b == BTN_DOWN) {
-        test_mode = 1;   /* the bench's accelerated cycle */
-        session = (session_t){1, FOCUS, 0, duration(FOCUS)};
-        set_running(0);
     }
 }

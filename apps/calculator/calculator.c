@@ -382,12 +382,17 @@ GADGET_EXPORT(on_start) void on_start(void)
     if (load_op < 0) load_op = 0;
 }
 
-GADGET_EXPORT(on_stop) void on_stop(int32_t reason)
+static void save(void)
 {
-    (void)reason;
     if (load_op || now.value == saved.value) return;
     saved = (state_t){1, now.value};
     state_local_save(&saved, sizeof(saved));
+}
+
+GADGET_EXPORT(on_stop) void on_stop(int32_t reason)
+{
+    (void)reason;
+    save();
 }
 
 GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
@@ -402,7 +407,9 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
         if (tips) show_keys();
         else sys_exit();
     } else if (load_op) return;
-    else if (tips) {
+    else if (type == EV_SCREEN) {
+        if (a != 1) save();
+    } else if (tips) {
         if (!tapped) return;
         int next = people + (tapped == more.button) - (tapped == fewer.button);
         if (next < 1 || next > MAX_PEOPLE) return;   /* a second quick tap, from before the button was greyed */

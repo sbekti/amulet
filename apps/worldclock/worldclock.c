@@ -754,9 +754,7 @@ static void save(void)
     if (load_op) return;   /* nothing known to save */
     state.count = count;
     for (int i = 0; i < MAX_CITIES; i++) state.cities[i] = i < count ? hash_of(zones[i]) : 0;
-    int same = state.count == saved.count;
-    for (int i = 0; i < count; i++) same &= state.cities[i] == saved.cities[i];
-    if (!same && state_local_save(&state, sizeof state) >= 0) saved = state;
+    charm_save(&saved, &state, sizeof state);
 }
 
 static void restore(int size)
@@ -771,7 +769,7 @@ static void restore(int size)
             }
         }
     } else {
-        saved = (state_t){0};
+        saved = state;
     }
     open_first();
 }

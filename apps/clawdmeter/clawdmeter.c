@@ -57,7 +57,7 @@ static usage_t usage = {.accounts = {{.state = UNREAD}, {.state = UNREAD}}};
 static char answer[1024];
 static int problem;   /* why the last answer didn't come */
 static int reading, next_ms, got_ms, failures;
-static int shown, saved, loading, switched, dark, dim, minute;
+static int shown, chosen, saved, loading, switched, dark, dim, minute;
 static int device, battery;
 
 static int greet, clock_label, alert, alert_label, dots[PAGES];
@@ -382,6 +382,18 @@ GADGET_EXPORT(on_start) void on_start(void)
     draw();
 }
 
+/* chosen: the account the person picked last, which it opens with. */
+static void save(void)
+{
+    if (loading <= 0) charm_save(&saved, &chosen, sizeof chosen);
+}
+
+GADGET_EXPORT(on_stop) void on_stop(int32_t reason)
+{
+    (void)reason;
+    save();
+}
+
 GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
 {
     int button = charm_button_up(type, a, b);
@@ -393,8 +405,8 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
     } else if (back || swiped || button == BUTTON_PRIMARY || (tapped && tapped == name.button)) {
         int page = back ? shown - 1 : forth ? shown + 1 : !shown;
         if (page == PAGES) return;
+        if (page != COMPUTER) chosen = page;
         show_page(page);
-        if (page != COMPUTER) state_local_save(&shown, sizeof(shown));
     } else if (tapped && (tapped == change.button || tapped == enter.button)) {
         dev_call(device, 0, 0, 0, "");
         problem = STARTING;   /* the last answer says nothing about a new address */
@@ -410,9 +422,11 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
         else tick();
     } else if (type == EV_DONE && a == reading) {
         update(b);
-    } else if (type == EV_DONE && a == loading && b == sizeof(saved) && saved == CODEX && !switched) {
-        show_page(saved);
+    } else if (type == EV_DONE && a == loading) {
+        loading = 0;
+        if (b == sizeof(saved) && saved == CODEX && !switched) show_page(chosen = saved);
     } else if (type == EV_SCREEN) {
+        if (a != 1) save();
         dark = a == 0;
         dim = a == 2;
         character_screen(a);

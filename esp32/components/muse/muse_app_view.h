@@ -56,7 +56,7 @@ enum {
 enum { MUSE_APP_BTN_DOWN = 1, MUSE_APP_BTN_UP, MUSE_APP_BTN_LONG };
 enum { MUSE_APP_GESTURE_LEFT = 1, MUSE_APP_GESTURE_RIGHT, MUSE_APP_GESTURE_UP, MUSE_APP_GESTURE_DOWN };
 /* Why the view asks the app to close. */
-enum { MUSE_APP_STOP_USER = 1, MUSE_APP_STOP_CALL = 3, MUSE_APP_STOP_VIDEO = 4 };
+enum { MUSE_APP_STOP_USER = 1, MUSE_APP_STOP_CALL = 3, MUSE_APP_STOP_VIDEO = 4, MUSE_APP_STOP_UPDATE = 6 };
 
 typedef struct {
     /* Touch and gestures (LVGL's task), buttons (the input task or a timer):
@@ -138,6 +138,9 @@ bool muse_app_view_home(const char *app);
 
 /* A call or the video view is starting: closes the app first. */
 void muse_app_view_preempt(int reason);
+/* The charm is about to turn off or restart: closes the app and waits until it has saved, 3 s at most. Not from the
+ * app's task or LVGL's. */
+void muse_app_view_finish(void);
 
 /* Muse UI hooks. tick: LVGL's task, each frame; true while the view covers
  * the face. buttons: the input task; returns the edges it didn't take.

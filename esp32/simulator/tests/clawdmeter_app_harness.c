@@ -162,7 +162,10 @@ static void flow(void)
     see("Used up");
     see("Resets in 2h 15m");
     see("Too fast");
+    assert(s_kept == -1);   /* not at each page: the flash wears */
+    screen(0);
     assert(s_kept == 1);
+    screen(1);
     key(GADGET_BUTTON_PRIMARY);
     see("Claude");
     press(240, 400, 240, 200);
@@ -286,7 +289,9 @@ static void flow(void)
     run(6000);
     see("Codex");
     see("Needs you");
+    screen(0);
     assert(s_chimes == 3 && s_kept == 0);   /* the person's own choice stays */
+    screen(1);
     s_working[1] = 0;
     healthy();
     run(6000);

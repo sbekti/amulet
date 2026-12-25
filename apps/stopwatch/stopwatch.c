@@ -13,7 +13,7 @@ typedef struct {
 } state_t;
 
 static state_t state = {.version = 1}, saved;
-static int running, load_op, dirty, box, cents, laps, list;
+static int running, load_op, box, cents, laps, list;
 static charm_clock_t face;
 static charm_action_t left, right;
 
@@ -74,17 +74,21 @@ static void draw(void)
     show_time();
 }
 
+static void save(void)
+{
+    if (!load_op) charm_save(&saved, &state, sizeof state);
+}
+
 static void start_stop(void)
 {
-    dirty = 1;
     state.time_ms = now();
     running = sys_keep(running ? KEEP_NONE : KEEP_STOPWATCH, state.time_ms, "") >= 0 && !running;
+    if (!running) save();
     draw();
 }
 
 static void lap_reset(void)
 {
-    dirty = 1;
     if (running) {
         if (state.count >= LAPS) {
             for (int i = 1; i < LAPS; i++) state.laps[i - 1] = state.laps[i];
@@ -93,6 +97,7 @@ static void lap_reset(void)
         state.laps[kept_laps() - 1] = now();
     } else {
         state.time_ms = state.count = 0;
+        save();
     }
     show_laps();
     draw();
@@ -103,6 +108,7 @@ static void restore(int size)
 {
     load_op = 0;
     if (size == sizeof(saved) && saved.version == 1 && saved.time_ms >= 0 && saved.count >= 0) state = saved;
+    else saved = state;
     running = sys_kept() >= 0;
     show_laps();
     draw();
@@ -140,7 +146,7 @@ GADGET_EXPORT(on_start) void on_start(void)
 GADGET_EXPORT(on_stop) void on_stop(int32_t reason)
 {
     (void)reason;
-    if (dirty) state_local_save(&state, sizeof(state));
+    save();
 }
 
 GADGET_EXPORT(on_frame) void on_frame(int32_t now_ms)
@@ -153,12 +159,13 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
 {
     int button = charm_button_up(type, a, b), tapped = charm_tap(type, a, b);
     if (type == EV_DONE && a == load_op) restore(b);
+    else if (charm_back(type, a, button)) sys_exit();
     else if (type == EV_TIMER && a == TICK) show_time();   /* the dim look has no frames */
     else if (type == EV_SCREEN) {
+        if (a != 1) save();
         charm_clock_dim(&face, a == 2);
         draw();
-    } else if (charm_back(type, a, button)) sys_exit();
-    else if (load_op) return;
+    } else if (load_op) return;
     else if (button == BUTTON_PRIMARY || tapped == right.button) start_stop();
     else if (tapped == left.button) lap_reset();
 }

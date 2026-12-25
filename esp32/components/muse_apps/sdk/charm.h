@@ -249,6 +249,18 @@ static inline void charm_clock_show(charm_clock_t *c, int ms, int countdown)
     ui_set_text(c->time, P_TEXT, text);
 }
 
+/* Saves state, a struct without gaps, unless the flash has it already: saved is what was loaded or saved last. Call it
+ * when something is done or paused, when the screen goes off and in on_stop, but not before the saved state is known. */
+static inline void charm_save(void *saved, const void *state, int size)
+{
+    const char *from = state;
+    char *to = saved;
+    int same = 1;
+    for (int i = 0; i < size; i++) same &= to[i] == from[i];
+    if (same || state_local_save(state, size) < 0) return;
+    for (int i = 0; i < size; i++) to[i] = from[i];
+}
+
 /* Notes on the speaker, for an app that "uses" it. */
 typedef struct {
     short hz, ms;

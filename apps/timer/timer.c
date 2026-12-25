@@ -10,12 +10,12 @@ enum { TICK_MS = 250, RING_TICKS = 16, RINGS = 8 };   /* three notes every 4 s f
 
 static const int minutes[] = {1, 3, 5, 10};
 
-/* left_ms: a timer that's paused, or what the running one started with; 0: none. */
+/* total_ms: the last timer's, 0 before the first. left_ms: a timer that's paused, or what the running one started with; 0: none. */
 typedef struct {
     int32_t version, total_ms, left_ms;
 } state_t;
 
-static state_t state = {.version = 1, .total_ms = 5 * 60000}, saved;
+static state_t state = {.version = 1}, saved;
 static int screen, running, load_op, ring_ticks;
 static int presets, preset[4], custom, picker, wheels[3], ring;
 static charm_clock_t face;
@@ -30,7 +30,7 @@ static void show_left(void)
 
 static void draw(void)
 {
-    int counting = screen == COUNTING || screen == OVER;
+    int counting = !load_op && (screen == COUNTING || screen == OVER);
     int lit = counting && !face.dim;
     ui_set(presets, P_HIDDEN, screen != PRESETS);
     ui_set(picker, P_HIDDEN, screen != CUSTOM);
@@ -43,6 +43,11 @@ static void draw(void)
     ui_set_text(left.label, P_TEXT, screen == OVER ? MUSE_CHARM_ICON_RESTART_ALT : MUSE_CHARM_ICON_CLOSE);
     ui_set_text(right.label, P_TEXT, screen == OVER ? MUSE_CHARM_ICON_CHECK : running ? MUSE_CHARM_ICON_PAUSE : MUSE_CHARM_ICON_PLAY_ARROW);
     show_left();
+}
+
+static void save(void)
+{
+    if (!load_op) charm_save(&saved, &state, sizeof state);
 }
 
 static void show(int next)
@@ -70,6 +75,7 @@ static void halt(int left_ms, int next)
     state.left_ms = left_ms;
     running = 0;
     sys_keep(KEEP_NONE, 0, "");
+    save();
     show(next);
 }
 
@@ -105,7 +111,7 @@ static int picked(void)
 
 static void open_picker(void)
 {
-    for (int i = 2, s = state.total_ms / 1000; i >= 0; i--, s /= 60) ui_set(wheels[i], P_SELECTED, s % 60);
+    for (int i = 2, s = state.total_ms ? state.total_ms / 1000 : 5 * 60; i >= 0; i--, s /= 60) ui_set(wheels[i], P_SELECTED, s % 60);
     charm_enable(confirm, picked());
     show(CUSTOM);
 }
@@ -114,6 +120,8 @@ static void press(int button)
 {
     if (screen == CUSTOM) {
         if (button == confirm.button && picked()) start(picked());
+    } else if (screen == PRESETS && button == right.button) {
+        if (state.total_ms) start(state.total_ms);   /* the last one again */
     } else if (button == right.button) {
         tick();   /* it may be over by now */
         if (screen == OVER) show(PRESETS);
@@ -192,6 +200,7 @@ static void restore(int size)
 {
     load_op = 0;
     if (size == sizeof(saved) && saved.version == 1 && saved.total_ms > 0 && saved.left_ms >= 0) state = saved;
+    else saved = state;
     int kept = sys_kept();
     if (kept > state.total_ms) state.total_ms = kept;
     running = kept > 0;
@@ -208,18 +217,17 @@ GADGET_EXPORT(on_start) void on_start(void)
     face = charm_clock(-36);
     left = charm_icon_action(-36, 44, 60, 0);
     right = charm_icon_action(36, 44, 60, 1);
-    screen = COUNTING;   /* until what was saved is here: nothing to tap, nothing drawn */
-    draw();
     sys_timer(TICK, TICK_MS, 1);
+    screen = COUNTING;   /* until what was saved is here: nothing to tap, nothing drawn */
     load_op = state_local_load(&saved, sizeof(saved));
     if (load_op < 0) restore(0);
+    else draw();
 }
 
 GADGET_EXPORT(on_stop) void on_stop(int32_t reason)
 {
     (void)reason;
-    if (load_op) return;   /* nothing known to save */
-    if (state.total_ms != saved.total_ms || state.left_ms != saved.left_ms) state_local_save(&state, sizeof(state));
+    save();
 }
 
 GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
@@ -229,14 +237,15 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
         sound(0);
         if (button) return;   /* that press is only for the ringing */
     }
-    if (button == BUTTON_PRIMARY) press(screen == CUSTOM ? confirm.button : right.button);
+    if (type == EV_DONE && a == load_op) restore(b);
     else if (charm_back(type, a, button)) back();
-    else if (type == EV_DONE && a == load_op) restore(b);
     else if (type == EV_TIMER && a == TICK) tick();
-    else if (tapped) press(tapped);
-    else if (type == EV_UI && b == UI_VALUE_CHANGED) charm_enable(confirm, picked());
     else if (type == EV_SCREEN) {
+        if (a != 1) save();
         charm_clock_dim(&face, a == 2);
         draw();
-    }
+    } else if (load_op) return;
+    else if (button == BUTTON_PRIMARY) press(screen == CUSTOM ? confirm.button : right.button);
+    else if (tapped) press(tapped);
+    else if (type == EV_UI && b == UI_VALUE_CHANGED) charm_enable(confirm, picked());
 }

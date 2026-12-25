@@ -32,6 +32,7 @@ Start from the app nearest to yours:
 | Pages | `charm_page_dots()` |
 | Time and progress | `charm_clock()`, `charm_ring()`, `charm_progress()`, `charm_seek_bar()` |
 | Dots, bars and cards | `charm_shape()`, `charm_box()` to place or hide several things together |
+| Saving | `charm_save()`, which writes only what changed |
 | Text from pieces | `charm_add_text()`, `charm_add_number()`, `charm_two_digits()`, `charm_time()` |
 
   A part that two apps need belongs in `charm.h`. Move it there instead of copying it.
@@ -68,7 +69,7 @@ Design every state: first run, loading, empty, failed, can't be used now, muted,
 ## Life of an app
 
 - `on_start` draws at once, then loads. Until the saved state is there, change nothing and save nothing.
-- **State:** a struct with a `version`, at most 256 bytes, through `state_local_save()`. Check its size, version and every value before use.
+- **State:** a struct with a `version`, at most 256 bytes, through `charm_save()`. Check its size, version and every value before use.
 - **Each save wears the flash.** Save only what changed, when something is finished or paused, when the screen goes off, and in `on_stop`, not for
   each tap or tick. A crash or an empty battery skips `on_stop`, so it then loses only what came after the last of these.
 - Calls that finish later (`EV_DONE`) need their buffer to stay: make it `static`. Compare the operation's number, and start no second one.

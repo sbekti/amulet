@@ -40,6 +40,7 @@ static const char *TAG = "muse_app_view";
 
 #define LONG_PRESS_US (600 * 1000)
 #define EXIT_HOLD_US (2000 * 1000)   /* the exit button held this long closes the app */
+#define FINISH_MS 3000               /* an app closing before a restart: longer than its saves may take (muse_apps.c) */
 
 static atomic_bool s_open;          /* the root exists and covers the face */
 static atomic_uint s_app_down;      /* held buttons (bit per muse_app_view_buttons() row) whose press the app got */
@@ -494,6 +495,14 @@ void muse_app_view_preempt(int reason)
 {
     if (atomic_load(&s_open) && s_cbs.exit) {
         s_cbs.exit(reason);
+    }
+}
+
+void muse_app_view_finish(void)
+{
+    muse_app_view_preempt(MUSE_APP_STOP_UPDATE);
+    for (int ms = 0; ms < FINISH_MS && atomic_load(&s_open); ms += 20) {
+        vTaskDelay(pdMS_TO_TICKS(20));
     }
 }
 

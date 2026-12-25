@@ -95,7 +95,7 @@ _Static_assert(MUSE_APP_BUTTON_PRIMARY == GADGET_BUTTON_PRIMARY && MUSE_APP_BUTT
                MUSE_APP_BTN_LONG == GADGET_BTN_LONG && MUSE_APP_GESTURE_DOWN == GADGET_GESTURE_DOWN,
                "the view's buttons and gestures are the API's");
 _Static_assert(MUSE_APP_STOP_USER == GADGET_STOP_USER && MUSE_APP_STOP_CALL == GADGET_STOP_CALL &&
-               MUSE_APP_STOP_VIDEO == GADGET_STOP_VIDEO, "the view's stop reasons are the API's");
+               MUSE_APP_STOP_VIDEO == GADGET_STOP_VIDEO && MUSE_APP_STOP_UPDATE == GADGET_STOP_UPDATE, "the view's stop reasons are the API's");
 
 
 typedef enum { REQ_RUN_VM, REQ_RUN_BYTES, REQ_OPEN_FAILED, REQ_PUT, REQ_STOP, REQ_LAUNCHER } req_kind_t;
