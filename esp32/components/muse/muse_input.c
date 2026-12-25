@@ -3646,7 +3646,7 @@ static bool console_command(char *line, bool whole)
  * act as the talk button going down / up for push-to-talk only (they never
  * confirm a pairing), so the voice path can be driven without a finger on the
  * button;
- * 'm' plays a built-in MP3 through the reply decoder; 'a' / 's' press the
+ * 'm' plays a built-in MP3 through the reply decoder (not on the charm); 'a' / 's' press the
  * menu's Down / Select; 'p' sends a screenshot; 'z' / 'w' sleep and wake.
  * A line starting with '>' is a setup command, the same "key=value" text as
  * the BLE CMD characteristic, or one of the console's own: "status" prints
@@ -3689,7 +3689,9 @@ static void serial_task(void *arg)
             continue;
         }
         if (c == 'm') {
+#if !CONFIG_MUSE_CHARM_OTA
             muse_voice_request_mp3test();
+#endif
         } else if (c == 'a' || c == 's') {
             muse_state_poke();
             link_user("key");   /* the bench's key, a user's for link modes */

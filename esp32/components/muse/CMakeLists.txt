@@ -123,7 +123,7 @@ if(CONFIG_MUSE_ENABLED)
     endif()
     if(CONFIG_MUSE_VOICE_SESSION)
         list(APPEND srcs "muse_chat.c" "muse_account_api.c" "muse_chat_session.cpp" "muse_options_json.c")
-        if(NOT CONFIG_MUSE_CHARM_OTA OR CONFIG_MUSE_BENCH_IMAGE)
+        if(NOT CONFIG_MUSE_CHARM_OTA)
             list(APPEND embed "test_reply.mp3")   # muse_chat_mp3_selftest
         endif()
         if(CONFIG_MUSE_CLIP)

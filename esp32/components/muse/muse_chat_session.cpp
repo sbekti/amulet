@@ -5287,7 +5287,7 @@ extern "C" size_t muse_chat_turn_read(int16_t *pcm, size_t frames, int wait_ms)
     return xStreamBufferReceive(s_out, pcm, frames * sizeof(int16_t), pdMS_TO_TICKS(wait_ms)) / sizeof(int16_t);
 }
 
-#if !CONFIG_MUSE_CHARM_OTA || CONFIG_MUSE_BENCH_IMAGE
+#if !CONFIG_MUSE_CHARM_OTA
 /* Bench test: decodes the embedded test_reply.mp3 exactly as a reply is decoded. */
 static size_t mp3_selftest(int16_t **pcm_out)
 {
@@ -5367,5 +5367,10 @@ extern "C" size_t muse_chat_mp3_selftest(int16_t **pcm_out)
     vTaskDeleteWithCaps(task);
     *pcm_out = st.pcm;
     return st.n;
+}
+#else
+extern "C" size_t muse_chat_mp3_selftest(int16_t **)
+{
+    return 0;
 }
 #endif
