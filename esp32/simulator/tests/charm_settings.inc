@@ -268,6 +268,14 @@ static void check_hold(lv_obj_t *label, int *done)
     touch_at = (lv_point_t){ (a.x1 + a.x2) / 2, (a.y1 + a.y2) / 2 };
     static const int HOLDS[] = { 100, 2800, 3600 };
     int before = *done;
+    touching = true;
+    run_ms(500);
+    touch_at.y -= 80;   /* it slides off: that's no hold */
+    run_ms(3600);
+    assert(*done == before && !strcmp(lv_label_get_text(label), "Hold to Erase (3 s)"));
+    touching = false;
+    run_ms(100);
+    touch_at.y += 80;
     for (int i = 0; i < 3; i++) {
         touching = true;
         run_ms(HOLDS[i]);
@@ -292,7 +300,6 @@ static void show_passcode(const char *scenario)
     assert(muse_passcode_ui_bench_point("forgot", &at));
     check_hold(find_label(lv_layer_top(), "Hold to Erase (3 s)"), &pairing_resets);
     assert(find_label(lv_layer_top(), "Resetting..."));
-    assert(muse_passcode_ui_bench_point("reset", &at));   /* a tap: nothing */
     assert(pairing_resets == 1);
     lv_obj_send_event(lv_obj_get_parent(find_label(lv_layer_top(), "Cancel")), LV_EVENT_CLICKED, NULL);
     assert(muse_passcode_ui_bench_point("forgot", &at));   /* shown again for the snapshot */

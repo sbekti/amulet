@@ -555,8 +555,7 @@ static lv_obj_t *button(lv_obj_t *parent, int height_dp)
     lv_obj_add_event_cb(b, on_button_layout, LV_EVENT_LAYOUT_CHANGED, (void *)(intptr_t)height_dp);
     lv_obj_set_style_radius(b, muse_charm_px(26), 0);   /* CornerLarge: a pill at one line */
     lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
-    lv_obj_set_style_bg_color(b, lv_color_hex(MUSE_CHARM_SURFACE), 0);
-    lv_obj_set_style_bg_color(b, lv_color_hex(MUSE_CHARM_SURFACE_HIGH), LV_STATE_PRESSED);
+    muse_charm_fill(b, false);
     lv_obj_set_style_bg_color(b, lv_color_hex(MUSE_CHARM_PRIMARY_CONTAINER), LV_STATE_CHECKED);
     lv_obj_set_style_bg_color(b, lv_color_hex(DISABLED_CONTAINER), LV_STATE_DISABLED);
     lv_obj_set_style_pad_column(b, muse_charm_px(MUSE_CHARM_ICON_SPACING), 0);
@@ -611,39 +610,34 @@ static void on_hold(lv_event_t *e)
 {
     static uint32_t start;
     static bool holding;   /* and not done yet */
+    lv_event_code_t code = lv_event_get_code(e);
     lv_obj_t *label = lv_obj_get_child(lv_event_get_current_target(e), -1);
     void (*held)(void) = lv_event_get_user_data(e);
-    switch (lv_event_get_code(e)) {
-    case LV_EVENT_PRESSED:
+    if (code == LV_EVENT_PRESSED) {
         start = lv_tick_get();
         holding = true;
-        break;
-    case LV_EVENT_PRESSING: {
-        if (!holding) return;
-        uint32_t ms = lv_tick_elaps(start);
-        if (ms < HOLD_MS) {
-            char text[24];
-            snprintf(text, sizeof(text), "Keep holding (%u)", (unsigned)((HOLD_MS - ms + 999) / 1000));
-            if (strcmp(lv_label_get_text(label), text)) lv_label_set_text(label, text);
-            return;
-        }
+    }
+    if (!holding) return;
+    uint32_t ms = lv_tick_elaps(start);
+    bool scrolls = code == LV_EVENT_PRESSING && lv_indev_get_scroll_obj(lv_indev_active());
+    if (scrolls || code == LV_EVENT_PRESS_LOST || code == LV_EVENT_RELEASED) {
         holding = false;
         lv_label_set_text(label, HOLD_TEXT);
-        held();
-        break;
-    }
-    case LV_EVENT_PRESS_LOST:
-    case LV_EVENT_RELEASED:
-        if (holding) lv_label_set_text(label, HOLD_TEXT);
+    } else if (code == LV_EVENT_PRESSING && ms < HOLD_MS) {
+        char text[24];
+        snprintf(text, sizeof(text), "Keep holding (%u)", (unsigned)((HOLD_MS - ms + 999) / 1000));
+        if (strcmp(lv_label_get_text(label), text)) lv_label_set_text(label, text);
+    } else if (code == LV_EVENT_PRESSING) {
         holding = false;
-        break;
-    default: break;
+        lv_label_set_text(label, HOLD_TEXT);
+        held();   /* the button may be gone after this */
     }
 }
 
 lv_obj_t *muse_charm_hold_button(lv_obj_t *list, void (*held)(void))
 {
     lv_obj_t *b = muse_charm_text_button(list, NULL, HOLD_TEXT, MUSE_CHARM_ERROR);
+    lv_obj_remove_flag(b, LV_OBJ_FLAG_PRESS_LOCK);   /* a finger that slides off lets go */
     lv_obj_add_event_cb(b, on_hold, LV_EVENT_ALL, held);
     return b;
 }

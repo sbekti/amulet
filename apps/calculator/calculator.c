@@ -385,8 +385,8 @@ GADGET_EXPORT(on_start) void on_start(void)
 static void save(void)
 {
     if (load_op || now.value == saved.value) return;
-    saved = (state_t){1, now.value};
-    state_local_save(&saved, sizeof(saved));
+    state_t next = {1, now.value};
+    if (state_local_save(&next, sizeof(next)) >= 0) saved = next;
 }
 
 GADGET_EXPORT(on_stop) void on_stop(int32_t reason)

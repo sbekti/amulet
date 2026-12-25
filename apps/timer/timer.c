@@ -204,7 +204,7 @@ static void restore(int size)
     int kept = sys_kept();
     if (kept > state.total_ms) state.total_ms = kept;
     running = kept > 0;
-    if (!kept) halt(0, OVER);   /* and the charm said so */
+    if (!kept) halt(0, state.total_ms ? OVER : PRESETS);   /* over, and the charm said so */
     else show(running || state.left_ms ? COUNTING : PRESETS);
 }
 

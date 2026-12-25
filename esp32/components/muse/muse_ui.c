@@ -4215,7 +4215,7 @@ static void update_chrome(float now)
         reading = active == muse_latest_reply_tile();
 #endif
 #if CONFIG_MUSE_CHARM_UI
-        if (muse_settings_ui_typing()) {
+        if (page && muse_settings_ui_typing()) {
             reading = true;
             muse_state_poke();
         }
@@ -5377,6 +5377,7 @@ static void over_seen(void)
 static void over_open(void)
 {
     over_seen();
+    if (settings_shown()) muse_settings_ui_go_home();
     muse_ui_close_panels(MUSE_CHARM_STAY);
     muse_app_view_home(s_over_app);
 }
@@ -5414,7 +5415,7 @@ static void crash_alert(void)
 }
 
 /* An alert waits for a turn, a call, a card or the video view to end, and goes when one starts or the screen turns off.
- * The charging screen doesn't wait, but for a timer that rings: later, it would be old news. */
+ * The charging screen doesn't wait: later, it would be old news. A timer that rings goes before it. */
 static void alert_tick(void)
 {
     bool clear = !muse_state_asleep() && !passcode_busy() && !muse_ui_card_shown();
@@ -5422,6 +5423,7 @@ static void alert_tick(void)
     clear = clear && !muse_video_is_open();
 #endif
     static uint32_t charging_at;   /* the charging screen's start; 0 when it isn't up */
+    if (s_rings) atomic_store(&s_plugged_in, false);
     muse_power_t p = muse_state_power();
     muse_keep_t over;
     if (!clear || (charging_at && lv_tick_elaps(charging_at) > CHARGING_MS)) {
@@ -5432,7 +5434,7 @@ static void alert_tick(void)
         if (s_crash == CRASH_SHOWN) s_crash = CRASH_DUE;
     } else if (s_crash == CRASH_DUE) {
         crash_alert();   /* first: a newer alert replaces it, never the other way */
-    } else if (!s_rings && atomic_exchange(&s_plugged_in, false) && p.usb && p.battery_pct >= 0) {
+    } else if (atomic_exchange(&s_plugged_in, false) && p.usb && p.battery_pct >= 0) {
         /* The charger may take a moment to start. */
         bool started = p.charging || p.charge_done;
         muse_charm_charging(p.battery_pct, started, started ? muse_settings_ui_charge_status(&p) : "Plugged in");
@@ -5444,11 +5446,13 @@ static void alert_tick(void)
         bool saver = muse_battery_saver();   /* the person may have turned it off before the second alert */
         snprintf(text, sizeof(text), "%d%% left.%s", p.battery_pct, saver ? "\nBattery Saver is on." : "");
         muse_charm_alert("Battery Low", text, "OK", NULL, saver ? "Turn Off Saver" : NULL, saver_off);
+        charging_at = 0;   /* its screen gave way */
         s_rings = 0;
         muse_voice_sound(MUSE_SOUND_LOW);
     } else if (muse_keep_due(&over)) {
         strlcpy(s_over_app, over.app, sizeof(s_over_app));
         muse_charm_alert(over.text, over.name, "Stop", over_seen, muse_passcode_locked() ? NULL : "Open", over_open);
+        charging_at = 0;
         s_rings = RINGS;
     }
     ring_tick();

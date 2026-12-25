@@ -1146,8 +1146,10 @@ bool muse_passcode_ui_bench_point(const char *what, muse_touch_gesture_t *g)
         y = s_g.layout == MUSE_PASS_RING ? s_g.cy : s_g.key_y[MUSE_PASS_KEY_DEL];
     } else if (s_mode == S_WAIT && !strcmp(what, "forgot") && s_forgot_card) {
         return muse_touch_tap_obj(s_forgot_card, MUSE_TOUCH_TAP_MS, g);
+#if !CONFIG_MUSE_CHARM_UI   /* a tap doesn't do it there */
     } else if (s_mode == S_FORGOT && !strcmp(what, "reset") && s_reset_card) {
         return muse_touch_tap_obj(s_reset_card, MUSE_TOUCH_TAP_MS, g);
+#endif
     }
     if (x < 0) return false;
     g->x1 = g->x2 = (int)lround(x);

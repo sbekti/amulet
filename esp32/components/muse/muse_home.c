@@ -1644,7 +1644,11 @@ void muse_home_tick(const muse_home_state_t *st)
 
     if (s_spk) {
         static int shown = -1;
+#if CONFIG_MUSE_CHARM_UI
+        int on = !muse_vol_is_muted();
+#else
         int on = muse_settings_speaker_on();
+#endif
         if (on != shown) {
             shown = on;
             show_speaker();

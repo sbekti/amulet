@@ -340,7 +340,7 @@ static void options(void)
     tap("Move");
     s_store_full = true;
     tap("Timer");
-    see("Your charm is busy. Try again.");
+    see("Busy. Try again.");
     see("Move Music");
     s_store_full = false;
     s_move_fails = true;
@@ -599,6 +599,11 @@ static void flow(void)
     answer(MUSE_APPS_ONLINE_OK);
     tap("Pomodoro");
     tap("Open");
+    app_closes(true);
+    muse_apps_launcher_note("Connect to Wi-Fi to get the game.");   /* as show_launcher() does, before the list is back */
+    answer(MUSE_APPS_ONLINE_OK);
+    see("Connect to Wi-Fi to get the game.");
+    tap("Open");
     app_closes(false);
     see("Activity");
     open_store();
@@ -669,7 +674,7 @@ static void flow(void)
     swipe_back();
     see("Activity");
     see("Clawdmeter");
-    assert(!shows("Pomodoro") && s_closes == 6);
+    assert(!shows("Pomodoro") && s_closes == 7);
     tap("Activity");
     assert(!s_closed && !strcmp(s_went, "activity"));
     tap("Settings");

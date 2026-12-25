@@ -45,7 +45,7 @@ static bool s_updating;       /* that install replaces an app */
 static int s_next = NO_APP;   /* Update All: where in the list it goes on; NO_APP: it doesn't run */
 static int s_nth, s_updates;  /* it's at the nth of so many */
 static EXT_RAM_BSS_ATTR uint8_t s_results[MUSE_APPS_MAX];   /* how it went for each app of the list, a muse_apps_online_result_t */
-static bool s_open_failed;    /* this page's app */
+static EXT_RAM_BSS_ATTR char s_failed[120];   /* why this page's app didn't open, or stopped */
 static EXT_RAM_BSS_ATTR char s_opened[MUSE_APPS_ID_MAX];   /* the app opened from its page, for coming back to that */
 static unsigned s_revision;   /* of the installed apps, as the page shows them */
 
@@ -249,9 +249,7 @@ static void build_app(lv_obj_t *list, const muse_apps_online_t *o)
                                        : tried  ? muse_apps_online_result()
                                        : update ? s_results[s_app]
                                                 : MUSE_APPS_ONLINE_OK;
-    const char *wrong = !s_open_failed ? problem(result, true)
-                        : installed    ? "This app couldn't open. If it happens again, restart your charm."
-                                       : "This app was damaged, so your charm removed it. Install it again.";
+    const char *wrong = s_failed[0] ? s_failed : problem(result, true);
     note(list, MUSE_CHARM_LABEL, MUSE_CHARM_ON_SURFACE, wrong ? wrong : o->description);
     if (s_busy && tried) {
         muse_charm_button_enable(main_action(list, NULL, install_label(), INSTALL), false);
@@ -347,6 +345,7 @@ static void show(lv_obj_t *root, muse_charm_move_t move)
     s_screen = muse_apps_screen(root);
     lv_obj_add_event_cb(s_screen, on_deleted, LV_EVENT_DELETE, NULL);
     s_scroll = 0;
+    s_failed[0] = '\0';
     memset(s_results, 0, sizeof(s_results));
     if (!muse_apps_online_open()) {
         s_installing = NO_APP;
@@ -372,7 +371,6 @@ static void return_to_app(void)
     for (int i = 0; apps && i < count; i++) {
         if (strcmp(apps[i].app.id, s_opened)) continue;
         s_app = i;
-        s_open_failed = false;
         go(PAGE_APP, MUSE_CHARM_STAY);
         break;
     }
@@ -441,7 +439,7 @@ static void tapped(int what)
         if (s_page == PAGE_LIST && what < count) {
             s_scroll = scrolled();
             s_app = what;
-            s_open_failed = false;
+            s_failed[0] = '\0';
             if (!s_busy && what != s_installing) {
                 s_installing = NO_APP;   /* how another one went is old news */
             }
@@ -467,7 +465,7 @@ static void tapped(int what)
         switch (what) {
         case INSTALL:
             if (!s_busy) {
-                s_open_failed = false;
+                s_failed[0] = '\0';
                 install(apps, s_app);
                 build(MUSE_CHARM_STAY);
             }
@@ -489,10 +487,18 @@ static void tapped(int what)
 void muse_apps_online_ui_open_failed(void)
 {
     s_opened[0] = '\0';
-    if (s_page == PAGE_APP) {
-        s_open_failed = true;
-        build(MUSE_CHARM_STAY);
-    }
+    if (s_page != PAGE_APP) return;
+    int count;
+    muse_apps_entry_t mine;
+    muse_apps_online_ui_note(muse_apps_store_find(muse_apps_online_list(&count)[s_app].app.id, &mine)
+                                 ? "This app couldn't open. If it happens again, restart your charm."
+                                 : "This app was damaged, so your charm removed it. Install it again.");
+}
+
+void muse_apps_online_ui_note(const char *text)
+{
+    snprintf(s_failed, sizeof(s_failed), "%s", text);
+    if (s_page == PAGE_APP) build(MUSE_CHARM_STAY);
 }
 
 void muse_apps_online_ui_event(int type, int a, int b)

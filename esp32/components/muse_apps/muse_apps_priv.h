@@ -285,6 +285,8 @@ bool muse_apps_online_ui_shown(void);
 void muse_apps_online_ui_init(void);
 void muse_apps_online_ui_event(int type, int a, int b);
 void muse_apps_online_ui_open_failed(void);
+/* On the page of the app it is about, now or once that is back. */
+void muse_apps_online_ui_note(const char *text);
 void muse_apps_online_ui_frame(void);
 
 /* A line at the bottom for a few seconds: "Pomodoro stopped". */

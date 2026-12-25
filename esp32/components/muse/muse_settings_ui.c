@@ -275,7 +275,10 @@ static lv_obj_t *s_current;
 static lv_obj_t *s_proxy;
 static char s_proxy_ssid[MUSE_SSID_MAX + 1];
 static network_proxy_config_t s_proxy_edit;
-static lv_obj_t *s_proxy_mode, *s_proxy_host, *s_proxy_port, *s_proxy_user, *s_proxy_pass, *s_proxy_status;
+#if !CONFIG_MUSE_CHARM_UI
+static lv_obj_t *s_proxy_mode;
+#endif
+static lv_obj_t *s_proxy_host, *s_proxy_port, *s_proxy_user, *s_proxy_pass, *s_proxy_status;
 static bool s_proxy_saving;
 #if CONFIG_MUSE_UI_THEME
 static lv_obj_t *s_appearance,*s_appearance_mode,*s_home_appearance,*s_appearance_status;
@@ -6746,7 +6749,7 @@ static void tick_home(void)
 #else
         set_text(s_home_sound, muse_board->mic_init ? "Mic only" : "No audio");
 #endif
-    } else if (!muse_vol_is_muted()) {
+    } else if (CHARM_OR(!muse_vol_is_muted(), muse_settings_speaker_on())) {
         set_val(s_home_sound, "%d%%", muse_settings_volume());
     } else {
         set_text(s_home_sound, "Muted");
