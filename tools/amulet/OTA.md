@@ -18,6 +18,26 @@ Bluetooth and the charm's Software Update remain independent.
 Check the running image and both slots before `amulet protect off`. An ordinary update
 overwrites the inactive slot. Keep the lock set while the fallback is inactive.
 
+## Amulet 1.10.0
+
+With Tailscale on, the charm reaches what your network reaches:
+
+- **Networks behind a [subnet router](https://tailscale.com/docs/features/subnet-routers).** Clawdmeter can keep your computer's home address
+  away from home. On your home network the charm still goes straight over Wi-Fi.
+- **Names in a [split DNS](https://tailscale.com/docs/reference/dns-in-tailscale) domain**, such as `computer.corp.example.com`. The charm asks that domain's own
+  servers through Tailscale. All other names go to the current network's DNS, as before.
+- **Up to 64 devices** instead of 16.
+
+It also connects by itself to a device that hasn't contacted it first. This needs a direct path: the charm uses one Tailscale relay, so a device that can be
+reached only through another relay stays out of reach.
+
+Settings > Tailscale now shows your devices and how each is connected, the networks and DNS domains the charm can use, and when you have to
+sign in again.
+
+Clawdmeter has a third page, Computer, to change the address at any time. Update the app in the App Store.
+
+Pairing, settings and installed apps stay.
+
 ## Amulet 1.9.0
 
 **Update if you use Tailscale: this version closes a security hole.** With Tailscale on, a device on the same Wi-Fi could send packets
