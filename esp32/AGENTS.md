@@ -3087,7 +3087,9 @@ its constants.
   unlike `>touch=`), `>tap=<control>` (the same at a control its screen
   locates: `home.speaker`, `home.speaker.hold`, `home.slider<N>`,
   `set.speaker`, `set.volume<N>`, `call.minus`, `call.plus`, `call.panel`,
-  `call.swipe.down`, `call.swipe.up`; "not on the screen now" otherwise),
+  `call.swipe.down`, `call.swipe.up`; "not on the screen now" otherwise;
+  a tap on `home.speaker` opens the volume and a hold mutes, on the charm
+  the other way round),
   `>key=speaker|power|aux` (a press and release, never a hold), `>key=talk[,MS]` (the talk key held MS ms, 400 by default, through the key's own path, from a dark panel too; never a pairing's confirming press; `>key=talk,MS,AFTER_S` queues one to start AFTER_S s later, up to 4, each waiting for the one held before it, so a bench can arm holds over the Nordic UART and hand the connection to a phone; `>key=talk?` lists them, `>key=talk,cancel` drops them),
   `>page=face|settings|settings/<page>` (not in a call; `settings/tests`
   and `settings/vibration` too) and `>wake?`

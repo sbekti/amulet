@@ -3,6 +3,7 @@
 #include "muse_battery.h"
 #include "muse_ble.h"
 #include "muse_board.h"
+#include "muse_home.h"
 #include "muse_passcode.h"
 #include "muse_settings.h"
 #include "muse_settings_ui.h"
@@ -81,6 +82,24 @@ static void on_button(lv_event_t *e)
     muse_quick_ui_refresh();
 }
 
+/* Held, a button opens what it's about. */
+static void on_hold(lv_event_t *e)
+{
+    hint(NULL);
+    switch ((button_t)(intptr_t)lv_event_get_user_data(e)) {
+    case WIFI:
+        muse_ui_open_settings();
+        muse_settings_ui_open("wifi");
+        break;
+    case SPEAKER:
+        muse_home_volume_by(NULL);
+        break;
+    default:
+        muse_home_brightness();
+        break;
+    }
+}
+
 void muse_quick_ui_refresh(void)
 {
     if (!s_title) {
@@ -137,7 +156,9 @@ void muse_quick_ui_build(lv_obj_t *panel)
         }
         s_buttons[i] = muse_charm_icon_toggle(grid, ICONS[i]);
         lv_obj_set_name_static(s_buttons[i], NAMES[i]);
-        lv_obj_add_event_cb(s_buttons[i], on_button, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+        bool holds = i == WIFI || i == SPEAKER || i == BRIGHTNESS;   /* no tap after a hold */
+        lv_obj_add_event_cb(s_buttons[i], on_button, holds ? LV_EVENT_SHORT_CLICKED : LV_EVENT_CLICKED, (void *)(intptr_t)i);
+        if (holds) lv_obj_add_event_cb(s_buttons[i], on_hold, LV_EVENT_LONG_PRESSED, (void *)(intptr_t)i);
     }
 
     muse_quick_ui_refresh();

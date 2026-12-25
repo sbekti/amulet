@@ -191,5 +191,5 @@ signing in to another enterprise network still replaces the first one's username
 
 - Host: `test_wifi_switch.py` runs `app_wifi_switch()` on the real `wifi_known.c`; `test_muse_wifi_keeper.py` has the keeper's cases.
 - Screens: every page of Settings at its top and its end. The settings harness also checks the layout rules.
-- Charm: `hil/test_wifi.py` picks a network that doesn't exist and sees the charm return, with the reason. `hil sound display` hold the
-  buttons in Quick Settings.
+- Charm: `hil wifi` picks a network that doesn't exist and sees the charm return, with the reason. `hil navigation` holds the buttons in
+  Quick Settings.

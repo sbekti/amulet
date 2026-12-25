@@ -24,7 +24,7 @@ SETTINGS = {
     "battery": "Up to 200 mA", "battery-hot": "Charging slowly to stay cool",
     "battery-full": "Fully charged", "battery-low": "18%  3.61 V",
     "battery-saver": "Battery Saver", "alert": "Turn Off Saver", "crash": "OK", "plugged": "Charging slowly to stay cool", "plugged-full": "Fully charged",
-    "standby": "21:41", "standby-full": "9:41", "standby-night": "23:41", "standby-setting": "While Charging", "standby-look": "Red at Night", "quick": "Quick Settings", "quick-usb": "Quick Settings",
+    "standby": "21:41", "standby-full": "9:41", "standby-night": "23:41", "standby-setting": "While Charging", "standby-look": "Red at Night", "quick": "Quick Settings", "quick-usb": "Quick Settings", "quick-volume": "Volume", "quick-brightness": "Brightness",
     "charging": "Maximum Current",
     "tailnet": "Off", "tailnet-connecting": "Connecting", "tailnet-connected": "3 online",
     "tailnet-sign-in": "Sign In", "tailnet-refused": "Not approved", "tailnet-failed": "Couldn't connect",

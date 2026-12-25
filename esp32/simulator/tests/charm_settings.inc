@@ -444,6 +444,53 @@ static void show_wifi_scene(const char *scene)
     else assert(!strcmp(scene, "wifi"));
 }
 
+static void build_face(void)
+{
+    muse_home_geom_t g;
+    muse_home_geom(480, 480, false, 0, &g);
+    muse_home_build(lv_screen_active(), &g);
+}
+
+/* The slider card, by the line under its level; NULL while it doesn't show. */
+static lv_obj_t *slider_card(const char *note)
+{
+    lv_obj_update_layout(lv_layer_top());
+    lv_obj_t *l = find_label(lv_layer_top(), note);
+    return l && lv_obj_is_visible(l) ? lv_obj_get_parent(l) : NULL;
+}
+
+/* A hold in Quick Settings: its buttons in their order (muse_quick_ui.c). */
+enum { QUICK_WIFI, QUICK_SPEAKER = 2, QUICK_BRIGHTNESS };
+static void hold_quick(int button)
+{
+    lv_obj_send_event(lv_obj_get_child(lv_obj_get_child(s_tile, -1), button), LV_EVENT_LONG_PRESSED, NULL);
+}
+
+/* The speaker's and the brightness's slider: one card, which closes by itself. */
+static void check_sliders(void)
+{
+    hold_quick(QUICK_BRIGHTNESS);
+    lv_obj_t *card = slider_card("Brightness");
+    assert(card && !slider_card("Volume"));
+    lv_obj_t *bar = lv_obj_get_child(lv_obj_get_child(card, -1), 1);
+    assert(lv_slider_get_value(bar) == muse_settings_brightness() && lv_slider_get_min_value(bar) == muse_settings_brightness_min());
+    sliding = true;
+    lv_slider_set_value(bar, 80, LV_ANIM_OFF);
+    lv_obj_send_event(bar, LV_EVENT_VALUE_CHANGED, NULL);
+    assert(previewed == 80);
+    lv_obj_send_event(bar, LV_EVENT_PRESS_LOST, NULL);   /* taken away: as it was */
+    assert(previewed == -1 && lv_slider_get_value(bar) == muse_settings_brightness());
+    lv_slider_set_value(bar, 80, LV_ANIM_OFF);
+    lv_obj_send_event(bar, LV_EVENT_VALUE_CHANGED, NULL);
+    muse_home_volume_by("Set by phone");   /* takes the card */
+    assert(previewed == -1 && slider_card("Set by phone") == card);
+    assert(lv_slider_get_value(bar) == muse_settings_volume() && !lv_slider_get_min_value(bar));
+    sliding = false;
+    lv_tick_inc(3100);
+    muse_home_tick(&(muse_home_state_t){.paired=true, .token=true, .talks=true, .on_show=true});
+    assert(!slider_card("Set by phone"));
+}
+
 static void charm_snapshot(lv_display_t *display, const char *scenario, const char *path)
 {
     sweep = true;
@@ -610,6 +657,14 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
         saver = !usb;
         lv_obj_set_hidden(s_home, true);
         muse_quick_ui_build(s_tile);
+        if (!strcmp(scenario, "quick-volume") || !strcmp(scenario, "quick-brightness")) {
+            build_face();
+            lv_obj_move_foreground(s_tile);
+            lv_obj_set_style_bg_opa(s_tile, LV_OPA_COVER, 0);   /* over Home, as the panel */
+            lv_obj_set_style_bg_color(s_tile, lv_color_black(), 0);
+            check_sliders();
+            hold_quick(!strcmp(scenario, "quick-volume") ? QUICK_SPEAKER : QUICK_BRIGHTNESS);
+        }
     } else if (!strcmp(scenario, "charging")) {
         open_page(&CHARGING);
         lv_obj_send_event(row_card(s_charge_checks[0]), LV_EVENT_CLICKED, NULL);
@@ -623,12 +678,10 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
         else if (!strcmp(scenario, "home-music-long")) { kept.kind = MUSE_KEEP_NONE; song = "A Song With a Very Long Title"; }
         else if (!strcmp(scenario, "home-music-timer")) song = "Morning Light";
         else assert(!strcmp(scenario, "home-countdown"));
-        muse_home_geom_t g;
-        muse_home_geom(480, 480, false, 0, &g);
         sdk_token = "set";
         lv_screen_load(lv_obj_create(NULL));
         lv_obj_set_style_bg_color(lv_screen_active(), lv_color_black(), 0);
-        muse_home_build(lv_screen_active(), &g);
+        build_face();
         muse_home_tick(&(muse_home_state_t){.paired=true, .token=true, .talks=true, .on_show=true});
     } else if (!strncmp(scenario, "page-", 5)) {
         wifi_place = true;

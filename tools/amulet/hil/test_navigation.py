@@ -1,4 +1,6 @@
 """Quick Settings comes from the top edge of any screen, and going back returns to what a screen was opened from."""
+import pytest
+
 from fixtures import PAUSE, PLAY
 
 from charm import until
@@ -67,3 +69,22 @@ def test_the_apps_list_keeps_its_place(board):
     assert app(board) is None and store.wait()["y"] == place
     board.swipe("home")
     store.wait_gone()
+
+
+@pytest.mark.parametrize("button, card", [("quick.speaker", "home.volume"), ("quick.brightness", "home.brightness")])
+def test_a_hold_in_quick_settings_opens_the_slider(board, button, card):
+    before = board.user_settings()
+    board.swipe("down")
+    board.ui(name=button).hold()
+    board.ui(name=card).wait()
+    board.ui(name=card).wait_gone()   # by itself
+    assert board.page() == "quick"
+    assert board.user_settings() == before   # a hold isn't a tap: not muted
+    board.swipe("up")
+
+
+def test_a_hold_on_wifi_opens_its_page(board):
+    board.swipe("down")
+    board.ui(name="quick.wifi").hold()
+    assert board.page() == "settings/wifi"
+    assert board.status()["device"]["wifi"]["state"] == "connected"   # still on

@@ -106,6 +106,9 @@ static lv_obj_t *s_call, *s_call_icon, *s_call_ring;
 static lv_obj_t *s_slider_box, *s_slider, *s_slider_val;
 static lv_obj_t *s_slider_card, *s_slider_by;   /* "Set by phone" under the level, for an outside change */
 static uint32_t s_slider_touched;
+#if CONFIG_MUSE_CHARM_UI
+static bool s_slider_bright;   /* the card is the screen's brightness, not the volume */
+#endif
 static int s_line_y;
 static int s_line_caps_top;   /* the state line's capitals' top */
 static uint32_t s_line_color = UINT32_MAX;   /* its color as last set (a rebuild resets it) */
@@ -662,7 +665,7 @@ void muse_home_touch_lost(void)
     }
 }
 
-/* ---- Speaker: tap = volume slider, long press = mute --------------- */
+/* ---- Speaker: tap = volume slider, long press = mute; on the charm the other way round, as in its Quick Settings ---- */
 
 /* A home button's icon: a Material glyph in the charm UI (an icon button's 26 dp), or the icon set's mask. */
 static lv_obj_t *button_icon(lv_obj_t *b, muse_icon_t icon, uint32_t color)
@@ -699,18 +702,42 @@ static void show_speaker(void)
 
 static void slider_close(void)
 {
+#if CONFIG_MUSE_CHARM_UI
+    if (s_slider_bright) {
+        muse_ui_preview_brightness(-1);
+        s_slider_bright = false;
+    }
+#endif
     if (s_slider_box) {
         lv_obj_add_flag(s_slider_box, LV_OBJ_FLAG_HIDDEN);
     }
 }
 
+#if CONFIG_MUSE_CHARM_UI
+static int slider_saved(void)
+{
+    return s_slider_bright ? muse_settings_brightness() : muse_settings_speaker_on() ? muse_settings_volume() : 0;
+}
+#endif
+
 static void on_slider(lv_event_t *e)
 {
+#if CONFIG_MUSE_CHARM_UI
+    bool lost = lv_event_get_code(e) == LV_EVENT_PRESS_LOST;   /* the drag was taken away: as it was */
+    if (lost) lv_slider_set_value(s_slider, slider_saved(), LV_ANIM_OFF);
+#endif
     int v = lv_slider_get_value(s_slider);
     char buf[16];
     snprintf(buf, sizeof(buf), "%d%%", v);
     lv_label_set_text(s_slider_val, buf);
     s_slider_touched = lv_tick_get();
+#if CONFIG_MUSE_CHARM_UI
+    if (s_slider_bright) {
+        muse_ui_preview_brightness(lost ? -1 : v);
+        if (lv_event_get_code(e) == LV_EVENT_RELEASED || lv_event_get_code(e) == LV_EVENT_READY) muse_settings_set_brightness(v);
+        return;
+    }
+#endif
     /* Done: the end of a drag, or the charm slider's - or + (READY). */
     if (lv_event_get_code(e) == LV_EVENT_RELEASED || lv_event_get_code(e) == LV_EVENT_READY) {
         muse_settings_set_volume(v);
@@ -740,9 +767,6 @@ static void build_slider(void)
     lv_obj_set_style_bg_color(s_slider_box, lv_color_black(), 0);
     lv_obj_set_style_bg_opa(s_slider_box, LV_OPA_80, 0);
     lv_obj_t *wc = s_slider_card = lv_obj_create(s_slider_box);
-#if LV_USE_OBJ_NAME
-    lv_obj_set_name_static(wc, "home.volume");
-#endif
     lv_obj_remove_style_all(wc);
     lv_obj_set_size(wc, muse_charm_list_width(), LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(wc, LV_FLEX_FLOW_COLUMN);
@@ -752,11 +776,11 @@ static void build_slider(void)
     lv_obj_center(wc);
     s_slider_val = muse_charm_label(wc, MUSE_CHARM_TITLE, MUSE_CHARM_ON_BACKGROUND, "");
     s_slider_by = muse_charm_label(wc, MUSE_CHARM_SECONDARY, MUSE_CHARM_ON_SURFACE_VARIANT, "");
-    lv_obj_add_flag(s_slider_by, LV_OBJ_FLAG_HIDDEN);
     s_slider = muse_charm_slider(wc, 0, 100, 0, 10);
     lv_obj_add_event_cb(s_slider, on_slider, LV_EVENT_VALUE_CHANGED, NULL);
     lv_obj_add_event_cb(s_slider, on_slider, LV_EVENT_RELEASED, NULL);
     lv_obj_add_event_cb(s_slider, on_slider, LV_EVENT_READY, NULL);
+    lv_obj_add_event_cb(s_slider, on_slider, LV_EVENT_PRESS_LOST, NULL);
     return;
 #endif
     float k = s_g.short_side / 466.0f;
@@ -794,6 +818,32 @@ static void build_slider(void)
     lv_obj_add_event_cb(s_slider, on_slider, LV_EVENT_RELEASED, NULL);
 }
 
+#if CONFIG_MUSE_CHARM_UI
+/* note: what the card sets, or who did. */
+static void open_card(bool bright, const char *note)
+{
+    s_slider_bright = bright;
+    lv_slider_set_range(s_slider, bright ? muse_settings_brightness_min() : 0, 100);
+    lv_slider_set_value(s_slider, slider_saved(), LV_ANIM_OFF);
+    lv_label_set_text_fmt(s_slider_val, "%d%%", (int)lv_slider_get_value(s_slider));
+    lv_label_set_text(s_slider_by, note ? note : bright ? "Brightness" : "Volume");
+#if LV_USE_OBJ_NAME
+    lv_obj_set_name_static(s_slider_card, bright ? "home.brightness" : "home.volume");
+#endif
+    s_slider_touched = lv_tick_get();
+    lv_obj_remove_flag(s_slider_box, LV_OBJ_FLAG_HIDDEN);
+}
+
+void muse_home_brightness(void)
+{
+    if (!s_root || s_locked) return;
+    if (!s_slider_box) {
+        build_slider();
+    }
+    open_card(true, NULL);
+}
+#endif
+
 /* by: the source line for a change made from outside, NULL for the
  * user's own tap on Speaker or an app's volume button. */
 static void slider_open_by(const char *by)
@@ -801,6 +851,10 @@ static void slider_open_by(const char *by)
     if (!s_slider_box) {
         build_slider();
     }
+#if CONFIG_MUSE_CHARM_UI
+    slider_close();   /* the volume, changed from outside, takes the card from the brightness */
+    open_card(false, by);
+#else
     int v = muse_settings_speaker_on() ? muse_settings_volume() : 0;
     lv_slider_set_value(s_slider, v, LV_ANIM_OFF);
     char buf[16];
@@ -810,14 +864,13 @@ static void slider_open_by(const char *by)
         lv_label_set_text(s_slider_by, by);
     }
     lv_obj_set_flag(s_slider_by, LV_OBJ_FLAG_HIDDEN, !by);
-#if !CONFIG_MUSE_CHARM_UI
-    /* The card grows by "Set by phone"'s line (the charm UI's is a column that does). */
+    /* The card grows by "Set by phone"'s line. */
     float k = s_g.short_side / 466.0f;
     int base_h = (int)lroundf(96 * k);
     lv_obj_set_height(s_slider_card, by ? base_h + lv_font_get_line_height(&lv_font_montserrat_14) + 4 : base_h);
-#endif
     s_slider_touched = lv_tick_get();
     lv_obj_remove_flag(s_slider_box, LV_OBJ_FLAG_HIDDEN);
+#endif
 }
 
 static void slider_open(void)
@@ -850,18 +903,17 @@ static void on_speaker(lv_event_t *e)
     if (call_controls_take()) {
         return;
     }
-    switch (lv_event_get_code(e)) {
-    case LV_EVENT_SHORT_CLICKED:
+#if CONFIG_MUSE_CHARM_UI
+    const lv_event_code_t opens = LV_EVENT_LONG_PRESSED;
+#else
+    const lv_event_code_t opens = LV_EVENT_SHORT_CLICKED;
+#endif
+    if (lv_event_get_code(e) == opens) {
         slider_open();
-        break;
-    case LV_EVENT_LONG_PRESSED: {
+    } else {
         bool on = !muse_settings_speaker_on();
         muse_settings_set_speaker_on(on);   /* reported to the app as speaker_volume */
         show_speaker();
-        break;
-    }
-    default:
-        break;
     }
 }
 
@@ -1574,7 +1626,7 @@ static bool status_bench_point(muse_touch_gesture_t *g);
 
 /* Bench (the console's tap=home.*): "status" (the Status page's connection
  * row), "speaker" (a tap opens the slider),
- * "speaker.hold" (the long press that mutes and unmutes), "slider<N>" (the
+ * "speaker.hold" (the long press that mutes and unmutes; the two swapped on the charm), "slider<N>" (the
  * open slider dragged to N). LVGL task. */
 bool muse_home_bench_point(const char *what, muse_touch_gesture_t *g)
 {
