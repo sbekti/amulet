@@ -87,6 +87,7 @@ screen takes 9 ms and copying a picture there 14 ms, of the 33 ms that a frame h
 | Set only what changed: keep the shown value and compare (`charm_clock_show()`) | Each set redraws its area |
 | `sys_frame_rate(0)` whenever nothing moves. A timer for what changes once a second | `on_frame` runs 30 times a second otherwise |
 | `W_PLOT` for bars or a map that move | A canvas takes each pixel through slow memory twice |
+| `ui_plot_runs` for a large flat picture, with `P_VER_DIV_LINES` and `ui_plot_light` for what is over it (`worldclock`) | It is drawn from its runs and takes no memory for pixels. World Clock's one long line as `W_LINE` took 33 ms a frame |
 | Few large shapes on top of each other, not one for each bar | Music's bars: 52 to 30 ms a frame |
 | Move by time passed, not by frame | Slow frames then only look coarser |
 | No fades, scaling or see-through layers over pictures | A full redraw over a cover took 150 ms, and swipes were missed meanwhile |

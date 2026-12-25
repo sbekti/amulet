@@ -1306,6 +1306,15 @@ static int32_t widget_set(slot_t *s, int32_t prop, int32_t v)
         lv_chart_set_hor_div_line_count(o, (uint32_t)clamp(v, 0, 100));
         return 0;
     case GADGET_P_VER_DIV_LINES:
+        if (s->type == GADGET_W_PLOT) {
+            int32_t *lines = muse_apps_plot_lines(s->ext);
+            if (!lines) {
+                return GADGET_ERR_ARG;
+            }
+            *lines = clamp(v, 0, 100);
+            lv_obj_invalidate(o);
+            return 0;
+        }
         ONLY(GADGET_W_CHART);
         lv_chart_set_ver_div_line_count(o, (uint32_t)clamp(v, 0, 100));
         return 0;
@@ -1466,7 +1475,13 @@ static int32_t widget_get(slot_t *s, int32_t prop, int32_t *out)
         *out = MAP_OUT(s_chart_updates, lv_chart_get_update_mode(o));
         return 0;
     case GADGET_P_HOR_DIV_LINES: ONLY(GADGET_W_CHART); *out = (int32_t)lv_chart_get_hor_div_line_count(o); return 0;
-    case GADGET_P_VER_DIV_LINES: ONLY(GADGET_W_CHART); *out = (int32_t)lv_chart_get_ver_div_line_count(o); return 0;
+    case GADGET_P_VER_DIV_LINES:
+        if (s->type == GADGET_W_PLOT) {
+            const int32_t *lines = muse_apps_plot_lines(s->ext);
+            *out = lines ? *lines : 0;
+            return 0;
+        }
+        ONLY(GADGET_W_CHART); *out = (int32_t)lv_chart_get_ver_div_line_count(o); return 0;
     case GADGET_P_ROW_COUNT: ONLY(GADGET_W_TABLE); *out = (int32_t)lv_table_get_row_count(o); return 0;
     case GADGET_P_COLUMN_COUNT: ONLY(GADGET_W_TABLE); *out = (int32_t)lv_table_get_column_count(o); return 0;
     case GADGET_P_IMAGE_SCALE:   /* as ui_set takes it back, whatever LVGL's own calls set */
@@ -2830,6 +2845,27 @@ int32_t gadget_ui_plot_levels(wasm_exec_env_t env, int32_t plot, int32_t columns
         return GADGET_ERR_HANDLE;
     }
     return muse_apps_plot_levels(s->obj, &s->ext, columns, levels, levels_len, colors, colors_len);
+}
+
+int32_t gadget_ui_plot_runs(wasm_exec_env_t env, int32_t plot, int32_t columns, const void *runs, uint32_t runs_len,
+                            const void *colors, uint32_t colors_len)
+{
+    (void)env;
+    slot_t *s = obj_arg(plot);
+    if (!s || s->type != GADGET_W_PLOT) {
+        return GADGET_ERR_HANDLE;
+    }
+    return muse_apps_plot_runs(s->obj, &s->ext, columns, runs, runs_len, colors, colors_len);
+}
+
+int32_t gadget_ui_plot_light(wasm_exec_env_t env, int32_t plot, int32_t x, const void *halves, uint32_t halves_len, int32_t color)
+{
+    (void)env;
+    slot_t *s = obj_arg(plot);
+    if (!s || s->type != GADGET_W_PLOT) {
+        return GADGET_ERR_HANDLE;
+    }
+    return muse_apps_plot_light(s->obj, &s->ext, x, halves, halves_len, color);
 }
 
 int32_t gadget_ui_chart_push(wasm_exec_env_t env, int32_t chart, int32_t series, int32_t value)

@@ -230,6 +230,10 @@ void muse_apps_canvas_free(void *ext);
 void muse_apps_plot_init(lv_obj_t *obj, void **ext);
 int32_t muse_apps_plot_bars(lv_obj_t *obj, void **ext, int32_t columns, const void *heights, uint32_t len, const void *colors, uint32_t colors_len);
 int32_t muse_apps_plot_levels(lv_obj_t *obj, void **ext, int32_t columns, const void *levels, uint32_t len, const void *colors, uint32_t colors_len);
+/* How many lines go down its picture, or NULL before it has one. */
+int32_t *muse_apps_plot_lines(void *ext);
+int32_t muse_apps_plot_light(lv_obj_t *obj, void **ext, int32_t x, const void *halves, uint32_t len, int32_t color);
+int32_t muse_apps_plot_runs(lv_obj_t *obj, void **ext, int32_t columns, const void *runs, uint32_t len, const void *colors, uint32_t colors_len);
 
 #if CONFIG_MUSE_CHARM_UI
 /* Makes the display's theme give the widgets apps make Wear's styles (muse_apps_charm_theme.c). Once; under

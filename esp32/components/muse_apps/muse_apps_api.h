@@ -1,5 +1,5 @@
 /*
- * muse_apps_api.h: the firmware's side of the apps API 1.14.
+ * muse_apps_api.h: the firmware's side of the apps API 1.15.
  * Generated from components/muse_apps/sdk/api/api.json by gen_api.py. Don't edit it.
  *
  * Copyright (c) Meta Platforms, Inc. and affiliates.
@@ -20,7 +20,7 @@
 #pragma once
 
 #define MUSE_APPS_API_MAJOR 1
-#define MUSE_APPS_API_MINOR 14
+#define MUSE_APPS_API_MINOR 15
 
 /* Every import: GADGET_FN(name, WAMR signature, permission or NULL). */
 #define MUSE_APPS_FUNCTIONS(GADGET_FN) \
@@ -68,6 +68,8 @@
     GADGET_FN(ui_chart_set, "(ii*~)i", NULL) \
     GADGET_FN(ui_plot_bars, "(ii*~*~)i", NULL) \
     GADGET_FN(ui_plot_levels, "(ii*~*~)i", NULL) \
+    GADGET_FN(ui_plot_runs, "(ii*~*~)i", NULL) \
+    GADGET_FN(ui_plot_light, "(ii*~i)i", NULL) \
     GADGET_FN(ui_chart_push, "(iii)i", NULL) \
     GADGET_FN(ui_table_cell, "(iii$)i", NULL) \
     GADGET_FN(ui_table_column_width, "(iii)i", NULL) \
@@ -606,6 +608,8 @@ int32_t gadget_ui_chart_series(wasm_exec_env_t env, int32_t chart, int32_t color
 int32_t gadget_ui_chart_set(wasm_exec_env_t env, int32_t chart, int32_t series, const void *values, uint32_t values_len);
 int32_t gadget_ui_plot_bars(wasm_exec_env_t env, int32_t plot, int32_t columns, const void *heights, uint32_t heights_len, const void *colors, uint32_t colors_len);
 int32_t gadget_ui_plot_levels(wasm_exec_env_t env, int32_t plot, int32_t columns, const void *levels, uint32_t levels_len, const void *colors, uint32_t colors_len);
+int32_t gadget_ui_plot_runs(wasm_exec_env_t env, int32_t plot, int32_t columns, const void *runs, uint32_t runs_len, const void *colors, uint32_t colors_len);
+int32_t gadget_ui_plot_light(wasm_exec_env_t env, int32_t plot, int32_t x, const void *halves, uint32_t halves_len, int32_t color);
 int32_t gadget_ui_chart_push(wasm_exec_env_t env, int32_t chart, int32_t series, int32_t value);
 int32_t gadget_ui_table_cell(wasm_exec_env_t env, int32_t table, int32_t row, int32_t col, const char *text);
 int32_t gadget_ui_table_column_width(wasm_exec_env_t env, int32_t table, int32_t col, int32_t width);
@@ -703,6 +707,8 @@ __attribute__((weak)) int32_t gadget_ui_chart_series(wasm_exec_env_t env, int32_
 __attribute__((weak)) int32_t gadget_ui_chart_set(wasm_exec_env_t env, int32_t chart, int32_t series, const void *values, uint32_t values_len) { (void)env; (void)chart; (void)series; (void)values; (void)values_len; return -8; }
 __attribute__((weak)) int32_t gadget_ui_plot_bars(wasm_exec_env_t env, int32_t plot, int32_t columns, const void *heights, uint32_t heights_len, const void *colors, uint32_t colors_len) { (void)env; (void)plot; (void)columns; (void)heights; (void)heights_len; (void)colors; (void)colors_len; return -8; }
 __attribute__((weak)) int32_t gadget_ui_plot_levels(wasm_exec_env_t env, int32_t plot, int32_t columns, const void *levels, uint32_t levels_len, const void *colors, uint32_t colors_len) { (void)env; (void)plot; (void)columns; (void)levels; (void)levels_len; (void)colors; (void)colors_len; return -8; }
+__attribute__((weak)) int32_t gadget_ui_plot_runs(wasm_exec_env_t env, int32_t plot, int32_t columns, const void *runs, uint32_t runs_len, const void *colors, uint32_t colors_len) { (void)env; (void)plot; (void)columns; (void)runs; (void)runs_len; (void)colors; (void)colors_len; return -8; }
+__attribute__((weak)) int32_t gadget_ui_plot_light(wasm_exec_env_t env, int32_t plot, int32_t x, const void *halves, uint32_t halves_len, int32_t color) { (void)env; (void)plot; (void)x; (void)halves; (void)halves_len; (void)color; return -8; }
 __attribute__((weak)) int32_t gadget_ui_chart_push(wasm_exec_env_t env, int32_t chart, int32_t series, int32_t value) { (void)env; (void)chart; (void)series; (void)value; return -8; }
 __attribute__((weak)) int32_t gadget_ui_table_cell(wasm_exec_env_t env, int32_t table, int32_t row, int32_t col, const char *text) { (void)env; (void)table; (void)row; (void)col; (void)text; return -8; }
 __attribute__((weak)) int32_t gadget_ui_table_column_width(wasm_exec_env_t env, int32_t table, int32_t col, int32_t width) { (void)env; (void)table; (void)col; (void)width; return -8; }

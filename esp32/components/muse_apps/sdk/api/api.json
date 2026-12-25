@@ -2,7 +2,7 @@
   "schema": 1,
   "title": "Muse gadget apps API",
   "module": "gadget",
-  "version": [1, 14],
+  "version": [1, 15],
   "status": "draft",
   "lvgl": "9.6",
   "doc": "What a WebAssembly app on a Muse gadget can call, the events it gets and the constants it uses. The firmware embeds its machine-readable projection and serves it in parts with app.api; gen_api.py makes the C header apps include, the reference, and the firmware's import table from it.",
@@ -346,12 +346,12 @@
       "name": "sys_zone",
       "group": "sys",
       "args": [
-        ["zone", "int", "0 and up, until ERR_ARG."],
+        ["zone", "int", "0 and up, until ERR_ARG, or -1 for the gadget's own."],
         ["buf", "out", "Gets the name, cut to fit and NUL-terminated."]
       ],
       "ret": ["result", "The name's length."],
-      "errors": ["ARG", "UNSUPPORTED"],
-      "doc": "The IANA name of a time zone the gadget knows, such as Asia/Tokyo. They are in order, so a region's are together. Keep the name, not the number: it may change with the firmware. API 1.13."
+      "errors": ["ARG", "NOT_FOUND", "UNSUPPORTED"],
+      "doc": "The IANA name of a time zone the gadget knows, such as Asia/Tokyo. They are in order, so a region's are together. Keep the name, not the number: it may change with the firmware. ERR_NOT_FOUND for the gadget's own if it knows only its offset, or nothing. API 1.13; -1 from 1.15."
     },
     {
       "name": "sys_zone_offset",
@@ -748,6 +748,40 @@
       "ret": ["result", ""],
       "errors": ["HANDLE", "ARG", "NO_MEMORY"],
       "doc": "Shows a grid of levels stretched over the whole plot: a heat map or a waterfall. The numbers are copied. API 1.11."
+    },
+    {
+      "name": "ui_plot_runs",
+      "group": "ui",
+      "args": [
+        ["plot", "handle", "A W_PLOT."],
+        ["columns", "int", "Pixels in a row, 1 to 4095."],
+        [
+          "runs",
+          "bytes",
+          "uint16_t runs, row by row from the top, each from its left: the color's place in colors times 4096, plus how many pixels have it, 1 to 4095. A row's add up to columns."
+        ],
+        ["colors", "bytes", "int32_t 0xRRGGBB: up to 16."]
+      ],
+      "ret": ["result", ""],
+      "errors": ["HANDLE", "ARG", "NO_MEMORY"],
+      "doc": "Shows a flat picture, such as a map, from the plot's top left and not stretched. It is drawn from the runs, which are copied, and never kept as pixels. A wider plot repeats it, for a map that goes around; a taller one has the first color under it. API 1.15."
+    },
+    {
+      "name": "ui_plot_light",
+      "group": "ui",
+      "args": [
+        ["plot", "handle", "A W_PLOT with a picture from ui_plot_runs."],
+        ["x", "int", "The light's middle, in pixels from the picture's left."],
+        [
+          "halves",
+          "bytes",
+          "uint16_t for each row of the picture: half of how wide its light is, in sixteenths of a pixel."
+        ],
+        ["color", "rgb", "Of the line, 2 pixels thick, along the light's edge."]
+      ],
+      "ret": ["result", ""],
+      "errors": ["HANDLE", "ARG"],
+      "doc": "Lights a part of each row, such as the day on a map: there, colors 0 to 7 are 8 to 15 instead. Past one side of the picture it comes in at the other. To move the light, only x changes. API 1.15."
     },
     {
       "name": "ui_chart_push",
@@ -1801,7 +1835,14 @@
     [235, "point_count", "int", ["chart"], "rw", "Points per series."],
     [236, "update_mode", "chart_update", ["chart"], "rw", ""],
     [237, "hor_div_lines", "int", ["chart"], "rw", "Horizontal grid lines."],
-    [238, "ver_div_lines", "int", ["chart"], "rw", "Vertical grid lines."],
+    [
+      238,
+      "ver_div_lines",
+      "int",
+      ["chart", "plot"],
+      "rw",
+      "Vertical grid lines. A plot's are over the picture that ui_plot_runs gave it, which takes them away again, in its P_LINE_COLOR and P_LINE_OPA (API 1.15)."
+    ],
     [239, "row_count", "int", ["table"], "rw", ""],
     [240, "column_count", "int", ["table"], "rw", ""],
     [241, "image_scale", "percent", ["image"], "rw", "Zoom."],

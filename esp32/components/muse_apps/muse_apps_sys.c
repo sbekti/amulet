@@ -168,9 +168,15 @@ int32_t gadget_sys_kept(wasm_exec_env_t env)
 
 int32_t gadget_sys_zone(wasm_exec_env_t env, int32_t zone, void *buf, uint32_t buf_size)
 {
-    (void)env;
-    if (zone < 0 || zone >= MUSE_TZ_COUNT || !buf || !buf_size) {
+    if (zone < -1 || zone >= MUSE_TZ_COUNT || !buf || !buf_size) {
         return GADGET_ERR_ARG;
+    }
+    if (zone < 0) {   /* the one chosen, unless the phone says another time */
+        int32_t minute = (int32_t)(gadget_sys_time(env) / 60000);
+        zone = muse_clock_zone();
+        if (zone < 0 || gadget_sys_zone_offset(env, zone, minute) != gadget_sys_zone_offset(env, -1, minute)) {
+            return GADGET_ERR_NOT_FOUND;
+        }
     }
     return snprintf(buf, buf_size, "%s", MUSE_TZ[zone].name);
 }

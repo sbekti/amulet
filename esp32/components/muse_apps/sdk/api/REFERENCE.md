@@ -1,4 +1,4 @@
-# Muse gadget apps API 1.14 (draft)
+# Muse gadget apps API 1.15 (draft)
 
 <!-- Generated from api.json by gen_api.py. Don't edit: change api.json. -->
 
@@ -110,12 +110,12 @@ The time of day. 0 until the gadget has set its clock from the VM, soon after it
 int32_t sys_zone(int32_t zone, void *buf, int32_t buf_size);
 ```
 
-The IANA name of a time zone the gadget knows, such as Asia/Tokyo. They are in order, so a region's are together. Keep the name, not the number: it may change with the firmware. API 1.13.
+The IANA name of a time zone the gadget knows, such as Asia/Tokyo. They are in order, so a region's are together. Keep the name, not the number: it may change with the firmware. ERR_NOT_FOUND for the gadget's own if it knows only its offset, or nothing. API 1.13; -1 from 1.15.
 
-- `zone`: 0 and up, until ERR_ARG.
+- `zone`: 0 and up, until ERR_ARG, or -1 for the gadget's own.
 - `buf`: Gets the name, cut to fit and NUL-terminated.
 - Returns: The name's length.
-- Errors: `ERR_ARG`, `ERR_UNSUPPORTED`
+- Errors: `ERR_ARG`, `ERR_NOT_FOUND`, `ERR_UNSUPPORTED`
 - WAMR signature: `(i*~)i`
 
 #### `sys_zone_offset`
@@ -605,6 +605,36 @@ Shows a grid of levels stretched over the whole plot: a heat map or a waterfall.
 - `colors`: uint16_t RGB565 colors: 256, one for each level.
 - Errors: `ERR_HANDLE`, `ERR_ARG`, `ERR_NO_MEMORY`
 - WAMR signature: `(ii*~*~)i`
+
+#### `ui_plot_runs`
+
+```c
+int32_t ui_plot_runs(int32_t plot, int32_t columns, const void *runs, int32_t runs_len, const void *colors, int32_t colors_len);
+```
+
+Shows a flat picture, such as a map, from the plot's top left and not stretched. It is drawn from the runs, which are copied, and never kept as pixels. A wider plot repeats it, for a map that goes around; a taller one has the first color under it. API 1.15.
+
+- `plot`: A W_PLOT.
+- `columns`: Pixels in a row, 1 to 4095.
+- `runs`: uint16_t runs, row by row from the top, each from its left: the color's place in colors times 4096, plus how many pixels have it, 1 to 4095. A row's add up to columns.
+- `colors`: int32_t 0xRRGGBB: up to 16.
+- Errors: `ERR_HANDLE`, `ERR_ARG`, `ERR_NO_MEMORY`
+- WAMR signature: `(ii*~*~)i`
+
+#### `ui_plot_light`
+
+```c
+int32_t ui_plot_light(int32_t plot, int32_t x, const void *halves, int32_t halves_len, int32_t color);
+```
+
+Lights a part of each row, such as the day on a map: there, colors 0 to 7 are 8 to 15 instead. Past one side of the picture it comes in at the other. To move the light, only x changes. API 1.15.
+
+- `plot`: A W_PLOT with a picture from ui_plot_runs.
+- `x`: The light's middle, in pixels from the picture's left.
+- `halves`: uint16_t for each row of the picture: half of how wide its light is, in sixteenths of a pixel.
+- `color`: Of the line, 2 pixels thick, along the light's edge.
+- Errors: `ERR_HANDLE`, `ERR_ARG`
+- WAMR signature: `(ii*~i)i`
 
 #### `ui_chart_push`
 
@@ -1349,7 +1379,7 @@ Object properties (any object) and style properties work with `ui_set` and `ui_g
 | `P_POINT_COUNT` | int | chart | rw | Points per series. |
 | `P_UPDATE_MODE` | chart_update | chart | rw |  |
 | `P_HOR_DIV_LINES` | int | chart | rw | Horizontal grid lines. |
-| `P_VER_DIV_LINES` | int | chart | rw | Vertical grid lines. |
+| `P_VER_DIV_LINES` | int | chart, plot | rw | Vertical grid lines. A plot's are over the picture that ui_plot_runs gave it, which takes them away again, in its P_LINE_COLOR and P_LINE_OPA (API 1.15). |
 | `P_ROW_COUNT` | int | table | rw |  |
 | `P_COLUMN_COUNT` | int | table | rw |  |
 | `P_IMAGE_SCALE` | percent | image | rw | Zoom. |

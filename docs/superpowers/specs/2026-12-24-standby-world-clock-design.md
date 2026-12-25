@@ -90,19 +90,45 @@ A page's first frame comes 220 to 240 ms after the finger goes down: about 45 ms
 
 ## World Clock
 
-Similar: Apple Watch's [World Clock](https://support.apple.com/guide/watch/apd06093d4ae/watchos) has a list of cities, and a page for each.
-Samsung's has the cities' times too. Neither listed way to look at another hour, which is what planning a call needs.
+The picture to match is World Clock on the iPad: a map with the day's edge, and each city's name and time on it. That map is 1,540 px wide, so the
+charm shows half the world at a time and the map goes around. Similar: Apple Watch's
+[World Clock](https://support.apple.com/guide/watch/apd06093d4ae/watchos), a list; Garmin's
+[map faces](https://forums.garmin.com/developer/connect-iq/f/showcase/437349/natural-earth---realtime-solar-world-face).
 
 | Screen | Shows | Next step |
 |---|---|---|
-| First run | "See the time in other cities." | Add City |
-| Cities | Here, then up to 8 cities, west to east: name, time and hours from here, and the weekday where it differs. By day (6:00 to 18:00) a row is lighter | Tap a city; Add City while there are fewer than 8 |
-| A city | Its name, date and large time with a sun or a moon, the time here, and a bar to drag up to 12 hours each way in steps of 15 minutes | Now, Remove |
-| Add City | Regions, then a region's cities, without those already there | Tap one: back to the list |
+| First run | "See the time in other cities." | Add City, then the map at that city |
+| Map | Land and sea, light by day; the day's edge; a line an hour; each city's dot, name and time, the charm's own in white; a bar to travel 12 hours each way in steps of 15 minutes, with "Now" or "Here at 13:45" under it | Drag: moves the map, without an end. Tap a city. List, or Add at the top right |
+| Cities | The charm's own, then up to 8, west to east: name, time, hours from here, and the weekday where it differs. Each row has its sky: day, sunrise or sunset, night with stars | Tap a city; Add City while there are fewer than 8 |
+| A city | Its name, date and large time with a sun or a moon, the time here, and the bar | Now, Remove |
+| Add City | Regions, then a region's cities, without those already there | Tap one: back to where Add City was. The map shows the new city |
 | No time or time zone yet | "The time isn't set yet. See Settings, Date & Time." | None; it goes on once both are known |
 
-Left button or a swipe right: back. Right button: Add City on the list, Now on a city's page. Remove asks nothing: adding a city again takes
-three taps. The app draws once a minute and otherwise nothing.
+- **Buttons:** left goes back. Right goes back to now after traveling in time, else to the list, and there to Add City.
+- **What a gesture does, a button does too:** a swipe up on the map is the list. On the map a swipe right moves it, and goes back from the left edge, as Wear's
+  [edge swipe](https://developer.android.com/training/wearables/compose/navigation) does.
+- **List and Add are at the map's top corners,** as Edit and + are on the iPad. Beside the bar, + would read as "more", as on the brightness slider.
+- Remove asks nothing: adding a city again takes three taps.
+- UTC has no place, nor has the charm's own zone when only the phone knows it. They are in the list alone.
+- The app draws once a minute and otherwise nothing.
+
+### Drawing the map
+
+No picture of it is kept. The land is 22 KB of runs ("120 px sea, 34 px land"), which `ui_plot_runs` draws straight into LVGL's buffer, each pixel once.
+Night comes from a trick of [sunclock](https://github.com/memarc/sunclock): the lit width of a row changes only with the date, and through the hours
+its middle moves. So the app works out 392 widths a day, and `ui_plot_light` gets them with where noon is. The firmware draws the day's edge as it
+goes, smooth, from how far it moves between two rows.
+
+| On the charm, frames a second | Moving the map | Traveling in time |
+|---|---|---|
+| Night worked out in the app, edge and hour lines as LVGL's | 14 | 5 |
+| **Runs with a light (chosen)** | 29 | 22, a step at a time |
+
+The edge as LVGL's line took 33 ms of a 67 ms frame, and night in the app 136 ms a step. Now the map takes 14 ms to paint, and a plain fill of its size 9.
+A picture would have taken 376 KB, and filling coastlines as polygons means 5,000 points for each frame.
+
+`apps/worldclock/map.py` makes the runs from [Natural Earth](https://www.naturalearthdata.com)'s 1:110m land (public domain), and the cities' places from the time zone
+database.
 
 **App API:** `sys_zone()` gives a zone's IANA name by its number, and `sys_zone_offset()` its minutes from UTC at a moment, or the charm's own. The
 firmware's table and rules (`muse_tz.c`) serve both, so apps carry no table and daylight saving is right for the hour that is
@@ -113,7 +139,9 @@ asked for. The app saves a hash of each name, since a number may change with a n
 | **Two calls to the firmware's table (chosen)** | One table to keep right. Needs new firmware |
 | A table in the app | Runs on older firmware for all but the time here, but two tables can disagree |
 
-**Limits:** 16 KB for the app, 2 KB of firmware.
+`sys_zone(-1)` names the charm's own zone, for its place on the map.
+
+**Limits:** 64 KB for the app, 256 KB of memory while it runs, 4 KB of firmware.
 
 ## Testing
 

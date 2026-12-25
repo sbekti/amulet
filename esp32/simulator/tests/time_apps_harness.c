@@ -75,18 +75,31 @@ int32_t state_local_load(void *buf, int32_t size)
     return 7;
 }
 /* The charm is in New York, and it's Thursday, December 24, 2026, 9:41 when it starts. */
-static bool s_no_time, s_no_zone;
+static bool s_no_time, s_no_zone, s_phone_zone;   /* s_phone_zone: only the phone knows it, by its offset */
 static int64_t s_start = 1798123260;
 int64_t sys_time(void) { return s_no_time ? 0 : s_start * 1000 + s_now; }
 int32_t sys_zone(int32_t zone, void *buf, int32_t size)
 {
-    if (zone < 0 || zone >= MUSE_TZ_COUNT) return GADGET_ERR_ARG;
+    if (zone < -1 || zone >= MUSE_TZ_COUNT) return GADGET_ERR_ARG;
+    if (zone < 0 && s_phone_zone) return GADGET_ERR_NOT_FOUND;
+    if (zone < 0) zone = muse_tz_find("America/New_York");
     return snprintf(buf, (size_t)size, "%s", MUSE_TZ[zone].name);
 }
 int32_t sys_zone_offset(int32_t zone, int32_t minute)
 {
     if (zone < 0 && s_no_zone) return GADGET_ERR_NOT_FOUND;
     return muse_tz_offset(zone < 0 ? muse_tz_find("America/New_York") : zone, minute * 60LL);
+}
+int32_t ui_text_width(int32_t font, const char *text) { return gadget_ui_text_width(NULL, font, text); }
+int32_t ui_plot_runs(int32_t o, int32_t columns, const void *runs, int32_t len, const void *colors, int32_t colors_len)
+{
+    assert(!gadget_ui_plot_runs(NULL, o, columns, runs, (uint32_t)len, colors, (uint32_t)colors_len));
+    return 0;
+}
+int32_t ui_plot_light(int32_t o, int32_t x, const void *halves, int32_t len, int32_t color)
+{
+    assert(!gadget_ui_plot_light(NULL, o, x, halves, (uint32_t)len, color));
+    return 0;
 }
 void sys_ambient(int32_t on) { s_ambient = on; }
 void sys_keep_awake(int32_t on) { s_awake = on; }
@@ -479,15 +492,29 @@ static void reach(const char *text)
     for (int i = 0; i < 20 && !shows(text); i++) press(240, 340, 240, 200);
     see(text);
 }
+#define ADD_ICON "\xEE\x85\x85"
+#define LIST_ICON "\xEE\x89\x81"
+#define DELETE_ICON "\xEE\xA1\xB2"
+static bool on_map(void) { return shows(LIST_ICON); }
+/* From the map, the list or the first screen. */
 static void add_city(const char *region, const char *city)
 {
-    reach("Add City");
-    tap("Add City");
+    if (on_map()) {
+        tap(ADD_ICON);
+    } else {
+        reach("Add City");
+        tap("Add City");
+    }
     reach(region);
     tap(region);
     if (!city) return;
     reach(city);
     tap(city);
+}
+static void to_list(void)
+{
+    assert(on_map());
+    tap(LIST_ICON);
     see("World Clock");
 }
 static void worldclock_first(void)
@@ -498,26 +525,91 @@ static void worldclock_first(void)
     swipe_back();
     see("See the time in other cities.");
     add_city("Asia", "Tokyo");
-    see("Here");
-    see("Thu, Dec 24");
-    see("09:41");
+    see("Tokyo");   /* on the map, which moved there */
     see("23:41");
-    see("+14 h");
+    see("Now");
     add_city("Asia", "Kathmandu");
+    assert(on_map());
     see("20:26");
+    press(240, 300, 240, 100);
+    see("World Clock");
+    see("New York");
+    see("Here, Thu, Dec 24");
+    see("09:41");
     see("+10:45 h");
-    add_city("America", "Los Angeles");
+    add_city("America", "Los Angeles");   /* from the list, back to it */
+    see("World Clock");
     see("06:41");
     see("-3 h");
     run(60000);
     see("06:42");
+    swipe_back();
+    assert(on_map() && !s_exited);
+    key(GADGET_BUTTON_PRIMARY);
+    see("World Clock");
+}
+/* The map goes around both ways, and the time with the bar. */
+static void worldclock_map(void)
+{
+    see("New York");
+    see("09:42");
+    for (int way = 0; way < 2; way++) {
+        int seen = 0;
+        for (int i = 0; i < 16; i++) {   /* each 300 px: five turns */
+            press(way ? 390 : 90, 200, way ? 90 : 390, 200);
+            run(1500);
+            assert(on_map() && !s_exited);
+            seen += shows("New York");
+        }
+        assert(seen >= 5 && seen < 14);
+    }
+    for (int i = 0; i < 24; i++) {   /* quicker than it comes to rest */
+        press(90, 200, 390, 200);
+        for (int x = 2; x < SIZE; x += SIZE - 5) {   /* the map's grays, not what is behind its end */
+            uint16_t c = s_frame[380 * SIZE + x];
+            assert(c >> 11 == (c & 31));
+        }
+    }
+    run(1500);
+    for (int i = 0; i < 12 && !shows("Tokyo"); i++) press(390, 200, 240, 200), run(1500);
+    press(340, 200, 240, 200);   /* its time too */
+    run(1500);
+    press(240, 420, 312, 420);
+    assert(!shows("Now"));
+    see("Here at 13:45");
+    see("03:45");
+    tap("Tokyo");
+    see("Fri, Dec 25");
+    see("03:45");   /* the same moment */
+    swipe_back();
+    see("Here at 13:45");
+    key(GADGET_BUTTON_PRIMARY);
+    see("Now");
+    assert(!shows("03:45"));
+    tap("Tokyo");
+    tap(DELETE_ICON);
+    assert(on_map() && !shows("Tokyo"));
+    add_city("Asia", "Tokyo");
+    see("Tokyo");
+    add_city("UTC", NULL);   /* it has no place, so the list shows it */
+    see("World Clock");
+    reach("UTC");
+    tap("UTC");
+    tap(DELETE_ICON);
+    see("World Clock");
+    swipe_back();
+    assert(on_map() && !s_exited);
+    press(200, 200, 440, 200);
+    assert(!s_exited);
+    press(20, 200, 260, 200);   /* only from the edge */
+    assert(s_exited);
 }
 static void worldclock_city(void)
 {
+    to_list();
     reach("Tokyo");
     tap("Tokyo");
     see("Thu, Dec 24");
-    see("23:42");
     see("14 h ahead");
     see("Now");
     press(240, 322, 285, 322);   /* the bar's middle, 3 hours on */
@@ -537,7 +629,7 @@ static void worldclock_city(void)
     reach("Kathmandu");
     tap("Kathmandu");
     see("10:45 h ahead");
-    tap("\xEE\xA1\xB2");   /* Remove */
+    tap(DELETE_ICON);
     see("World Clock");
     see("Los Angeles");
     assert(!shows("Kathmandu"));
@@ -557,6 +649,16 @@ static void worldclock_full(void)
     assert(!shows("Add City"));
     key(GADGET_BUTTON_PRIMARY);
     see("Auckland");
+    swipe_back();
+    assert(on_map() && !shows(ADD_ICON));
+}
+/* The charm goes by its phone's time, which has no place. */
+static void worldclock_phone(void)
+{
+    assert(on_map() && !shows("New York"));
+    to_list();
+    see("Here");
+    see("Here, Thu, Dec 24");
 }
 static void worldclock_damaged(void)
 {
@@ -599,8 +701,12 @@ static void flow(void)
     visit(&CALCULATOR, calculator_tips, 0);
     charm_new();
     visit(&WORLDCLOCK, worldclock_first, 0);
+    visit(&WORLDCLOCK, worldclock_map, 0);
     visit(&WORLDCLOCK, worldclock_city, 0);
     visit(&WORLDCLOCK, worldclock_full, 0);
+    s_phone_zone = true;
+    visit(&WORLDCLOCK, worldclock_phone, 0);
+    s_phone_zone = false;
     s_charm->state[4] = 99;   /* that many cities */
     s_no_time = true;
     visit(&WORLDCLOCK, worldclock_damaged, 0);
@@ -634,17 +740,30 @@ static void scene(const char *name)
     } else if (!strncmp(name, "worldclock", 10)) {
         const char *of = name + 10;
         s_no_time = !strcmp(of, "-waiting");
-        s_clock_24h = strcmp(of, "-12h") && strcmp(of, "-city");
+        s_clock_24h = strcmp(of, "-12h") && strcmp(of, "-city") && strcmp(of, "-map");
         app_open(&WORLDCLOCK);
         if (s_no_time || !strcmp(of, "-new")) return;
         add_city("Asia", "Tokyo");
         if (!strcmp(of, "-regions") || !strcmp(of, "-add")) {
-            tap("Add City");
+            tap(ADD_ICON);
             if (!strcmp(of, "-add")) tap("America");
             return;
         }
         add_city("Europe", "London");
         add_city("America", "Buenos Aires");
+        if (!strncmp(of, "-map", 4)) {
+            add_city("America", "Los Angeles");
+            add_city("America", "Sao Paulo");
+            add_city("Asia", "Singapore");
+            add_city("Australia", "Sydney");
+            add_city("Pacific", "Honolulu");
+            press(200, 200, 290, 200);
+            run(1500);
+            if (!strcmp(of, "-map-shifted")) press(240, 420, 312, 420);
+            for (int i = 0; i < 2 && !strcmp(of, "-map-around"); i++) press(90, 200, 390, 200), run(1500);   /* over the Pacific */
+            return;
+        }
+        to_list();
         if (!strcmp(of, "-city") || !strcmp(of, "-shifted")) {
             reach("Tokyo");
             tap("Tokyo");

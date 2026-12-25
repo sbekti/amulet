@@ -1,5 +1,5 @@
 /*
- * gadget.h: the Muse gadget apps API, version 1.14 (draft).
+ * gadget.h: the Muse gadget apps API, version 1.15 (draft).
  *
  * Generated from components/muse_apps/sdk/api/api.json by components/muse_apps/sdk/api/gen_api.py. Don't edit it:
  * change api.json and run gen_api.py.
@@ -25,7 +25,7 @@
 #include <stdint.h>
 
 #define GADGET_API_MAJOR 1
-#define GADGET_API_MINOR 14
+#define GADGET_API_MINOR 15
 
 #ifdef __wasm__
 #define GADGET_IMPORT(name) __attribute__((import_module("gadget"), import_name(#name)))
@@ -613,7 +613,7 @@
 #define P_POINT_COUNT 235  /* int, chart. Points per series. */
 #define P_UPDATE_MODE 236  /* chart_update, chart */
 #define P_HOR_DIV_LINES 237  /* int, chart. Horizontal grid lines. */
-#define P_VER_DIV_LINES 238  /* int, chart. Vertical grid lines. */
+#define P_VER_DIV_LINES 238  /* int, chart, plot. Vertical grid lines. A plot's are over the picture that ui_plot_runs gave it, which takes them away again, in its P_LINE_COLOR and P_LINE_OPA (API 1.15). */
 #define P_ROW_COUNT 239  /* int, table */
 #define P_COLUMN_COUNT 240  /* int, table */
 #define P_IMAGE_SCALE 241  /* percent, image. Zoom. */
@@ -753,8 +753,10 @@ GADGET_IMPORT(sys_time) int64_t sys_time(void);
 /*
  * The IANA name of a time zone the gadget knows, such as Asia/Tokyo. They are
  * in order, so a region's are together. Keep the name, not the number: it may
- * change with the firmware. API 1.13. zone: 0 and up, until ERR_ARG. buf: Gets
- * the name, cut to fit and NUL-terminated. Returns the name's length.
+ * change with the firmware. ERR_NOT_FOUND for the gadget's own if it knows
+ * only its offset, or nothing. API 1.13; -1 from 1.15. zone: 0 and up, until
+ * ERR_ARG, or -1 for the gadget's own. buf: Gets the name, cut to fit and
+ * NUL-terminated. Returns the name's length.
  */
 GADGET_IMPORT(sys_zone) int32_t sys_zone(int32_t zone, void *buf, int32_t buf_size);
 
@@ -1032,6 +1034,28 @@ GADGET_IMPORT(ui_plot_bars) int32_t ui_plot_bars(int32_t plot, int32_t columns, 
  * colors: uint16_t RGB565 colors: 256, one for each level.
  */
 GADGET_IMPORT(ui_plot_levels) int32_t ui_plot_levels(int32_t plot, int32_t columns, const void *levels, int32_t levels_len, const void *colors, int32_t colors_len);
+
+/*
+ * Shows a flat picture, such as a map, from the plot's top left and not
+ * stretched. It is drawn from the runs, which are copied, and never kept as
+ * pixels. A wider plot repeats it, for a map that goes around; a taller one
+ * has the first color under it. API 1.15. plot: A W_PLOT. columns: Pixels in a
+ * row, 1 to 4095. runs: uint16_t runs, row by row from the top, each from its
+ * left: the color's place in colors times 4096, plus how many pixels have it,
+ * 1 to 4095. A row's add up to columns. colors: int32_t 0xRRGGBB: up to 16.
+ */
+GADGET_IMPORT(ui_plot_runs) int32_t ui_plot_runs(int32_t plot, int32_t columns, const void *runs, int32_t runs_len, const void *colors, int32_t colors_len);
+
+/*
+ * Lights a part of each row, such as the day on a map: there, colors 0 to 7
+ * are 8 to 15 instead. Past one side of the picture it comes in at the other.
+ * To move the light, only x changes. API 1.15. plot: A W_PLOT with a picture
+ * from ui_plot_runs. x: The light's middle, in pixels from the picture's left.
+ * halves: uint16_t for each row of the picture: half of how wide its light is,
+ * in sixteenths of a pixel. color: Of the line, 2 pixels thick, along the
+ * light's edge.
+ */
+GADGET_IMPORT(ui_plot_light) int32_t ui_plot_light(int32_t plot, int32_t x, const void *halves, int32_t halves_len, int32_t color);
 
 /*
  * Adds a point to a series, as P_UPDATE_MODE says.

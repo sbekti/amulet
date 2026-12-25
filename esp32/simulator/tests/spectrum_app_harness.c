@@ -2,6 +2,8 @@
  * through the firmware's own maths. "flow" walks through the app with a finger; any other scene draws one screen to a PPM and answers >ui? on stdin (tools/amulet/test_ui.py). */
 #undef NDEBUG
 #define CHARM_APP_CANVAS
+#include <math.h>
+
 #include "charm_app_sim.h"
 #include "../../tests/spectrum_band.h"
 
@@ -114,6 +116,10 @@ int32_t ui_plot_bars(int32_t o, int32_t columns, const void *heights, int32_t le
 int32_t ui_plot_levels(int32_t o, int32_t columns, const void *levels, int32_t len, const void *colors, int32_t colors_len)
 {
     return gadget_ui_plot_levels(NULL, o, columns, levels, (uint32_t)len, colors, (uint32_t)colors_len);
+}
+static int32_t plot_runs(int32_t o, int32_t columns, const void *runs, int32_t len, const void *colors, int32_t colors_len)
+{
+    return gadget_ui_plot_runs(NULL, o, columns, runs, (uint32_t)len, colors, (uint32_t)colors_len);
 }
 int32_t cv_fill(int32_t c, int32_t color) { return gadget_cv_fill(NULL, c, color); }
 int32_t cv_opa(int32_t c, int32_t opa) { return gadget_cv_opa(NULL, c, opa); }
@@ -437,6 +443,60 @@ static void plots(void)
             assert(s_frame[(Y + j) * SIZE + X + i] == want);
         }
     }
+    /* Pictures in runs, that repeat sideways, with a light in some and lines down others. */
+    uint32_t shades[16];
+    for (int i = 0; i < 16; i++) shades[i] = (uint32_t)rand() & 0xffffff;
+    ui_set(over, GADGET_P_HIDDEN, 1);
+    ui_set(plot, GADGET_P_LINE_COLOR, 0x00ff00), ui_set(plot, GADGET_P_LINE_OPA, 255);
+    for (int n = 0; n < 200; n++) {
+        static uint16_t runs[W * 60], halves[60];
+        static uint8_t cells[W * 60];
+        int w = 20 + rand() % (W - 19), h = 20 + rand() % 60, columns = 1 + rand() % W, rows = 1 + rand() % 60, count = 0;
+        int light_x = rand() % (3 * columns) - columns, lines = n % 3 ? 0 : rand() % LV_MIN(5, columns);
+        bool lit = n % 2;
+        for (int j = 0; j < rows; j++) {
+            for (int x = 0, run; x < columns; x += run) {
+                int shade = rand() % 8;
+                run = 1 + rand() % (columns - x);
+                memset(&cells[j * columns + x], shade, (size_t)run);
+                runs[count++] = (uint16_t)(shade << 12 | run);
+            }
+            halves[j] = (uint16_t)(rand() % 3 ? rand() % (columns * 8 + 40) : j % 2 ? 0 : 65535);
+        }
+        ui_set(plot, GADGET_P_WIDTH, w), ui_set(plot, GADGET_P_HEIGHT, h);
+        assert(!plot_runs(plot, columns, runs, count * 2, shades, sizeof shades));
+        ui_set(plot, GADGET_P_VER_DIV_LINES, lines);
+        assert(ui_get(plot, GADGET_P_VER_DIV_LINES) == lines);
+        assert(!lit || !gadget_ui_plot_light(NULL, plot, light_x, halves, (uint32_t)rows * 2, 0xffffff));
+        run(40);
+        for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) {
+            uint32_t want = shades[0];
+            if (j < rows) {
+                double half = lit ? halves[j] / 16.0 : 0, away = fabs(fmod(i + 0.5 - light_x + 100.5 * columns, columns) - columns / 2.0);   /* from its middle */
+                double above = lit && j ? fmin(halves[j - 1] / 16.0, columns / 2.0) : half, below = lit && j + 1 < rows ? fmin(halves[j + 1] / 16.0, columns / 2.0) : half;
+                double slope = fmax(fabs(above - half), fabs(below - half)), reach = 1.5 * sqrt(1 + slope * slope) + 1;
+                if (half > 0 && half < columns / 2.0 && (fabs(away - half) < reach || columns - away - half < reach)) continue;   /* its line */
+                bool line = false;
+                for (int k = 0; lines && k <= lines; k++) line |= i % columns == k * columns / (lines + 1);
+                want = line ? 0x00ff00 : shades[cells[j * columns + i % columns] + (half >= columns / 2.0 || away < half ? 8 : 0)];
+            }
+            assert(s_frame[(Y + j) * SIZE + X + i] == lv_color_to_u16(lv_color_hex(want)));
+        }
+    }
+    static const uint16_t BAD[] = { 3, 2 }, NOTHING[] = { 0, 4 }, SHADE[] = { 2 << 12 | 4 }, GOOD[] = { 4, 4 };
+    assert(plot_runs(plot, 4, BAD, 4, shades, 8) == GADGET_ERR_ARG && plot_runs(plot, 4, NOTHING, 4, shades, 8) == GADGET_ERR_ARG);
+    assert(plot_runs(plot, 4, SHADE, 2, shades, 8) == GADGET_ERR_ARG && plot_runs(plot, 5, GOOD, 4, shades, 8) == GADGET_ERR_ARG);
+    assert(plot_runs(plot, 4, GOOD, 3, shades, 8) == GADGET_ERR_ARG && plot_runs(plot, 4, GOOD, 4, shades, 68) == GADGET_ERR_ARG);
+    static uint16_t dot[4096];   /* what would take longest: a picture of one column, lines and lights all over it */
+    for (int i = 0; i < 4096; i++) dot[i] = 1;
+    assert(!plot_runs(plot, 1, dot, 60 * 2, shades, sizeof shades) && plot_runs(plot, 4096, dot, 4096 * 2, shades, 8) == GADGET_ERR_ARG);
+    for (int i = 0; i < 60; i++) dot[i] = i % 2 ? 65535 : 1;
+    assert(!gadget_ui_plot_light(NULL, plot, 0, dot, 60 * 2, 0));
+    ui_set(plot, GADGET_P_VER_DIV_LINES, 100), ui_set(plot, GADGET_P_WIDTH, 30000000), ui_set(plot, GADGET_P_X, -21300000);
+    run(40);
+    ui_set(plot, GADGET_P_X, X);
+    assert(!plot_runs(plot, 4, GOOD, 4, shades, 8) && gadget_ui_plot_light(NULL, plot, 0, BAD, 2, 0) == GADGET_ERR_ARG);
+    ui_set(over, GADGET_P_HIDDEN, 0);
     /* Faded, and on a layer of its own: LVGL blends it, with a neighbor on a layer before it. */
     static const uint32_t WHITE[2] = { 0x000000, 0xffffff };
     static const uint16_t FULL[1] = { H };

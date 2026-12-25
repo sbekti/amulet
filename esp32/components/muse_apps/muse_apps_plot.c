@@ -1,9 +1,10 @@
 /*
- * The API's W_PLOT: bars or a grid of levels, over all of the object. It keeps the app's numbers and no pixels: they are
+ * The API's W_PLOT: bars or a grid of levels, over all of the object, or a flat picture in runs of a color. It keeps the app's numbers and no pixels: they are
  * worked out as LVGL draws, straight into its buffer in the panel's byte order. A canvas would take each pixel through
  * PSRAM twice, which is most of a frame's time. Under LVGL's lock, as the object table is.
  */
 
+#include <math.h>
 #include <string.h>
 
 #include "lvgl.h"
@@ -11,19 +12,25 @@
 #include "muse_apps_priv.h"
 #include "muse_apps_ui_priv.h"
 
-enum { LAYERS = 7, COLORS = 256 };
+enum { LAYERS = 7, COLORS = 256, RUNS = -1, LIGHT = 8, MAX_COLUMNS = 4095 };   /* RUNS: in place of layers. LIGHT: the first lit color */
 
 typedef struct {
-    int32_t columns, rows, layers;   /* bars have layers, levels have rows */
-    size_t room;                     /* bytes at data */
+    int32_t columns, rows, layers;   /* bars have layers, levels and runs have rows */
+    size_t room, runs;               /* bytes at data; how many runs */
+    int32_t light_x, lines;          /* where the runs' light is centered; lines down the picture */
+    bool lit;
+    uint16_t edge;                   /* RGB565, of the light */
     uint16_t colors[COLORS];         /* RGB565: each level's, or the background's and then each layer's */
-    uint16_t data[];                 /* the bars' heights, the lowest layer first, or a byte for each level */
+    uint16_t data[];                 /* the bars' heights, the lowest layer first; a byte for each level; or the runs, and what comes after them (row_starts) */
 } plot_t;
 
 /* What LVGL asks for: the plot's pixels from x0 to x1 and y0 to y1, which start at `out`. */
 typedef struct {
     uint16_t *out;
     int32_t stride, x0, y0, x1, y1, w, h;   /* w and h: all of the plot */
+    uint16_t line_color;
+    uint8_t line_opa;
+    bool swapped;
 } view_t;
 
 typedef uint32_t __attribute__((may_alias)) pair_t;   /* two pixels: a column of a plot is often that wide */
@@ -76,11 +83,106 @@ static void draw_levels(const plot_t *p, const uint16_t *colors, const view_t *v
     }
 }
 
-static void paint(const plot_t *p, bool swapped, const view_t *view)
+static void span(uint16_t *out, int32_t width, uint16_t color)
 {
+    if (width > 0 && ((uintptr_t)out & 2)) {
+        *out++ = color;
+        width--;
+    }
+    const uint32_t both = color | (uint32_t)color << 16;
+    for (; width > 1; width -= 2, out += 2) *(pair_t *)out = both;
+    if (width > 0) *out = color;
+}
+
+/* After the runs: where each row's start. */
+static uint32_t *row_starts(const plot_t *p)
+{
+    return (uint32_t *)(p->data + ((p->runs + 1) & ~(size_t)1));
+}
+
+/* After those: half of the width of each row's light, in sixteenths of a pixel. */
+static uint16_t *row_lights(const plot_t *p)
+{
+    return (uint16_t *)(row_starts(p) + p->rows);
+}
+
+/* A row's pixels from x to before `to`, in the colors from `colors` on. */
+static void draw_row(const uint16_t *run, const uint16_t *colors, uint16_t *out, int32_t x, int32_t to)
+{
+    for (int32_t end = 0; x < to; run++) {
+        end += *run & 0xfff;
+        const int32_t stop = LV_MIN(end, to);
+        if (stop > x) {
+            span(out, stop - x, colors[*run >> 12]);
+            out += stop - x;
+            x = stop;
+        }
+    }
+}
+
+static void mix(uint16_t *pixel, uint16_t color, int32_t much, bool swapped)
+{
+    const uint16_t under = swapped ? lv_color_swap_16(*pixel) : *pixel, mixed = lv_color_16_16_mix(color, under, (uint8_t)much);
+    *pixel = swapped ? lv_color_swap_16(mixed) : mixed;
+}
+
+/* A smooth line, 2 px thick, where a row's light ends: around x, from the view's left, which moves by `slope` px from a
+ * row to the next. */
+static void draw_edge(const plot_t *p, uint16_t *line, const view_t *v, float x, float slope)
+{
+    const float across = sqrtf(1 + slope * slope), reach = 1.5f * across;
+    const int32_t from = LV_MAX(0, (int32_t)floorf(x - reach)), to = LV_MIN(v->x1 - v->x0, (int32_t)(x + reach));
+    for (int32_t i = from; i <= to; i++) {
+        const float cover = 1.5f - fabsf((float)i + 0.5f - x) / across;
+        if (cover > 0) mix(line + i, p->edge, cover >= 1 ? 255 : (int32_t)(cover * 255), v->swapped);
+    }
+}
+
+/* The picture goes on sideways: past its last column comes its first again. */
+static void draw_runs(const plot_t *p, const uint16_t *colors, const view_t *v)
+{
+    const uint32_t *starts = row_starts(p);
+    const uint16_t *lights = row_lights(p);
+    const int32_t whole = p->columns * 8, end = v->x1 + 1;   /* whole: a light as wide as the row */
+    uint16_t *line = v->out;
+    for (int32_t j = v->y0; j <= v->y1; j++, line += v->stride) {
+        if (j >= p->rows) {
+            span(line, end - v->x0, colors[0]);
+            continue;
+        }
+        const int32_t light = p->lit ? LV_MIN(lights[j], whole) : 0, width = light >= whole ? p->columns : light / 8;
+        const int32_t left = p->light_x - light / 16;
+        for (int32_t x = v->x0, to; x < end; x = to) {   /* to where the picture or its light begins or ends */
+            const int32_t column = x % p->columns, in = ((x - left) % p->columns + p->columns) % p->columns;
+            const bool lit = in < width;
+            to = LV_MIN(LV_MIN(x + (lit ? width : p->columns) - in, x + p->columns - column), end);
+            draw_row(p->data + starts[j], colors + (lit ? LIGHT : 0), line + (x - v->x0), column, column + to - x);
+        }
+        const int32_t parts = LV_MIN(p->lines + 1, p->columns);
+        for (int32_t turn = v->x0 - v->x0 % p->columns; p->lines && turn < end; turn += p->columns) {
+            for (int32_t k = 0; k < parts; k++) {
+                const int32_t at = turn + k * p->columns / parts;
+                if (at >= v->x0 && at < end) mix(line + (at - v->x0), v->line_color, v->line_opa, v->swapped);
+            }
+        }
+        if (light && light < whole) {
+            const int32_t above = j ? LV_MIN(lights[j - 1], whole) : light, below = j + 1 < p->rows ? LV_MIN(lights[j + 1], whole) : light;
+            const float slope = (float)LV_MAX(LV_ABS(above - light), LV_ABS(below - light)) / 16;
+            for (int32_t turn = v->x0 / p->columns - 1; turn <= v->x1 / p->columns + 1; turn++) {
+                const float middle = (float)(p->light_x + turn * p->columns - v->x0);
+                draw_edge(p, line, v, middle - (float)light / 16, slope);
+                draw_edge(p, line, v, middle + (float)light / 16, slope);
+            }
+        }
+    }
+}
+
+static void paint(const plot_t *p, bool swapped, view_t *view)
+{
+    view->swapped = swapped;
     uint16_t colors[COLORS];
     for (int i = 0; i < COLORS; i++) colors[i] = swapped ? lv_color_swap_16(p->colors[i]) : p->colors[i];
-    (p->layers ? draw_bars : draw_levels)(p, colors, view);
+    (p->layers == RUNS ? draw_runs : p->layers ? draw_bars : draw_levels)(p, colors, view);
 }
 
 /* Until all that was asked for so far is on the layer. Another layer may have to be done first, so every one is looked at. */
@@ -122,6 +224,7 @@ static void draw(lv_event_t *e)
     view_t view = {
         .x0 = area.x1 - all.x1, .y0 = area.y1 - all.y1, .x1 = area.x2 - all.x1, .y1 = area.y2 - all.y1,
         .w = lv_area_get_width(&all), .h = lv_area_get_height(&all),
+        .line_color = lv_color_to_u16(lv_obj_get_style_line_color(obj, 0)), .line_opa = lv_obj_get_style_line_opa(obj, 0),
     };
     if (layer->opa < LV_OPA_MAX || layer->recolor.alpha || (!swapped && layer->color_format != LV_COLOR_FORMAT_RGB565)) {
         blend(p, obj, layer, &area, &view);
@@ -155,19 +258,28 @@ void muse_apps_plot_init(lv_obj_t *obj, void **ext)
 }
 
 /* A plot with room for the data, kept from last time where it can be. */
-static plot_t *hold(void **ext, const void *data, size_t len)
+static plot_t *hold(void **ext, const void *data, size_t len, size_t room)
 {
     plot_t *p = *ext;
-    if (!p || p->room < len) {
-        plot_t *more = muse_apps_alloc(sizeof(*p) + len);
+    if (!p || p->room < room) {
+        plot_t *more = muse_apps_alloc(sizeof(*p) + room);
         if (!more) return NULL;
         memset(more, 0, sizeof(*more));
-        more->room = len;
+        more->room = room;
         muse_apps_free(p);
         *ext = p = more;
     }
     memcpy(p->data, data, len);
     return p;
+}
+
+static void set_colors(plot_t *p, const void *colors, uint32_t count)
+{
+    for (uint32_t i = 0; i < count; i++) {
+        uint32_t color;
+        memcpy(&color, (const uint8_t *)colors + i * 4, 4);
+        p->colors[i] = lv_color_to_u16(lv_color_hex(color & 0xffffff));
+    }
 }
 
 int32_t muse_apps_plot_bars(lv_obj_t *obj, void **ext, int32_t columns, const void *heights, uint32_t len, const void *colors, uint32_t colors_len)
@@ -176,15 +288,11 @@ int32_t muse_apps_plot_bars(lv_obj_t *obj, void **ext, int32_t columns, const vo
     if (columns < 1 || colors_len < 8 || layers > LAYERS || colors_len % 4 || len != (uint64_t)layers * (uint32_t)columns * 2) {
         return GADGET_ERR_ARG;
     }
-    plot_t *p = hold(ext, heights, len);
+    plot_t *p = hold(ext, heights, len, len);
     if (!p) return GADGET_ERR_NO_MEMORY;
     p->columns = columns;
     p->layers = (int32_t)layers;
-    for (uint32_t i = 0; i <= layers; i++) {
-        uint32_t color;
-        memcpy(&color, (const uint8_t *)colors + i * 4, 4);
-        p->colors[i] = lv_color_to_u16(lv_color_hex(color & 0xffffff));
-    }
+    set_colors(p, colors, layers + 1);
     lv_obj_invalidate(obj);
     return 0;
 }
@@ -194,7 +302,7 @@ int32_t muse_apps_plot_levels(lv_obj_t *obj, void **ext, int32_t columns, const 
     if (columns < 1 || !len || len % (uint32_t)columns || colors_len != COLORS * 2) {
         return GADGET_ERR_ARG;
     }
-    plot_t *p = hold(ext, levels, len);
+    plot_t *p = hold(ext, levels, len, len);
     if (!p) return GADGET_ERR_NO_MEMORY;
     p->columns = columns;
     p->rows = (int32_t)(len / (uint32_t)columns);
@@ -202,4 +310,61 @@ int32_t muse_apps_plot_levels(lv_obj_t *obj, void **ext, int32_t columns, const 
     memcpy(p->colors, colors, colors_len);
     lv_obj_invalidate(obj);
     return 0;
+}
+
+int32_t muse_apps_plot_runs(lv_obj_t *obj, void **ext, int32_t columns, const void *runs, uint32_t len, const void *colors, uint32_t colors_len)
+{
+    const uint32_t count = len / 2;
+    if (columns < 1 || columns > MAX_COLUMNS || !count || len % 2 || !colors_len || colors_len % 4 || colors_len > 16 * 4) {
+        return GADGET_ERR_ARG;
+    }
+    int32_t x = 0, rows = 0;
+    for (uint32_t i = 0; i < count; i++) {
+        uint16_t run;
+        memcpy(&run, (const uint8_t *)runs + i * 2, 2);
+        x += run & 0xfff;
+        if (!(run & 0xfff) || x > columns || run >> 12 >= colors_len / 4) return GADGET_ERR_ARG;
+        if (x == columns) {
+            rows++;
+            x = 0;
+        }
+    }
+    if (x) return GADGET_ERR_ARG;
+    plot_t *p = hold(ext, runs, len, ((size_t)count + 1) / 2 * 4 + (size_t)rows * 6);
+    if (!p) return GADGET_ERR_NO_MEMORY;
+    p->columns = columns;
+    p->rows = rows;
+    p->layers = RUNS;
+    p->runs = count;
+    p->lit = false;
+    p->lines = 0;
+    uint32_t *starts = row_starts(p);
+    for (uint32_t i = 0; i < count; i++) {
+        if (!x) *starts++ = i;
+        x += p->data[i] & 0xfff;
+        if (x == columns) x = 0;
+    }
+    set_colors(p, colors, colors_len / 4);
+    lv_obj_invalidate(obj);
+    return 0;
+}
+
+int32_t muse_apps_plot_light(lv_obj_t *obj, void **ext, int32_t x, const void *halves, uint32_t len, int32_t color)
+{
+    plot_t *p = *ext;
+    if (!p || p->layers != RUNS || len != (uint32_t)p->rows * 2) {
+        return GADGET_ERR_ARG;
+    }
+    memcpy(row_lights(p), halves, len);
+    p->light_x = (x % p->columns + p->columns) % p->columns;
+    p->edge = lv_color_to_u16(lv_color_hex((uint32_t)color & 0xffffff));
+    p->lit = true;
+    lv_obj_invalidate(obj);
+    return 0;
+}
+
+int32_t *muse_apps_plot_lines(void *ext)
+{
+    plot_t *p = ext;
+    return p ? &p->lines : NULL;
 }
