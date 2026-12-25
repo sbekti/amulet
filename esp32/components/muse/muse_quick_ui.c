@@ -9,6 +9,7 @@
 #include "muse_settings_ui.h"
 #include "muse_state.h"
 #include "muse_ui.h"
+#include "muse_vol_show.h"
 #include "muse_charm_ui.h"
 
 typedef enum { WIFI, BLUETOOTH, SPEAKER, BRIGHTNESS, SLEEP, LOCK, SAVER, SETTINGS, POWER, BUTTONS } button_t;
@@ -45,7 +46,7 @@ static void on_button(lv_event_t *e)
         muse_settings_ui_open("bluetooth");
         return;
     case SPEAKER:
-        muse_settings_set_speaker_on(!muse_settings_speaker_on());
+        muse_vol_mute(!muse_vol_is_muted());
         break;
     case BRIGHTNESS:
         muse_ui_open_settings();
@@ -105,9 +106,7 @@ void muse_quick_ui_refresh(void)
     if (!s_title) {
         return;
     }
-    muse_ble_status_t link;
-    muse_ble_status(&link);
-    bool wifi = muse_settings_wifi_on(), ble = link.state == MUSE_BLE_CONNECTED, speaker = muse_settings_speaker_on();
+    bool wifi = muse_settings_wifi_on(), ble = muse_settings_ble_on(), speaker = !muse_vol_is_muted();
     muse_charm_icon_toggle_set(s_buttons[WIFI], wifi ? MUSE_CHARM_ICON_WIFI : MUSE_CHARM_ICON_WIFI_OFF, wifi);
     muse_charm_icon_toggle_set(s_buttons[BLUETOOTH], ble ? MUSE_CHARM_ICON_BLUETOOTH : MUSE_CHARM_ICON_BLUETOOTH_DISABLED,
                                ble);

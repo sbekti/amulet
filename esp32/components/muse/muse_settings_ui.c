@@ -3479,7 +3479,11 @@ static const page_t PICK_TIME = { &s_picker, build_time_picker, &DATE_TIME };
 
 static void on_speaker_sw(lv_event_t *e)
 {
+#if CONFIG_MUSE_CHARM_UI
+    muse_vol_mute(!lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED));
+#else
     muse_settings_set_speaker_on(lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED));
+#endif
 }
 
 #if CONFIG_MUSE_BOARD_M5STACK_STOPWATCH_FAMILY && CONFIG_MUSE_REALTIME_VOICE
@@ -3526,9 +3530,16 @@ static void on_volume(lv_event_t *e)
 {
     s_vol_live = !drag_lost(e, s_vol_sl, muse_settings_volume()) && !slider_done(e);
     int v = lv_slider_get_value(s_vol_sl);
+#if CONFIG_MUSE_CHARM_UI
+    char text[8];
+    set_text(s_vol_val, muse_vol_text(!v, v, text));
+    if (slider_done(e)) {
+        muse_vol_set(v);
+#else
     set_val(s_vol_val, "%d%%", v);
     if (slider_done(e)) {
         muse_settings_set_volume(v);
+#endif
 #if CONFIG_MUSE_APP_SPEAKER
         muse_voice_sound(MUSE_SOUND_TAP);
 #else
@@ -3723,7 +3734,7 @@ static void tick_sound(void)
 #if CONFIG_MUSE_BOARD_M5STACK_STOPWATCH_FAMILY && CONFIG_MUSE_REALTIME_VOICE
     lv_obj_set_state(s_notes_sw, LV_STATE_CHECKED, muse_settings_voice_notes());
 #endif
-    bool on = muse_settings_speaker_on();   /* also toggled from the face, the phone and the console */
+    bool on = CHARM_OR(!muse_vol_is_muted(), muse_settings_speaker_on());   /* also toggled from the face, the phone and the console */
     if (s_spk_sw && on != lv_obj_has_state(s_spk_sw, LV_STATE_CHECKED)) {
         lv_obj_set_state(s_spk_sw, LV_STATE_CHECKED, on);
     }
@@ -3742,11 +3753,19 @@ static void tick_sound(void)
     }
     /* The level follows a change made elsewhere (the phone, the console, a
      * key), except while a finger is on the slider. */
+#if CONFIG_MUSE_CHARM_UI
+    if (s_vol_sl && !lv_obj_has_state(s_vol_sl, LV_STATE_PRESSED)) {
+        char text[8];
+        set_text(s_vol_val, muse_vol_text(!on, muse_settings_volume(), text));
+        if (on || lv_slider_get_value(s_vol_sl)) lv_slider_set_value(s_vol_sl, muse_settings_volume(), LV_ANIM_OFF);   /* else drawn to 0 */
+    }
+#else
     if (s_vol_sl && !lv_obj_has_state(s_vol_sl, LV_STATE_PRESSED) &&
         lv_slider_get_value(s_vol_sl) != muse_settings_volume()) {
         lv_slider_set_value(s_vol_sl, muse_settings_volume(), LV_ANIM_OFF);
         set_val(s_vol_val, "%d%%", muse_settings_volume());
     }
+#endif
 #if CONFIG_MUSE_BOARD_WXM_WG1200
     return;
 #endif
@@ -6677,7 +6696,7 @@ static void tick_home(void)
 #else
         set_text(s_home_sound, muse_board->mic_init ? "Mic only" : "No audio");
 #endif
-    } else if (muse_settings_speaker_on()) {
+    } else if (!muse_vol_is_muted()) {
         set_val(s_home_sound, "%d%%", muse_settings_volume());
     } else {
         set_text(s_home_sound, "Muted");

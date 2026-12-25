@@ -627,6 +627,54 @@ static void hold_quick(int button)
     lv_obj_send_event(lv_obj_get_child(lv_obj_get_child(s_tile, -1), button), LV_EVENT_LONG_PRESSED, NULL);
 }
 
+/* The volume, in its card, on Settings' page and by the round button: 0 mutes and keeps the level, more unmutes, "on" is heard. */
+static void slide(lv_obj_t *bar, int to)
+{
+    lv_slider_set_value(bar, to, LV_ANIM_OFF);
+    lv_obj_send_event(bar, LV_EVENT_VALUE_CHANGED, NULL);
+    lv_obj_send_event(bar, LV_EVENT_RELEASED, NULL);
+}
+
+static void check_volume(void)
+{
+    sliding = true;
+    hold_quick(QUICK_SPEAKER);
+    lv_obj_t *card = slider_card("Volume"), *bar = lv_obj_get_child(lv_obj_get_child(card, -1), 1);
+    assert(find_label(card, "70%"));
+    slide(bar, 0);
+    assert(find_label(card, "Muted") && !speaker_setting && volume_setting == 70);
+    muse_home_slider_close();
+    hold_quick(QUICK_SPEAKER);
+    assert(find_label(card, "Muted") && lv_slider_get_value(bar) == 70);   /* + goes on from there */
+    slide(bar, 80);
+    assert(find_label(card, "80%") && speaker_setting && volume_setting == 80);
+    muse_home_slider_close();
+
+    lv_obj_t *speaker = lv_obj_get_child(lv_obj_get_child(s_tile, -1), QUICK_SPEAKER);
+    lv_obj_send_event(speaker, LV_EVENT_SHORT_CLICKED, NULL);
+    assert(!speaker_setting && volume_setting == 80);
+    volume_setting = 0;   /* as an older version saved it */
+    lv_obj_send_event(speaker, LV_EVENT_SHORT_CLICKED, NULL);
+    assert(speaker_setting && volume_setting == 10);
+    volume_setting = 70;
+    sliding = false;
+}
+
+static void check_volume_page(void)
+{
+    sliding = true;
+    muse_settings_ui_tick(true);
+    slide(s_vol_sl, 0);
+    muse_settings_ui_tick(true);
+    assert(!speaker_setting && volume_setting == 70 && !lv_slider_get_value(s_vol_sl) && !strcmp(lv_label_get_text(s_vol_val), "Muted"));
+    slide(s_vol_sl, 40);
+    muse_settings_ui_tick(true);
+    assert(speaker_setting && volume_setting == 40 && !strcmp(lv_label_get_text(s_vol_val), "40%"));
+    volume_setting = 70;
+    muse_settings_ui_tick(true);
+    sliding = false;
+}
+
 /* The speaker's and the brightness's slider: one card, which closes by itself. */
 static void check_sliders(void)
 {
@@ -647,6 +695,7 @@ static void check_sliders(void)
     assert(previewed == -1 && slider_card("Set by phone") == card);
     assert(lv_slider_get_value(bar) == muse_settings_volume() && !lv_slider_get_min_value(bar));
     sliding = false;
+    assert(muse_home_slider_shown());
     lv_tick_inc(3100);
     muse_home_tick(&(muse_home_state_t){.paired=true, .token=true, .talks=true, .on_show=true});
     assert(!slider_card("Set by phone") && !muse_home_slider_shown() && !muse_home_slider_close());
@@ -697,7 +746,6 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
                        !strcmp(scenario, "tailnet-dns") ? MUSE_TAILNET_DOMAINS : -1;
     if (!strcmp(scenario, "tailnet-connected") || !strcmp(scenario, "tailnet-more") || crowded_bar || tailnet_list >= 0)
         tailnet = (muse_tailnet_status_t){ .enabled = true, .status = "Connected", .ip = 0x64401222, .devices = 4, .online = 3,
-    assert(muse_home_slider_shown());
                                           .networks = 2, .domains = 2, .expires = time(NULL) + 170 * 86400 + 3600 };
     if (!strcmp(scenario, "tailnet-full"))
         tailnet = (muse_tailnet_status_t){ .enabled = true, .status = "Connected", .ip = 0x64401222, .devices = 64, .left_out = 6 };
@@ -801,16 +849,19 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
                          "1234567 s up\n1.2.0+g01234567.dirty", "OK", NULL, NULL, NULL);
     } else if (!strcmp(scenario, "plugged")) {
         power_now = (muse_power_t){.battery_pct=42, .battery_mv=3780, .usb=true, .charging=true, .charge_hot=true};
-        muse_charm_charging(42, muse_settings_ui_charge_status(&power_now));
+        muse_charm_charging(42, true, muse_settings_ui_charge_status(&power_now));
         lv_obj_t *ring = lv_obj_get_child(lv_obj_get_child(lv_layer_top(), -1), -2);
         int first = lv_arc_get_value(ring);
         run_ms(450);
         int half = lv_arc_get_value(ring);
         run_ms(450);
         assert(!first && half > 210 && half < 420 && lv_arc_get_value(ring) == 420);
+    } else if (!strcmp(scenario, "plugged-in")) {   /* the charger hasn't started */
+        power_now = (muse_power_t){.battery_pct=42, .battery_mv=3780, .usb=true};
+        muse_charm_charging(42, false, "Plugged in");
     } else if (!strcmp(scenario, "plugged-full")) {
         power_now = (muse_power_t){.battery_pct=100, .battery_mv=4190, .usb=true, .charge_done=true};
-        muse_charm_charging(100, muse_settings_ui_charge_status(&power_now));
+        muse_charm_charging(100, true, muse_settings_ui_charge_status(&power_now));
     } else if (!strcmp(scenario, "standby-setting")) {
         open_page(&SLEEP);
         open_page(&STANDBY);
@@ -851,6 +902,7 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
             lv_obj_set_style_bg_opa(s_tile, LV_OPA_COVER, 0);   /* over Home, as the panel */
             lv_obj_set_style_bg_color(s_tile, lv_color_black(), 0);
             check_sliders();
+            check_volume();
             hold_quick(!strcmp(scenario, "quick-volume") ? QUICK_SPEAKER : QUICK_BRIGHTNESS);
         }
     } else if (!strcmp(scenario, "charging")) {
@@ -875,6 +927,7 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
         wifi_place = true;
         strcpy(wifi_now.ssid, "Home");
         open_named_page(scenario + 5);
+        if (!strcmp(scenario, "page-sound")) check_volume_page();
     } else if (!strncmp(scenario, "passcode", 8)) {
         show_passcode(scenario);
     } else if (!strcmp(scenario, "reset")) {

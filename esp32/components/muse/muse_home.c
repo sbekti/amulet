@@ -689,22 +689,23 @@ static void button_icon_set(lv_obj_t *l, muse_icon_t icon, uint32_t color)
 
 static void show_speaker(void)
 {
-    bool on = muse_settings_speaker_on();
 #if CONFIG_MUSE_CHARM_UI
+    bool on = !muse_vol_is_muted();
     /* Wear's tonal icon button; muted, its icon dims. */
     button_icon_set(s_spk_icon, on ? MUSE_ICON_VOLUME_UP : MUSE_ICON_VOLUME_OFF,
                     on ? MUSE_CHARM_PRIMARY : MUSE_CHARM_ON_SURFACE_VARIANT);
 #else
+    bool on = muse_settings_speaker_on();
     lv_obj_set_style_bg_color(s_spk, lv_color_hex(on ? COLOR_SPEAKER : COLOR_MUTED), 0);
     button_icon_set(s_spk_icon, on ? MUSE_ICON_VOLUME_UP : MUSE_ICON_VOLUME_OFF, 0xffffff);
 #endif
 }
 
-static void slider_close(void)
 #if CONFIG_MUSE_CHARM_UI
 static volatile bool s_slider_shown;   /* read by the input task */
 #endif
 
+static void slider_close(void)
 {
 #if CONFIG_MUSE_CHARM_UI
     if (s_slider_bright) {
@@ -715,7 +716,6 @@ static volatile bool s_slider_shown;   /* read by the input task */
     if (s_slider_box) {
         lv_obj_add_flag(s_slider_box, LV_OBJ_FLAG_HIDDEN);
     }
-}
 #if CONFIG_MUSE_CHARM_UI
     s_slider_shown = false;
 #endif
@@ -729,11 +729,16 @@ bool muse_home_slider_close(void)
     if (!s_slider_shown) return false;
     slider_close();
     return true;
+}
+#endif
 
 #if CONFIG_MUSE_CHARM_UI
-static int slider_saved(void)
+static int slider_saved(void) { return s_slider_bright ? muse_settings_brightness() : muse_settings_volume(); }
+
+static void slider_text(bool muted)
 {
-    return s_slider_bright ? muse_settings_brightness() : muse_settings_speaker_on() ? muse_settings_volume() : 0;
+    char text[8];
+    lv_label_set_text(s_slider_val, muse_vol_text(muted, lv_slider_get_value(s_slider), text));
 }
 #endif
 
@@ -744,9 +749,13 @@ static void on_slider(lv_event_t *e)
     if (lost) lv_slider_set_value(s_slider, slider_saved(), LV_ANIM_OFF);
 #endif
     int v = lv_slider_get_value(s_slider);
+#if CONFIG_MUSE_CHARM_UI
+    slider_text(!s_slider_bright && (lost ? muse_vol_is_muted() : !v));
+#else
     char buf[16];
     snprintf(buf, sizeof(buf), "%d%%", v);
     lv_label_set_text(s_slider_val, buf);
+#endif
     s_slider_touched = lv_tick_get();
 #if CONFIG_MUSE_CHARM_UI
     if (s_slider_bright) {
@@ -757,9 +766,13 @@ static void on_slider(lv_event_t *e)
 #endif
     /* Done: the end of a drag, or the charm slider's - or + (READY). */
     if (lv_event_get_code(e) == LV_EVENT_RELEASED || lv_event_get_code(e) == LV_EVENT_READY) {
+#if CONFIG_MUSE_CHARM_UI
+        muse_vol_set(v);
+#else
         muse_settings_set_volume(v);
         if (v > 0 && !muse_settings_speaker_on()) muse_settings_set_speaker_on(true);
         if (v == 0 && muse_settings_speaker_on()) muse_settings_set_speaker_on(false);   /* 0 is muted */
+#endif
         muse_voice_sound(MUSE_SOUND_TAP);
     }
 }
@@ -842,13 +855,14 @@ static void open_card(bool bright, const char *note)
     s_slider_bright = bright;
     lv_slider_set_range(s_slider, bright ? muse_settings_brightness_min() : 0, 100);
     lv_slider_set_value(s_slider, slider_saved(), LV_ANIM_OFF);
-    lv_label_set_text_fmt(s_slider_val, "%d%%", (int)lv_slider_get_value(s_slider));
+    slider_text(!bright && muse_vol_is_muted());
     lv_label_set_text(s_slider_by, note ? note : bright ? "Brightness" : "Volume");
 #if LV_USE_OBJ_NAME
     lv_obj_set_name_static(s_slider_card, bright ? "home.brightness" : "home.volume");
 #endif
     s_slider_touched = lv_tick_get();
     lv_obj_remove_flag(s_slider_box, LV_OBJ_FLAG_HIDDEN);
+    s_slider_shown = true;
 }
 
 void muse_home_brightness(void)
@@ -862,7 +876,6 @@ void muse_home_brightness(void)
 #endif
 
 /* by: the source line for a change made from outside, NULL for the
-    s_slider_shown = true;
  * user's own tap on Speaker or an app's volume button. */
 static void slider_open_by(const char *by)
 {
@@ -930,8 +943,12 @@ static void on_speaker(lv_event_t *e)
     if (lv_event_get_code(e) == opens) {
         slider_open();
     } else {
+#if CONFIG_MUSE_CHARM_UI
+        muse_vol_mute(!muse_vol_is_muted());
+#else
         bool on = !muse_settings_speaker_on();
         muse_settings_set_speaker_on(on);   /* reported to the app as speaker_volume */
+#endif
         show_speaker();
     }
 }
@@ -1204,6 +1221,7 @@ void muse_home_build(lv_obj_t *face, const muse_home_geom_t *g)
     if (muse_board->audio_init) {
 #if CONFIG_MUSE_CHARM_UI
         s_spk = button_disc(s_root, -g->button_x, g->button_y, g->button_d, MUSE_CHARM_SURFACE);
+        muse_charm_fill(s_spk, false);
 #else
         s_spk = button_disc(s_root, -g->button_x, g->button_y, g->button_d, COLOR_SPEAKER);
 #endif

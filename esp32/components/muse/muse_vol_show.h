@@ -35,6 +35,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include <stdio.h>
 
 #include "muse_settings.h"
 
@@ -68,4 +69,29 @@ static inline const char *muse_vol_watch(muse_vol_watch_t *w, uint32_t changes, 
 static inline bool muse_vol_muted(bool speaker_on, int volume)
 {
     return !speaker_on || volume <= 0;
+}
+
+/* The charm's rule for every volume control: 0 mutes and keeps the level, more unmutes, and "on" is never silent. */
+static inline bool muse_vol_is_muted(void)
+{
+    return muse_vol_muted(muse_settings_speaker_on(), muse_settings_volume());
+}
+
+static inline void muse_vol_mute(bool mute)
+{
+    if (!mute && !muse_settings_volume()) muse_settings_set_volume(10);
+    if (mute == muse_settings_speaker_on()) muse_settings_set_speaker_on(!mute);
+}
+
+static inline void muse_vol_set(int pct)
+{
+    if (pct > 0) muse_settings_set_volume(pct);
+    muse_vol_mute(pct <= 0);
+}
+
+/* What such a control says: "70%" or "Muted". */
+static inline const char *muse_vol_text(bool muted, int pct, char out[8])
+{
+    snprintf(out, 8, muted ? "Muted" : "%d%%", pct);
+    return out;
 }

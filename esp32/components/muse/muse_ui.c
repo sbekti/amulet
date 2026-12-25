@@ -5435,7 +5435,7 @@ static void alert_tick(void)
     } else if (!s_rings && atomic_exchange(&s_plugged_in, false) && p.usb && p.battery_pct >= 0) {
         /* The charger may take a moment to start. */
         bool started = p.charging || p.charge_done;
-        muse_charm_charging(p.battery_pct, started ? muse_settings_ui_charge_status(&p) : "Plugged in");
+        muse_charm_charging(p.battery_pct, started, started ? muse_settings_ui_charge_status(&p) : "Plugged in");
         charging_at = lv_tick_get() | 1;
         s_rings = 0;
         muse_voice_sound(p.charge_done ? MUSE_SOUND_FULL : MUSE_SOUND_CHARGING);

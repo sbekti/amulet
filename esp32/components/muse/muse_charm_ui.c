@@ -473,6 +473,22 @@ void muse_charm_group(lv_obj_t *item)
     lv_obj_set_style_margin_top(item, muse_charm_px(GROUP_GAP - ITEM_GAP), 0);
 }
 
+void muse_charm_fill(lv_obj_t *button, bool primary)
+{
+    lv_color_t color = lv_color_hex(MUSE_CHARM_PRIMARY);
+    lv_obj_set_style_bg_color(button, primary ? color : lv_color_hex(MUSE_CHARM_SURFACE), 0);
+    lv_obj_set_style_bg_color(button, primary ? lv_color_darken(color, LV_OPA_20) : lv_color_hex(MUSE_CHARM_SURFACE_HIGH),
+                              LV_STATE_PRESSED);
+}
+
+/* By its own color: the one it shows is another while it's pressed. */
+static bool is_primary(lv_obj_t *button)
+{
+    lv_style_value_t own;
+    return lv_obj_get_local_style_prop(button, LV_STYLE_BG_COLOR, &own, 0) == LV_STYLE_RES_FOUND &&
+           lv_color_eq(own.color, lv_color_hex(MUSE_CHARM_PRIMARY));
+}
+
 /* ---- IconToggleButton ---- */
 
 lv_obj_t *muse_charm_icon_toggle(lv_obj_t *parent, const char *icon)
@@ -485,6 +501,7 @@ lv_obj_t *muse_charm_icon_toggle(lv_obj_t *parent, const char *icon)
     lv_obj_remove_flag(b, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_center(muse_charm_icon(b, icon, 0));
+    muse_charm_fill(b, true);
     muse_charm_icon_toggle_set(b, icon, false);
     return b;
 }
@@ -495,11 +512,10 @@ void muse_charm_icon_toggle_set(lv_obj_t *button, const char *icon, bool on)
     if (strcmp(lv_label_get_text(l), icon)) {
         lv_label_set_text(l, icon);
     }
-    lv_color_t bg = lv_color_hex(on ? MUSE_CHARM_PRIMARY : MUSE_CHARM_SURFACE);
-    if (lv_color_eq(lv_obj_get_style_bg_color(button, 0), bg)) {
+    if (on == is_primary(button)) {
         return;
     }
-    lv_obj_set_style_bg_color(button, bg, 0);
+    muse_charm_fill(button, on);
     lv_obj_set_style_text_color(l, lv_color_hex(on ? MUSE_CHARM_ON_PRIMARY : MUSE_CHARM_ON_SURFACE_VARIANT), 0);
 }
 
@@ -632,11 +648,6 @@ lv_obj_t *muse_charm_hold_button(lv_obj_t *list, void (*held)(void))
     return b;
 }
 
-static bool is_main(lv_obj_t *button)
-{
-    return lv_color_eq(lv_obj_get_style_bg_color(button, 0), lv_color_hex(MUSE_CHARM_PRIMARY));
-}
-
 /* label: the first label's color, or its icon's. */
 static void color_labels(lv_obj_t *parent, uint32_t label, uint32_t secondary)
 {
@@ -658,7 +669,7 @@ void muse_charm_button_enable(lv_obj_t *button, bool enabled)
     lv_obj_set_state(button, LV_STATE_DISABLED, !enabled);
     if (!enabled) {
         color_labels(button, DISABLED_CONTENT, DISABLED_CONTENT);
-    } else if (is_main(button)) {
+    } else if (is_primary(button)) {
         color_labels(button, MUSE_CHARM_ON_PRIMARY, MUSE_CHARM_ON_PRIMARY);
     } else {
         color_labels(button, MUSE_CHARM_ON_SURFACE, MUSE_CHARM_ON_SURFACE_VARIANT);
@@ -667,13 +678,10 @@ void muse_charm_button_enable(lv_obj_t *button, bool enabled)
 
 void muse_charm_main_button(lv_obj_t *button, bool main)
 {
-    if (main == is_main(button)) {
+    if (main == is_primary(button)) {
         return;
     }
-    lv_color_t primary = lv_color_hex(MUSE_CHARM_PRIMARY);
-    lv_obj_set_style_bg_color(button, main ? primary : lv_color_hex(MUSE_CHARM_SURFACE), 0);
-    lv_obj_set_style_bg_color(button, main ? lv_color_darken(primary, LV_OPA_20) : lv_color_hex(MUSE_CHARM_SURFACE_HIGH),
-                              LV_STATE_PRESSED);
+    muse_charm_fill(button, main);
     uint32_t content = main ? MUSE_CHARM_ON_PRIMARY : MUSE_CHARM_ON_SURFACE;
     color_labels(button, content, content);
 }
@@ -1216,7 +1224,7 @@ static void set_ring(void *ring, int32_t permille)
     lv_arc_set_value(ring, permille);
 }
 
-void muse_charm_charging(int pct, const char *status)
+void muse_charm_charging(int pct, bool charging, const char *status)
 {
     alert_open();
     lv_obj_add_event_cb(s_alert, on_alert_button, LV_EVENT_CLICKED, NULL);
@@ -1240,7 +1248,7 @@ void muse_charm_charging(int pct, const char *status)
     lv_anim_set_path_cb(&fill, lv_anim_path_ease_out);
     lv_anim_start(&fill);
     ring_line(ring, LV_PART_MAIN, MUSE_CHARM_SURFACE);
-    ring_line(ring, LV_PART_INDICATOR, MUSE_CHARM_CHARGING);
+    ring_line(ring, LV_PART_INDICATOR, charging ? MUSE_CHARM_CHARGING : MUSE_CHARM_ON_BACKGROUND);
 
     lv_obj_t *number = lv_label_create(ring);
     lv_obj_set_style_text_font(number, &muse_font_charm_face_time_480, 0);

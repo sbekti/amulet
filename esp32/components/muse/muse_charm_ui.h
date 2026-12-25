@@ -141,6 +141,8 @@ lv_obj_t *muse_charm_text_button(lv_obj_t *list, const char *icon, const char *t
 /* "Hold to Erase": a button for what can't be undone. held runs once a finger has stayed on it for 3 s; it counts down
  * meanwhile, and a tap does nothing. */
 lv_obj_t *muse_charm_hold_button(lv_obj_t *list, void (*held)(void));
+/* A button's color: Primary, or tonal as most are. Pressed, a shade off it. */
+void muse_charm_fill(lv_obj_t *button, bool primary);
 /* Whether a button is its screen's one main action: Wear's filled button, Primary, where the others are tonal. */
 void muse_charm_main_button(lv_obj_t *button, bool main);
 /* CompactButton: a pill as wide as its icon (or NULL) and label, its last child, 48 dp tall to a finger. At the bottom
@@ -181,8 +183,8 @@ void muse_charm_alert_close(void);
 /* As its first button: closed, and seen. */
 void muse_charm_alert_dismiss(void);
 bool muse_charm_alert_shown(void);   /* any task */
-/* The battery's level in a ring over a line of status, where an alert goes and closed as one is; a tap closes it too. */
-void muse_charm_charging(int pct, const char *status);
+/* The battery's level in a ring, green once it charges, over a line of status, where an alert goes and closed as one is; a tap closes it too. */
+void muse_charm_charging(int pct, bool charging, const char *status);
 #define MUSE_CHARM_CHARGING 0x30d158   /* a battery charging or full: iOS's green */
 /* An lv_keyboard with a phone's layout (muse_charm_keys.h) in Wear's tonal keys, done in Primary. Wear has no
  * keyboard element of its own. The caller sizes it; every key grows with it. */

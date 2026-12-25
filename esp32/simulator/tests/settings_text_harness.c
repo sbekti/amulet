@@ -92,14 +92,15 @@ esp_err_t muse_settings_set_device_token(const char *s, bool v) { (void)s; (void
 void muse_settings_set_vm_id(const char *s) { (void)s; abort(); }
 void muse_settings_set_mic_gain(int v) { (void)v; abort(); }
 void muse_settings_set_sleep_s(int v) { (void)v; abort(); }
-void muse_settings_set_speaker_on(bool v) { (void)v; abort(); }
-void muse_settings_set_volume(int v) { (void)v; abort(); }
+static bool speaker_setting = true;
+void muse_settings_set_speaker_on(bool v) { assert(sliding); speaker_setting = v; }
+void muse_settings_set_volume(int v) { assert(sliding); volume_setting = v; }
 void muse_settings_set_wifi_on(bool v) { (void)v; abort(); }
 int muse_settings_sleep_s(void) { return 120; }
 int muse_settings_text_size(void) { return MUSE_TEXT_SMALL; }
 void muse_settings_set_text_size(int v) { (void)v; abort(); }
 static bool crowded_bar;
-bool muse_settings_speaker_on(void) { return !crowded_bar; }
+bool muse_settings_speaker_on(void) { return !crowded_bar && speaker_setting; }
 int muse_settings_volume(void) { return volume_setting; }
 bool muse_settings_wifi_on(void) { return false; }
 #if CONFIG_MUSE_CHARM_UI
@@ -188,7 +189,7 @@ bool muse_ui_text_size_applies(void) { return false; }
 #else
 bool muse_ui_text_size_applies(void) { return true; }
 #endif
-void muse_voice_request_chirp(void) { abort(); }
+void muse_voice_request_chirp(void) { assert(sliding); }
 #if CONFIG_MUSE_CHARM_UI
 esp_err_t muse_wifi_scan(void) { SWEEP_ONLY(); scan_gen++; return ESP_OK; }
 #else
