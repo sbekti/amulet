@@ -15,7 +15,6 @@
 # WebAssembly apps (CONFIG_MUSE_WASM_APPS). Optional: without the
 # option this component builds nothing and its manifest pulls in no WAMR.
 set(srcs)
-set(embed)
 if(CONFIG_MUSE_WASM_APPS)
     list(APPEND srcs
         "muse_apps.c"          # the runtime: app task, lifecycle, budget, manifest, app.* commands
@@ -44,16 +43,15 @@ if(CONFIG_MUSE_WASM_APPS)
     endif()
     # What app.api serves: generated from components/muse_apps/sdk/api/api.json by gen_api.py,
     # and the app's side of LVGL (lvgl.capabilities.json carries them to apps' builds).
-    list(APPEND embed "${CMAKE_CURRENT_LIST_DIR}/sdk/api/api.capabilities.json")
-    foreach(kit lv_conf.h lvgl.h gadget_lvgl.c gadget_lvgl_support.c)
-        list(APPEND embed "${CMAKE_CURRENT_LIST_DIR}/sdk/lvgl_app/${kit}")
-    endforeach()
+    list(APPEND srcs "muse_apps_kit.c")
+    set(kit "sdk/api/api.capabilities.json" "sdk/lvgl_app/lv_conf.h" "sdk/lvgl_app/lvgl.h"
+            "sdk/lvgl_app/gadget_lvgl.c" "sdk/lvgl_app/gadget_lvgl_support.c")   # MUSE_APPS_KIT_API's order
+    list(TRANSFORM kit PREPEND "${CMAKE_CURRENT_LIST_DIR}/")
 endif()
 
 idf_component_register(
     SRCS ${srcs}
     INCLUDE_DIRS "include"
-    EMBED_TXTFILES ${embed}
     # muse_vstream: muse_video.h includes its header (CONFIG_MUSE_VIDEO).
     # lwip: esp_sntp.h (sys_time leaves SNTP alone when something else started it).
     PRIV_REQUIRES muse muse_vstream capabilities_registry esp_timer esp_hw_support esp_netif esp_partition pthread mbedtls
@@ -62,6 +60,15 @@ idf_component_register(
     # Whole, so the modules' imports override the weak stubs.
     WHOLE_ARCHIVE
 )
+
+if(kit)
+    set(packed "${CMAKE_CURRENT_BINARY_DIR}/app_kit.bin")
+    idf_build_get_property(python PYTHON)
+    add_custom_command(OUTPUT "${packed}" COMMAND "${python}" "${CMAKE_CURRENT_LIST_DIR}/pack_kit.py" "${packed}" ${kit}
+                       DEPENDS "pack_kit.py" ${kit} VERBATIM)
+    add_custom_target(app_kit DEPENDS "${packed}")
+    target_add_binary_data(${COMPONENT_LIB} "${packed}" BINARY DEPENDS app_kit)
+endif()
 
 if(CONFIG_MUSE_WASM_APPS)
     set_source_files_properties("muse_apps_plot.c" PROPERTIES COMPILE_OPTIONS "-O2")   # its loops over pixels

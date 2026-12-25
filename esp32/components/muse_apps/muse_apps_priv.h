@@ -165,6 +165,10 @@ typedef struct {
     const char *name, *text;
 } muse_apps_lvgl_file_t;
 size_t muse_apps_lvgl_doc(char *out, size_t cap, const muse_apps_lvgl_file_t *files, int n_files);
+/* The app kit (sdk/), in pack_kit.py's order. */
+enum { MUSE_APPS_KIT_API, MUSE_APPS_KIT_LVGL, MUSE_APPS_KIT_FILES = MUSE_APPS_KIT_LVGL + 4 };
+/* Unpacks it: a block for the caller to heap_caps_free(), or NULL without the memory. */
+char *muse_apps_kit_open(const char *files[MUSE_APPS_KIT_FILES]);
 /* The LVGL release the module serves, and how many functions. */
 const char *muse_apps_lvgl_version(void);
 int muse_apps_lvgl_count(void);

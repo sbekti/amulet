@@ -26,32 +26,47 @@
 #include "esp_heap_caps.h"
 
 #define CAPABILITIES_PART_BYTES 6000
-extern const uint8_t api_capabilities_json_start[] asm("_binary_api_capabilities_json_start");
-extern const uint8_t api_capabilities_json_end[] asm("_binary_api_capabilities_json_end");
-/* The app's side of LVGL (sdk/lvgl_app), which lvgl.capabilities.json carries. */
-extern const char lvgl_kit_conf[] asm("_binary_lv_conf_h_start");
-extern const char lvgl_kit_header[] asm("_binary_lvgl_h_start");
-extern const char lvgl_kit_fonts[] asm("_binary_gadget_lvgl_c_start");
-extern const char lvgl_kit_support[] asm("_binary_gadget_lvgl_support_c_start");
 #define LVGL_FILE "lvgl.capabilities.json"
 
-static const muse_apps_lvgl_file_t *lvgl_kit(int *n)
+/* What app.api serves, in PSRAM for the caller to free: api.capabilities.json, or lvgl.capabilities.json, which carries
+ * the app's side of LVGL. NULL without the memory. */
+static char *open_doc(bool lvgl, size_t *n)
 {
-    static const muse_apps_lvgl_file_t files[] = {
-        {"lv_conf.h", lvgl_kit_conf},
-        {"lvgl.h", lvgl_kit_header},
-        {"gadget_lvgl.c", lvgl_kit_fonts},
-        {"gadget_lvgl_support.c", lvgl_kit_support},
+    const char *kit[MUSE_APPS_KIT_FILES];
+    char *text = muse_apps_kit_open(kit);
+    if (!text) return NULL;
+    if (!lvgl) {
+        for (*n = strlen(text); *n && text[*n - 1] == '\n'; ) --*n;
+        return text;   /* the kit's first file */
+    }
+    const muse_apps_lvgl_file_t files[] = {
+        {"lv_conf.h", kit[MUSE_APPS_KIT_LVGL]},
+        {"lvgl.h", kit[MUSE_APPS_KIT_LVGL + 1]},
+        {"gadget_lvgl.c", kit[MUSE_APPS_KIT_LVGL + 2]},
+        {"gadget_lvgl_support.c", kit[MUSE_APPS_KIT_LVGL + 3]},
     };
-    *n = sizeof(files) / sizeof(files[0]);
-    return files;
+    const int count = sizeof(files) / sizeof(files[0]);
+    *n = muse_apps_lvgl_doc(NULL, 0, files, count);
+    char *doc = heap_caps_malloc(*n + 1, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (doc) muse_apps_lvgl_doc(doc, *n + 1, files, count);
+    heap_caps_free(text);
+    return doc;
 }
 
-static size_t lvgl_bytes(void)
+static int part_count(size_t bytes)
 {
-    int n;
-    const muse_apps_lvgl_file_t *files = lvgl_kit(&n);
-    return muse_apps_lvgl_doc(NULL, 0, files, n);
+    return (int)((bytes + CAPABILITIES_PART_BYTES - 1) / CAPABILITIES_PART_BYTES);
+}
+
+/* The file's parts, or 0 without the memory to look once. */
+static int doc_parts(bool lvgl)
+{
+    static int known[2];
+    size_t n;
+    char *doc = known[lvgl] ? NULL : open_doc(lvgl, &n);
+    if (doc) known[lvgl] = part_count(n);
+    heap_caps_free(doc);
+    return known[lvgl];
 }
 
 /* Fail as a whole, never report an incomplete descriptor as usable hardware. */
@@ -120,18 +135,12 @@ fail:
     return NULL;
 }
 
-static size_t api_bytes(void)
-{
-    size_t n = (size_t)(api_capabilities_json_end - api_capabilities_json_start);
-    while (n && (api_capabilities_json_start[n - 1] == '\n' || api_capabilities_json_start[n - 1] == '\0')) n--;
-    return n;
-}
-
 cJSON *muse_apps_capabilities(void)
 {
     cJSON *payload = cJSON_CreateObject();
     cJSON *board = cJSON_AddObjectToObject(payload, "board");
-    JSON_REQUIRE(board);
+    int api_parts = doc_parts(false), lvgl_parts = doc_parts(true);
+    JSON_REQUIRE(board && api_parts && lvgl_parts);
     int w, h;
     bool round;
     muse_app_view_size(&w, &h, &round);
@@ -169,7 +178,7 @@ cJSON *muse_apps_capabilities(void)
     JSON_REQUIRE(cJSON_AddStringToObject(wasm, "device_dir", muse_apps_device_dir()));
     JSON_REQUIRE(cJSON_AddStringToObject(wasm, "api_command", "app.api"));
     JSON_REQUIRE(cJSON_AddStringToObject(wasm, "api_file", "api.capabilities.json"));
-    JSON_REQUIRE(cJSON_AddNumberToObject(wasm, "api_parts", (api_bytes() + CAPABILITIES_PART_BYTES - 1) / CAPABILITIES_PART_BYTES));
+    JSON_REQUIRE(cJSON_AddNumberToObject(wasm, "api_parts", api_parts));
     /* LVGL's own API (module lvgl): app.api with "file" gives its functions and the app's side. */
     cJSON *lvgl = cJSON_AddObjectToObject(wasm, "lvgl");
     JSON_REQUIRE(lvgl);
@@ -177,7 +186,7 @@ cJSON *muse_apps_capabilities(void)
     JSON_REQUIRE(cJSON_AddStringToObject(lvgl, "module", "lvgl"));
     JSON_REQUIRE(cJSON_AddNumberToObject(lvgl, "functions", muse_apps_lvgl_count()));
     JSON_REQUIRE(cJSON_AddStringToObject(lvgl, "api_file", LVGL_FILE));
-    JSON_REQUIRE(cJSON_AddNumberToObject(lvgl, "api_parts", (lvgl_bytes() + CAPABILITIES_PART_BYTES - 1) / CAPABILITIES_PART_BYTES));
+    JSON_REQUIRE(cJSON_AddNumberToObject(lvgl, "api_parts", lvgl_parts));
     return payload;
 fail:
     cJSON_Delete(payload);
@@ -199,21 +208,12 @@ cJSON *muse_apps_api_command(cJSON *params)
     if (file && !lvgl && !(cJSON_IsString(file) && !strcmp(file->valuestring, "api.capabilities.json"))) {
         return muse_apps_error("invalid_param", "file is api.capabilities.json (the default) or " LVGL_FILE);
     }
-    char *doc = NULL;   /* lvgl.capabilities.json, made for each part (in PSRAM) */
-    const uint8_t *source = api_capabilities_json_start;
-    size_t n = api_bytes();
-    if (lvgl) {
-        int k;
-        const muse_apps_lvgl_file_t *files = lvgl_kit(&k);
-        n = muse_apps_lvgl_doc(NULL, 0, files, k);
-        doc = heap_caps_malloc(n + 1, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-        if (!doc) {
-            return muse_apps_error("out_of_memory", "could not build the API part");
-        }
-        muse_apps_lvgl_doc(doc, n + 1, files, k);
-        source = (const uint8_t *)doc;
+    size_t n;
+    char *doc = open_doc(lvgl, &n);
+    if (!doc) {
+        return muse_apps_error("out_of_memory", "could not build the API part");
     }
-    int parts = (int)((n + CAPABILITIES_PART_BYTES - 1) / CAPABILITIES_PART_BYTES);
+    int parts = part_count(n);
     cJSON *part = cJSON_GetObjectItemCaseSensitive(params, "part");
     if (!cJSON_IsNumber(part) || part->valuedouble != part->valueint || part->valueint < 0 || part->valueint >= parts) {
         heap_caps_free(doc);
@@ -227,7 +227,7 @@ cJSON *muse_apps_api_command(cJSON *params)
     size_t len = n - off < CAPABILITIES_PART_BYTES ? n - off : CAPABILITIES_PART_BYTES;
     text = malloc(len + 1);
     JSON_REQUIRE(text);
-    memcpy(text, source + off, len);
+    memcpy(text, doc + off, len);
     text[len] = '\0';
     JSON_REQUIRE(cJSON_AddNumberToObject(payload, "part", part->valueint));
     JSON_REQUIRE(cJSON_AddNumberToObject(payload, "parts", parts));

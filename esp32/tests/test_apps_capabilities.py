@@ -38,10 +38,8 @@ RUNTIME = (ROOT / 'components/muse_apps/muse_apps.c').read_text()
 
 
 def prelude():
-    # Only platform includes and linker labels are replaced; execute all builder logic.
+    # Only platform includes and the packed kit (test_apps_kit.py) are replaced; execute all builder logic.
     body = re.sub(r'^#include "[^\n]*\n', '', SOURCE, flags=re.M)
-    body = re.sub(r'^extern const uint8_t api_capabilities_json_.*\n', '', body, flags=re.M)
-    body = re.sub(r'^extern const char lvgl_kit_.*\n', '', body, flags=re.M)
     return r'''
 #include <assert.h>
 #include <stdbool.h>
@@ -56,15 +54,19 @@ def prelude():
 #define MUSE_APPS_API_MINOR 1
 #define MUSE_APP_BUTTON_BACK 8
 static const char api_text[] = ''' + json.dumps(API_TEXT) + r''';
-#define api_capabilities_json_start ((const uint8_t *)api_text)
-#define api_capabilities_json_end ((const uint8_t *)api_text + sizeof(api_text))
 #define MALLOC_CAP_SPIRAM 1
 #define MALLOC_CAP_8BIT 2
 static void *heap_caps_malloc(size_t n, unsigned caps) { (void)caps; return malloc(n); }
 static void heap_caps_free(void *p) { free(p); }
 typedef struct { const char *name, *text; } muse_apps_lvgl_file_t;
-static const char lvgl_kit_conf[] = "conf", lvgl_kit_header[] = "header", lvgl_kit_fonts[] = "fonts",
-                  lvgl_kit_support[] = "support";
+enum { MUSE_APPS_KIT_API, MUSE_APPS_KIT_LVGL, MUSE_APPS_KIT_FILES = MUSE_APPS_KIT_LVGL + 4 };
+static char *muse_apps_kit_open(const char *files[MUSE_APPS_KIT_FILES]) {
+    static const char *const lvgl[] = {"conf", "header", "fonts", "support"};
+    for (int i = 0; i < 4; i++) files[MUSE_APPS_KIT_LVGL + i] = lvgl[i];
+    char *text = malloc(sizeof(api_text));
+    memcpy(text, api_text, sizeof(api_text));
+    return text;
+}
 /* muse_apps_lvgl.c's: a stand-in document as long as its files make it. */
 static size_t muse_apps_lvgl_doc(char *out, size_t cap, const muse_apps_lvgl_file_t *files, int n) {
     char doc[256];
