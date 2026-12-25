@@ -529,6 +529,7 @@ static void show_cities(void)
     for (int i = 0; i < count; i++) add_shown(list, zones[i], city_of(zones[i], name));
     add = 0;
     if (count < MAX_CITIES) {
+        charm_group(list);
         charm_action_t row = charm_row(list, row_style, "Add City");
         charm_row_icon(row, MUSE_CHARM_ICON_ADD);
         add = row.button;

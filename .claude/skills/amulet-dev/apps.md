@@ -27,7 +27,7 @@ Start from the app nearest to yours:
 |---|---|
 | Text | `charm_label()`, `charm_lines()` when it wraps |
 | Buttons | `charm_action()`, `charm_icon_action()`, `charm_toggle()` for on and off, `charm_enable()` |
-| A list | `charm_list()` with `charm_row()`, `charm_row_icon()`, `charm_compact_row_style()` |
+| A list | `charm_list()` with `charm_row()`, `charm_row_icon()`, `charm_compact_row_style()`, `charm_group()` before a new group |
 | A message, with what to do about it | `charm_message()` |
 | Pages | `charm_page_dots()` |
 | Time and progress | `charm_clock()`, `charm_ring()`, `charm_progress()`, `charm_seek_bar()` |

@@ -213,6 +213,7 @@ static void show_list(void)
         current = charm_row(list, row_style, song);
         ui_set(current.button, P_BG_COLOR, MUSE_CHARM_PRIMARY_CONTAINER);
         charm_row_icon(current, MUSE_CHARM_ICON_PLAY_ARROW);
+        charm_group(list);
     }
     if (entries > count) {
         char text[32];
@@ -223,6 +224,7 @@ static void show_list(void)
     if (!count) note("No songs here");
     int from = 0;
     for (int i = 0; i < count; i++) {
+        if (i && i == folders) charm_group(list);
         rows[i] = charm_row(list, row_style, titles[i]);
         if (i >= folders) continue;
         charm_row_icon(rows[i], MUSE_CHARM_ICON_FOLDER);

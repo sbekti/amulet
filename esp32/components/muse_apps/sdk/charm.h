@@ -351,6 +351,15 @@ static inline charm_row_style_t charm_compact_row_style(void)
     return s;
 }
 
+/* Before the first row of a new group: 16 dp from the row above it, as Wear has between sections. */
+static inline void charm_group(int list)
+{
+    int space = ui_create(W_OBJ, list);
+    ui_set(space, P_WIDTH, 1);
+    ui_set(space, P_HEIGHT, charm_px(12) - ui_get(list, P_PAD_ROW));   /* the rows have 4 dp between them already */
+    ui_set(space, P_BG_OPA, 0);
+}
+
 /* Puts a row's text `left` dp in: 14, or 44 after an icon at 14. */
 static inline void charm_row_indent(charm_action_t row, int left)
 {

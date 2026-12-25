@@ -788,6 +788,7 @@ static void scene(const char *name)
             return;
         }
         to_list();
+        if (!strcmp(of, "-more")) reach("Add City");
         if (!strcmp(of, "-city") || !strcmp(of, "-shifted")) {
             reach("Tokyo");
             tap("Tokyo");
