@@ -99,7 +99,9 @@ run() {
     local git_dir
     git_dir=$(git -C "$root" rev-parse --path-format=absolute --git-common-dir)
     [[ $git_dir == "$root"/* ]] || mounts+=(-v "$git_dir:$git_dir:ro")
-    image=$(docker build -q -t amulet-dev "$root/.devcontainer")   # by its ID: other checkouts use the name too
+    # By its ID: other checkouts use the name too. An attestation has the time in it, so each build would replace the image
+    # under a command that still runs.
+    image=$(BUILDX_NO_DEFAULT_ATTESTATIONS=1 docker build -q -t amulet-dev "$root/.devcontainer")
     local tty=()
     [ -t 0 ] && [ -t 1 ] && tty=(-it)
     docker run --rm "${tty[@]}" -u "$(id -u):$(id -g)" -e HOME=/home/amulet -e "FREEINK_SOURCE_DIR=/home/amulet/$(freeink)" \
@@ -349,7 +351,7 @@ doctor)
         exec python3 "$bench/wireless.py" doctor "$@"
     fi
     fail=0
-    check "docker image builds" "docker build -q -t amulet-dev '$root/.devcontainer'"
+    check "docker image builds" "BUILDX_NO_DEFAULT_ATTESTATIONS=1 docker build -q -t amulet-dev '$root/.devcontainer'"
     check "signing key" "[ -r '$key' ]"
     # The groups of its systemd, which a new group reaches only once its user has logged out everywhere.
     check "bench host $bench_host" "ssh -o BatchMode=yes $bench_host true"
