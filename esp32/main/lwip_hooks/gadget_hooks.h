@@ -25,3 +25,7 @@
 #ifdef HOMEHUB_LWIP_NAPT_GUARD
 #include "tunnel_napt_guard.h"
 #endif
+
+#if CONFIG_MUSE_CHARM_TAILNET
+#include "tailnet_forward_guard.h"
+#endif

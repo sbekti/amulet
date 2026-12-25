@@ -26,7 +26,8 @@ address, parks when either goes, and never holds Wi-Fi or the charm awake. Micro
 
 **Safety.** `firmware.py` checks the source's SHA-256 and refuses a build without the network's access rules, certificate
 checks or Tailscale's own control server, or with logging that could print the sign-in address. The charm forwards nothing
-between networks. A release has no debugging service for other devices to reach.
+into Tailscale's network (`lwip_hooks/tailnet_forward_guard.h`), and takes from it only what is for the charm itself. A release
+has no debugging service for other devices to reach.
 
 **Sign-in.** The QR page is private: no screenshot, no console query. Sign Out erases the three NVS namespaces and
 checks that they are empty before it connects again. A new owner's reset waits for the worker to stop, then erases them.
