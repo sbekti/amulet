@@ -13,13 +13,13 @@ MANIFEST("{\"api\":\"1.9\",\"name\":\"" APP_ID "\",\"title\":\"Clawdmeter\",\"ic
          "\"description\":\"See your Claude and Codex usage limits.\","
          "\"requires\":[\"usage\"],\"uses\":[\"battery\",\"speaker\"]}");
 
-enum { CLAUDE, CODEX, ACCOUNTS };
+enum { CLAUDE, CODEX, ACCOUNTS, COMPUTER = ACCOUNTS, PAGES };
 enum { SESSION, WEEK, PERIODS };
 enum { READ, SIGNED_OUT, UNREAD };
 enum { QUIET, WORKS, WAITS };
 enum { TICK = 1 };
 /* Why there are no numbers, or no new ones. */
-enum { NOTHING, CONNECT, NO_WIFI, NO_ANSWER, STARTING, SIGN_IN };
+enum { NOTHING, CONNECT, NO_WIFI, NO_ANSWER, STARTING, SIGN_IN, CONNECTED };
 enum { ASK_MS = 5000, OLD_S = 900 };
 enum { GREEN = 0x97b975, AMBER = 0xffbb66, RED = 0xff8376 };
 enum { INSET = 10 };
@@ -37,8 +37,8 @@ typedef struct {
     account_t accounts[ACCOUNTS];
 } usage_t;
 
-static const char *const names[ACCOUNTS] = {"Claude", "Codex"};
-static const int accents[ACCOUNTS] = {0xeb9266, 0x82c8e9};
+static const char *const names[PAGES] = {"Claude", "Codex", "Computer"};
+static const int accents[PAGES] = {0xeb9266, 0x82c8e9, MUSE_CHARM_ON_SURFACE};
 static const struct {
     const char *title, *next;
 } reasons[] = {
@@ -47,6 +47,7 @@ static const struct {
     [NO_ANSWER] = {"Can't reach your computer", "Is it on? Is the address right?"},
     [STARTING] = {"Getting your limits...", ""},
     [SIGN_IN] = {"Signed out", "Sign in again on your computer."},
+    [CONNECTED] = {"Connected", "Your limits come from there."},
 };
 static const int lengths[PERIODS] = {300 * 60, 10080 * 60};
 
@@ -59,12 +60,12 @@ static int reading, next_ms, got_ms, failures;
 static int shown, saved, loading, switched, dark, dim, minute;
 static int device, battery;
 
-static int greet, clock_label, alert, alert_label, dots[ACCOUNTS];
+static int greet, clock_label, alert, alert_label, dots[PAGES];
 static charm_action_t name;
 static struct meter {
     int card, percent, period, note, pace, track, fill, mark;
 } meters[PERIODS];
-static int title, next;   /* a reason, in the meters' place */
+static int title, next;   /* a reason, in the meters' place, or the computer's page */
 static charm_action_t retry, change, enter;
 
 /* ---- Text ---- */
@@ -102,6 +103,9 @@ static int too_fast(period_t p, int length) { return left_of(p) && used_of(p) > 
 
 /* One lost answer is nothing to show. */
 static int lost(void) { return failures > 1; }
+
+/* The computer's page comes after Codex, whose character stays. */
+static int account(void) { return shown == CLAUDE ? CLAUDE : CODEX; }
 
 static void ask(void)
 {
@@ -212,12 +216,13 @@ static void draw_meter(struct meter *m, period_t p, int length, const char *old)
 
 static int missing(const account_t *a)
 {
+    if (shown == COMPUTER) return problem && (lost() || !usage.now) ? problem : usage.now ? CONNECTED : STARTING;
     return a->state == READ ? NOTHING : problem ? problem : a->state == SIGNED_OUT ? SIGN_IN : STARTING;
 }
 
 static void draw(void)
 {
-    const account_t *a = &usage.accounts[shown];
+    const account_t *a = &usage.accounts[account()];
     int reason = missing(a);
     char line[40];
 
@@ -241,7 +246,7 @@ static void draw(void)
 
     ui_set_text(name.label, P_TEXT, names[shown]);
     ui_set(name.label, P_TEXT_COLOR, dim ? MUSE_CHARM_DIM : accents[shown]);
-    for (int i = 0; i < ACCOUNTS; i++) {
+    for (int i = 0; i < PAGES; i++) {
         ui_set(dots[i], P_HIDDEN, dim);
         ui_set(dots[i], P_BG_COLOR, i == shown ? accents[shown] : MUSE_CHARM_OUTLINE);
     }
@@ -262,7 +267,7 @@ static void draw(void)
         draw_meter(&meters[i], a->periods[i], lengths[i], old && i == WEEK && !alone ? "" : old);
     }
 
-    int buttons = !dim && (reason == CONNECT || reason == NO_ANSWER);
+    int no_answer = !dim && reason == NO_ANSWER;
     ui_set(title, P_HIDDEN, !reason);
     ui_set(next, P_HIDDEN, !reason);
     if (reason) {
@@ -271,9 +276,10 @@ static void draw(void)
         ui_set(title, P_TEXT_COLOR, dim ? MUSE_CHARM_DIM : MUSE_CHARM_ON_SURFACE);
         ui_set(next, P_TEXT_COLOR, dim ? MUSE_CHARM_DIM : MUSE_CHARM_ON_SURFACE_VARIANT);
     }
-    ui_set(retry.button, P_HIDDEN, !buttons || reason == CONNECT);
-    ui_set(change.button, P_HIDDEN, !buttons || reason == CONNECT);
-    ui_set(enter.button, P_HIDDEN, !buttons || reason != CONNECT);
+    ui_set(retry.button, P_HIDDEN, !no_answer);
+    ui_set(change.button, P_HIDDEN, !no_answer);
+    ui_set(enter.button, P_HIDDEN, dim || no_answer || (reason != CONNECT && shown != COMPUTER));
+    ui_set_text(enter.label, P_TEXT, reason == CONNECT ? "Enter Address" : "Change Address");
 }
 
 /* What the character makes of it. */
@@ -290,11 +296,11 @@ static int mood_of(const account_t *a)
 
 /* ---- What happens ---- */
 
-static void show_account(int account)
+static void show_page(int page)
 {
-    shown = account;
+    shown = page;
     switched = 1;
-    character_show(shown, mood_of(&usage.accounts[shown]));
+    character_show(account(), mood_of(&usage.accounts[account()]));
     draw();
 }
 
@@ -305,17 +311,17 @@ static void update(int size)
     const usage_t was = usage;
     answered(size);
     for (int k = 0; k < ACCOUNTS; k++) {
-        int i = (shown + k) % ACCOUNTS;   /* the one on the screen first */
+        int i = (account() + k) % ACCOUNTS;   /* the one on the screen first */
         if (usage.accounts[i].sessions != WAITS || was.accounts[i].sessions == WAITS) continue;
         if (was.now) {   /* not one from before the app opened */
             sys_ambient(0);   /* until the next tick() */
             charm_play(CHIME, 3);
         }
-        if (i != shown) show_account(i);
+        if (i != shown) show_page(i);
         break;
     }
-    const account_t *a = &usage.accounts[shown];
-    period_t before = was.accounts[shown].periods[SESSION], after = a->periods[SESSION];
+    const account_t *a = &usage.accounts[account()];
+    period_t before = was.accounts[account()].periods[SESSION], after = a->periods[SESSION];
     character_mood(mood_of(a));
     if (a->state == READ && before.reset && after.reset != before.reset && after.used < before.used) {
         character_act(HAPPY);
@@ -356,9 +362,9 @@ GADGET_EXPORT(on_start) void on_start(void)
     ui_set(name.button, P_BG_OPA, 0);
     ui_style(name.button, STATE_PRESSED, P_BG_OPA, 255);
     ui_align(name.label, ALIGN_CENTER, 0, charm_px(-5));
-    for (int i = 0; i < ACCOUNTS; i++) {
+    for (int i = 0; i < PAGES; i++) {
         dots[i] = charm_shape(name.button, 5, 5, 2, 0);
-        ui_align(dots[i], ALIGN_CENTER, charm_px(i ? 5 : -5), charm_px(14));
+        ui_align(dots[i], ALIGN_CENTER, charm_px(10 * i - 5 * (PAGES - 1)), charm_px(14));
     }
     meters[SESSION] = meter("5-hour");
     meters[WEEK] = meter("Weekly");
@@ -367,7 +373,7 @@ GADGET_EXPORT(on_start) void on_start(void)
     next = paragraph(12);
     retry = action("Try Again", -56, 1);
     change = action("Address", 56, 0);
-    enter = action("Enter Address", 0, 1);
+    enter = action("", 0, 1);
 
     loading = state_local_load(&saved, sizeof(saved));
     ask();
@@ -381,12 +387,14 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
     int button = charm_button_up(type, a, b);
     int tapped = charm_tap(type, a, b);
     int swiped = type == EV_GESTURE ? a : 0;
-    if (button == BUTTON_SECONDARY || (swiped == GESTURE_RIGHT && shown == CLAUDE)) {
+    int back = charm_back(type, a, button), forth = swiped == GESTURE_LEFT;
+    if (back && (shown == CLAUDE || (button && shown == CODEX))) {
         sys_exit();
-    } else if (button == BUTTON_PRIMARY || (tapped && tapped == name.button) ||
-               (swiped && (swiped != GESTURE_LEFT || shown == CLAUDE))) {   /* Codex is the last page */
-        show_account(!shown);
-        state_local_save(&shown, sizeof(shown));
+    } else if (back || swiped || button == BUTTON_PRIMARY || (tapped && tapped == name.button)) {
+        int page = back ? shown - 1 : forth ? shown + 1 : !shown;
+        if (page == PAGES) return;
+        show_page(page);
+        if (page != COMPUTER) state_local_save(&shown, sizeof(shown));
     } else if (tapped && (tapped == change.button || tapped == enter.button)) {
         dev_call(device, 0, 0, 0, "");
     } else if (tapped && tapped == retry.button) {
@@ -402,7 +410,7 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
     } else if (type == EV_DONE && a == reading) {
         update(b);
     } else if (type == EV_DONE && a == loading && b == sizeof(saved) && saved == CODEX && !switched) {
-        show_account(saved);
+        show_page(saved);
     } else if (type == EV_SCREEN) {
         dark = a == 0;
         dim = a == 2;

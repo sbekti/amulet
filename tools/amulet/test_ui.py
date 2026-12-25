@@ -58,6 +58,7 @@ CLAWDMETER = {
     "clawdmeter": "25%", "clawdmeter-codex": "Used up", "clawdmeter-new": "Not started yet",
     "clawdmeter-week": "12%", "clawdmeter-old": "Updated 25m ago", "clawdmeter-dim": "40%",
     "clawdmeter-waits": "Needs you", "clawdmeter-connect": "Enter Address", "clawdmeter-unreachable": "Try Again",
+    "clawdmeter-computer": "Change Address", "clawdmeter-computer-unreachable": "Try Again",
 }
 SAMPLER = {"sampler": "DJ Horn", "sampler-playing": "Startup", "sampler-muted": "Muted", "sampler-end": "Whistle"}
 SPECTRUM = {

@@ -61,8 +61,10 @@ screen the character walks a few steps a minute, so it never stands on the same 
 
 - The line on each bar is how much of the period has passed. Green is on pace, amber is faster, red is used up. "Too fast" and
   "Used up" say the same.
-- The accounts are two pages, as in Music: swipe left for Codex and right for Claude. Right button, a tap on the name, or a
-  swipe up or down: the other account. Left button, or a swipe right from Claude: Back.
+- Three pages: swipe left for Codex, then for the computer, and right to go back. Right button, a tap on the name, or a
+  swipe up or down: the other account. Left button: out of the app, or back from the computer's page.
+- The computer's page is the screen for a missing or silent computer, with one more state. So the address can be changed at any time, also
+  while old numbers cover its button. The app opens with an account, never with this page.
 - When a session starts to wait, its account comes up, a dim screen lights, and the charm chimes once.
 - The time follows the charm's 24-Hour Time setting, through `sys_info(INFO_CLOCK_24H)`.
 - After the screen timeout on USB power, a dim look with thin gray numbers. On battery the screen goes dark.
@@ -74,6 +76,7 @@ screen the character walks a few steps a minute, so it never stands on the same 
 | First reading | Getting your limits... | |
 | No Wi-Fi | No Wi-Fi | Turn it on in Settings |
 | No answer | Can't reach your computer | Try Again, Address |
+| The computer's page, with an answer | Connected | Change Address |
 | Signed out | Signed out | Sign in again on your computer |
 | Period not started | Not started yet | |
 | Old numbers | Gray, with "Updated 25m ago" | |

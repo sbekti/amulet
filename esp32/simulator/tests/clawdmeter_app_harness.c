@@ -168,9 +168,22 @@ static void flow(void)
     see("Claude");
     press(400, 300, 160, 300);   /* Codex is the page on the right, as the dots show */
     see("Codex");
+    press(400, 300, 160, 300);   /* and the computer the last one */
+    see("Computer");
+    see("Connected");
+    assert(!shows("100%") && !shows("Try Again") && !shows("Enter Address") && s_kept == 1);   /* it opens with an account */
     press(400, 300, 160, 300);
-    see("Codex");
+    see("Computer");
+    int addresses = s_addresses;
+    tap("Change Address");
+    assert(s_addresses == addresses + 1);
     swipe_back();
+    see("Codex");
+    press(400, 300, 160, 300);
+    key(GADGET_BUTTON_SECONDARY);
+    see("Codex");
+    press(400, 300, 160, 300);
+    key(GADGET_BUTTON_PRIMARY);
     see("Claude");
     press(430, 114, 190, 114);   /* one that starts on the name doesn't press it too */
     see("Codex");
@@ -192,7 +205,15 @@ static void flow(void)
     see("Can't reach your computer");
     see("25%");
     assert(!shows("Try Again"));
+    press(400, 300, 160, 300);
+    press(400, 300, 160, 300);   /* the numbers are in the way of the buttons, but not here */
+    see("Can't reach your computer");
+    see("Address");
     healthy();
+    tap("Try Again");
+    see("Connected");
+    key(GADGET_BUTTON_PRIMARY);
+    see("Claude");
     run(6000);
     assert(!shows("Can't reach your computer"));
 
@@ -250,6 +271,16 @@ static void flow(void)
     healthy();
     run(6000);
     assert(!shows("Needs you"));
+    press(400, 300, 160, 300);   /* it comes up from the computer's page too */
+    see("Computer");
+    s_working[1] = 2;
+    healthy();
+    run(6000);
+    see("Codex");
+    see("Needs you");
+    s_working[1] = 0;
+    healthy();
+    run(6000);
     tap("Codex");
     s_usb = false;
     run(1000);
@@ -282,7 +313,7 @@ static void scene(const char *n)
         healthy();
     }
     if (!strcmp(n, "clawdmeter-connect")) s_answer = GADGET_ERR_NOT_FOUND;
-    if (!strcmp(n, "clawdmeter-unreachable")) s_answer = GADGET_ERR_FAILED;
+    if (!strcmp(n, "clawdmeter-unreachable") || !strcmp(n, "clawdmeter-computer-unreachable")) s_answer = GADGET_ERR_FAILED;
     if (!strcmp(n, "clawdmeter-old")) claude(0, AGO(1440), 25, IN(45 * 60), 40, IN(5 * DAY + 14 * HOUR));
     if (!strcmp(n, "clawdmeter-week")) claude(0, AGO(60), -1, 0, 12, IN(3 * DAY));
     if (!strcmp(n, "clawdmeter-new")) claude(0, AGO(60), 0, 0, 40, IN(5 * DAY + 14 * HOUR));
@@ -325,6 +356,10 @@ int main(int argc, char **argv)
     if (!flows) {
         assert(argc == 3);
         if (!strcmp(argv[1], "clawdmeter-dim")) screen(2);
+        if (!strncmp(argv[1], "clawdmeter-computer", 19)) {
+            press(400, 300, 160, 300);
+            press(400, 300, 160, 300);
+        }
         if (!strcmp(argv[1], "film")) film(argv[2]);
         else view_answer(argv[2]);
         return 0;
