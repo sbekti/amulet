@@ -32,6 +32,6 @@ def test_standby_clock(board, no_standby):
     board.reply(">standby=2", "ambient")
     until(lambda: board.reply(">ambient", "ambient")["look"] == "clock", timeout + 3, "the standby clock", every=1)
     state = board.reply(">ambient", "ambient")
-    assert state["screen"] == "dim" and state["brightness"] == state["min"]
+    assert state["screen"] == "dim" and state["brightness"] == state["clock"]
     board.ask(">key=aux", "key aux pressed")
     until(lambda: board.reply(">ambient", "ambient")["screen"] == "lit", 3, "the screen on")

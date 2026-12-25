@@ -157,6 +157,11 @@ void muse_settings_set_text_size_default(int size);
 enum { MUSE_STANDBY_OFF, MUSE_STANDBY_CHARGING, MUSE_STANDBY_ALWAYS, MUSE_STANDBY_COUNT };
 int muse_settings_standby(void);   /* MUSE_STANDBY_CHARGING by default */
 void muse_settings_set_standby(int when);
+int muse_settings_standby_brightness(void);   /* its own, 1..100: it may be darker than the screen can be set to; 10 by default */
+void muse_settings_set_standby_brightness(int pct);
+enum { MUSE_STANDBY_NIGHT_FROM = 22, MUSE_STANDBY_NIGHT_TO = 7 };   /* o'clock */
+bool muse_settings_standby_red(void);   /* Red at Night; on by default */
+void muse_settings_set_standby_red(bool on);
 #endif
 #if CONFIG_MUSE_CHARM_UI
 bool muse_settings_battery_percent(void);   /* the number inside the top bar's battery; on by default */

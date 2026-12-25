@@ -75,7 +75,7 @@ Lines starting with `>` are commands (`esp32/components/muse/muse_input.c`); a s
   on Home it starts a voice turn, elsewhere from 500 ms.
 - `>app.status|list|stop|launcher`, `>app.run=ID`, `>app.press=talk|second,down|up`, `>app.logs`: apps.
 - `>motion`, `>motion.accel=X,Y,Z` (3 s, the screen's upright frame), `>ambient`, `>pass`, `>pass lock`,
-  `>pass clear`, `>fps`. `>standby=0|1|2`: Standby Clock Off, While Charging, Always; `>ambient` has it. A locked charm takes only what opens and types on the keypad.
+  `>pass clear`, `>fps`. `>standby=0|1|2`: Standby Clock Off, While Charging, Always; `>ambient` has it, and its brightness (`clock`). A locked charm takes only what opens and types on the keypad.
 - The heartbeat `hb t=…` comes every 5 s (60 s while unpaired) with link state and memory.
 
 Names identify icon-only controls: `quick.wifi`, `quick.bluetooth`, `quick.speaker`, `quick.brightness`,

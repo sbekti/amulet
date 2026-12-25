@@ -13,7 +13,7 @@ For the Waveshare ESP32-S3-Touch-AMOLED-2.16 charm (`sdkconfig.amulet`). It chan
 
 ## Non-goals
 
-A red night look, a choice of clock faces, sunrise and sunset, alarms, reordering cities, a new display driver.
+A choice of clock faces, sunrise and sunset, alarms, reordering cities, a new display driver.
 
 ## Standby clock
 
@@ -33,8 +33,18 @@ of Sleep When Charged on this charm, which held the screen only from a full char
 "Never" and an app that keeps the screen awake show the clock with a time that isn't known too, as before: without its digits. Unplugging ends
 While Charging: the screen goes dark. The middle button on Home turns the screen off on the charger too, and it stays off.
 
-**Look:** the time in light digits of 128 px on one line, the date and the battery's level under it, with a bolt while it charges.
+**Look:** the time in light digits of 128 px on one line, the date and the battery under it: an outline filled to its level, the number, and a bolt
+while it charges. The number stays as large as the date, to read from a distance; inside the battery, as in the top bar, it would be too small. It has no
+"%", as there. An outline lights fewer pixels.
 No seconds. It replaces the dimmed Home screen, whose face stayed lit. 12 and 24 hours, as set.
+
+**Brightness:** its own, in nine steps from 2 to 100 %, 10 at first. A dark room needs less than the screen's own 10 % minimum, and a lit one more. The
+steps grow, to look alike. Settings can't show the clock, so the screen itself takes a new step for 1.5 s.
+
+**Red at Night,** on at first: from 10 PM to 7 AM all of it is `0xff0000`. StandBy on iPhone and Night Mode on Apple Watch Ultra turn red in the dark too, by
+a light sensor, which the charm doesn't have. The eye's rods, which see in the dark, hardly notice
+[light beyond 640 nm](https://webvision.med.utah.edu/?p=163), so the red has no green or blue, unlike iOS's own (`0xff453a`). At the same
+brightness it is about a third darker than the gray.
 
 **OLED:** Android's clock guide sets [5 % of the pixels as the most to light, and says to move the
 clock](https://android.googlesource.com/platform/frameworks/base/+show/ac51da9c4eea/packages/SystemUI/docs/clock-plugins.md). The clock moves once
@@ -56,6 +66,10 @@ moves the same way, up to 12 px each way: more could cut off what it shows near 
 
 The charging screen's ring fills from empty to the level in 0.9 s, slower at the end. The number doesn't change, so each frame draws only the piece of
 the ring that was added. The screen closes after 3 s or a tap, as before.
+
+## The top bar's bolt
+
+While it charges, the green battery has a yellow bolt with a black outline of 2 px. Yellow alone has a contrast of 1.4 to 1 on the green.
 
 ## Faster lists
 

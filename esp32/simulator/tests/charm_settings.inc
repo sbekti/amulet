@@ -148,6 +148,12 @@ bool muse_clock_24h(void) { return clock_24h; }
 static int standby = MUSE_STANDBY_CHARGING;
 int muse_settings_standby(void) { return standby; }
 void muse_settings_set_standby(int when) { standby = when; }
+static int standby_brightness = 10;
+int muse_settings_standby_brightness(void) { return standby_brightness; }
+void muse_settings_set_standby_brightness(int pct) { standby_brightness = pct; }
+static bool standby_red = true;
+bool muse_settings_standby_red(void) { return standby_red; }
+void muse_settings_set_standby_red(bool on) { standby_red = on; }
 bool muse_clock_automatic(void) { return true; }
 bool muse_clock_auto_zone(void) { return true; }
 bool muse_clock_zone_from_phone(void) { return false; }
@@ -399,6 +405,17 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
         open_page(&STANDBY);
         lv_obj_send_event(row_card(s_standby_checks[MUSE_STANDBY_ALWAYS]), LV_EVENT_CLICKED, NULL);
         assert(standby == MUSE_STANDBY_ALWAYS);
+    } else if (!strcmp(scenario, "standby-look")) {
+        open_page(&SLEEP);
+        open_page(&STANDBY);
+        lv_slider_set_value(s_standby_bright, 4, LV_ANIM_OFF);
+        sliding = true;
+        lv_obj_send_event(s_standby_bright, LV_EVENT_VALUE_CHANGED, NULL);
+        lv_obj_send_event(s_standby_bright, LV_EVENT_READY, NULL);
+        assert(standby_brightness == 25 && previewed == 25);
+        run_ms(1600);
+        assert(previewed < 0);
+        lv_obj_scroll_to_y(lv_obj_get_child(s_standby, 0), LV_COORD_MAX, LV_ANIM_OFF);
     } else if (!strncmp(scenario, "standby", 7)) {
         bool full = !strcmp(scenario, "standby-full");
         clock_24h = !full;
@@ -407,7 +424,7 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
                          : (muse_power_t){.battery_pct=80, .usb=true, .charging=true};
         muse_standby_open(lv_screen_active());
         if (!full) check_standby_day(display);
-        clock_now.tm_hour = 21;
+        clock_now.tm_hour = !strcmp(scenario, "standby-night") ? 23 : 21;
         clock_now.tm_min = 41;
         clock_minute = full ? 29700000 : 29700040;
         muse_standby_tick();

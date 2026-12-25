@@ -96,6 +96,8 @@ static atomic_bool s_voice_notes;
 static atomic_bool s_keep_unlocked;   /* Keep Unlocked Near iPhone */
 #if CONFIG_MUSE_AMBIENT
 static atomic_uchar s_standby = MUSE_STANDBY_CHARGING;
+static atomic_uchar s_standby_brightness = 10;
+static atomic_bool s_standby_red = true;
 #endif
 #if CONFIG_MUSE_CHARM_UI
 static atomic_bool s_battery_percent = true, s_battery_protect, s_ble_asleep;
@@ -282,6 +284,8 @@ esp_err_t muse_settings_init(void)
     nvs_get_u16(s_nvs, "sleep_s", &s.sleep_s);
 #if CONFIG_MUSE_AMBIENT
     if (nvs_get_u8(s_nvs, "standby", &b) == ESP_OK && b < MUSE_STANDBY_COUNT) atomic_store(&s_standby, b);
+    if (nvs_get_u8(s_nvs, "standby_pct", &b) == ESP_OK && b >= 1 && b <= 100) atomic_store(&s_standby_brightness, b);
+    if (nvs_get_u8(s_nvs, "standby_red", &b) == ESP_OK) atomic_store(&s_standby_red, b != 0);
 #else
     if (nvs_get_u8(s_nvs, "sleep_chg", &b) == ESP_OK) {
         s.sleep_charged = b != 0;
@@ -565,6 +569,18 @@ void muse_settings_set_standby(int when)
 {
     atomic_store(&s_standby, when);
     save_u8("standby", (uint8_t)when);
+}
+int muse_settings_standby_brightness(void) { return atomic_load(&s_standby_brightness); }
+void muse_settings_set_standby_brightness(int pct)
+{
+    atomic_store(&s_standby_brightness, clampi(pct, 1, 100));
+    save_u8("standby_pct", muse_settings_standby_brightness());
+}
+bool muse_settings_standby_red(void) { return atomic_load(&s_standby_red); }
+void muse_settings_set_standby_red(bool on)
+{
+    atomic_store(&s_standby_red, on);
+    save_u8("standby_red", on);
 }
 #endif
 #if CONFIG_MUSE_CHARM_UI

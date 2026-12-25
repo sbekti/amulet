@@ -1283,7 +1283,7 @@ static lv_obj_t *s_apps_page, *s_timeout, *s_rotation, *s_gestures, *s_account, 
 static lv_obj_t *s_rotation_row, *s_timeout_value, *s_rotation_value;
 #if CONFIG_MUSE_AMBIENT
 static const char *const STANDBY_NAMES[] = { "Off", "While Charging", "Always" };
-static lv_obj_t *s_standby, *s_standby_value, *s_standby_checks[MUSE_STANDBY_COUNT];
+static lv_obj_t *s_standby, *s_standby_value, *s_standby_checks[MUSE_STANDBY_COUNT], *s_standby_bright, *s_standby_bright_val;
 #endif
 #if CONFIG_MUSE_CHARM_UI
 static lv_obj_t *s_home_date, *s_date_time, *s_sync_from, *s_zones, *s_region, *s_picker, *s_system, *s_micp, *s_mic_row, *s_activity;
@@ -3602,6 +3602,46 @@ static void build_timeout(lv_obj_t *tile)
 static const page_t TIMEOUT = { &s_timeout, build_timeout, &SLEEP };
 
 #if CONFIG_MUSE_AMBIENT
+/* The clock's brightness, in steps that look alike: a dark room needs far less than a lit one. */
+static const uint8_t STANDBY_BRIGHTNESS[] = { 2, 5, 10, 15, 25, 40, 60, 80, 100 };
+#define STANDBY_SHOW_MS 1500   /* the screen stays at a new one */
+
+static int standby_step(void)
+{
+    int i = 0;
+    while (STANDBY_BRIGHTNESS[i] < muse_settings_standby_brightness()) i++;
+    return i;
+}
+
+static void on_standby_shown(lv_timer_t *t)
+{
+    (void)t;
+    muse_ui_preview_brightness(-1);
+}
+
+/* The screen shows it for a moment: the clock itself isn't here to see. */
+static void on_standby_bright(lv_event_t *e)
+{
+    static lv_timer_t *shown;
+    bool lost = drag_lost(e, s_standby_bright, standby_step());
+    int pct = STANDBY_BRIGHTNESS[lv_slider_get_value(s_standby_bright)];
+    set_val(s_standby_bright_val, "%d%%", pct);
+    if (slider_done(e)) muse_settings_set_standby_brightness(pct);
+    muse_ui_preview_brightness(lost ? -1 : pct);
+    if (!shown) {
+        shown = lv_timer_create(on_standby_shown, STANDBY_SHOW_MS, NULL);
+        lv_timer_set_auto_delete(shown, false);
+    }
+    lv_timer_set_repeat_count(shown, 1);
+    lv_timer_reset(shown);
+    lv_timer_resume(shown);
+}
+
+static void on_standby_red(lv_event_t *e)
+{
+    muse_settings_set_standby_red(lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED));
+}
+
 static void build_standby(lv_obj_t *tile)
 {
     lv_obj_t *list;
@@ -3610,6 +3650,12 @@ static void build_standby(lv_obj_t *tile)
         choice_row(list, STANDBY_NAMES[i], &s_standby_checks[i], on_standby_choice, (void *)(intptr_t)i);
     }
     note(list, "Shows a dim clock instead of turning the screen off. Always uses much more battery.");
+    s_standby_bright = slider(list, "Brightness", 0, sizeof(STANDBY_BRIGHTNESS) - 1, standby_step(), &s_standby_bright_val,
+                              on_standby_bright);
+    set_val(s_standby_bright_val, "%d%%", muse_settings_standby_brightness());
+    switch_row(list, "Red at Night", muse_settings_standby_red(), on_standby_red);
+    note(list, muse_clock_24h() ? "From 22:00 to 7:00. Red light disturbs eyes in the dark least."
+                                : "From 10 PM to 7 AM. Red light disturbs eyes in the dark least.");
 }
 
 static const page_t STANDBY = { &s_standby, build_standby, &SLEEP };

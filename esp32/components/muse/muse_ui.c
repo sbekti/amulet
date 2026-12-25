@@ -3965,8 +3965,9 @@ void muse_ui_ambient_status(void)
     static const char *const LOOKS[] = { "none", "app", "clock" };
     muse_dim_look_t look = muse_state_dim();
     const char *screen = look != MUSE_DIM_NONE ? "dim" : muse_state_asleep() ? "dark" : "lit";
-    printf("@ambient {\"screen\":\"%s\",\"look\":\"%s\",\"standby\":%d,\"brightness\":%d,\"min\":%d}\n",
-           screen, LOOKS[look], muse_settings_standby(), s_brightness, muse_settings_brightness_min());
+    printf("@ambient {\"screen\":\"%s\",\"look\":\"%s\",\"standby\":%d,\"brightness\":%d,\"min\":%d,\"clock\":%d}\n",
+           screen, LOOKS[look], muse_settings_standby(), s_brightness, muse_settings_brightness_min(),
+           muse_settings_standby_brightness());
     fflush(stdout);
 }
 #endif
@@ -3998,6 +3999,11 @@ static void move_app(int x, int y)
     if (root) lv_obj_set_pos(root, x, y);
 }
 
+static int dim_brightness(muse_dim_look_t look)
+{
+    return look == MUSE_DIM_CLOCK ? muse_settings_standby_brightness() : muse_settings_brightness_min();
+}
+
 static void dim_tick(void)
 {
     if (s_dim_look == MUSE_DIM_APP) {
@@ -4007,7 +4013,7 @@ static void dim_tick(void)
     } else {
         muse_standby_tick();
     }
-    apply_brightness(muse_settings_brightness_min());
+    apply_brightness(dim_brightness(s_dim_look));
 }
 
 static void enter_dim(muse_dim_look_t look)
@@ -4021,7 +4027,7 @@ static void enter_dim(muse_dim_look_t look)
     if ((look == MUSE_DIM_APP || !app) && s_tv) show_panel(NULL);
     if (!app && muse_app_view_is_open()) muse_app_view_preempt(MUSE_APP_STOP_USER);   /* the apps list goes */
     if (look == MUSE_DIM_CLOCK) muse_standby_open(lv_screen_active());
-    apply_brightness(muse_settings_brightness_min());   /* before the app hears of it (EV_SCREEN 2) */
+    apply_brightness(dim_brightness(look));   /* before the app hears of it (EV_SCREEN 2) */
     lv_obj_set_style_bg_opa(s_cover, LV_OPA_TRANSP, 0);   /* its first touch only wakes (on_cover_event) */
     lv_obj_remove_flag(s_cover, LV_OBJ_FLAG_HIDDEN);
     drop_held_touch();
