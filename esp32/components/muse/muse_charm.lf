@@ -1,0 +1,70 @@
+# devices/sdkconfig.amulet runs the heap and the SPI master's interrupt from PSRAM. A frame needs these for each of its
+# 60 pieces and for every object it draws: from PSRAM, scrolling is 5 to 10 % slower.
+[mapping:muse_charm_spi_driver]
+archive: libesp_driver_spi.a
+entries:
+    if MUSE_CHARM_UI = y:
+        spi_master:spi_intr (noflash_text)
+        spi_master:spi_new_trans (noflash_text)
+        spi_master:spi_post_trans (noflash_text)
+        spi_master:spi_setup_device (noflash_text)
+        spi_master:spi_format_hal_trans_struct (noflash_text)
+        spi_master:spi_trans_dma_error_check (noflash_text)
+        spi_master:get_acquiring_dev (noflash_text)
+        spi_master:spi_bus_intr_enable (noflash_text)
+        spi_master:spi_bus_intr_disable (noflash_text)
+        spi_master:check_trans_valid (noflash_text)
+        spi_master:setup_priv_desc (noflash_text)
+        spi_master:uninstall_priv_desc (noflash_text)
+        spi_master:spi_device_acquire_bus (noflash_text)
+        spi_master:spi_device_release_bus (noflash_text)
+        spi_master:spi_device_polling_start (noflash_text)
+        spi_master:spi_device_polling_end (noflash_text)
+        spi_common:spicommon_dma_desc_setup_link (noflash_text)
+        spi_common:spicommon_dma_setup_priv_buffer (noflash_text)
+
+[mapping:muse_charm_spi_hal]
+archive: libesp_hal_gpspi.a
+entries:
+    if MUSE_CHARM_UI = y:
+        spi_hal_iram:spi_hal_setup_trans (noflash_text)
+        spi_hal_iram:spi_hal_hw_prepare_rx (noflash_text)
+        spi_hal_iram:spi_hal_hw_prepare_tx (noflash_text)
+        spi_hal_iram:spi_hal_enable_data_line (noflash_text)
+        spi_hal_iram:spi_hal_user_start (noflash_text)
+        spi_hal_iram:spi_hal_usr_is_done (noflash_text)
+        spi_hal_iram:spi_hal_push_tx_buffer (noflash_text)
+        spi_hal_iram:spi_hal_fetch_result (noflash_text)
+        spi_hal_iram:spi_hal_get_intr_mask (noflash_text)
+        spi_hal_iram:spi_hal_clear_intr_mask (noflash_text)
+
+[mapping:muse_charm_hw_support]
+archive: libesp_hw_support.a
+entries:
+    if MUSE_CHARM_UI = y:
+        heap_align_hw:esp_heap_adjust_alignment_to_hw (noflash_text)
+        spi_bus_lock:spi_bus_lock_bg_entry (noflash_text)
+        spi_bus_lock:spi_bus_lock_bg_exit (noflash_text)
+        spi_bus_lock:spi_bus_lock_bg_clear_req (noflash_text)
+        spi_bus_lock:spi_bus_lock_bg_check_dev_acq (noflash_text)
+        spi_bus_lock:spi_bus_lock_bg_check_dev_req (noflash_text)
+        spi_bus_lock:spi_bus_lock_bg_req_exist (noflash_text)
+        spi_bus_lock:spi_bus_lock_get_acquiring_dev (noflash_text)
+
+[mapping:muse_charm_heap]
+archive: libheap.a
+entries:
+    if MUSE_CHARM_UI = y:
+        tlsf:tlsf_malloc (noflash_text)
+        tlsf:tlsf_free (noflash_text)
+        tlsf:tlsf_block_size (noflash_text)
+        multi_heap:multi_heap_malloc_impl (noflash_text)
+        multi_heap:multi_heap_free_impl (noflash_text)
+        multi_heap:multi_heap_internal_lock (noflash_text)
+        multi_heap:multi_heap_internal_unlock (noflash_text)
+        multi_heap:assert_valid_block (noflash_text)
+        heap_caps:heap_caps_malloc (noflash_text)
+        heap_caps:heap_caps_malloc_default (noflash_text)
+        heap_caps_base:heap_caps_malloc_base (noflash_text)
+        heap_caps_base:heap_caps_aligned_alloc_base (noflash_text)
+        heap_caps_base:heap_caps_free (noflash_text)
