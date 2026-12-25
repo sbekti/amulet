@@ -60,7 +60,7 @@ of `g_wifi_osi_funcs`. EAP is on only for a join of an enterprise network.
 | Sign-in refused | Check username and password | Pick the network again |
 
 The dialog shows the whole SHA-256, the server, the issuer and the expiry date. It opens by itself once after signing in.
-Meanwhile the charm may be back on another saved network, so the enterprise one's page in Saved Networks has Check
+Meanwhile the charm may be back on another saved network, so the enterprise one's page in Known Networks has Check
 Certificate too, and Trust picks that network again with its saved password. Cancel keeps it saved, unable to join.
 
 ## Limits

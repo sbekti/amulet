@@ -293,6 +293,7 @@ static void on_time_deleted(lv_event_t *e)
 #define TITLE_TOP 28  /* dp: a screen's title, its capitals 8 dp under the time's digits (a list's top) */
 #define TITLE_GAP 12  /* dp: under the title, before the content */
 #define ITEM_GAP 4    /* dp: between a list's items */
+#define GROUP_GAP 16  /* dp: between its groups */
 
 lv_obj_t *muse_charm_time(lv_obj_t *parent)
 {
@@ -465,6 +466,11 @@ lv_obj_t *muse_charm_subheader(lv_obj_t *list)
     lv_obj_set_style_pad_hor(h, muse_charm_px(14), 0);
     lv_obj_remove_flag(h, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
     return h;
+}
+
+void muse_charm_group(lv_obj_t *item)
+{
+    lv_obj_set_style_margin_top(item, muse_charm_px(GROUP_GAP - ITEM_GAP), 0);
 }
 
 /* ---- IconToggleButton ---- */

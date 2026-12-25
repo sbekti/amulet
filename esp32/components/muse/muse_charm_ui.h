@@ -129,6 +129,9 @@ int muse_charm_content_top(void);
 lv_obj_t *muse_charm_header(lv_obj_t *list, const char *title);
 /* A section's header in the list (ListSubHeader), start-aligned: put its text in it. */
 lv_obj_t *muse_charm_subheader(lv_obj_t *list);
+/* The first item of a new group in the list, one with no header: 16 dp under what is above it, where a group's own items
+ * are 4 dp apart. */
+void muse_charm_group(lv_obj_t *item);
 /* A button: the full-width pill, a row of its icon (icon_dp, 0 for none) and
  * labels, with a pressed look and an on look (LV_STATE_CHECKED). The caller
  * adds the icon, the labels and the click. */

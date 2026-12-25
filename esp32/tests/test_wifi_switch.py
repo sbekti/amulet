@@ -15,6 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # its helpers, also when run from esp32/ as tests.<module>
 from host_cjson import cjson_dir, cjson_source, require_cjson  # noqa: E402
+from host_sanitizers import sanitizer_flags  # noqa: E402
 from test_link_ota import function_source  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -146,7 +147,7 @@ class WifiSwitchTest(unittest.TestCase):
             source.write_text(HARNESS.replace("@FUNCTIONS@", functions))
             compiled = subprocess.run(
                 [*cc, "-std=gnu11", "-Wall", "-Wextra", "-Wno-unused-function", "-Werror=implicit-function-declaration",
-                 "-fsanitize=address,undefined", "-DCJSON_NESTING_LIMIT=16", "-I", str(JSON), "-I", str(ROOT / "tests/link_fakes"),
+                 *sanitizer_flags(), "-DCJSON_NESTING_LIMIT=16", "-I", str(JSON), "-I", str(ROOT / "tests/link_fakes"),
                  "-I", str(ROOT / "tests"), "-I", str(ROOT / "main"), str(source), str(ROOT / "main/wifi_known.c"),
                  str(ROOT / "components/network_proxy/network_proxy.c"), str(ROOT / "main/config_store.c"),
                  str(ROOT / "main/device_key.c"), *cjson_source(JSON), "-lm", "-o", str(binary)],

@@ -63,8 +63,8 @@ Settings opens what it controls.
 A failure stays on its row until the next pick or a join of that network. Rows never change places while a finger is down.
 The bars still switch to dBm when tapped.
 
-**Details**: the name; IP address and signal if connected, else Connect (Wi-Fi icon); Check Certificate when needed; Change
-Password (lock); Proxy with Off, HTTP or SOCKS5 under it; 16 dp; Forget Network (bin).
+**Details**: the name; IP address and signal if connected, else Connect (Wi-Fi icon); Check Certificate when needed; Password, as
+dots, for a new one; Proxy with Off, HTTP or SOCKS5; 16 dp; Forget Network (bin).
 
 **Advanced**: Known Networks (all saved ones; a tap opens the details) and the MAC address.
 

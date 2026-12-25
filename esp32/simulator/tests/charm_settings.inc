@@ -296,6 +296,154 @@ static void run_ms(int ms)
     }
 }
 
+/* ---- Wi-Fi: picking a network ---- */
+
+static net_row_t *net(const char *ssid)
+{
+    for (int i = 0; i < s_net_n; i++) if (!strcmp(net_name(s_nets[i].net), ssid)) return &s_nets[i];
+    return NULL;
+}
+
+static bool net_says(const char *ssid, const char *text) { return net(ssid) && !strcmp(lv_label_get_text(net(ssid)->text), text); }
+static int net_y(const char *ssid) { lv_obj_update_layout(s_tile); return lv_obj_get_y(net(ssid)->card); }
+
+static void net_tap(const char *ssid, lv_event_code_t code)
+{
+    saved_ssid[0] = '\0';
+    strcpy(saved_pass, "?");
+    lv_obj_send_event(net(ssid)->card, code, NULL);
+}
+
+static void wifi_becomes(muse_wifi_state_t state, const char *ssid, const char *joining, const char *failed, const char *why)
+{
+    wifi_state = state;
+    strcpy(wifi_now.ssid, ssid);
+    strcpy(wifi_now.joining, joining);
+    strcpy(wifi_now.failed, failed);
+    strcpy(wifi_now.why, why);
+    wifi_now.refused = !strcmp(why, "Wrong password");
+    muse_settings_ui_tick(true);
+}
+
+static void type_password(const char *password)
+{
+    assert(s_current == s_text && lv_textarea_get_password_mode(s_text_ta));
+    lv_textarea_set_text(s_text_ta, password);
+    lv_obj_send_event(s_text_kb, LV_EVENT_READY, NULL);
+}
+
+static void open_wifi(void)
+{
+    wifi_place = true;
+    strcpy(wifi_now.ssid, "Home");
+    strcpy(wifi_now.ip, "192.168.1.24");
+    open_page(&WIFI);
+    muse_settings_ui_tick(true);   /* the scan it started is in */
+    assert(!s_searching && s_net_n == 6 && net_says("Home", "Connected") && net_says("Workshop", "Hidden"));
+}
+
+/* Every way to pick a network, and what follows. */
+static void check_wifi(void)
+{
+    open_wifi();
+    assert(net_y("Home") < net_y("Office") && net_y("Office") < net_y("Studio") && net_y("Studio") < net_y("Workshop") &&
+           net_y("Workshop") < net_y("The coffee shop's guest network") && !net("Cabin"));
+
+    /* A known one: at once, with its stored password. Its row stays under the finger until it's the one in use. */
+    int before = net_y("Office");
+    net_tap("Office", LV_EVENT_SHORT_CLICKED);
+    assert(!strcmp(saved_ssid, "Office") && !saved_pass[0]);
+    wifi_becomes(MUSE_WIFI_CONNECTED, "Home", "Office", "", "");
+    assert(net_says("Office", "Connecting...") && net_y("Office") == before);
+    net_tap("Office", LV_EVENT_SHORT_CLICKED);
+    assert(!saved_ssid[0]);
+    wifi_becomes(MUSE_WIFI_CONNECTING, "Office", "Office", "", "");
+    assert(net_says("Office", "Connecting...") && net_y("Office") == before);
+    lv_indev_t *finger = lv_indev_create();
+    lv_indev_set_type(finger, LV_INDEV_TYPE_POINTER);
+    lv_indev_set_read_cb(finger, touch_read);
+    touch_at = (lv_point_t){ 2, 2 };
+    touching = true;   /* nothing moves under a finger */
+    touch_settle();
+    wifi_becomes(MUSE_WIFI_CONNECTED, "Office", "", "", "");
+    assert(net_y("Office") == before);
+    touching = false;
+    touch_settle();
+    lv_indev_delete(finger);
+    muse_settings_ui_tick(true);
+    assert(net_says("Office", "Connected") && net_y("Office") < net_y("Home") && net_says("Home", ""));
+
+    /* It couldn't be joined: the reason, until another pick. A refused password is asked for again. */
+    wifi_becomes(MUSE_WIFI_CONNECTED, "Home", "", "Studio", "Out of range");
+    assert(net_says("Studio", "Out of range"));
+    net_tap("Studio", LV_EVENT_SHORT_CLICKED);
+    assert(!strcmp(saved_ssid, "Studio") && !saved_pass[0]);
+    wifi_becomes(MUSE_WIFI_CONNECTED, "Home", "", "Office", "Wrong password");
+    net_tap("Office", LV_EVENT_SHORT_CLICKED);
+    type_password("short");   /* too short to be one: asked again */
+    assert(!saved_ssid[0]);
+    type_password("long enough");
+    assert(!strcmp(saved_ssid, "Office") && !strcmp(saved_pass, "long enough") && s_current == s_wifi);
+
+    /* Others: a password, or none. */
+    net_tap("The coffee shop's guest network", LV_EVENT_SHORT_CLICKED);
+    type_password("espresso");
+    assert(!strcmp(saved_ssid, "The coffee shop's guest network") && !strcmp(saved_pass, "espresso"));
+    net_tap("Airport Free", LV_EVENT_SHORT_CLICKED);
+    assert(!strcmp(saved_ssid, "Airport Free") && !saved_pass[0]);
+
+    /* One that nothing shows has a row while it's joined, and with its reason after. */
+    wifi_becomes(MUSE_WIFI_CONNECTING, "Attic", "Attic", "", "");
+    assert(net_says("Attic", "Connecting...") && net_y("Attic") > net_y("Airport Free"));
+    wifi_becomes(MUSE_WIFI_CONNECTED, "Home", "", "Cabin", "Out of range");
+    assert(!net("Attic") && net_says("Cabin", "Out of range") && net_y("Cabin") < net_y("Airport Free"));
+
+    /* Details: a tap on the one in use, a hold on any known one. Connect there comes back here. */
+    net_tap("Airport Free", LV_EVENT_LONG_PRESSED);
+    assert(s_current == s_wifi && !saved_ssid[0]);
+    net_tap("Home", LV_EVENT_SHORT_CLICKED);
+    assert(s_current == s_network && !strcmp(s_network_ssid, "Home"));
+    go_back();
+    net_tap("Office", LV_EVENT_LONG_PRESSED);
+    assert(s_current == s_network && !strcmp(s_network_ssid, "Office") && !saved_ssid[0]);
+    on_connect(NULL);
+    assert(s_current == s_wifi && !strcmp(saved_ssid, "Office"));
+
+    /* All known ones are under Advanced; the rows here still name the right ones after a look there. */
+    open_page(&WIFI_ADVANCED);
+    open_page(&SAVED_NETWORKS);
+    assert(s_saved_n == 5);
+    go_back();
+    go_back();
+    assert(s_current == s_wifi && net_says("Home", "Connected"));
+
+    wifi_becomes(MUSE_WIFI_OFF, "Home", "", "", "");
+    assert(!s_net_n && !lv_obj_get_child_count(s_wifi_list) && lv_obj_has_flag(s_wifi_scan_btn, LV_OBJ_FLAG_HIDDEN));
+    wifi_becomes(MUSE_WIFI_CONNECTED, "Home", "", "", "");
+    muse_settings_ui_tick(true);
+    assert(s_net_n == 6);
+}
+
+static void show_wifi_scene(const char *scene)
+{
+    check_wifi();
+    lv_obj_t *list = lv_obj_get_child(s_wifi, 0);
+    if (!strcmp(scene, "wifi-joining")) {
+        wifi_becomes(MUSE_WIFI_CONNECTING, "Office", "Office", "", "");
+        lv_obj_scroll_to_view_recursive(net("Office")->card, LV_ANIM_OFF);
+    }
+    else if (!strcmp(scene, "wifi-failed")) {
+        wifi_becomes(MUSE_WIFI_CONNECTED, "Home", "", "Studio", "Wrong password");
+        lv_obj_scroll_to_view_recursive(net("Studio")->card, LV_ANIM_OFF);
+    } else if (!strcmp(scene, "wifi-off")) wifi_becomes(MUSE_WIFI_OFF, "", "", "", "");
+    else if (!strcmp(scene, "wifi-more")) {
+        lv_obj_update_layout(list);
+        lv_obj_scroll_to_y(list, LV_COORD_MAX, LV_ANIM_OFF);
+    } else if (!strcmp(scene, "wifi-network")) open_network("Office");
+    else if (!strcmp(scene, "wifi-connected")) open_network("Home");
+    else assert(!strcmp(scene, "wifi"));
+}
+
 static void charm_snapshot(lv_display_t *display, const char *scenario, const char *path)
 {
     sweep = true;
@@ -346,9 +494,8 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
             assert(s_current == s_tailnet_list && lv_obj_get_child_count(s_tailnet_rows) == (tailnet_list == MUSE_TAILNET_DEVICES ? 4 : 2));
         }
     }
-    else if (!strcmp(scenario, "wifi")) open_page(&ADD_NETWORK);
     else if (!strcmp(scenario, "wifi-trust")) {
-        open_page(&ADD_NETWORK);
+        open_page(&WIFI);
         strlcpy(s_join_ssid, "Home Enterprise", sizeof(s_join_ssid));
         for (int pass = 0; pass < 2; pass++) {   /* trusted, then shown again for the snapshot */
             on_enterprise_username("ana");
@@ -358,9 +505,10 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
             muse_settings_ui_tick(true);
             assert(s_current == s_confirm);
             if (!pass) lv_obj_send_event(lv_obj_get_child(lv_obj_get_child(s_confirm, 0), -2), LV_EVENT_CLICKED, NULL);
-            assert(pass || (trusted && s_current == s_add));
+            assert(pass || (trusted && s_current == s_wifi));
         }
     }
+    else if (!strncmp(scenario, "wifi", 4)) show_wifi_scene(scenario);
     else if (!strcmp(scenario, "computer-address")) {
         face_expected = true;   /* under the app that comes back */
         muse_settings_ui_ask_usage_server("clawdmeter");
@@ -483,6 +631,8 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
         muse_home_build(lv_screen_active(), &g);
         muse_home_tick(&(muse_home_state_t){.paired=true, .token=true, .talks=true, .on_show=true});
     } else if (!strncmp(scenario, "page-", 5)) {
+        wifi_place = true;
+        strcpy(wifi_now.ssid, "Home");
         open_named_page(scenario + 5);
     } else if (!strncmp(scenario, "passcode", 8)) {
         show_passcode(scenario);

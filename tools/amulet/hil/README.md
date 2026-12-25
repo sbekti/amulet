@@ -21,7 +21,7 @@ skipped: they read the boot, lock the charm, which ends the Wi-Fi session, or ta
 
 | Feature | What a person should be able to do |
 | --- | --- |
-| `wifi` | Type a hidden network name, change your mind and stay on the original Wi-Fi. |
+| `wifi` | Type a network name, change your mind and stay on the original Wi-Fi. With the cable: switch to a network that isn't there, and be back on the original with the reason. |
 | `sound` | Toggle the speaker, close Quick Settings, reopen it and see the correct icon. Restore the setting. |
 | `buttons` | Go back, go Home and turn the screen off with the buttons, from Settings and from Pomodoro. Open the power menu from Quick Settings and close it. Uses a few seconds of its time. |
 | `navigation` | Open Quick Settings and Settings over a running Pomodoro and come back to it. Leave the apps and find them where they were. Uses a few seconds of Pomodoro's time. |

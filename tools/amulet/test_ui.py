@@ -13,7 +13,9 @@ TOOLS = Path(__file__).resolve().parent
 BUILD = TOOLS.parents[1] / "esp32/simulator/build"
 GOLDENS = TOOLS / "hil/goldens"
 SETTINGS = {
-    "settings": "Settings", "wifi": "Other Network", "wifi-trust": "CA Fingerprint", "display": "Brightness",
+    "settings": "Settings", "wifi": "Known Networks", "wifi-more": "Scan Again", "wifi-joining": "Connecting...", "wifi-failed": "Wrong password",
+    "wifi-off": "Advanced", "wifi-network": "Connect", "wifi-connected": "IP Address", "page-advanced": "MAC Address", "page-saved": "Studio",
+    "wifi-trust": "CA Fingerprint", "display": "Brightness",
     "developer": "Server Address", "developer-pairing": "012 345", "history": "256 KB", "computer-address": "Computer Address",
     "reset": "Cancel", "available": "Download & Install",
     "download": "Downloading 42%", "verify": "Verifying update...", "current": "Up to date",
@@ -97,8 +99,6 @@ def check(scene, update):
             try:
                 items = charm.ui(text=HARNESSES[harness][scene]).find()
                 assert charm.size == (480, 480) and len(items) == 1, (scene, items)
-                if scene == "wifi":
-                    assert items[0]["h"] <= 36, "Other Network wrapped"
             finally:
                 proc.stdin.close()
         assert proc.returncode == 0, scene

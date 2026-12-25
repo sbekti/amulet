@@ -70,7 +70,11 @@ void muse_input_request_power_off(void) { abort(); }
 void muse_input_request_restart(void) { abort(); }
 void muse_link_reset_setup(void) { abort(); }
 bool muse_link_sdk_token_set(const char *s) { (void)s; abort(); }
+#if CONFIG_MUSE_CHARM_UI
+int muse_link_wifi_proxy_get(const char *s, network_proxy_config_t *p) { (void)s; memset(p, 0, sizeof(*p)); return 0; }
+#else
 int muse_link_wifi_proxy_get(const char *s, network_proxy_config_t *p) { (void)s; (void)p; abort(); }
+#endif
 bool muse_link_wifi_proxy_set(const char *s, const network_proxy_config_t *p) { (void)s; (void)p; abort(); }
 bool network_proxy_valid(const network_proxy_config_t *p) { (void)p; abort(); }
 void network_proxy_wipe(void *data, unsigned len) { memset(data, 0, len); }
@@ -98,10 +102,16 @@ int muse_settings_volume(void) { return volume_setting; }
 bool muse_settings_wifi_on(void) { return false; }
 #if CONFIG_MUSE_CHARM_UI
 static muse_wifi_state_t wifi_state = MUSE_WIFI_CONNECTED;
+/* The networks page's place: Home in use, Office and Studio known, Workshop known and hidden, two others. */
+static bool wifi_place;
+static muse_wifi_status_t wifi_now;
+static int scan_gen;
 #endif
 void muse_wifi_status(muse_wifi_status_t *out) {
 #if CONFIG_MUSE_CHARM_UI
-    *out = (muse_wifi_status_t){.state=wifi_state, .rssi=-46};
+    *out = wifi_now;
+    out->state = wifi_state;
+    out->rssi = -46;
 #else
     *out = (muse_wifi_status_t){.state=MUSE_WIFI_OFF};
 #endif
@@ -135,6 +145,14 @@ int muse_wifi_saved(muse_wifi_saved_t *out, int max)
 {
     SWEEP_ONLY();
     assert(max >= 1);
+#if CONFIG_MUSE_CHARM_UI
+    if (wifi_place) {
+        static const muse_wifi_saved_t KNOWN[] = { { "Home", false }, { "Office", false }, { "Studio", false }, { "Workshop", true },
+                                                   { "Cabin", false } };
+        memcpy(out, KNOWN, sizeof(KNOWN));
+        return sizeof(KNOWN) / sizeof(KNOWN[0]);
+    }
+#endif
     memset(out, 0, sizeof(*out));
     strlcpy(out->ssid, "A home network with a long name", sizeof(out->ssid));
     return 1;
@@ -143,6 +161,15 @@ int muse_wifi_scan_results(muse_wifi_ap_t *out, int max, uint32_t *gen)
 {
     SWEEP_ONLY();
     assert(max >= 1);
+#if CONFIG_MUSE_CHARM_UI
+    if (wifi_place) {
+        static const muse_wifi_ap_t HEARD[] = { { "Home", -46, true, false }, { "Office", -58, true, false },
+            { "The coffee shop's guest network", -60, true, false }, { "Studio", -78, true, false }, { "Airport Free", -80, false, false } };
+        memcpy(out, HEARD, sizeof(HEARD));
+        *gen = scan_gen;
+        return sizeof(HEARD) / sizeof(HEARD[0]);
+    }
+#endif
     memset(out, 0, sizeof(*out));
     strlcpy(out->ssid, "The coffee shop's guest network", sizeof(out->ssid));
     out->secure = true;
@@ -160,7 +187,11 @@ bool muse_ui_text_size_applies(void) { return false; }
 bool muse_ui_text_size_applies(void) { return true; }
 #endif
 void muse_voice_request_chirp(void) { abort(); }
+#if CONFIG_MUSE_CHARM_UI
+esp_err_t muse_wifi_scan(void) { SWEEP_ONLY(); scan_gen++; return ESP_OK; }
+#else
 esp_err_t muse_wifi_scan(void) { SWEEP_ONLY(); return ESP_OK; }
+#endif
 esp_err_t esp_read_mac(uint8_t *mac, int type)
 {
     (void)type;
@@ -497,8 +528,11 @@ static void shot_row(lv_display_t *display, const char *page_name, const char *t
     lv_obj_add_flag(s_home, LV_OBJ_FLAG_HIDDEN);   /* the stand-ins: not in the picture */
     lv_obj_add_flag(s_wifi, LV_OBJ_FLAG_HIDDEN);
     muse_settings_ui_build(s_tile);
+#if !CONFIG_MUSE_CHARM_UI
     if (!strcmp(page_name, "add")) open_page(&ADD_NETWORK);
-    else muse_settings_ui_open(page_name);
+    else
+#endif
+        muse_settings_ui_open(page_name);
     assert(s_current != s_home);
     lv_obj_t *list = page_list(s_current), *l = find_label(list, text);
     assert(l);
@@ -582,6 +616,7 @@ static void enter_digit(void)
 }
 
 #if CONFIG_MUSE_CHARM_UI
+#define on_wifi_ap on_net   /* the scenarios below are the other boards' */
 #include "charm_settings.inc"
 #endif
 

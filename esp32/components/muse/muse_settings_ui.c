@@ -123,7 +123,11 @@
 #define LIST_W_REF 330
 #define LIST_TOP_REF 84
 #define ROW_H_REF 58
+#if CONFIG_MUSE_CHARM_UI
+#define MAX_APS 16   /* all that a scan keeps: a weak known network shows too */
+#else
 #define MAX_APS 12
+#endif
 
 static int s_list_w = LIST_W_REF, s_list_top = LIST_TOP_REF, s_row_h = ROW_H_REF, s_radius = 18, s_gap = 10;
 static int s_pad = 16, s_icon_px = 24, s_icon_gap = 12, s_value_w = 130, s_title_top = 42;
@@ -325,12 +329,18 @@ static lv_obj_t *s_home_call;
 #endif
 
 /* Wi-Fi page. */
-static lv_obj_t *s_wifi_sw, *s_wifi_status, *s_wifi_add, *s_wifi_saved, *s_wifi_scan_btn, *s_wifi_scan_lbl, *s_wifi_list;
-#if CONFIG_MUSE_CHARM_UI
-static lv_obj_t *s_wifi_signal;   /* the Connection row's bars */
+static lv_obj_t *s_wifi_sw, *s_wifi_add, *s_wifi_saved, *s_wifi_scan_btn, *s_wifi_scan_lbl, *s_wifi_list;
+#if !CONFIG_MUSE_CHARM_UI
+static lv_obj_t *s_wifi_status;
 #endif
 static uint32_t s_shown_scan_gen = UINT32_MAX;
+#if CONFIG_MUSE_CHARM_UI
+EXT_RAM_BSS_ATTR
+#endif
 static muse_wifi_ap_t s_aps[MAX_APS];
+#if CONFIG_MUSE_CHARM_UI
+EXT_RAM_BSS_ATTR
+#endif
 static muse_wifi_saved_t s_saved[MUSE_WIFI_SAVED_MAX];
 static lv_obj_t *s_saved_vals[MUSE_WIFI_SAVED_MAX];
 static int s_saved_n = -1;   /* as listed; -1 before the first fill */
@@ -773,6 +783,7 @@ static const struct {
     { LV_SYMBOL_TRASH, MUSE_CHARM_ICON_DELETE },      { LV_SYMBOL_IMAGE, MUSE_CHARM_ICON_PALETTE },
     { LV_SYMBOL_LIST, MUSE_CHARM_ICON_APPS },         { LV_SYMBOL_EYE_OPEN, MUSE_CHARM_ICON_WB_SUNNY },
     { LV_SYMBOL_WIFI, MUSE_CHARM_ICON_WIFI },         { LV_SYMBOL_CHARGE, MUSE_CHARM_ICON_BOLT },
+    { LV_SYMBOL_PLUS, MUSE_CHARM_ICON_ADD },          { LV_SYMBOL_SETTINGS, MUSE_CHARM_ICON_SETTINGS },
 };
 
 /* The icon for text that starts with one of those symbols (its length in *len), else NULL. */
@@ -1164,7 +1175,11 @@ static lv_obj_t *column(lv_obj_t *list)
     lv_obj_remove_style_all(l);
     lv_obj_set_size(l, lv_pct(100), LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(l, LV_FLEX_FLOW_COLUMN);
+#if CONFIG_MUSE_CHARM_UI
+    lv_obj_set_style_pad_row(l, lv_obj_get_style_pad_row(list, 0), 0);
+#else
     lv_obj_set_style_pad_row(l, 10, 0);
+#endif
     lv_obj_remove_flag(l, LV_OBJ_FLAG_SCROLLABLE);
     return l;
 }
@@ -1274,7 +1289,7 @@ static void forget_controls(lv_obj_t *p);
 
 static lv_obj_t *s_confirm_parent, *s_saved_row, *s_proxy_row, *s_forget_row;
 static lv_obj_t *s_add, *s_saved_page, *s_network, *s_advanced;
-static const page_t WIFI, SLEEP, MUSE, BATTERY, SOUND;
+static const page_t WIFI, SAVED_NETWORKS, SLEEP, MUSE, BATTERY, SOUND;
 static lv_obj_t *s_calibration;
 #if CONFIG_MUSE_MOTION_GESTURES && CONFIG_MUSE_BOARD_WAVESHARE_S3_216 && CONFIG_MUSE_CHARM_UI
 static lv_timer_t *s_level_timer;
@@ -1878,6 +1893,13 @@ void muse_settings_ui_ask_usage_server(const char *app)
 
 /* ---------- Wi-Fi ---------- */
 
+/* Where a network is picked, and typing its password ends. */
+#if CONFIG_MUSE_CHARM_UI
+#define PICKED_ON s_wifi
+#else
+#define PICKED_ON s_add
+#endif
+
 static const char *const MONTHS[] = { "Jan", "Feb", "Mar", "Apr", "May", "Jun",
                                       "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
 
@@ -1892,9 +1914,42 @@ static void on_wifi_scan(lv_event_t *e)
     muse_wifi_scan();
 }
 
+#if CONFIG_MUSE_CHARM_UI
+#define WPA_PASS_MIN 8
+
+static int s_aps_n;   /* the networks in s_aps, as listed */
+
+static const muse_wifi_ap_t *heard(const char *ssid)
+{
+    for (int i = 0; i < s_aps_n; i++) {
+        if (!strcmp(s_aps[i].ssid, ssid)) return &s_aps[i];
+    }
+    return NULL;
+}
+
+/* Back to the networks, where a join shows its progress. */
+static void show_networks(void)
+{
+    if (s_current == s_wifi) return;
+    s_going_back = true;
+    open_page(&WIFI);
+    s_going_back = false;
+}
+#endif
+
 static void on_wifi_pass(const char *pass)
 {
+#if CONFIG_MUSE_CHARM_UI
+    const muse_wifi_ap_t *ap = heard(s_join_ssid);
+    if (ap && !ap->enterprise && pass[0] && strlen(pass) < WPA_PASS_MIN) {
+        open_text(s_join_ssid, "", true, MUSE_PASS_MAX, "8 or more characters", on_wifi_pass, s_current);
+        return;
+    }
+#endif
     muse_settings_set_wifi(s_join_ssid, pass);
+#if CONFIG_MUSE_CHARM_UI
+    show_networks();
+#endif
 }
 
 static bool is_saved(const char *ssid)
@@ -1917,6 +1972,9 @@ static void on_enterprise_pass(const char *pass)
 {
     s_signing_in = true;
     muse_wifi_sign_in(s_join_ssid, s_join_username, pass);
+#if CONFIG_MUSE_CHARM_UI
+    show_networks();
+#endif
 }
 
 static void on_enterprise_username(const char *username)
@@ -1925,7 +1983,7 @@ static void on_enterprise_username(const char *username)
         return;
     }
     strlcpy(s_join_username, username, sizeof(s_join_username));
-    open_text(s_join_ssid, "", true, MUSE_PASS_MAX, "Password", on_enterprise_pass, s_add);
+    open_text(s_join_ssid, "", true, MUSE_PASS_MAX, "Password", on_enterprise_pass, PICKED_ON);
 }
 
 static void trust_network(lv_event_t *e)
@@ -1961,6 +2019,7 @@ static void on_certificate(lv_event_t *e)
 }
 #endif
 
+#if !CONFIG_MUSE_CHARM_UI
 /* A saved network asks again too, in case its password changed. */
 static void on_wifi_ap(lv_event_t *e)
 {
@@ -1978,6 +2037,7 @@ static void on_wifi_ap(lv_event_t *e)
         muse_settings_set_wifi(s_join_ssid, "");
     }
 }
+#endif
 
 static void on_other_ssid(const char *ssid)
 {
@@ -1985,13 +2045,13 @@ static void on_other_ssid(const char *ssid)
         return;
     }
     strlcpy(s_join_ssid, ssid, sizeof(s_join_ssid));
-    open_text(ssid, "", true, MUSE_PASS_MAX, "Empty if it's open", on_wifi_pass, s_add);
+    open_text(ssid, "", true, MUSE_PASS_MAX, "Empty if it's open", on_wifi_pass, PICKED_ON);
 }
 
 static void on_wifi_other(lv_event_t *e)
 {
     (void)e;
-    open_text("Other Network", "", false, MUSE_SSID_MAX, "Network name", on_other_ssid, s_add);
+    open_text(CHARM_OR("Add Network", "Other Network"), "", false, MUSE_SSID_MAX, "Network name", on_other_ssid, PICKED_ON);
 }
 
 static void build_network(lv_obj_t *tile);
@@ -2008,6 +2068,7 @@ static void on_wifi_saved(lv_event_t *e)
     open_network(s_saved[(intptr_t)lv_event_get_user_data(e)].ssid);
 }
 
+#if !CONFIG_MUSE_CHARM_UI
 static void on_connected(lv_event_t *e)
 {
     (void)e;
@@ -2018,6 +2079,7 @@ static void on_connected(lv_event_t *e)
     else open_certificate();
 #endif
 }
+#endif
 
 static void forget_network(lv_event_t *e)
 {
@@ -2131,6 +2193,10 @@ static void tick_proxy(void) {
     }
 }
 
+#if CONFIG_MUSE_CHARM_UI
+static int s_net_n = -1;   /* the Wi-Fi page's networks as listed (below); -1: list them again */
+#endif
+
 static void rebuild_saved_list(void)
 {
     muse_wifi_saved_t saved[MUSE_WIFI_SAVED_MAX];
@@ -2140,6 +2206,9 @@ static void rebuild_saved_list(void)
     }
     memcpy(s_saved, saved, n * sizeof(saved[0]));
     s_saved_n = n;
+#if CONFIG_MUSE_CHARM_UI
+    s_net_n = -1;   /* the Wi-Fi page lists them too */
+#endif
 
     lv_obj_clean(s_wifi_saved);
     if (!n) note(s_wifi_saved, "No saved networks");
@@ -2155,12 +2224,15 @@ static void tick_saved_list(const muse_wifi_status_t *w)
         uint32_t color = COLOR_DIM;
         if (w->state == MUSE_WIFI_CONNECTED && !strcmp(w->ssid, s_saved[i].ssid)) {
             text = "Connected";
-            color = COLOR_OK;
+            color = CHARM_OR(COLOR_DIM, COLOR_OK);
         } else if (s_saved[i].hidden) {
             text = "Hidden";
         }
         set_text(s_saved_vals[i], text);
         muse_theme_set_style_text_color(s_saved_vals[i], lv_color_hex(color), 0);
+#if CONFIG_MUSE_CHARM_UI
+        lv_obj_set_state(row_card(s_saved_vals[i]), LV_STATE_CHECKED, !strcmp(text, "Connected"));
+#endif
     }
 }
 
@@ -2218,7 +2290,7 @@ static lv_obj_t *wifi_signal_icon(lv_obj_t *row, int rssi)
     lv_obj_set_user_data(box, (void *)ROW_SIGNAL);
     lv_obj_remove_flag(box, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_flag(box, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_event_cb(box, on_signal, LV_EVENT_CLICKED, NULL);
+    lv_obj_add_event_cb(box, on_signal, LV_EVENT_SHORT_CLICKED, NULL);
     muse_charm_wifi_bars(box, muse_charm_icon_font(), MUSE_CHARM_ON_SURFACE);
     lv_obj_t *dbm = label(box, muse_charm_font(MUSE_CHARM_BODY), COLOR_DIM, "");
     lv_obj_set_style_text_align(dbm, LV_TEXT_ALIGN_CENTER, 0);
@@ -2226,7 +2298,204 @@ static lv_obj_t *wifi_signal_icon(lv_obj_t *row, int rssi)
     signal_set(box, rssi);
     return box;
 }
+
+/* ---------- the networks on the Wi-Fi page: the one in use, the known ones, the others ---------- */
+
+#define SEARCH_MS 5000   /* the last scan's networks show if a new one takes longer */
+/* What a row names: an index into s_aps, then into s_saved, then one of these. */
+enum { NET_SAVED = MAX_APS, NET_TOP = NET_SAVED + MUSE_WIFI_SAVED_MAX, NET_EXTRA, NETS };
+
+typedef struct {
+    lv_obj_t *card, *text, *signal;
+    uint8_t net;
+} net_row_t;
+
+EXT_RAM_BSS_ATTR static net_row_t s_nets[NETS];
+EXT_RAM_BSS_ATTR static char s_top[MUSE_SSID_MAX + 1];     /* the network in use, or being joined as the page opened */
+EXT_RAM_BSS_ATTR static char s_extra[MUSE_SSID_MAX + 1];   /* one picked that no scan or saved network shows */
+static bool s_searching;                                   /* no scan since the page opened */
+static uint32_t s_search_start;
+
+static const char *net_name(int net)
+{
+    return net == NET_TOP ? s_top : net == NET_EXTRA ? s_extra : net >= NET_SAVED ? s_saved[net - NET_SAVED].ssid : s_aps[net].ssid;
+}
+
+/* A known network with its stored password, unless that was just refused; another with one to type, if it asks for one. */
+static void pick_network(const char *ssid)
+{
+    muse_wifi_status_t w;
+    muse_wifi_status(&w);
+    bool failed = !strcmp(w.failed, ssid), known = is_saved(ssid);
+    const muse_wifi_ap_t *ap = heard(ssid);
+    strlcpy(s_join_ssid, ssid, sizeof(s_join_ssid));
+#if CONFIG_MUSE_ENTERPRISE_WIFI
+    if (failed && muse_wifi_untrusted(&s_cert) && !strcmp(s_cert.ssid, ssid)) {
+        open_certificate();
+        return;
+    }
+    if (ap && ap->enterprise && (!known || failed)) {
+        open_text(s_join_ssid, "", false, MUSE_WIFI_USER_MAX, "Username", on_enterprise_username, PICKED_ON);
+        return;
+    }
 #endif
+    if (known ? !(failed && w.refused) : ap && !ap->secure) {
+        muse_settings_set_wifi(s_join_ssid, "");
+        show_networks();
+        return;
+    }
+    open_text(s_join_ssid, "", true, MUSE_PASS_MAX, failed && w.refused ? "Wrong password" : ap || known ? "Password" : "Empty if it's open",
+              on_wifi_pass, PICKED_ON);
+}
+
+static void on_net(lv_event_t *e)
+{
+    const char *ssid = net_name((int)(intptr_t)lv_event_get_user_data(e));
+    muse_wifi_status_t w;
+    muse_wifi_status(&w);
+    if (!strcmp(w.joining, ssid)) return;
+    if (w.state == MUSE_WIFI_CONNECTED && !strcmp(w.ssid, ssid)) {
+        open_network(ssid);
+    } else {
+        pick_network(ssid);
+    }
+}
+
+static void on_net_hold(lv_event_t *e)
+{
+    const char *ssid = net_name((int)(intptr_t)lv_event_get_user_data(e));
+    if (is_saved(ssid)) open_network(ssid);
+}
+
+static void add_net(int net)
+{
+    const char *ssid = net_name(net);
+    const muse_wifi_ap_t *ap = heard(ssid);
+    net_row_t *r = &s_nets[s_net_n++];
+    void *user = (void *)(intptr_t)net;
+    r->net = net;
+    r->card = row(s_wifi_list, NULL, ssid, &r->text, NULL, NULL);
+    r->signal = ap || net == NET_TOP ? wifi_signal_icon(r->card, ap ? ap->rssi : 0) : NULL;
+    lv_obj_add_event_cb(r->card, on_net, LV_EVENT_SHORT_CLICKED, user);   /* not after a hold, as CLICKED would */
+    lv_obj_add_event_cb(r->card, on_net_hold, LV_EVENT_LONG_PRESSED, user);
+    if (r->signal) lv_obj_add_event_cb(r->signal, on_net_hold, LV_EVENT_LONG_PRESSED, user);
+}
+
+static void list_networks(bool on)
+{
+    lv_obj_clean(s_wifi_list);
+    s_net_n = 0;
+    if (!on) return;
+    if (s_top[0]) add_net(NET_TOP);
+    bool extra_known = s_extra[0] && is_saved(s_extra);
+    for (int known = 1; known >= 0; known--) {
+        int before = s_net_n;
+        lv_obj_t *header = muse_charm_subheader(s_wifi_list);
+        label(header, muse_charm_font(MUSE_CHARM_SUBTITLE), COLOR_TEXT, known ? "Known Networks" : "Other Networks");
+        for (int i = 0; i < s_aps_n; i++) {
+            if (is_saved(s_aps[i].ssid) == known && strcmp(s_aps[i].ssid, s_top)) add_net(i);
+        }
+        for (int i = 0; known && i < s_saved_n; i++) {   /* a scan never shows a hidden one */
+            if (s_saved[i].hidden && !heard(s_saved[i].ssid) && strcmp(s_saved[i].ssid, s_top)) add_net(NET_SAVED + i);
+        }
+        if (s_extra[0] && extra_known == known) add_net(NET_EXTRA);
+        if (s_net_n == before) lv_obj_delete(header);
+    }
+    if (s_searching || !s_net_n) note(s_wifi_list, s_searching ? "Searching..." : "No networks found");
+}
+
+static bool finger_down(void)
+{
+    for (lv_indev_t *i = lv_indev_get_next(NULL); i; i = lv_indev_get_next(i)) {
+        if (lv_indev_get_type(i) == LV_INDEV_TYPE_POINTER && lv_indev_get_state(i) == LV_INDEV_STATE_PRESSED) return true;
+    }
+    return false;
+}
+
+/* The network of that name that no row would show. */
+static bool unlisted(const char *ssid)
+{
+    if (!ssid[0] || !strcmp(ssid, s_top) || heard(ssid)) return false;
+    for (int i = 0; i < s_saved_n; i++) {
+        if (s_saved[i].hidden && !strcmp(s_saved[i].ssid, ssid)) return false;
+    }
+    return true;
+}
+
+static void show_net(const net_row_t *r, const muse_wifi_status_t *w)
+{
+    const char *ssid = net_name(r->net);
+    const muse_wifi_ap_t *ap = heard(ssid);
+    bool joining = !strcmp(w->joining, ssid), here = !joining && w->state == MUSE_WIFI_CONNECTED && !strcmp(w->ssid, ssid);
+    bool failed = !strcmp(w->failed, ssid), retrying = w->state == MUSE_WIFI_FAILED && !strcmp(w->ssid, ssid);
+    const char *text = joining                       ? "Connecting..."
+                       : here                        ? "Connected"
+                       : failed                      ? w->why
+                       : retrying                    ? w->detail
+                       : !is_saved(ssid)             ? !ap ? "" : ap->secure ? "Secured" : "Open"
+                       : r->net >= NET_SAVED && !ap ? "Hidden"
+                                                     : "";
+    set_text(r->text, text);
+    muse_theme_set_style_text_color(r->text, lv_color_hex(!joining && !here && (failed || retrying) ? COLOR_DANGER : COLOR_DIM), 0);
+    lv_obj_set_state(r->card, LV_STATE_CHECKED, here);
+    if (r->net == NET_TOP) {
+        lv_obj_set_flag(r->signal, LV_OBJ_FLAG_HIDDEN, !here && !ap);
+        if (here || ap) signal_set(r->signal, here ? w->rssi : ap->rssi);
+    }
+}
+
+/* Rows name what they join by their place in s_aps and s_saved: both change only together with the rows, and never
+ * under a finger. */
+static void tick_networks(const muse_wifi_status_t *w)
+{
+    if (finger_down()) return;
+    bool on = w->state != MUSE_WIFI_OFF;
+    uint32_t gen = s_shown_scan_gen;
+    int n = on ? muse_wifi_scan_results(s_aps, MAX_APS, &gen) : 0;
+    bool scanned = gen != s_shown_scan_gen;
+    if (!on) {
+        s_searching = true;   /* again once it's on */
+        s_search_start = lv_tick_get();
+    } else if (s_searching && (scanned || lv_tick_elaps(s_search_start) > SEARCH_MS)) {
+        s_searching = false;
+        s_net_n = -1;
+    } else if (s_searching && !muse_wifi_scanning()) {
+        muse_wifi_scan();   /* refused while a join has the radio */
+    }
+    if (!on || s_searching) n = 0;
+    muse_wifi_saved_t saved[MUSE_WIFI_SAVED_MAX];
+    int saved_n = on ? muse_wifi_saved(saved, MUSE_WIFI_SAVED_MAX) : 0;
+    bool relist = s_net_n < 0 || scanned || n != s_aps_n || !same_saved(saved, saved_n);
+    s_shown_scan_gen = gen;
+    s_aps_n = n;
+    memcpy(s_saved, saved, saved_n * sizeof(saved[0]));
+    s_saved_n = saved_n;
+
+    /* A pick stays where it was tapped until it's the network in use. */
+    char top[sizeof(s_top)] = "", extra[sizeof(s_extra)] = "";
+    if (w->state == MUSE_WIFI_CONNECTED || (w->state == MUSE_WIFI_CONNECTING && s_net_n < 0 && !s_top[0])) {
+        strlcpy(top, w->ssid, sizeof(top));
+    } else if (w->state == MUSE_WIFI_CONNECTING) {
+        strlcpy(top, s_top, sizeof(top));
+    }
+    if (strcmp(top, s_top)) {
+        strlcpy(s_top, top, sizeof(s_top));
+        relist = true;
+    }
+    if (on) strlcpy(extra, unlisted(w->joining) ? w->joining : unlisted(w->failed) ? w->failed : "", sizeof(extra));
+    if (strcmp(extra, s_extra)) {
+        strlcpy(s_extra, extra, sizeof(s_extra));
+        relist = true;
+    }
+    if (relist) {
+        list_networks(on);
+        bool known_nearby = false;
+        for (int i = 0; i < n; i++) known_nearby |= is_saved(s_aps[i].ssid);
+        if (scanned && known_nearby && w->state == MUSE_WIFI_NOT_NEARBY) muse_wifi_apply();
+    }
+    for (int i = 0; i < s_net_n; i++) show_net(&s_nets[i], w);
+}
+#else   /* !CONFIG_MUSE_CHARM_UI */
 
 /* Returns true when fresh results include a saved network. */
 static bool rebuild_scan_list(void)
@@ -2242,14 +2511,9 @@ static bool rebuild_scan_list(void)
     lv_obj_clean(s_wifi_list);
     for (int i = 0; i < n; i++) {
         lv_obj_t *v;
-        lv_obj_t *r = row(s_wifi_list, NULL, s_aps[i].ssid, &v, on_wifi_ap, (void *)(intptr_t)i);
+        row(s_wifi_list, NULL, s_aps[i].ssid, &v, on_wifi_ap, (void *)(intptr_t)i);
         bool saved = is_saved(s_aps[i].ssid);
         saved_seen |= saved;
-#if CONFIG_MUSE_CHARM_UI
-        set_text(v, saved ? "Saved" : s_aps[i].secure ? "Secured" : "Open");
-        wifi_signal_icon(r, s_aps[i].rssi);   /* the signal as bars at the row's end */
-#else
-        (void)r;
         const char *kind = saved ? "saved" : s_aps[i].secure ? "secured" : "open";
         char buf[24];
         if (muse_board->epaper) {
@@ -2258,13 +2522,13 @@ static bool rebuild_scan_list(void)
             snprintf(buf, sizeof(buf), "%s  %d dBm", T(kind), s_aps[i].rssi);
         }
         set_text(v, buf);
-#endif
     }
     if (gen && !n) {
         note(s_wifi_list, "No networks found");
     }
     return fresh && saved_seen;
 }
+#endif
 
 static bool sta_mac(uint8_t m[6])
 {
@@ -2282,6 +2546,14 @@ static bool sta_mac(uint8_t m[6])
 #endif
 }
 
+#if CONFIG_MUSE_CHARM_UI
+static void on_connect(lv_event_t *e)
+{
+    (void)e;
+    pick_network(s_network_ssid);
+}
+#endif
+
 static void build_network(lv_obj_t *tile)
 {
     lv_obj_t *list;
@@ -2293,46 +2565,62 @@ static void build_network(lv_obj_t *tile)
         set_text(info_row(list, "IP Address"), w.ip);
         set_val(info_row(list, "Signal"), "%d dBm", w.rssi);
     }
+#if CONFIG_MUSE_CHARM_UI
+    else if (w.state != MUSE_WIFI_OFF) {
+        muse_charm_main_button(button(list, LV_SYMBOL_WIFI " Connect", COLOR_ACCENT, on_connect, NULL), true);
+    }
+#endif
 #if CONFIG_MUSE_ENTERPRISE_WIFI
     if (muse_wifi_untrusted(&s_cert) && !strcmp(s_cert.ssid, s_network_ssid)) {
         row(list, NULL, "Check Certificate", NULL, on_certificate, NULL);
     }
 #endif
+#if CONFIG_MUSE_CHARM_UI
+    lv_obj_t *password, *proxy;
+    row(list, NULL, "Password", &password, on_password, NULL);
+    set_text(password, "********");
+    s_proxy_row = row(list, NULL, "Proxy", &proxy, on_wifi_proxy, NULL);
+    network_proxy_config_t config;
+    muse_link_wifi_proxy_get(s_network_ssid, &config);
+    set_text(proxy, config.type == NETWORK_PROXY_OFF ? "Off" : config.type == NETWORK_PROXY_HTTP ? "HTTP" : "SOCKS5");
+    network_proxy_wipe(&config, sizeof(config));
+    s_forget_row = button(list, LV_SYMBOL_TRASH " Forget Network", COLOR_DANGER, on_forget, NULL);
+    muse_charm_group(s_forget_row);
+#else
     row(list, NULL, "Change Password", NULL, on_password, NULL);
     s_proxy_row = row(list, NULL, "Proxy", NULL, on_wifi_proxy, NULL);
     s_forget_row = button(list, "Forget Network", COLOR_DANGER, on_forget, NULL);
+#endif
 }
 
 static void build_saved(lv_obj_t *tile)
 {
     lv_obj_t *list;
-    s_saved_page = page(tile, "Saved Networks", true, &list);
+    s_saved_page = page(tile, CHARM_OR("Known Networks", "Saved Networks"), true, &list);
     s_wifi_saved = column(list);
     s_saved_n = -1;
 }
 
+#if !CONFIG_MUSE_CHARM_UI
 static void build_add(lv_obj_t *tile)
 {
     lv_obj_t *list;
     s_add = page(tile, "Add Network", true, &list);
-#if CONFIG_MUSE_CHARM_UI
-    s_signal_dbm = false;
-#endif
     s_wifi_list = column(list);
     s_shown_scan_gen = UINT32_MAX;
     s_wifi_scan_btn = button(list, "Scan Again", COLOR_ACCENT, on_wifi_scan, &s_wifi_scan_lbl);
-#if CONFIG_MUSE_CHARM_UI
-    button(list, "Other Network", COLOR_TEXT, on_wifi_other, NULL);
-#else
     row(list, LV_SYMBOL_EDIT, "Other Network...", NULL, on_wifi_other, NULL);
-#endif
     muse_wifi_scan();
 }
+#endif
 
 static void build_advanced(lv_obj_t *tile)
 {
     lv_obj_t *list;
     s_advanced = page(tile, "Advanced", true, &list);
+#if CONFIG_MUSE_CHARM_UI
+    s_saved_row = row(list, LV_SYMBOL_WIFI, "Known Networks", NULL, on_nav, (void *)&SAVED_NETWORKS);
+#endif
     lv_obj_t *mac = info_row(list, "MAC Address");
     uint8_t m[6];
     if (sta_mac(m)) {
@@ -2342,9 +2630,13 @@ static void build_advanced(lv_obj_t *tile)
     }
 }
 
+static const page_t WIFI_ADVANCED = { &s_advanced, build_advanced, &WIFI };
+#if CONFIG_MUSE_CHARM_UI
+static const page_t SAVED_NETWORKS = { &s_saved_page, build_saved, &WIFI_ADVANCED };
+#else
 static const page_t ADD_NETWORK = { &s_add, build_add, &WIFI };
 static const page_t SAVED_NETWORKS = { &s_saved_page, build_saved, &WIFI };
-static const page_t WIFI_ADVANCED = { &s_advanced, build_advanced, &WIFI };
+#endif
 
 static void build_wifi_page(lv_obj_t *tile)
 {
@@ -2352,14 +2644,24 @@ static void build_wifi_page(lv_obj_t *tile)
     s_wifi = page(tile, "Wi-Fi", true, &list);
     s_wifi_sw = switch_row(list, "Wi-Fi", muse_settings_wifi_on(), on_wifi_sw);
 #if CONFIG_MUSE_CHARM_UI
+    s_wifi_list = column(list);
     s_signal_dbm = false;
-    s_wifi_signal = wifi_signal_icon(row(list, NULL, "Connection", &s_wifi_status, on_connected, NULL), 0);
+    s_top[0] = s_extra[0] = '\0';
+    s_net_n = -1;
+    s_searching = true;
+    s_search_start = lv_tick_get();
+    muse_wifi_scan_results(s_aps, MAX_APS, &s_shown_scan_gen);
+    muse_wifi_scan();
+    s_wifi_scan_btn = button(list, LV_SYMBOL_REFRESH " Scan Again", COLOR_ACCENT, on_wifi_scan, &s_wifi_scan_lbl);
+    s_wifi_add = button(list, LV_SYMBOL_PLUS " Add Network", COLOR_ACCENT, on_wifi_other, NULL);
+    muse_charm_group(s_wifi_scan_btn);
+    row(list, LV_SYMBOL_SETTINGS, "Advanced", NULL, on_nav, (void *)&WIFI_ADVANCED);
 #else
     row(list, LV_SYMBOL_WIFI, "Connection", &s_wifi_status, on_connected, NULL);
-#endif
     s_wifi_add = row(list, LV_SYMBOL_PLUS, "Add Network", NULL, on_nav, (void *)&ADD_NETWORK);
     s_saved_row = row(list, NULL, "Saved Networks", NULL, on_nav, (void *)&SAVED_NETWORKS);
     row(list, NULL, "Advanced", NULL, on_nav, (void *)&WIFI_ADVANCED);
+#endif
 }
 
 static void tick_wifi(void)
@@ -2378,6 +2680,11 @@ static void tick_wifi(void)
         return;
     }
     bool on = w.state != MUSE_WIFI_OFF;
+#if CONFIG_MUSE_CHARM_UI
+    tick_networks(&w);
+    set_text(s_wifi_scan_lbl, muse_wifi_scanning() ? "Scanning..." : "Scan Again");
+    lv_obj_set_flag(s_wifi_scan_btn, LV_OBJ_FLAG_HIDDEN, !on);
+#else
     if (s_current == s_add) {
         lv_obj_set_flag(s_wifi_scan_btn, LV_OBJ_FLAG_HIDDEN, !on);
         lv_obj_set_flag(s_wifi_list, LV_OBJ_FLAG_HIDDEN, !on);
@@ -2395,14 +2702,6 @@ static void tick_wifi(void)
     default: status = w.detail[0] ? w.detail : "Connection failed"; break;
     }
     set_text(s_wifi_status, status);
-#if CONFIG_MUSE_CHARM_UI
-    bool connected = w.state == MUSE_WIFI_CONNECTED;
-    if (connected == lv_obj_has_flag(s_wifi_signal, LV_OBJ_FLAG_HIDDEN)) {
-        lv_obj_set_flag(s_wifi_signal, LV_OBJ_FLAG_HIDDEN, !connected);
-    }
-    if (connected) {
-        signal_set(s_wifi_signal, w.rssi);
-    }
 #endif
     lv_obj_set_state(s_wifi_sw, LV_STATE_CHECKED, on);
     lv_obj_set_flag(s_wifi_add, LV_OBJ_FLAG_HIDDEN, !on);
@@ -6675,7 +6974,7 @@ static lv_obj_t *named(const char *what)
     if (!strcmp(what, "dev.address")) return s_current == s_dev ? s_address_row : NULL;
 #endif
     if (!strcmp(what, "rotation")) return s_current == s_sleep ? s_rotation_row : NULL;
-    if (!strcmp(what, "wifi.saved")) return s_current == s_wifi ? s_saved_row : NULL;
+    if (!strcmp(what, "wifi.saved")) return s_current == CHARM_OR(s_advanced, s_wifi) ? s_saved_row : NULL;
     if (!strcmp(what, "wifi.proxy")) return s_current == s_network ? s_proxy_row : NULL;
     if (!strcmp(what, "wifi.forget")) return s_current == s_network ? s_forget_row : NULL;
     if (!strcmp(what, "wifi.add")) return s_current == s_wifi ? s_wifi_add : NULL;

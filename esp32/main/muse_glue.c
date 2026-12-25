@@ -502,7 +502,18 @@ static muse_task_slot_t s_scan_slot;
 static void scan_task(void *arg) {
     (void)arg;
     wifi_scan_entry_t found[SCAN_MAX];
-    int n = wifi_mgr_scan(found, SCAN_MAX, 0, NULL);
+    EXT_RAM_BSS_ATTR static char names[MUSE_WIFI_SAVED_MAX][MUSE_SSID_MAX + 1];   // one scan at a time (s_scanning)
+    const char *keep[MUSE_WIFI_SAVED_MAX];
+    int n_keep = 0;
+    portENTER_CRITICAL(&s_lock);
+    for (int i = 0; i < s_saved_count; i++) {
+        if (s_saved[i].forgotten) continue;
+        strlcpy(names[n_keep], s_saved[i].ssid, sizeof(names[0]));
+        keep[n_keep] = names[n_keep];
+        n_keep++;
+    }
+    portEXIT_CRITICAL(&s_lock);
+    int n = wifi_mgr_scan_keeping(found, SCAN_MAX, 0, NULL, keep, n_keep);
     if (n >= 0) {
         int64_t now = esp_timer_get_time();
         portENTER_CRITICAL(&s_lock);

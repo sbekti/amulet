@@ -5,7 +5,7 @@ waits for the UI to settle (>ui.idle) before it returns, so nothing sleeps for a
 
     charm.ui(text="Sound").tap()
     charm.ui(name="quick.wifi").wait()["checked"]
-    charm.ui(text="Other Network").scroll_into_view().tap()
+    charm.ui(text="Add Network").scroll_into_view().tap()
     charm.swipe("up")
 """
 import json

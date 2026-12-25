@@ -141,8 +141,11 @@ Without it:
 - Settings > Date & Time: Automatic keeps the clock right from NTP, the phone or both (Sync From); off, the date and
   time are set by hand. The clock chip gives the time at a power-on, before Wi-Fi or a phone. A time zone chosen there
   follows daylight saving; the phone's, if Automatic, is only known while the Muse app has connected since the start.
+- Settings > Wi-Fi lists the network in use, the known ones nearby and the others. A tap on a known one switches to it with
+  its stored password; holding it shows its details. If the new one can't be joined, the charm goes back to the one before and
+  the row says why. Advanced has every known network.
 - Enterprise Wi-Fi (`CONFIG_MUSE_ENTERPRISE_WIFI`): WPA2 or WPA3 with PEAP-MSCHAPv2, one network at a time. Pick it in
-  Settings > Wi-Fi > Add Network and enter the username and password. Then compare the fingerprint under Trust Network?
+  Settings > Wi-Fi and enter the username and password. Then compare the fingerprint under Trust Network?
   with your CA's: `openssl x509 -in ca.pem -noout -fingerprint -sha256`. The password is sent only after you choose
   Trust. Have the RADIUS server send its CA with its certificate; if it doesn't, the charm asks again at each renewal.
   The server needs TLS 1.2.

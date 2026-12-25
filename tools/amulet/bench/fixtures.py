@@ -8,6 +8,7 @@ BUILD = Path(__file__).resolve().parents[1] / "hil" / "build"
 
 ADD, MULTIPLY = "\ue145", "\ue5cd"
 PLAY, PAUSE, NEXT, RESET, CLOSE, VOLUME, FOLDER = "\ue037", "\ue034", "\ue044", "\uf053", "\ue5cd", "\ue050", "\ue2c7"
+CHECK = "\ue5ca"   # the keyboard's, done
 
 
 def inventory(command):

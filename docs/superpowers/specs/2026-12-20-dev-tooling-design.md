@@ -101,7 +101,7 @@ Maestro do from theirs:
 ```python
 board.ui(text="Sound").tap()
 board.ui(name="quick.wifi").wait().checked
-board.ui(text="Other Network").scroll_into_view().tap()
+board.ui(text="Add Network").scroll_into_view().tap()
 board.swipe("up")          # computed from the screen size: up, down, back, home (bottom edge)
 board.go("settings/display")
 ```
