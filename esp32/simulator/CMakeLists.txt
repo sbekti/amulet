@@ -857,7 +857,7 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_simulator.py
     set_source_files_properties("${MUSE_COMPONENT_DIR}/muse_status_bar.c" PROPERTIES
         COMPILE_DEFINITIONS muse_status_bar_create=real_status_bar_create)
     foreach(scene tailnet tailnet-sign-in tailnet-login tailnet-connecting tailnet-connected tailnet-refused
-            tailnet-failed tailnet-crowded)
+            tailnet-failed tailnet-crowded tailnet-more tailnet-full tailnet-devices tailnet-networks tailnet-dns)
         add_test(NAME amulet_settings_${scene}
                  COMMAND amulet_settings 480 480 0 2.16 ${scene} ${scene}.ppm)
     endforeach()

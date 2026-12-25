@@ -171,6 +171,19 @@ void muse_clock_set_sync_from(muse_clock_sync_t from) { (void)from; abort(); }
 
 static muse_tailnet_status_t tailnet = { .status = "Off" };
 void muse_tailnet_status(muse_tailnet_status_t *out) { *out = tailnet; }
+bool muse_tailnet_entry(muse_tailnet_list_t list, int index, char name[MUSE_TAILNET_TEXT], char value[MUSE_TAILNET_TEXT])
+{
+    static const char *const entries[][5][2] = {
+        [MUSE_TAILNET_DEVICES] = {{"nas", "100.64.10.2\nDirect connection"}, {"office-router", "100.64.10.7\nRelayed connection"},
+                                  {"phone", "100.64.10.3\nOnline"}, {"living-room-media-center-tv", "100.101.102.103\nOffline"}},
+        [MUSE_TAILNET_NETWORKS] = {{"192.168.100.0/24", "office-router"}, {"10.20.0.0/16", "nas\nOffline"}},
+        [MUSE_TAILNET_DOMAINS] = {{"corp.example.com", "10.30.0.10\n10.30.0.11"}, {"lab.example.com", "No usable server"}},
+    };
+    if (index >= 5 || !entries[list][index][0]) return false;
+    strlcpy(name, entries[list][index][0], MUSE_TAILNET_TEXT);
+    strlcpy(value, entries[list][index][1], MUSE_TAILNET_TEXT);
+    return true;
+}
 void muse_tailnet_enable(bool enabled) { tailnet.enabled = enabled; }
 void muse_tailnet_login_url(char url[256])
 {
@@ -299,8 +312,13 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
     s_wifi = s_home = s_current = NULL;
     crowded_bar = !strcmp(scenario, "tailnet-crowded");
     on_tailnet = !strncmp(scenario, "tailnet", 7);
-    if (!strcmp(scenario, "tailnet-connected") || crowded_bar)
-        tailnet = (muse_tailnet_status_t){ .enabled = true, .status = "Connected", .ip = 0x64401222 };
+    int tailnet_list = !strcmp(scenario, "tailnet-devices") ? MUSE_TAILNET_DEVICES : !strcmp(scenario, "tailnet-networks") ? MUSE_TAILNET_NETWORKS :
+                       !strcmp(scenario, "tailnet-dns") ? MUSE_TAILNET_DOMAINS : -1;
+    if (!strcmp(scenario, "tailnet-connected") || !strcmp(scenario, "tailnet-more") || crowded_bar || tailnet_list >= 0)
+        tailnet = (muse_tailnet_status_t){ .enabled = true, .status = "Connected", .ip = 0x64401222, .devices = 4, .online = 3,
+                                          .networks = 2, .domains = 2, .expires = time(NULL) + 170 * 86400 + 3600 };
+    if (!strcmp(scenario, "tailnet-full"))
+        tailnet = (muse_tailnet_status_t){ .enabled = true, .status = "Connected", .ip = 0x64401222, .devices = 64, .left_out = 6 };
     if (!strcmp(scenario, "tailnet-connecting"))
         tailnet = (muse_tailnet_status_t){ .enabled = true, .status = "Connecting", .connecting = true };
     if (!strcmp(scenario, "tailnet-sign-in") || !strcmp(scenario, "tailnet-login"))
@@ -317,6 +335,16 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
     else if (on_tailnet) {
         open_page(&TAILNET);
         if (!strcmp(scenario, "tailnet-login")) sign_in(NULL);
+        if (!strcmp(scenario, "tailnet-more")) {
+            muse_settings_ui_tick(true);
+            lv_obj_scroll_to_view(s_sign_out, LV_ANIM_OFF);
+        }
+        if (tailnet_list >= 0) {
+            muse_settings_ui_tick(true);
+            lv_obj_t *const rows[] = { s_tailnet_devices, s_tailnet_networks, s_tailnet_dns };
+            lv_obj_send_event(row_card(rows[tailnet_list]), LV_EVENT_CLICKED, NULL);
+            assert(s_current == s_tailnet_list && lv_obj_get_child_count(s_tailnet_rows) == (tailnet_list == MUSE_TAILNET_DEVICES ? 4 : 2));
+        }
     }
     else if (!strcmp(scenario, "wifi")) open_page(&ADD_NETWORK);
     else if (!strcmp(scenario, "wifi-trust")) {
@@ -484,7 +512,7 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
         assert(lv_obj_is_visible(s_login_code));
     } else if (s_tailnet) {
         assert(lv_obj_has_state(s_tailnet_switch, LV_STATE_CHECKED) == tailnet.enabled);
-        assert(lv_obj_is_visible(s_tailnet_ip) == (tailnet.ip != 0));
+        assert(lv_obj_has_flag(lv_obj_get_parent(s_tailnet_ip), LV_OBJ_FLAG_HIDDEN) == !tailnet.ip);
         if (tailnet.ip) assert(!strcmp(lv_label_get_text(s_tailnet_ip), "100.64.18.34"));
     }
     screenshot(path);

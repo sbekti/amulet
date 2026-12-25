@@ -15,7 +15,7 @@ address at home and elsewhere, and so does all that the firmware fetches for an 
 | Tailscale's own packets | Its two UDP sockets are bound to Wi-Fi, or they'd enter the tunnel that they carry |
 | Sessions (`wireguardif.c`) | Traffic to a peer without a session opens one. Before, only a direct ping or the peer did, so a peer behind a relay stayed out of reach |
 | Direct paths (`ml_wg_mgr.c`) | Traffic to a device without a session also looks for a direct path. The charm has one relay, and relays don't pass packets to each other, so this is the only way to most routers |
-| Places (`ml_wg_mgr.c`) | The charm keeps 16 peers. A router takes the place of a device without a session, and keeps its own |
+| Places (`ml_wg_mgr.c`) | The charm keeps 64 peers, 1.5 KB of PSRAM each. When they are taken, a router takes the place of a device without a session, and keeps its own |
 
 - **Always on with Tailscale**, as on phones. No switch.
 - **Private ranges only** (10/8, 172.16/12, 192.168/16), so no route can take the connections to Tailscale's servers.
@@ -28,6 +28,20 @@ address at home and elsewhere, and so does all that the firmware fetches for an 
 
 lwIP asks its routing hook *before* it looks at the local networks when a socket gives its address, even an empty one. The hook answers only
 the other question, from `ip4_route()`. Otherwise home traffic would go into the tunnel at home.
+
+## Screen
+
+Settings, Tailscale has what Tailscale's own apps show, as far as the charm has it:
+
+| Row | Shows |
+|---|---|
+| Status, and a line under it | "Only 64 of 70 devices fit." when that is so |
+| Devices | How many are online. Its page: name, address, and Direct or Relayed connection while in use, else Online or Offline |
+| Networks | Its page: each network and its router |
+| DNS | Its page: each domain with servers of its own, and these |
+| Sign-In Expires | In how many days |
+
+The three pages are one, with other rows. `charm_tailnet.c` copies the lists once a second, so the screen never waits for the network.
 
 ## Limits
 

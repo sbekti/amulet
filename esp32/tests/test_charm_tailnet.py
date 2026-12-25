@@ -25,6 +25,6 @@ class TailnetTests(unittest.TestCase):
                 header.touch()
             binary = root / "tailnet"
             subprocess.run([*shlex.split(os.environ.get("CC", "cc")), "-std=gnu11", "-Wall", "-Werror",
-                            *sanitizer_flags(), "-pthread", "-I", tmp, "-I", TESTS.parent / "components/muse",
+                            *sanitizer_flags(), "-pthread", "-I", tmp, "-I", TESTS.parent / "components/muse", "-I", TESTS.parent / "main",
                             TESTS / "charm_tailnet_harness.c", "-o", binary], check=True)
             subprocess.run([binary], check=True, timeout=5)

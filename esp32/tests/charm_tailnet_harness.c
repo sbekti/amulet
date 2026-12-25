@@ -51,9 +51,73 @@ static const char *login = "https://login.tailscale.com/a/example";
 #define microlink_dns_config(config, first) assert(!live && !(config) && (first))   /* gone with the connection */
 #define microlink_factory_reset() (assert(!live), resets++, ESP_OK)
 
+/* The tailnet: a place that is free, and devices in no order. */
+typedef struct {
+    uint32_t vpn_ip;
+    char hostname[64];
+    bool online, direct_path, in_session;
+} microlink_peer_info_t;
+typedef struct { uint32_t net; uint8_t len; int peer; } microlink_network_t;
+static const microlink_peer_info_t peers[] = {
+    {0x64400003, "phone.tail1.ts.net", false, false, false}, {0, "", false, false, false},
+    {0x64400002, "router.tail1.ts.net", true, true, true}, {0x64400004, "nas.tail1.ts.net", true, false, true},
+    {0x64400005, "Desk.tail1.ts.net", true, false, false},
+};
+static int microlink_get_peer_info(const microlink_t *client, int i, microlink_peer_info_t *out)
+{
+    assert(client && live);
+    if (i >= (int)(sizeof(peers) / sizeof(peers[0]))) return -1;
+    *out = peers[i];
+    return ESP_OK;
+}
+static int microlink_get_networks(const microlink_t *client, microlink_network_t *out, int max)
+{
+    assert(client && max >= 2);
+    out[0] = (microlink_network_t){0x0A1E0000, 16, 2};
+    out[1] = (microlink_network_t){0xC0A81200, 24, 0};
+    return 2;
+}
+#define microlink_get_left_out(client) 6
+#define microlink_get_key_expiry(client) 1800000000
+static void microlink_ip_to_str(uint32_t ip, char *out)
+{
+    snprintf(out, 16, "%u.%u.%u.%u", ip >> 24, ip >> 16 & 255, ip >> 8 & 255, ip & 255);
+}
+#include "tailnet_dns.h"
+bool tailnet_dns_domain(int index, char name[TAILNET_DNS_NAME], uint32_t servers[TAILNET_DNS_SERVERS])
+{
+    strcpy(name, index ? "none.test" : "corp.test");
+    servers[0] = index ? 0 : 0x0A1E000A;
+    servers[1] = index ? 0 : 0x0A1E000B;
+    return index < 2;
+}
+
 static int advance(int ticks);
 #define EXT_RAM_BSS_ATTR
 #include "charm_tailnet.c"
+
+static void entry(muse_tailnet_list_t list, int index, const char *name, const char *value)
+{
+    char n[MUSE_TAILNET_TEXT], v[MUSE_TAILNET_TEXT];
+    assert(muse_tailnet_entry(list, index, n, v) == (name != NULL));
+    if (name) assert(!strcmp(n, name) && !strcmp(v, value));
+}
+
+static void check_lists(const muse_tailnet_status_t *status)
+{
+    assert(status->devices == 4 && status->online == 3 && status->left_out == 6 && status->expires == 1800000000);
+    assert(status->networks == 2 && status->domains == 2);
+    entry(MUSE_TAILNET_DEVICES, 0, "Desk", "100.64.0.5\nOnline");   /* online first, then by name */
+    entry(MUSE_TAILNET_DEVICES, 1, "nas", "100.64.0.4\nRelayed connection");
+    entry(MUSE_TAILNET_DEVICES, 2, "router", "100.64.0.2\nDirect connection");
+    entry(MUSE_TAILNET_DEVICES, 3, "phone", "100.64.0.3\nOffline");
+    entry(MUSE_TAILNET_DEVICES, 4, NULL, NULL);
+    entry(MUSE_TAILNET_NETWORKS, 0, "10.30.0.0/16", "router");
+    entry(MUSE_TAILNET_NETWORKS, 1, "192.168.18.0/24", "phone\nOffline");
+    entry(MUSE_TAILNET_NETWORKS, 2, NULL, NULL);
+    entry(MUSE_TAILNET_DOMAINS, 0, "corp.test", "10.30.0.10\n10.30.0.11");
+    entry(MUSE_TAILNET_DOMAINS, 1, "none.test", "No usable server");
+}
 
 static jmp_buf done;
 static int advance(int ticks)
@@ -75,8 +139,8 @@ static int advance(int ticks)
         login = "https://login.tailscale.com.invalid/a/example";
         break;
     case 6: assert(!status.needs_login && status.help); state = ML_STATE_CONNECTED; break;
-    case 7: assert(status.ip == 42 && !status.connecting && !status.help); wifi = false; break;
-    case 8: assert(!live && saved == ON && ticks == portMAX_DELAY && !status.connecting && !status.help); wifi = true; muse_tailnet_wifi_changed(); break;
+    case 7: assert(status.ip == 42 && !status.connecting && !status.help); check_lists(&status); wifi = false; break;
+    case 8: entry(MUSE_TAILNET_DEVICES, 0, NULL, NULL); assert(!live && saved == ON && ticks == portMAX_DELAY && !status.connecting && !status.help); wifi = true; muse_tailnet_wifi_changed(); break;
     case 9: assert(starts == 2); muse_tailnet_enable(false); break;
     case 10:
         assert(!live && !resets && saved == OFF && ticks == portMAX_DELAY);

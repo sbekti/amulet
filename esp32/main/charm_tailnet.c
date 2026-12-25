@@ -3,6 +3,8 @@
 
 #include <pthread.h>
 #include <stdatomic.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "esp_attr.h"
 #include "freertos/FreeRTOS.h"
@@ -13,6 +15,7 @@
 #include "muse_owner_keys.h"
 #include "muse_stack.h"
 #include "nvs.h"
+#include "tailnet_dns.h"
 #include "wifi_mgr.h"
 
 #if !LWIP_ESP_NETIF_DATA
@@ -29,6 +32,100 @@ static pthread_mutex_t s_control = PTHREAD_MUTEX_INITIALIZER;
 static _Atomic(TaskHandle_t) s_worker;
 static EXT_RAM_BSS_ATTR char s_login[MICROLINK_AUTH_URL_MAX];
 static const char RETRY[] = "Turn Tailscale off and on to try again.";
+
+/* What the screen lists, as the worker last saw it. */
+#define NAME_CAP 40
+typedef struct {
+    char name[NAME_CAP];
+    uint32_t ip;
+    bool online, in_session, direct;
+} device_t;
+typedef struct {
+    char router[NAME_CAP];
+    uint32_t net;
+    uint8_t len;
+    bool online;
+} network_t;
+typedef struct {
+    char name[TAILNET_DNS_NAME];
+    uint32_t servers[TAILNET_DNS_SERVERS];
+} domain_t;
+#define NETWORKS 8
+static pthread_mutex_t s_lists = PTHREAD_MUTEX_INITIALIZER;
+static EXT_RAM_BSS_ATTR device_t s_devices[CONFIG_ML_MAX_PEERS];
+static EXT_RAM_BSS_ATTR network_t s_networks[NETWORKS];
+static EXT_RAM_BSS_ATTR domain_t s_domains[TAILNET_DNS_DOMAINS];
+
+/* "phone.tail1234.ts.net" is "phone". */
+static void short_name(char out[NAME_CAP], const char *host)
+{
+    strlcpy(out, host, NAME_CAP);
+    out[strcspn(out, ".")] = '\0';
+}
+
+static int by_use(const void *a, const void *b)
+{
+    const device_t *x = a, *y = b;
+    return x->online != y->online ? y->online - x->online : strcasecmp(x->name, y->name);
+}
+
+static void look(const microlink_t *client, muse_tailnet_status_t *status)
+{
+    microlink_peer_info_t peer;
+    microlink_network_t networks[NETWORKS];
+    pthread_mutex_lock(&s_lists);
+    for (int i = 0; microlink_get_peer_info(client, i, &peer) == ESP_OK; i++) {
+        if (!peer.vpn_ip) continue;
+        device_t *d = &s_devices[status->devices++];
+        *d = (device_t){ .ip = peer.vpn_ip, .online = peer.online, .in_session = peer.in_session, .direct = peer.direct_path };
+        short_name(d->name, peer.hostname);
+        status->online += peer.online;
+    }
+    qsort(s_devices, status->devices, sizeof(s_devices[0]), by_use);
+    int found = microlink_get_networks(client, networks, NETWORKS);
+    for (int i = 0; i < found; i++) {
+        if (microlink_get_peer_info(client, networks[i].peer, &peer) != ESP_OK) continue;
+        network_t *n = &s_networks[status->networks++];
+        *n = (network_t){ .net = networks[i].net, .len = networks[i].len, .online = peer.online };
+        short_name(n->router, peer.hostname);
+    }
+    while (tailnet_dns_domain(status->domains, s_domains[status->domains].name, s_domains[status->domains].servers)) status->domains++;
+    status->left_out = microlink_get_left_out(client);
+    status->expires = microlink_get_key_expiry(client);
+    pthread_mutex_unlock(&s_lists);
+}
+
+bool muse_tailnet_entry(muse_tailnet_list_t list, int index, char name[MUSE_TAILNET_TEXT], char value[MUSE_TAILNET_TEXT])
+{
+    char ip[16], other[16];
+    muse_tailnet_status_t status;
+    muse_tailnet_status(&status);
+    if (index >= (list == MUSE_TAILNET_DEVICES ? status.devices : list == MUSE_TAILNET_NETWORKS ? status.networks : status.domains)) {
+        return false;
+    }
+    pthread_mutex_lock(&s_lists);
+    if (list == MUSE_TAILNET_DEVICES) {
+        const device_t *d = &s_devices[index];
+        microlink_ip_to_str(d->ip, ip);
+        strlcpy(name, d->name, MUSE_TAILNET_TEXT);
+        snprintf(value, MUSE_TAILNET_TEXT, "%s\n%s", ip, d->in_session ? d->direct ? "Direct connection" : "Relayed connection" :
+                 d->online ? "Online" : "Offline");
+    } else if (list == MUSE_TAILNET_NETWORKS) {
+        const network_t *n = &s_networks[index];
+        microlink_ip_to_str(n->net, ip);
+        snprintf(name, MUSE_TAILNET_TEXT, "%s/%u", ip, n->len);
+        snprintf(value, MUSE_TAILNET_TEXT, "%s%s", n->router, n->online ? "" : "\nOffline");
+    } else {
+        const domain_t *d = &s_domains[index];
+        microlink_ip_to_str(d->servers[0], ip);
+        microlink_ip_to_str(d->servers[1], other);
+        strlcpy(name, d->name, MUSE_TAILNET_TEXT);
+        snprintf(value, MUSE_TAILNET_TEXT, "%s%s%s", d->servers[0] ? ip : "No usable server",
+                 d->servers[1] ? "\n" : "", d->servers[1] ? other : "");
+    }
+    pthread_mutex_unlock(&s_lists);
+    return true;
+}
 
 static bool save(enum mode mode)
 {
@@ -79,6 +176,7 @@ void muse_tailnet_status(muse_tailnet_status_t *out)
     }
     if (!out->enabled) {
         out->ip = 0;
+        out->devices = out->networks = out->domains = out->left_out = 0;
         out->needs_login = out->connecting = false;
     }
 }
@@ -157,6 +255,7 @@ static void worker(void *arg)
                 status.ip = microlink_get_vpn_ip(client);
                 status.status = status.ip ? "Connected" : "Connecting";
                 status.connecting = !status.ip;
+                if (status.ip) look(client, &status);
                 break;
             case ML_STATE_AUTH_FAILED:   /* waiting for approval, or removed or expired */
                 status.status = "Not approved";

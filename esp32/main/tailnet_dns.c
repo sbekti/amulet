@@ -5,7 +5,7 @@
  * All of it but the parsing of the settings runs under lwIP's core lock. A caller waits for found() without a time limit, so each lookup taken calls it
  * exactly once, from finish(), and never before the hook has returned.
  */
-#include "microlink.h"
+#include "tailnet_dns.h"
 
 #include <ctype.h>
 #include <stdio.h>
@@ -24,10 +24,8 @@
 #include "lwip/tcpip.h"
 #include "lwip/timeouts.h"
 #include "lwip/udp.h"
+#include "microlink.h"
 
-#define DOMAINS 4
-#define SERVERS 2
-#define DOMAIN_CAP 64
 #define NAME_CAP 96      /* as the addresses that the charm's keyboard takes */
 #define LOOKUPS 2
 #define HEADER_BYTES 12
@@ -39,8 +37,8 @@
 _Static_assert(DNS_MAX_HOST_IP == 1, "the hook has room for one address");
 
 typedef struct {
-    char name[DOMAIN_CAP];   /* lower case, no dot at its end; "" ends the list */
-    struct { ip4_addr_t ip; uint16_t port; } servers[SERVERS];
+    char name[TAILNET_DNS_NAME];   /* lower case, no dot at its end; "" ends the list */
+    struct { ip4_addr_t ip; uint16_t port; } servers[TAILNET_DNS_SERVERS];
     uint8_t count;           /* 0: none that the charm can use, so its names fail */
 } domain_t;
 
@@ -63,7 +61,7 @@ static const char *TAG = "tailnet_dns";
 static const uint16_t WAIT_MS[] = {1000, 2000, 3000, 2000};
 #define TRIES (sizeof(WAIT_MS) / sizeof(WAIT_MS[0]))
 
-static EXT_RAM_BSS_ATTR domain_t s_domains[DOMAINS];
+static EXT_RAM_BSS_ATTR domain_t s_domains[TAILNET_DNS_DOMAINS];
 static EXT_RAM_BSS_ATTR lookup_t s_lookups[LOOKUPS];
 
 /* ---- A lookup ---- */
@@ -216,7 +214,7 @@ static const domain_t *domain_of(const char *name, size_t len)
 {
     const domain_t *best = NULL;
     size_t best_len = 0;
-    for (int i = 0; i < DOMAINS && s_domains[i].name[0]; i++) {
+    for (int i = 0; i < TAILNET_DNS_DOMAINS && s_domains[i].name[0]; i++) {
         size_t n = strlen(s_domains[i].name);
         if (n <= len && n > best_len && !strncasecmp(name + len - n, s_domains[i].name, n) && (n == len || name[len - n - 1] == '.')) {
             best = &s_domains[i];
@@ -303,7 +301,7 @@ static bool parse_server(const char *text, ip4_addr_t *ip, uint16_t *port)
     return ip4addr_aton(address, ip);
 }
 
-static void parse(const cJSON *config, domain_t domains[DOMAINS])
+static void parse(const cJSON *config, domain_t domains[TAILNET_DNS_DOMAINS])
 {
     int count = 0, left_out = 0;
     const cJSON *route, *server;
@@ -311,7 +309,7 @@ static void parse(const cJSON *config, domain_t domains[DOMAINS])
         size_t len = strlen(route->string);
         if (len && route->string[len - 1] == '.') len--;
         if (!len || !cJSON_GetArraySize(route)) continue;   /* no servers: for Tailscale's own resolver, which the charm lacks */
-        if (count == DOMAINS || len >= DOMAIN_CAP) {
+        if (count == TAILNET_DNS_DOMAINS || len >= TAILNET_DNS_NAME) {
             left_out++;
             continue;
         }
@@ -319,7 +317,7 @@ static void parse(const cJSON *config, domain_t domains[DOMAINS])
         for (size_t i = 0; i < len; i++) d->name[i] = (char)tolower((unsigned char)route->string[i]);
         cJSON_ArrayForEach(server, route) {
             const char *text = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(server, "Addr"));
-            if (d->count < SERVERS && parse_server(text, &d->servers[d->count].ip, &d->servers[d->count].port)) d->count++;
+            if (d->count < TAILNET_DNS_SERVERS && parse_server(text, &d->servers[d->count].ip, &d->servers[d->count].port)) d->count++;
         }
         ESP_LOGI(TAG, "%s: %d servers", d->name, d->count);
     }
@@ -329,7 +327,7 @@ static void parse(const cJSON *config, domain_t domains[DOMAINS])
 void microlink_dns_config(const cJSON *config, bool first)
 {
     if (!config && !first) return;   /* unchanged */
-    domain_t *domains = heap_caps_calloc(DOMAINS, sizeof(*domains), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    domain_t *domains = heap_caps_calloc(TAILNET_DNS_DOMAINS, sizeof(*domains), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     if (domains) parse(config, domains);
     LOCK_TCPIP_CORE();
     if (!domains || memcmp(domains, s_domains, sizeof(s_domains))) {
@@ -345,4 +343,16 @@ void microlink_dns_config(const cJSON *config, bool first)
     }
     UNLOCK_TCPIP_CORE();
     heap_caps_free(domains);
+}
+
+bool tailnet_dns_domain(int index, char name[TAILNET_DNS_NAME], uint32_t servers[TAILNET_DNS_SERVERS])
+{
+    LOCK_TCPIP_CORE();
+    bool found = index < TAILNET_DNS_DOMAINS && s_domains[index].name[0];
+    if (found) {
+        memcpy(name, s_domains[index].name, TAILNET_DNS_NAME);
+        for (int i = 0; i < TAILNET_DNS_SERVERS; i++) servers[i] = lwip_ntohl(s_domains[index].servers[i].ip.addr);
+    }
+    UNLOCK_TCPIP_CORE();
+    return found;
 }

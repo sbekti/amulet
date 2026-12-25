@@ -16,6 +16,7 @@
 #include "lwip/timeouts.h"
 #include "lwip/udp.h"
 #include "microlink.h"
+#include "tailnet_dns.h"
 #include "tailnet_device.h"
 
 static u32_t s_ms = 1000;
@@ -253,6 +254,11 @@ int main(void)
     assert(look_up("x.both.test", &r) == ERR_INPROGRESS && asked(&tunnel, "100.64.0.2"));
     settings("{\"Routes\":{\"lab.corp.example.com\":[{\"Addr\":\"10.30.0.20\"},{\"Addr\":\"10.30.0.21:53\"}]}}", false);
     assert(r.calls == 1 && !r.ok);
+
+    char name[TAILNET_DNS_NAME];
+    uint32_t servers[TAILNET_DNS_SERVERS];
+    assert(tailnet_dns_domain(0, name, servers) && !strcmp(name, "lab.corp.example.com") && servers[0] == 0x0A1E0014 && servers[1] == 0x0A1E0015);
+    assert(!tailnet_dns_domain(1, name, servers) && !tailnet_dns_domain(TAILNET_DNS_DOMAINS, name, servers));
 
     /* The longest domain counts, and its servers take turns. One that refuses gives way at once. */
     assert(look_up("x.lab.corp.example.com", &r) == ERR_INPROGRESS && asked(&tunnel, "10.30.0.20"));

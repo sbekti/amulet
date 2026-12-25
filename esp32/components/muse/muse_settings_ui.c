@@ -1291,6 +1291,7 @@ static lv_obj_t *s_home_date, *s_date_time, *s_sync_from, *s_zones, *s_region, *
 static lv_obj_t *s_update, *s_reset, *s_update_row, *s_reset_row;
 #if CONFIG_MUSE_CHARM_TAILNET
 static lv_obj_t *s_tailnet, *s_login, *s_home_tailnet, *s_tailnet_switch, *s_tailnet_status;
+static lv_obj_t *s_tailnet_devices, *s_tailnet_networks, *s_tailnet_dns, *s_tailnet_expires, *s_tailnet_list, *s_tailnet_rows;
 static lv_obj_t *s_tailnet_ip, *s_tailnet_note, *s_sign_in, *s_sign_out, *s_login_code, *s_login_note;
 #endif
 static lv_obj_t *s_check, *s_check_label, *s_install, *s_previous, *s_source;
@@ -1317,7 +1318,7 @@ static lv_obj_t **const s_pages[] = { &s_wifi, &s_muse, &s_ble, &s_sound, &s_sle
 #if CONFIG_MUSE_CHARM_OTA
                                  &s_update, &s_reset,
 #if CONFIG_MUSE_CHARM_TAILNET
-                                 &s_tailnet, &s_login,
+                                 &s_tailnet, &s_tailnet_list, &s_login,
 #endif
 #endif
 #endif
@@ -5998,6 +5999,55 @@ static void build_tailnet(lv_obj_t *tile);
 static const page_t TAILNET = { &s_tailnet, build_tailnet, NULL };
 static const page_t LOGIN = { &s_login, build_login, &TAILNET };
 
+/* Devices, Networks and DNS are one page, with other rows. */
+static const char *const TAILNET_LISTS[] = {
+    [MUSE_TAILNET_DEVICES] = "Devices", [MUSE_TAILNET_NETWORKS] = "Networks", [MUSE_TAILNET_DOMAINS] = "DNS",
+};
+static muse_tailnet_list_t s_tailnet_shown;
+
+/* The rows stay where they are, and only what changed is drawn: someone may be reading. */
+static void tick_tailnet_list(void)
+{
+    char name[MUSE_TAILNET_TEXT], value[MUSE_TAILNET_TEXT];
+    int n = 0;
+    for (; muse_tailnet_entry(s_tailnet_shown, n, name, value); n++) {
+        lv_obj_t *entry = lv_obj_get_child(s_tailnet_rows, n);
+        if (!entry) entry = lv_obj_get_parent(info_row(s_tailnet_rows, ""));
+        set_text(lv_obj_get_child(entry, 0), name);
+        set_text(lv_obj_get_child(entry, 1), value);
+    }
+    while ((int)lv_obj_get_child_count(s_tailnet_rows) > n) lv_obj_delete(lv_obj_get_child(s_tailnet_rows, -1));
+}
+
+static void build_tailnet_list(lv_obj_t *tile)
+{
+    lv_obj_t *list;
+    s_tailnet_list = page(tile, TAILNET_LISTS[s_tailnet_shown], true, &list);
+    s_tailnet_rows = column(list);
+    tick_tailnet_list();
+}
+
+static const page_t TAILNET_LIST = { &s_tailnet_list, build_tailnet_list, &TAILNET };
+
+static void open_tailnet_list(lv_event_t *e)
+{
+    s_tailnet_shown = (muse_tailnet_list_t)(intptr_t)lv_event_get_user_data(e);
+    open_page(&TAILNET_LIST);
+}
+
+static lv_obj_t *tailnet_list_row(lv_obj_t *list, muse_tailnet_list_t shown)
+{
+    lv_obj_t *value;
+    row(list, NULL, TAILNET_LISTS[shown], &value, open_tailnet_list, (void *)(intptr_t)shown);
+    return value;
+}
+
+static void tailnet_value(lv_obj_t *value, bool shown, const char *fmt, int n)
+{
+    lv_obj_set_hidden(row_card(value), !shown);
+    set_val(value, fmt, n);
+}
+
 static void sign_in(lv_event_t *e)
 {
     (void)e;
@@ -6017,6 +6067,10 @@ static void tick_tailnet(void)
         }
         return;
     }
+    if (s_current == s_tailnet_list) {
+        tick_tailnet_list();
+        return;
+    }
     lv_obj_set_state(s_tailnet_switch, LV_STATE_CHECKED, state.enabled);
     set_text(s_tailnet_status, state.status);
     lv_obj_set_hidden(s_sign_in, !state.needs_login);
@@ -6028,7 +6082,15 @@ static void tick_tailnet(void)
         snprintf(address, sizeof(address), "%u.%u.%u.%u", ip >> 24, ip >> 16 & 255, ip >> 8 & 255, ip & 255);
         set_text(s_tailnet_ip, address);
     }
-    set_text(s_tailnet_note, state.help ? state.help : state.enabled ? "Pauses when Wi-Fi sleeps." :
+    tailnet_value(s_tailnet_devices, state.devices, "%d online", state.online);
+    tailnet_value(s_tailnet_networks, state.networks, "%d", state.networks);
+    tailnet_value(s_tailnet_dns, state.domains, "%d", state.domains);
+    int days = (int)((state.expires - time(NULL)) / 86400);
+    tailnet_value(s_tailnet_expires, state.ip && state.expires && days < 1000 /* the clock is set */,
+                  days > 1 ? "In %d days" : days == 1 ? "Tomorrow" : "Today", days);
+    char text[48];
+    snprintf(text, sizeof(text), "Only %d of %d devices fit.", state.devices, state.devices + state.left_out);
+    set_text(s_tailnet_note, state.help ? state.help : state.left_out > 0 ? text : state.enabled ? "Pauses when Wi-Fi sleeps." :
              "Connect to your private network over Wi-Fi.");
 }
 
@@ -6053,7 +6115,11 @@ static void build_tailnet(lv_obj_t *tile)
     s_tailnet_status = info_row(list, "Status");
     s_tailnet_note = note(list, "");
     s_sign_in = button(list, "Sign In", COLOR_ACCENT, sign_in, NULL);
+    s_tailnet_devices = tailnet_list_row(list, MUSE_TAILNET_DEVICES);
+    s_tailnet_networks = tailnet_list_row(list, MUSE_TAILNET_NETWORKS);
+    s_tailnet_dns = tailnet_list_row(list, MUSE_TAILNET_DOMAINS);
     s_tailnet_ip = info_row(list, "Tailscale IP");
+    s_tailnet_expires = info_row(list, "Sign-In Expires");
     s_sign_out = button(list, "Sign Out", COLOR_DANGER, confirm_sign_out, NULL);
 }
 
@@ -6415,7 +6481,7 @@ void muse_settings_ui_tick(bool visible)
     if (s_current == s_home) {
         tick_home();
 #if CONFIG_MUSE_CHARM_TAILNET
-    } else if (s_current == s_tailnet || s_current == s_login) {
+    } else if (s_current == s_tailnet || s_current == s_tailnet_list || s_current == s_login) {
         tick_tailnet();
 #endif
 #if CONFIG_MUSE_UI_THEME
