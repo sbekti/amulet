@@ -35,22 +35,18 @@ LABEL_MAX = 160             # pixels: a pad is 176 wide
 FONT = ROOT / "esp32/components/muse/fonts/charm/muse_font_charm_label_480.c"
 
 
-def picture(file):
-    """An image as a pad's icon, without the empty border: a PNG, or the size, the levels and the colors of pixel art."""
+def picture(file, levels):
+    """An image as a pad's icon, without the empty border: a PNG, or the size and the levels of pixel art. All pixel art shares
+    `levels`, each color's level: a table for each would take 512 bytes of the app's memory."""
     image = Image.open(file).convert("RGBA")
     image = image.crop(image.getchannel("A").getbbox())
     if max(image.size) <= PIXEL_ART:
-        clear = (0, 0, 0, 0)
-        pixels = [p if p[3] >= 128 else clear for p in image.getdata()]
-        colors = sorted(set(pixels) - {clear})
-        levels = dict(zip(colors, (i for i in range(256) if i != PAPER))) | {clear: PAPER}
-        if len(levels) != len(colors) + 1:
-            raise SystemExit(f"{file.name} has {len(colors)} colors, over the 255 of pixel art.")
-        inks = [0] * 256
-        for color in colors:
-            r, g, b, _ = color
-            inks[levels[color]] = (r & 0xf8) << 8 | (g & 0xfc) << 3 | b >> 3
-        return *image.size, bytes(levels[p] for p in pixels), inks
+        colors = [(r & 0xf8) << 8 | (g & 0xfc) << 3 | b >> 3 if a >= 128 else None for r, g, b, a in image.getdata()]
+        for color in sorted(set(colors) - {None}):
+            levels.setdefault(color, len(levels) + (len(levels) >= PAPER))
+        if len(levels) > 255:
+            raise SystemExit(f"The pixel art up to {file.name} has {len(levels)} colors, over the 255 it can share.")
+        return *image.size, bytes(PAPER if color is None else levels[color] for color in colors)
     image.thumbnail((ICON, ICON), Image.Resampling.LANCZOS)
     out = io.BytesIO()
     image.save(out, "PNG", optimize=True)
@@ -107,17 +103,23 @@ def main():
         if width(name) > LABEL_MAX:
             raise SystemExit(f"{name} is {width(name):.0f} pixels wide, and a pad has room for {LABEL_MAX}. Shorten it.")
     sounds = [master(trim(decode(file), seconds)) for file, _, _, seconds in pads]
-    pictures = {icon: picture(options.folder / icon) for _, _, icon, _ in pads if icon.lower().endswith(".png")}
+    levels = {}
+    pictures = {icon: picture(options.folder / icon, levels) for _, _, icon, _ in pads if icon.lower().endswith(".png")}
     with tempfile.TemporaryDirectory() as tmp:
         for bitrate in BITRATES:
             clips = [encode(sound, Path(tmp) / "clip", bitrate) for sound in sounds]
-            total = sum(map(len, clips)) + sum(len(p) if isinstance(p, bytes) else len(p[2]) + 512 for p in pictures.values())
+            total = sum(map(len, clips)) + sum(len(p) if isinstance(p, bytes) else len(p[2]) for p in pictures.values()) + 512
             print(f"{bitrate}: {total} B of {ALL_MAX}")
             if total <= ALL_MAX:
                 break
         else:
             raise SystemExit("Too much for one app. Shorten or remove some.")
     arrays, rows = [], []
+    if levels:
+        inks = [0] * 256
+        for color, level in levels.items():
+            inks[level] = color
+        arrays.append(f"static unsigned short own_inks[256] = {{{','.join(map(str, inks))}}};\n")
     for i, ((file, name, icon, _), sound, clip) in enumerate(zip(pads, sounds, clips)):
         if len(clip) > CLIP_MAX:
             raise SystemExit(f"{file.name} takes {len(clip)} B, over the {CLIP_MAX} B of one sound.")
@@ -126,10 +128,9 @@ def main():
         image = pictures.get(pads[i][2])
         png, art = "0, 0", "0"
         if isinstance(image, tuple):
-            columns, height, cells, inks = image
+            columns, height, cells = image
             arrays.append(array(f"cells_{i}", cells))
-            arrays.append(f"static unsigned short inks_{i}[256] = {{{','.join(map(str, inks))}}};\n"
-                          f"static const art_t art_{i} = {{{columns}, {height}, cells_{i}, inks_{i}}};\n")
+            arrays.append(f"static const art_t art_{i} = {{{columns}, {height}, cells_{i}, own_inks}};\n")
             art = f"&art_{i}"
         elif image:
             arrays.append(array(f"image_{i}", image))
