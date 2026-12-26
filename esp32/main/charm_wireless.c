@@ -341,9 +341,9 @@ static void update(const char *line)
                       status.phase == CHARM_FAILED ? "true" : "false");
 }
 
-/* What erases the charm, changes its accounts or networks, or cuts it off. */
+/* What erases the charm, changes its accounts, networks or passcode, or cuts it off. */
 static const char *const cable_only[] = {
-    ">setup.", ">wifi.", ">wifi_proxy", ">hatch.", ">sdk", ">pair.", ">ble.forget", ">safe", ">power.off",
+    ">setup.", ">wifi.", ">wifi_proxy", ">hatch.", ">sdk", ">pair.", ">ble.forget", ">safe", ">power.off", ">pass clear", ">dev=",
 };
 
 /* The log kept in memory, from before the computer connected. */

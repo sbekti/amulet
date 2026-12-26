@@ -174,10 +174,10 @@ static inline void muse_passcode_status(char *out, size_t n)
 }
 #endif
 
-/* Any task: nobody here may talk to Muse now, locked or in Guest Mode. */
+/* Any task: nobody here may talk to Muse now, locked or in Guest Mode. Guest first: a lock shows before Guest Mode ends. */
 static inline bool muse_passcode_muse_off(void)
 {
-    return muse_passcode_locked() || muse_passcode_guest();
+    return muse_passcode_guest() || muse_passcode_locked();
 }
 
 /* Any task, before what could harm the charm: true in Guest Mode, which says so. */
