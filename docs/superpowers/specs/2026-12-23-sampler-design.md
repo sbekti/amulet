@@ -75,8 +75,8 @@ Pages to swipe between were turned down: a swipe right is Back on the charm.
 **Sounds and icons**
 
 `tools/amulet/sampler/make_sounds.py` makes the sounds from oscillators and noise, and writes `apps/sampler/samples.h`. The icons are
-pixel art of 24 x 24, a letter for each pixel (`apps/sampler/icons.h`), drawn twice as large. A pad gets its icon by a word in its name,
-or else a music note.
+pixel art of 24 x 24, a letter for each pixel (`apps/sampler/icons.h`). A `W_PLOT` draws them twice as large and keeps only the letters.
+A pad gets its icon by a word in its name, or else a music note.
 
 `amulet sampler` builds the app from the recordings in `~/.local/share/amulet/sampler` instead (`tools/amulet/sampler/convert.py`). Each
 file is a pad, up to 30 s long. `pads.csv` beside them sets names, order, lengths and icons, which can be images of the owner's. That
@@ -96,6 +96,7 @@ speaker can't play, and all are about as loud. The repository takes a recording 
 | | Limit |
 |---|---|
 | App | 160 KB, or 384 KB with the owner's recordings: the most an app can be, 256 KB before API 1.10 |
+| RAM while open | 504 KB with the owner's 33 recordings (488 KB measured). An app gets 512 KB at least, so every icon shows however little is free |
 | Firmware flash | 64 KB, of which 55 KB is the decoder |
 | RAM while unused | A few bytes |
 | RAM while a sound plays | About 35 KB and the file, in PSRAM |

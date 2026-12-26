@@ -724,8 +724,7 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_simulator.py
     target_sources(amulet_music_app PRIVATE ../../apps/music/music.c)
     target_sources(amulet_clawdmeter_app PRIVATE ../../apps/clawdmeter/clawdmeter.c
         "${MUSE_COMPONENT_DIR}/../muse_apps/muse_apps_canvas.c")
-    target_sources(amulet_sampler_app PRIVATE ../../apps/sampler/sampler.c
-        "${MUSE_COMPONENT_DIR}/../muse_apps/muse_apps_canvas.c")
+    target_sources(amulet_sampler_app PRIVATE ../../apps/sampler/sampler.c)
     target_include_directories(amulet_spectrum_app PRIVATE ../tests/esp_dsp)
     target_sources(amulet_spectrum_app PRIVATE ../../apps/spectrum/spectrum.c
         "${MUSE_COMPONENT_DIR}/../muse_apps/muse_apps_canvas.c" "${MUSE_COMPONENT_DIR}/muse_spectrum_dsp.c" "${MUSE_COMPONENT_DIR}/muse_fft.c")

@@ -8,7 +8,7 @@
 #include SOUNDS
 
 #define MANIFEST(json) GADGET_MANIFEST(json)   /* with APP_ID in place */
-MANIFEST("{\"api\":\"1.10\",\"name\":\"" APP_ID "\",\"title\":\"Sampler\",\"icon\":\"pads\",\"color\":\"purple\","
+MANIFEST("{\"api\":\"1.11\",\"name\":\"" APP_ID "\",\"title\":\"Sampler\",\"icon\":\"pads\",\"color\":\"purple\","
          "\"description\":\"Pads that play a horn, a rimshot and other short sounds.\"}");
 
 enum { COUNT = sizeof PADS / sizeof PADS[0], COLUMNS = 2, GAP = 4, PAD_W = 88, PAD_H = 64, MUTED = 1, MUTED_MS = 3000 };
@@ -51,41 +51,45 @@ static void play(int pad)
     light(pad);
 }
 
-static void add_pad(int row, int pad, int x)
+static void add_pad(int box, int pad, int look, int text)
 {
-    charm_action_t a = {ui_create(W_BUTTON, row), 0};
+    charm_action_t a = {ui_create(W_BUTTON, box), 0};
+    ui_style_add(a.button, look, PART_MAIN);
     ui_set(a.button, P_WIDTH, charm_px(PAD_W));
     ui_set(a.button, P_HEIGHT, charm_px(PAD_H));
-    ui_set(a.button, P_RADIUS, charm_px(20));
-    ui_set(a.button, P_PAD_ALL, 0);
-    ui_align(a.button, ALIGN_CENTER, charm_px(x), 0);
+    ui_align(a.button, ALIGN_TOP_LEFT, charm_px(pad % COLUMNS * (PAD_W + GAP)), charm_px(pad / COLUMNS * (PAD_H + GAP)));
     ui_on(a.button, CHARM_TAP);
-    icons[pad] = ui_create(PADS[pad].png ? W_IMAGE : W_CANVAS, a.button);
+    icons[pad] = ui_create(PADS[pad].png ? W_IMAGE : W_PLOT, a.button);
     if (PADS[pad].png) {
         ui_image_set(icons[pad], PADS[pad].png, PADS[pad].png_size);
     } else {
         ui_set(icons[pad], P_WIDTH, ICON);
         ui_set(icons[pad], P_HEIGHT, ICON);
+        draw_icon(icons[pad], PADS[pad].icon, MUSE_CHARM_SURFACE);
     }
     ui_align(icons[pad], ALIGN_CENTER, 0, charm_px(-10));
-    a.label = charm_label(a.button, FONT_BODY, 18);
-    ui_set(a.label, P_TEXT_COLOR, MUSE_CHARM_ON_SURFACE);
+    a.label = ui_create(W_LABEL, a.button);
+    ui_style_add(a.label, text, PART_MAIN);
+    ui_align(a.label, ALIGN_CENTER, 0, charm_px(18));
     ui_set_text(a.label, P_TEXT, PADS[pad].name);
     pads[pad] = a;
-    draw(pad);
 }
 
 GADGET_EXPORT(on_start) void on_start(void)
 {
     ui_set(UI_ROOT, P_BG_COLOR, MUSE_CHARM_BACKGROUND);
-    int list = charm_list("Sampler");
-    for (int first = 0; first < COUNT; first += COLUMNS) {
-        int row = charm_box(0, COLUMNS * PAD_W + GAP, PAD_H);
-        ui_set_parent(row, list);
-        for (int i = 0; i < COLUMNS && first + i < COUNT; i++) {
-            add_pad(row, first + i, (2 * i - 1) * (PAD_W + GAP) / 2);
-        }
-    }
+    int look = ui_style_create(), text = ui_style_create();
+    ui_style_set(look, P_RADIUS, charm_px(20));
+    ui_style_set(look, P_PAD_ALL, 0);
+    ui_style_set(look, P_BG_COLOR, MUSE_CHARM_SURFACE);
+    ui_style_set(text, P_TEXT_FONT, FONT_BODY);
+    ui_style_set(text, P_TEXT_LETTER_SPACE, 1);
+    ui_style_set(text, P_TEXT_COLOR, MUSE_CHARM_ON_SURFACE);
+    int list = charm_list("Sampler"), width = COLUMNS * (PAD_W + GAP) - GAP, rows = (COUNT + COLUMNS - 1) / COLUMNS;
+    int box = charm_box(0, width, rows * (PAD_H + GAP) - GAP);
+    ui_set(list, P_WIDTH, charm_px(width));   /* a scroll redraws all of the list */
+    ui_set_parent(box, list);
+    for (int i = 0; i < COUNT; i++) add_pad(box, i, look, text);
 }
 
 GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)

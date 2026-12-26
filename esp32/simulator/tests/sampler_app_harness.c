@@ -1,7 +1,6 @@
 /* Sampler (apps/sampler) on charm_app_sim.h. "flow" works it with a finger. Any other scene draws one screen for
  * tools/amulet/test_ui.py. */
 #undef NDEBUG
-#define CHARM_APP_CANVAS
 #include "charm_app_sim.h"
 
 void on_start(void);
@@ -37,9 +36,9 @@ int32_t dev_find(const char *name) { (void)name; return -1; }
 int32_t dev_action(int32_t dev, const char *name) { (void)dev, (void)name; return -1; }
 int32_t dev_call(int32_t dev, int32_t action, const void *p, int32_t len, const char *t) { (void)dev, (void)action, (void)p, (void)len, (void)t; return -1; }
 int32_t ui_image_set(int32_t obj, const void *data, int32_t len) { return gadget_ui_image_set(NULL, obj, data, (uint32_t)len); }
-int32_t cv_pixels(int32_t c, int32_t x, int32_t y, int32_t w, int32_t h, const void *data, int32_t len)
+int32_t ui_plot_levels(int32_t plot, int32_t columns, const void *levels, int32_t len, const void *colors, int32_t colors_len)
 {
-    assert(!gadget_cv_pixels(NULL, c, x, y, w, h, data, (uint32_t)len));
+    assert(!gadget_ui_plot_levels(NULL, plot, columns, levels, (uint32_t)len, colors, (uint32_t)colors_len));
     return 0;
 }
 

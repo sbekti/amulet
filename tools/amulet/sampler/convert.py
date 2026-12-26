@@ -28,6 +28,7 @@ CLIP_MAX = 64 * 1024        # sound_play's limit
 ALL_MAX = 352 * 1024        # an app can be 384 KB, code and icons included
 BITRATES = ("32k", "28k", "24k", "20k", "18k", "16k")     # the best that fits
 ICON = 48                   # pixels a side, as icons.h
+PADS_MAX = 60               # in rows of two: a box in an app is 4096 pixels high at most
 LABEL_MAX = 11              # letters that fit on a pad
 
 
@@ -76,6 +77,8 @@ def main():
     pads = listed(options.folder)
     if not pads:
         raise SystemExit(f"No recordings in {options.folder}.")
+    if len(pads) > PADS_MAX:
+        raise SystemExit(f"{len(pads)} recordings, and Sampler has room for {PADS_MAX}.")
     sounds = [master(trim(decode(file), seconds)) for file, _, _, seconds in pads]
     pictures = {icon: picture(options.folder / icon) for _, _, icon, _ in pads if icon.lower().endswith(".png")}
     with tempfile.TemporaryDirectory() as tmp:

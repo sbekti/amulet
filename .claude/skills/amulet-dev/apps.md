@@ -87,7 +87,7 @@ screen takes 9 ms and copying a picture there 14 ms, of the 33 ms that a frame h
 |---|---|
 | Set only what changed: keep the shown value and compare (`charm_clock_show()`) | Each set redraws its area |
 | `sys_frame_rate(0)` whenever nothing moves. A timer for what changes once a second | `on_frame` runs 30 times a second otherwise |
-| `W_PLOT` for bars or a map that move | A canvas takes each pixel through slow memory twice |
+| `W_PLOT` for bars or a map that move, and for pixel art (`sampler`) | A canvas takes each pixel through slow memory twice, and keeps 2 bytes for each |
 | `ui_plot_runs` for a large flat picture, with `P_VER_DIV_LINES` and `ui_plot_light` for what is over it (`worldclock`) | It is drawn from its runs and takes no memory for pixels. World Clock's one long line as `W_LINE` took 33 ms a frame |
 | Few large shapes on top of each other, not one for each bar | Music's bars: 52 to 30 ms a frame |
 | Move by time passed, not by frame | Slow frames then only look coarser |
@@ -103,7 +103,8 @@ slow, profile before you change anything.
 - The app's own memory comes in steps of 64 KB, its 8 KB stack included. Big buffers are `static` and shared between uses.
 - **One screen's objects at a time:** `ui_clean(UI_ROOT)`, then build the next. All objects together: 256. A row takes two or three, so limit a list and say
   so ("First 100 of 130"), or put plain lines in one label (`stopwatch`'s laps), inside a `charm_list()` if it's a page.
-- Styles shared by rows, not set on each (`charm_row_style()`).
+- Styles shared by rows, not set on each (`charm_row_style()`): each call for an object takes about 0.3 ms as the app opens.
+- What the app needs must fit in 512 KB, the least it gets. A picture or canvas past the budget only returns an error, and nothing shows.
 - Pictures and canvases together have at most one screen of pixels, 2 bytes each. Pack pictures as PNG and sounds as Opus.
 - No `printf` and no heap for text: the helpers above.
 - An app without pictures or sounds is 4 to 19 KB. The most is 384 KB. Speed rarely matters in an app's code, so a big one can be built for size

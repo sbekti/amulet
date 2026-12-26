@@ -1,17 +1,15 @@
 /* The pads' icons, a letter for each pixel. */
 #pragma once
 
-enum { ART = 24, ART_SCALE = 2, ICON = ART * ART_SCALE };
+enum { ART = 24, ICON = 2 * ART };
 
-static const struct {
-    char letter;
-    int color;
-} INKS[] = {
-    {'k', 0x1b1626}, {'w', 0xfff7e8}, {'c', 0xf3e2bd}, {'s', 0xc9c3d6}, {'g', 0x8b849c}, {'d', 0x4c4560},
-    {'t', 0x1fa79a}, {'T', 0x127068}, {'l', 0x6fe0cf}, {'r', 0xe5484d}, {'R', 0xa32638}, {'o', 0xf58a3c},
-    {'O', 0xb9561c}, {'y', 0xffd23f}, {'Y', 0xd99a1b}, {'b', 0x4a8df0}, {'B', 0x2a57a8}, {'v', 0xa77bf3},
-    {'V', 0x6b46b8}, {'n', 0x8a5a35}, {'N', 0x5c3820}, {'G', 0x4fc26b}, {'H', 0x2c8446}, {'p', 0xf2b48c},
-    {'P', 0xcf8560},
+#define INK(rgb) (unsigned short)(((rgb) >> 8 & 0xf800) | ((rgb) >> 5 & 0x07e0) | ((rgb) >> 3 & 0x1f))   /* RGB565 */
+static unsigned short inks[256] = {
+    ['k'] = INK(0x1b1626), ['w'] = INK(0xfff7e8), ['c'] = INK(0xf3e2bd), ['s'] = INK(0xc9c3d6), ['g'] = INK(0x8b849c),
+    ['d'] = INK(0x4c4560), ['t'] = INK(0x1fa79a), ['T'] = INK(0x127068), ['l'] = INK(0x6fe0cf), ['r'] = INK(0xe5484d),
+    ['R'] = INK(0xa32638), ['o'] = INK(0xf58a3c), ['O'] = INK(0xb9561c), ['y'] = INK(0xffd23f), ['Y'] = INK(0xd99a1b),
+    ['b'] = INK(0x4a8df0), ['B'] = INK(0x2a57a8), ['v'] = INK(0xa77bf3), ['V'] = INK(0x6b46b8), ['n'] = INK(0x8a5a35),
+    ['N'] = INK(0x5c3820), ['G'] = INK(0x4fc26b), ['H'] = INK(0x2c8446), ['p'] = INK(0xf2b48c), ['P'] = INK(0xcf8560),
 };
 
 /* By a word in the pad's name, in lower case. The last one is for every other name. */
@@ -955,22 +953,11 @@ static int has_word(const char *name, const char *word)
     return 0;
 }
 
-static unsigned short rgb565(int color)
+/* The letters are the levels, so an icon holds a byte for each pixel of the art. */
+static void draw_icon(int plot, const char *name, int paper)
 {
-    return (unsigned short)((color >> 8 & 0xf800) | (color >> 5 & 0x07e0) | (color >> 3 & 0x1f));
-}
-
-static void draw_icon(int canvas, const char *name, int paper)
-{
-    static unsigned short pixels[ICON * ICON], inks[128];
     int icon = 0;
     while (*ICONS[icon].word && !has_word(name, ICONS[icon].word)) icon++;
-    for (int i = 0; i < (int)(sizeof INKS / sizeof INKS[0]); i++) inks[(int)INKS[i].letter] = rgb565(INKS[i].color);
-    inks['.'] = rgb565(paper);
-    const char *art = ICONS[icon].art;
-    for (int y = 0; y < ICON; y += ART_SCALE) {
-        unsigned short *row = pixels + y * ICON;
-        for (int x = 0; x < ICON; x += ART_SCALE) row[x] = row[x + 1] = row[x + ICON] = row[x + ICON + 1] = inks[(int)*art++];
-    }
-    cv_pixels(canvas, 0, 0, ICON, ICON, pixels, sizeof pixels);
+    inks['.'] = INK(paper);
+    ui_plot_levels(plot, ART, ICONS[icon].art, ART * ART, inks, sizeof inks);
 }
