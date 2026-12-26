@@ -5,7 +5,7 @@
 #include <string.h>
 #include "../../esp32/components/muse_apps/sdk/charm.h"
 
-GADGET_MANIFEST("{\"api\":\"1.14\",\"name\":\"bounce\",\"title\":\"Bounce\",\"icon\":\"game\",\"color\":\"red\","
+GADGET_MANIFEST("{\"api\":\"1.14\",\"name\":\"bounce\",\"title\":\"Bounce\",\"icon\":\"planet\",\"color\":\"red\","
                 "\"description\":\"Roll and bounce through 21 levels.\"}");
 
 #include BOUNCE_DATA

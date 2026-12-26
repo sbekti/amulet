@@ -27,7 +27,7 @@ FLAGS = ["-mlongcalls", "-mtext-section-literals", "-ffunction-sections", "-fdat
          "-DNDEBUG", "-DDOOM_TWO_CORES=1", f"-I{NATIVE}", *(f"-I{DOOM / d}" for d in (
              "port", "engine/src", "engine/src/pico", "engine/src/doom", "engine/opl")),
          f"@{DOOM / 'defines.txt'}", "-include", "pico.h"]
-MANIFEST = {"api": "1.12", "name": "doom", "title": "Doom", "icon": "game", "color": "red",
+MANIFEST = {"api": "1.12", "name": "doom", "title": "Doom", "icon": "marine", "color": "maroon",
             "description": "Shareware Doom: Knee-Deep in the Dead."}
 # doom1.whx, id Software's shareware DOOM1.WAD 1.9 as rp2040-doom converts it.
 DATA_BYTES, DATA_SHA256 = 1800344, "87ea79020578fa2e72fc204f67ff2ce45bd73a266a369670da7a019028b0d893"
