@@ -2,10 +2,14 @@
  * is a stand-in. "flow" walks through the app and "film" draws its character in each mood, with a private build's art if
  * CLAWD_ART is set. Any other scene draws one screen for tools/amulet/test_ui.py. */
 #undef NDEBUG
+#include <sys/wait.h>
+#include <unistd.h>
+
 #define CHARM_APP_CANVAS
 #include "charm_app_sim.h"
 
 void on_start(void);
+void on_stop(int32_t reason);
 void on_event(int32_t type, int32_t a, int32_t b);
 static void app_event(int type, int a, int b) { on_event(type, a, b); }
 static void app_passes(int ms) { (void)ms; }
@@ -51,7 +55,7 @@ int32_t file_read(const char *path, int32_t offset, void *buf, int32_t size)
 /* ---- The charm ---- */
 
 static bool s_battery = true, s_usb = true, s_ambient;
-static int s_kept = -1, s_addresses;
+static int s_kept = -1, s_saves, s_addresses;
 static int s_chimes;
 int32_t dev_find(const char *n)
 {
@@ -77,12 +81,19 @@ int32_t dev_call(int32_t dev, int32_t action, const void *p, int32_t len, const 
     return 0;
 }
 void sys_ambient(int32_t on) { s_ambient = on; }
-int32_t state_local_save(const void *data, int32_t size) { assert(size == 4); memcpy(&s_kept, data, 4); return 9; }
+int32_t state_local_save(const void *data, int32_t size) { assert(size == 4); memcpy(&s_kept, data, 4); s_saves++; return 9; }
+static bool s_slow_load;   /* loaded() ends it */
+static void *s_load_into;
+static void loaded(void)
+{
+    if (s_kept >= 0) memcpy(s_load_into, &s_kept, 4);
+    muse_apps_post(GADGET_EV_DONE, 8, s_kept >= 0 ? 4 : GADGET_ERR_NOT_FOUND);
+}
 int32_t state_local_load(void *buf, int32_t size)
 {
     assert(size == 4);
-    if (s_kept >= 0) memcpy(buf, &s_kept, 4);
-    muse_apps_post(GADGET_EV_DONE, 8, s_kept >= 0 ? 4 : GADGET_ERR_NOT_FOUND);
+    s_load_into = buf;
+    if (!s_slow_load) loaded();
     return 8;
 }
 int32_t cv_fill(int32_t c, int32_t color) { return gadget_cv_fill(NULL, c, color); }
@@ -110,6 +121,52 @@ static void next_answer(void)
 {
     for (int asked = s_asked; s_asked == asked; run(10)) {}
     run(100);
+}
+
+/* Codex was picked before. Opens the app for steps, closes it, and returns what is kept then. Each time is a process of its own. */
+static int opening(void (*steps)(void))
+{
+    pid_t child = fork();
+    assert(child >= 0);
+    if (!child) {
+        s_kept = 1;
+        s_slow_load = true;
+        healthy();
+        view_open();
+        on_start();
+        steps();
+        on_stop(GADGET_STOP_USER);
+        view_close();
+        exit(10 + s_kept);
+    }
+    int status;
+    assert(waitpid(child, &status, 0) == child && WIFEXITED(status) && WEXITSTATUS(status) >= 10);
+    return WEXITSTATUS(status) - 10;
+}
+static void codex_waits(void) { s_working[1] = 2; healthy(); next_answer(); see("Codex"); see("Needs you"); }
+static void only_loaded(void) { loaded(); run(100); see("Codex"); }
+static void alert_first(void) { codex_waits(); loaded(); run(100); see("Codex"); screen(0); }
+static void claude_alert_first(void) { s_working[0] = 2; healthy(); next_answer(); see("Needs you"); loaded(); run(100); see("Claude"); }
+static void alert_later(void) { only_loaded(); codex_waits(); }
+static void pick_claude(void) { key(GADGET_BUTTON_PRIMARY); see("Codex"); key(GADGET_BUTTON_PRIMARY); see("Claude"); }
+static void picked_first(void) { pick_claude(); loaded(); run(100); see("Claude"); }
+static void picked_same(void) { key(GADGET_BUTTON_PRIMARY); see("Codex"); loaded(); run(100); screen(0); assert(!s_saves); }
+static void computer_first(void)
+{
+    press(400, 300, 160, 300);
+    press(400, 300, 160, 300);
+    see("Computer");
+}
+static void openings(void)
+{
+    assert(opening(only_loaded) == 1);
+    assert(opening(alert_first) == 1);
+    assert(opening(claude_alert_first) == 1);
+    assert(opening(alert_later) == 1);
+    assert(opening(picked_first) == 0);
+    assert(opening(picked_same) == 1);
+    assert(opening(pick_claude) == 0);   /* closed before the load ends */
+    assert(opening(computer_first) == 1);
 }
 
 static void flow(void)
@@ -374,6 +431,7 @@ int main(int argc, char **argv)
 {
     assert(argc == 2 || argc == 3);
     bool flows = !strcmp(argv[1], "flow");
+    if (flows) openings();
     if (!flows) scene(argv[1]);
     view_open();
     on_start();

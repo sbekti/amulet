@@ -57,7 +57,7 @@ static usage_t usage = {.accounts = {{.state = UNREAD}, {.state = UNREAD}}};
 static char answer[1024];
 static int problem;   /* why the last answer didn't come */
 static int reading, next_ms, got_ms, failures;
-static int shown, chosen, saved, loading, save_op, switched, dark, dim, minute;
+static int shown, chosen, picked, saved = -1, loaded, loading, save_op, switched, dark, dim, minute;
 static int device, battery;
 
 static int greet, clock_label, alert, alert_label, dots[PAGES];
@@ -315,6 +315,7 @@ static void update(int size)
             charm_play(CHIME, 3);
         }
         if (i != shown) show_page(i);
+        switched = 1;   /* it stays when the kept account is known */
         break;
     }
     const account_t *a = &usage.accounts[account()];
@@ -372,17 +373,17 @@ GADGET_EXPORT(on_start) void on_start(void)
     change = action("Change", 56, 0);
     enter = action("", 0, 1);
 
-    loading = state_local_load(&saved, sizeof(saved));
+    loading = state_local_load(&loaded, sizeof(loaded));
     ask();
     sys_timer(TICK, 1000, 1);
     character_show(shown, IDLE);
     draw();
 }
 
-/* chosen: the account the person picked last, which it opens with. */
+/* chosen: the account the person picked last, which it opens with. Without a pick there is nothing to save. */
 static void save(void)
 {
-    if (loading <= 0) charm_save(&save_op, &saved, &chosen, sizeof chosen);
+    if (picked) charm_save(&save_op, &saved, &chosen, sizeof chosen);
 }
 
 GADGET_EXPORT(on_stop) void on_stop(int32_t reason)
@@ -403,7 +404,7 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
     } else if (back || swiped || button == BUTTON_PRIMARY || (tapped && tapped == name.button)) {
         int page = back ? shown - 1 : forth ? shown + 1 : !shown;
         if (page == PAGES) return;
-        if (page != COMPUTER) chosen = page;
+        if (page != COMPUTER) chosen = page, picked = 1;
         show_page(page);
     } else if (tapped && (tapped == change.button || tapped == enter.button)) {
         dev_call(device, 0, 0, 0, "");
@@ -421,8 +422,11 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
     } else if (type == EV_DONE && a == reading) {
         update(b);
     } else if (type == EV_DONE && a == loading) {
-        loading = 0;
-        if (b == sizeof(saved) && saved == CODEX && !switched) show_page(chosen = saved);
+        int kept = b == sizeof(loaded) && loaded == CODEX ? CODEX : CLAUDE;
+        if (!save_op) saved = kept;
+        if (picked) return;
+        chosen = kept;
+        if (chosen != shown && !switched) show_page(chosen);
     } else if (type == EV_SCREEN) {
         if (a != 1) save();
         dark = a == 0;
