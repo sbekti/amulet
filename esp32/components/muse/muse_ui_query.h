@@ -1,6 +1,6 @@
 /*
  * Bench UI queries (CONFIG_MUSE_BENCH_IMAGE): what is on the screen, found by the text it shows or its widget name
- * (lv_obj_set_name), as tests and agents read it (>ui?, >ui.tap=, >ui.idle in muse_input.c). LVGL task.
+ * (lv_obj_set_name), as tests and agents read it (>ui?, >ui.tap=, >ui.scroll=, >ui.idle in muse_input.c). LVGL task.
  */
 #pragma once
 
@@ -12,6 +12,11 @@
 void muse_ui_query_print(const char *selector);
 /* The centre of the first visible match, for a tap. False: nothing on the screen matches. */
 bool muse_ui_query_point(const char *selector, int *x, int *y);
+/* Scrolls a list on the screen until the first match shows. False: no list on the screen has it either. */
+bool muse_ui_query_scroll(const char *selector);
+/* Scrolls the first match into view and gives its centre. NULL, or why a tap there wouldn't reach it: "missing",
+ * "disabled" or "covered". */
+const char *muse_ui_query_tap(const char *selector, int *x, int *y);
 /* Animations that end (a slide, a scroll's throw) still running. A cursor's blink or an avatar's loop never ends, so
  * it doesn't count. */
 int muse_ui_query_animations(void);

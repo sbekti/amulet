@@ -5,7 +5,7 @@ waits for the UI to settle (>ui.idle) before it returns, so nothing sleeps for a
 
     charm.ui(text="Sound").tap()
     charm.ui(name="quick.wifi").wait()["checked"]
-    charm.ui(text="Add Network").scroll_into_view().tap()
+    charm.ui(text="Add Network").tap()   # from anywhere in its list
     charm.swipe("up")
 """
 import json
@@ -155,21 +155,31 @@ class Element:
             assert time.monotonic() < end, f"{self} stayed on the screen"
             self.charm.idle()
 
-    def tap(self):
-        self.wait()
-        r = self.charm.reply(f">ui.tap={self.selector}", "ui.tap")
-        assert r.get("ok"), f"tap {self}: {r}"
+    def tap(self, timeout: float = 5):
+        """A finger's tap, once it's there: the charm scrolls its list to it, and says why if a tap wouldn't reach it."""
+        end = time.monotonic() + timeout
+        while (r := self.charm.reply(f">ui.tap={self.selector}", "ui.tap")).get("why") == "missing" and time.monotonic() < end:
+            self.charm.idle()
+        assert r["ok"], f"tap {self}: {r.get('why')}"
         self.charm.idle()
 
     def hold(self, ms: int = HOLD_MS):
         """A long press: an app's options."""
-        at = self.wait()
+        at = self.scroll_into_view().wait()
         x, y = at["x"] + at["w"] // 2, at["y"] + at["h"] // 2
         self.charm.press(x, y, x, y, ms)
 
-    def scroll_into_view(self, direction: str = "up", tries: int = 12) -> "Element":
-        """Scrolls the list a third of a screen at a time (up moves it on) until this shows, and back the other way
-        once the list stops moving."""
+    def scroll_into_view(self, timeout: float = 5) -> "Element":
+        """The charm scrolls its list to it, once it's there. tap() and hold() do so by themselves."""
+        end = time.monotonic() + timeout
+        while not self.charm.reply(f">ui.scroll={self.selector}", "ui.scroll")["ok"]:
+            assert time.monotonic() < end, f"{self} isn't on the screen, nor in a list there"
+            self.charm.idle()
+        return self
+
+    def drag_into_view(self, direction: str = "up", tries: int = 12) -> "Element":
+        """The same with a finger, for scrolling itself and for firmware before 1.15: a third of a screen at a time (up
+        moves the list on) until this shows, and back the other way once the list stops moving."""
         seen = None
         for _ in range(tries):
             if self.exists():

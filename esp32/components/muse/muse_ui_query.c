@@ -19,7 +19,8 @@
 typedef struct {
     const char *text, *name;   /* what to match; NULL: anything */
     cJSON *items;              /* every match, or NULL to stop at the first */
-    bool found;
+    bool in_lists;             /* also what a list on the screen has out of view */
+    lv_obj_t *found, *shown;   /* the widget a tap on the first match reaches, and the one that shows the text */
     lv_area_t first;
     lv_obj_t *last;            /* the last match: a named widget after its own label adds nothing */
 } query_t;
@@ -45,6 +46,12 @@ static lv_obj_t *tappable(lv_obj_t *label)
     return label;
 }
 
+static bool within(const lv_obj_t *obj, const lv_obj_t *parent)
+{
+    while (obj && obj != parent) obj = lv_obj_get_parent(obj);
+    return obj;
+}
+
 /* A match: AREA, where it shows (cut to every ancestor's box, a scrolled list's), is where a finger taps; TARGET,
  * the widget that tap reaches, gives its name, role and state. True when it shows and stops a first-match query. */
 static bool add(query_t *q, lv_obj_t *target, const char *text, lv_area_t area, lv_obj_t *shown)
@@ -58,12 +65,16 @@ static bool add(query_t *q, lv_obj_t *target, const char *text, lv_area_t area, 
         lv_area_t box;
         lv_obj_get_coords(p, &box);
         if (!lv_area_intersect(&area, &area, &box)) {
-            return false;
+            if (!q->in_lists || !(lv_obj_get_scroll_dir(p) & LV_DIR_VER) || lv_obj_get_scroll_top(p) + lv_obj_get_scroll_bottom(p) <= 0) {
+                return false;
+            }
+            area = box;   /* where the list can bring it */
         }
     }
     q->last = target;
     if (!q->items) {
-        q->found = true;
+        q->found = target;
+        q->shown = shown;
         q->first = area;
         return true;
     }
@@ -172,6 +183,46 @@ bool muse_ui_query_point(const char *selector, int *x, int *y)
     *x = (q.first.x1 + q.first.x2) / 2;
     *y = (q.first.y1 + q.first.y2) / 2;
     return true;
+}
+
+bool muse_ui_query_scroll(const char *selector)
+{
+    query_t q = { 0 };
+    run(&q, selector);
+    if (!q.found) {
+        q.in_lists = true;
+        run(&q, selector);
+    }
+    if (!q.found) {
+        return false;
+    }
+    lv_obj_scroll_to_view_recursive(q.shown, LV_ANIM_OFF);
+    return true;
+}
+
+const char *muse_ui_query_tap(const char *selector, int *x, int *y)
+{
+    query_t q = { 0 };
+    if (muse_ui_query_scroll(selector)) {
+        run(&q, selector);
+    }
+    if (!q.found) {
+        return "missing";
+    }
+    if (lv_obj_has_state(q.found, LV_STATE_DISABLED)) {
+        return "disabled";
+    }
+    lv_point_t at = { (q.first.x1 + q.first.x2) / 2, (q.first.y1 + q.first.y2) / 2 };
+    lv_display_t *d = lv_display_get_default();
+    lv_obj_t *hit = lv_indev_search_obj(lv_display_get_layer_sys(d), &at);
+    if (!hit) hit = lv_indev_search_obj(lv_display_get_layer_top(d), &at);
+    if (!hit) hit = lv_indev_search_obj(lv_display_get_screen_active(d), &at);
+    if (hit && !within(hit, q.found) && !within(q.found, hit)) {
+        return "covered";
+    }
+    *x = at.x;
+    *y = at.y;
+    return NULL;
 }
 
 int muse_ui_query_animations(void)

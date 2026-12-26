@@ -36,7 +36,7 @@ Wi-Fi with `amulet --wifi COMMAND`. When you add or change one, change it there:
 One command at a time drives the charm. `flash`, `ota`, `backup`, `hil`, `fps`, `--install`, `power start`
 and `power run` refuse while another runs, and name it.
 
-- `hil FEATURE...`: only the changed features. Reserve `hil --release` for a release candidate.
+- `hil NAME...`: only the tests of what changed, by any part of their name. Reserve `hil --release` for a release candidate.
 - `test-ui --update-goldens`: only for screens you have looked at.
 - `test-tools`: before committing a change in `tools/amulet`.
 - `clawd`, `sampler` and `bounce` build private art, recordings and a game: never commit or publish them.
@@ -71,7 +71,8 @@ Lines starting with `>` are commands (`esp32/components/muse/muse_input.c`); a s
 - `>ui?text=TEXT`, `>ui?name=NAME`, `>ui?`: `@ui {"w","h","items":[...]}`, each visible label, key or
   named widget, topmost first, with its box and the tapped widget's name, role, `checked` and `enabled`
   (`esp32/components/muse/muse_ui_query.h`).
-- `>ui.tap=text=TEXT` or `>ui.tap=name=NAME`: a finger's tap on the first match.
+- `>ui.tap=text=TEXT` or `>ui.tap=name=NAME`: a finger's tap on the first match, scrolled into view first. If it can't arrive,
+  `why` is `missing`, `covered`, `disabled` or `asleep`. `>ui.scroll=`: only the scrolling. From the shell: `amulet ui`.
 - `>ui.idle[=MS]`: answers `@ui.idle {"ms":N}` once no slide or scroll runs and nothing touches the screen, or
   `{"timeout":true,...}` with what kept it busy.
 - `>press=X,Y[,X2,Y2,MS]`: a raw touch, for gestures. Prefer the words above for anything on the screen.
@@ -96,7 +97,7 @@ Tests and scripts use `tools/amulet/bench/charm.py`, never a layout's coordinate
 ```python
 board.ui(text="Sound").tap()
 board.ui(name="quick.speaker").wait()
-board.ui(text="Time Zone").scroll_into_view().tap()
+board.ui(text="Time Zone").tap()   # from anywhere in its list
 board.swipe("back")            # also next, up, down, home, nudge: computed from the screen size
 until(lambda: board.screen() == "asleep", 45, "the screen sleeping")
 ```

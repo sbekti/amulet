@@ -47,7 +47,7 @@ def custom_server(on):
         charm.ask(">wake", "@wake")
         charm.idle()
         charm.go("settings/developer")
-        switch = charm.ui(text="Custom Update Server").scroll_into_view()
+        switch = charm.ui(text="Custom Update Server").drag_into_view()
         was = switch.wait()["checked"]
         if was != on:
             switch.tap()
@@ -82,7 +82,7 @@ def run_stable(stable, query):
         charm.ask(">wake", "@wake")
         charm.idle()
         charm.go("settings/system")
-        charm.ui(text="Software Update").scroll_into_view().tap()
+        charm.ui(text="Software Update").drag_into_view().tap()
         charm.tap("set.update.switch")
         charm.send(">ui.tap=text=Restart")
     finally:

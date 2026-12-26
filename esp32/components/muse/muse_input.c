@@ -2460,16 +2460,23 @@ static void print_page(const char *arg)
     fflush(stdout);
 }
 
-/* ui.tap=SELECTOR, on the LVGL task: a finger's tap on the first visible match. */
+/* ui.tap=SELECTOR, on the LVGL task: a finger's tap on the first match, scrolled into view first. */
 static void ui_tap(const char *selector)
 {
     int x, y;
-    bool found = muse_ui_query_point(selector, &x, &y);
-    if (found) {
+    const char *why = muse_ui_query_tap(selector, &x, &y);
+    if (!why) {
         muse_touch_press(x, y, x, y, MUSE_TOUCH_TAP_MS);
         ESP_LOGI(BENCH_XY_TAG, "ui.tap at %d,%d", x, y);
     }
-    printf("@ui.tap {\"ok\":%s}\n", found ? "true" : "false");
+    printf("@ui.tap {\"ok\":%s,\"why\":\"%s\"}\n", why ? "false" : "true", why ? why : "");
+    fflush(stdout);
+}
+
+/* ui.scroll=SELECTOR, on the LVGL task. */
+static void ui_scroll(const char *selector)
+{
+    printf("@ui.scroll {\"ok\":%s}\n", muse_ui_query_scroll(selector) ? "true" : "false");
     fflush(stdout);
 }
 
@@ -2494,7 +2501,7 @@ static void ui_idle(const char *ms)
     fflush(stdout);
 }
 
-/* ui?, ui.tap= and ui.idle share the one LVGL-task slot with tap=; a caller retries on @ui.busy. */
+/* ui?, ui.tap=, ui.scroll= and ui.idle share the one LVGL-task slot with tap=; a caller retries on @ui.busy. */
 static void ui_post(void (*fn)(const char *), const char *arg)
 {
     if (!muse_ui_run_in_lvgl(fn, arg)) {
@@ -2730,11 +2737,16 @@ static bool console_command(char *line, bool whole)
     if (!strncmp(line, "ui.tap=", 7)) {
         muse_state_poke();
         if (bench_screen_off()) {
-            printf("@ui.tap {\"ok\":false,\"asleep\":true}\n");   /* a tap would only wake it: wake first */
+            printf("@ui.tap {\"ok\":false,\"why\":\"asleep\"}\n");   /* a tap would only wake it: wake first */
             fflush(stdout);
         } else {
             ui_post(ui_tap, line + 7);
         }
+        return true;
+    }
+    if (!strncmp(line, "ui.scroll=", 10)) {
+        muse_state_poke();
+        ui_post(ui_scroll, line + 10);
         return true;
     }
     if (!strncmp(line, "ui.idle", 7)) {

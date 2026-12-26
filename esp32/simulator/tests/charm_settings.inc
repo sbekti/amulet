@@ -831,6 +831,25 @@ static void check_bluetooth_button(void)
     assert(bluetooth);
 }
 
+/* What a test finds, scrolls to and taps (muse_ui_query.h). */
+static void check_queries(void)
+{
+    int x, y;
+    assert(!muse_ui_query_point("text=System", &x, &y) && !muse_ui_query_scroll("text=Nowhere"));
+    assert(!strcmp(muse_ui_query_tap("text=Nowhere", &x, &y), "missing"));
+    assert(!muse_ui_query_tap("text=System", &x, &y) && y > 0 && y < 480);   /* from further down the list */
+    lv_obj_t *over = lv_obj_create(lv_layer_top());
+    lv_obj_set_size(over, 480, 480);
+    assert(!strcmp(muse_ui_query_tap("text=System", &x, &y), "covered"));
+    lv_obj_delete(over);
+    lv_obj_t *row = lv_obj_get_parent(find_label(s_current, "System"));
+    while (!lv_obj_has_flag(row, LV_OBJ_FLAG_CLICKABLE)) row = lv_obj_get_parent(row);
+    lv_obj_add_state(row, LV_STATE_DISABLED);
+    assert(!strcmp(muse_ui_query_tap("text=System", &x, &y), "disabled"));
+    lv_obj_remove_state(row, LV_STATE_DISABLED);
+    assert(muse_ui_query_scroll("text=Settings"));
+}
+
 /* Off, the page keeps only what needs no Bluetooth. */
 static void check_bluetooth_page(void)
 {
@@ -1178,6 +1197,13 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
     }
     if (s_current && s_current != s_text) check_list(lv_obj_get_child(s_current, 0), scenario);
     screenshot(path);
+    if (!strcmp(scenario, "settings")) check_queries();
+    if (!strcmp(scenario, "current")) {   /* the switch asks first, and says to what */
+        confirm_switch(NULL);
+        assert(find_label(s_confirm, "Stable 1.14.0\nKeeps your data."));
+        go_back();
+        assert(s_current == s_update);
+    }
     if (!strcmp(scenario, "activity")) {
         assert(sensors == 1);
         face_expected = true;   /* to the apps list under it */

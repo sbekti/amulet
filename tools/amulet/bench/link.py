@@ -4,6 +4,7 @@
   link.py usb|wifi console LINE [--until REGEX] [--secs N]
   link.py usb|wifi log SECS
   link.py usb|wifi shot OUT.png
+  link.py usb|wifi ui [tap|scroll TEXT|name=NAME]
   link.py usb|wifi install APP.wasm ID NAME
 
 console sends LINE and prints what the charm logs until it has been quiet for 0.3 s, or with --until only
@@ -144,6 +145,9 @@ def main():
     c.add_argument("--secs", type=float, default=10)
     sub.add_parser("log").add_argument("secs", type=float)
     sub.add_parser("shot").add_argument("out", type=Path)
+    u = sub.add_parser("ui")
+    u.add_argument("action", nargs="?", choices=("tap", "scroll"))
+    u.add_argument("target", nargs="?")
     i = sub.add_parser("install")
     i.add_argument("wasm", type=Path)
     i.add_argument("id")
@@ -156,6 +160,13 @@ def main():
     elif a.cmd == "shot":
         link.shot(a.out)
         print(a.out)
+    elif a.cmd == "ui" and a.action:
+        selector = a.target if a.target.startswith("name=") else f"text={a.target}"
+        reply = link.ask(f">ui.{a.action}={selector}", f"ui.{a.action}")
+        return 0 if reply["ok"] else f"{a.target}: {reply.get('why', 'missing')}"
+    elif a.cmd == "ui":
+        for item in reversed(link.ask(">ui?", "ui")["items"]):
+            print(f"{item['x']:4} {item['y']:4} {item['w']:4} {item['h']:4}  {item['text']!r:32} {item['name']}")
     elif a.cmd == "log":
         if link.wifi:
             link.send(">log.recent")   # what came before, as logcat shows it
