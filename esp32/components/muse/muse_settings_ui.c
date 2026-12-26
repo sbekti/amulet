@@ -313,6 +313,7 @@ typedef struct page_s {
     const struct page_s *parent;   /* back goes there (Developer > Tests > Vibration); NULL: Settings */
 } page_t;
 static const page_t *s_page;       /* the sub-page on show (NULL: Settings) */
+static const page_t *s_shortcut;   /* ...that something else than Settings opened: Back closes Settings */
 static bool s_going_back;
 
 /* Home values. */
@@ -1482,7 +1483,7 @@ static void show_from(lv_obj_t *p, muse_charm_move_t move)
     /* Home keeps nothing open; the text page returns to the page that opened
      * it; back from Vibration or Tests frees the page left. */
     if (p == s_home) {
-        s_page = NULL;
+        s_page = s_shortcut = NULL;
         drop_all_but(s_home);
     } else if (prev && prev != s_home && (prev == s_text || s_going_back)) {
         drop(prev);
@@ -1531,10 +1532,10 @@ static void go_back(void)
         show_proxy_type();
 #endif
         show(s_network ? s_network : s_wifi);
-#if CONFIG_MUSE_APPS_NAV
-    } else if (s_current == s_activity) {
+#if CONFIG_MUSE_CHARM_UI
+    } else if (s_page && s_page == s_shortcut && s_current == *s_page->obj) {
         muse_settings_ui_go_home();
-        muse_ui_show_face();   /* and the apps list it opened from, which is still under it */
+        muse_ui_show_face();   /* and what it opened from, an app or the apps list, which is still under it */
 #endif
     } else if (s_page && s_page->parent && s_current == *s_page->obj) {
         open_page(s_page->parent);
@@ -1676,12 +1677,13 @@ static void on_text_ready(lv_event_t *e)
 }
 
 #if CONFIG_MUSE_CHARM_UI
-#define TYPING_MS (5 * 60 * 1000)
+#define STAYS_OPEN_MS (5 * 60 * 1000)
+static bool shows_code(void);
 
-bool muse_settings_ui_typing(void)
+bool muse_settings_ui_stays_open(void)
 {
-    return s_current == s_text && s_text && lv_textarea_get_text(s_text_ta)[0] && !muse_state_asleep() &&
-           lv_display_get_inactive_time(NULL) < TYPING_MS;
+    bool typing = s_current == s_text && s_text && lv_textarea_get_text(s_text_ta)[0];
+    return (typing || shows_code()) && !muse_state_asleep() && lv_display_get_inactive_time(NULL) < STAYS_OPEN_MS;
 }
 
 /* The charm's text page, in dp (charm_text_page()). */
@@ -5133,7 +5135,12 @@ static void on_power_row(lv_event_t *e)
         set_text(s_home_power, "Unplug first");
         return;
     }
-    confirm_action("Power Off?", NULL, "Power Off", power_off);
+    char detail[48] = "";
+#if CONFIG_MUSE_CHARM_UI
+    char at[12];
+    if (muse_ui_next_alarm(at, sizeof(at))) snprintf(detail, sizeof(detail), "Your %s alarm won't ring.", at);
+#endif
+    confirm_action("Power Off?", *detail ? detail : NULL, "Power Off", power_off);
 }
 
 static void on_restart_row(lv_event_t *e)
@@ -6636,6 +6643,20 @@ static void build_tailnet(lv_obj_t *tile)
 bool muse_settings_private_screen(void) { return s_login; }
 #endif
 
+#if CONFIG_MUSE_CHARM_UI
+/* A PIN or a QR code that another device needs. Both have an end. */
+static bool shows_code(void)
+{
+#if CONFIG_MUSE_CHARM_TAILNET
+    if (s_current == s_login && s_login) return !lv_obj_is_hidden(s_login_code);
+#endif
+#if CONFIG_MUSE_CHARM_OTA
+    if (s_current == s_dev && s_dev) return lv_label_get_text(s_wireless_pin)[0];
+#endif
+    return false;
+}
+#endif
+
 /* What a guest may not open (Guest Mode): it could harm the charm or change whose it is. */
 static bool owners_page(const page_t *page)
 {
@@ -7136,6 +7157,9 @@ void muse_settings_ui_open(const char *name)
 #if CONFIG_MUSE_CHARM_TAILNET
         { "tailscale", &TAILNET },
 #endif
+#if CONFIG_MUSE_CHARM_OTA
+        { "update", &UPDATE },
+#endif
 #if CONFIG_MUSE_APPS_NAV
         { "activity", &ACTIVITY },
 #endif
@@ -7152,6 +7176,7 @@ void muse_settings_ui_open(const char *name)
             if (pages[i].page == &SOUND && screen_only()) return;
             if (pages[i].page == &FACE && !muse_link_face_available()) return;
             open_page(pages[i].page);
+            s_shortcut = pages[i].page;
             return;
         }
     }

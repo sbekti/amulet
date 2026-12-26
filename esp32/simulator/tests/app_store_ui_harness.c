@@ -672,7 +672,7 @@ static void flow(void)
     assert(!shows("Install"));
     s_went[0] = '\0';
     tap("Update Charm");
-    assert(!strcmp(s_went, "settings/system"));
+    assert(!strcmp(s_went, "settings/update"));
     swipe_back();
 
     /* The list changed since it was loaded. */

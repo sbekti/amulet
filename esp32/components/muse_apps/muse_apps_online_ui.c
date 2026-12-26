@@ -473,7 +473,7 @@ static void tapped(int what)
     } else if (what == WIFI) {
         muse_ui_goto("settings/wifi");
     } else if (what == SYSTEM) {
-        muse_ui_goto("settings/system");
+        muse_ui_goto("settings/update");
     } else if (s_page == PAGE_APP) {
         switch (what) {
         case INSTALL:

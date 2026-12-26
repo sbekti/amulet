@@ -61,7 +61,7 @@ const char *muse_passcode_ui_page_name(void) { return NULL; }
 static bool s_went_home;
 void muse_settings_ui_build(lv_obj_t *tile) { (void)tile; }
 void muse_settings_ui_tick(bool visible) { (void)visible; }
-bool muse_settings_ui_typing(void) { return false; }
+bool muse_settings_ui_stays_open(void) { return false; }
 bool muse_settings_ui_in_subpage(void) { return false; }
 void muse_settings_ui_go_home(void) { s_went_home = true; }
 void muse_settings_ui_enter(muse_charm_move_t move) { (void)move; }

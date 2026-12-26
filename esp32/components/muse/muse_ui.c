@@ -4245,7 +4245,7 @@ static void update_chrome(float now)
         reading = active == muse_latest_reply_tile();
 #endif
 #if CONFIG_MUSE_CHARM_UI
-        if (page && muse_settings_ui_typing()) {
+        if (page && muse_settings_ui_stays_open()) {
             reading = true;
             muse_state_poke();
         }
@@ -5250,8 +5250,7 @@ static void volume_watch(void)
 }
 
 #if CONFIG_MUSE_CHARM_UI
-/* False: no alarm within a day. */
-static bool next_alarm_text(char *out, size_t n)
+bool muse_ui_next_alarm(char *out, size_t n)
 {
     int minute;
     if (!muse_keep_next_alarm(&minute)) return false;
@@ -5379,7 +5378,7 @@ static void power_menu_tick(void)
         snprintf(text, sizeof(text), "Release now. Power off in %d s", elapsed < 4000 ? 4 - (int)(elapsed / 1000) : 0);
     } else if (elapsed >= 12000) {
         muse_ui_power_menu_close();
-    } else if (next_alarm_text(at, sizeof(at))) {
+    } else if (muse_ui_next_alarm(at, sizeof(at))) {
         snprintf(text, sizeof(text), "While it's off, your\n%s alarm won't ring", at);
     }
     if (strcmp(lv_label_get_text(s_power_hint), text)) lv_label_set_text(s_power_hint, text);
@@ -5527,7 +5526,7 @@ static void alert_tick(void)
         char text[96], at[12];
         bool saver = muse_battery_saver();   /* the person may have turned it off before the second alert */
         int n = snprintf(text, sizeof(text), "%d%% left.%s", p.battery_pct, saver ? "\nBattery Saver is on." : "");
-        if (next_alarm_text(at, sizeof(at))) snprintf(text + n, sizeof(text) - n, "\nYour %s alarm\nneeds power.", at);
+        if (muse_ui_next_alarm(at, sizeof(at))) snprintf(text + n, sizeof(text) - n, "\nYour %s alarm\nneeds power.", at);
         muse_charm_alert("Battery Low", text, "OK", NULL, saver ? "Turn Off Saver" : NULL, saver_off);
         charging_at = 0;   /* its screen gave way */
         s_rings = 0;

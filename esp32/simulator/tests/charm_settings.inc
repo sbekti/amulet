@@ -227,6 +227,7 @@ void muse_wireless_note(char *out, size_t len, char pin[8])
             "Connect to Wi-Fi. Pair only with a computer you trust to control this charm.", len);
     strlcpy(pin, pairing ? "012 345" : "", 8);
 }
+bool muse_ui_next_alarm(char *out, size_t n) { strlcpy(out, "07:00", n); return true; }
 static int charge_ma = 200;
 static int fake_charge_ma(void) { return charge_ma; }
 static esp_err_t fake_set_charge_ma(int ma) { charge_ma = ma; return ESP_OK; }
@@ -611,13 +612,13 @@ static void check_wifi(void)
     assert(!strcmp(saved_ssid, "Studio") && !saved_pass[0]);
     wifi_becomes(MUSE_WIFI_CONNECTED, "Home", "", "Office", "Wrong password");
     net_tap("Office", LV_EVENT_SHORT_CLICKED);
-    assert(!muse_settings_ui_typing());
+    assert(!muse_settings_ui_stays_open());
     lv_textarea_set_text(s_text_ta, "half");   /* the screen stays on for the rest, but not for ever */
     lv_display_trigger_activity(NULL);
     lv_tick_inc(4 * 60 * 1000);
-    assert(muse_settings_ui_typing());
+    assert(muse_settings_ui_stays_open());
     lv_tick_inc(2 * 60 * 1000);
-    assert(!muse_settings_ui_typing());
+    assert(!muse_settings_ui_stays_open());
     type_password("short");   /* too short to be one: asked again */
     assert(!saved_ssid[0]);
     type_password("long enough");
@@ -1031,6 +1032,8 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
         assert(!lv_obj_is_visible(s_wireless_pin));
         pair_computer(NULL);
         wireless_note();
+        lv_display_trigger_activity(NULL);
+        assert(muse_settings_ui_stays_open());
         lv_obj_scroll_to_view_recursive(s_wireless_note, LV_ANIM_OFF);
     }
     else if (!strncmp(scenario, "activity", 8)) {
@@ -1197,7 +1200,19 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
     }
     if (s_current && s_current != s_text) check_list(lv_obj_get_child(s_current, 0), scenario);
     screenshot(path);
-    if (!strcmp(scenario, "settings")) check_queries();
+    if (!strcmp(scenario, "settings")) {
+        check_queries();
+        on_power_row(NULL);
+        assert(find_label(s_confirm, "Your 07:00 alarm won't ring."));
+        go_back();
+        muse_settings_ui_open("battery");   /* as Quick Settings does, from the face or an app */
+        open_page(&CHARGING);
+        go_back();
+        assert(s_current == s_battery);
+        face_expected = true;
+        go_back();
+        assert(s_current == s_home && !s_shortcut);
+    }
     if (!strcmp(scenario, "current")) {   /* the switch asks first, and says to what */
         confirm_switch(NULL);
         assert(find_label(s_confirm, "Stable 1.14.0\nKeeps your data."));
