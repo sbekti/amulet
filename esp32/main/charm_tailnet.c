@@ -251,6 +251,7 @@ static void worker(void *arg)
                     microlink_destroy(client);
                     microlink_dns_config(NULL, true);
                     client = NULL;
+                    seen = (muse_tailnet_status_t){0};
                     stopping = false;
                     status.status = on ? "Waiting for Wi-Fi" : "Off";
                 }

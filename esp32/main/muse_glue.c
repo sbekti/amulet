@@ -264,12 +264,16 @@ static void set_fail(const char *why) {
     portEXIT_CRITICAL(&s_lock);
 }
 
-// Why joining ssid failed, for the person: reason is wifi_mgr_last_join_failure()'s.
-static void note_failed(const char *ssid, const char *reason) {
+// The enterprise sign-in's problem, which stays while other networks are joined, if ssid is an enterprise network; else NULL.
+static const char *sign_in_problem(const char *ssid) {
     bool found = false;
     wifi_known_auth_t auth = WIFI_KNOWN_AUTH_UNKNOWN;
-    const char *problem = wifi_known_lookup(ssid, &found, &auth) && auth == WIFI_KNOWN_AUTH_EAP ? wifi_enterprise_problem()
-                                                                                              : NULL;
+    return wifi_known_lookup(ssid, &found, &auth) && auth == WIFI_KNOWN_AUTH_EAP ? wifi_enterprise_problem() : NULL;
+}
+
+// Why joining ssid failed, for the person: reason is wifi_mgr_last_join_failure()'s.
+static void note_failed(const char *ssid, const char *reason) {
+    const char *problem = sign_in_problem(ssid);
     bool refused = !strcmp(reason, "wrong_password");
     const char *why = problem ? problem
                       : refused ? "Wrong password"
@@ -1010,7 +1014,7 @@ static void keeper_task(void *arg) {
                 away_backoff = away_backoff * 2 > AWAY_MAX_US ? AWAY_MAX_US : away_backoff * 2;
                 ESP_LOGI(TAG, "no saved wifi network nearby; looking again in %d s", (int)(wait / 1000000));
             } else if (r == APP_WIFI_FAILED) {
-                const char *problem = wifi_enterprise_problem();
+                const char *problem = sign_in_problem(s_ssid);
                 set_fail(problem ? problem : "Can't connect. Trying again.");
                 s_away = false;
                 // Waking the screen or a talk press retries at once

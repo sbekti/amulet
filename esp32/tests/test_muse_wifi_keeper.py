@@ -144,10 +144,12 @@ static bool muse_state_asleep(void) { return false; }
 static int64_t esp_timer_get_time(void) { return (at + 10LL) * 1000000; }
 /* The networks a pick can meet: "Home" and "Office" work, "Gone" isn't there, "Cafe" refuses the password. */
 static const char *join_failure = "", *home_failure;   /* home_failure: Home can't be joined either */
+static const char *corp_problem;          /* Corp, an enterprise network, refuses the sign-in */
 static char on_network[33];
 static const char *failure_of(const char *ssid) {
     if (!strcmp(ssid, "Gone")) return "not_found";
     if (!strcmp(ssid, "Cafe")) return "wrong_password";
+    if (!strcmp(ssid, "Corp") && corp_problem) return "wrong_password";
     return !strcmp(ssid, "Home") ? home_failure : NULL;
 }
 static const char *wifi_mgr_last_join_failure(void) { return join_failure; }
@@ -187,7 +189,8 @@ static bool network_proxy_equal(const network_proxy_config_t *a, const network_p
 static void network_proxy_wipe(void *p, unsigned n) { memset(p, 0, n); }
 static void network_proxy_set_active(const network_proxy_config_t *p) { active_proxy = *p; }
 static int esp_wifi_sta_get_ap_info(wifi_ap_record_t *ap) { strcpy((char *)ap->ssid, ap_ssid); return ESP_OK; }
-static void set_fail(const char *s) { (void)s; }
+static char fail[48];   /* what the Wi-Fi page says */
+static void set_fail(const char *s) { snprintf(fail, sizeof(fail), "%s", s); }
 #undef strlcpy
 #define strlcpy(d, s, n) ((size_t)snprintf((d), (n), "%s", (s)))
 #define MUSE_WIFI_SAVED_MAX 1
@@ -199,7 +202,7 @@ static char s_username[MUSE_WIFI_USER_MAX + 1];
 static muse_wifi_cert_t s_trust;
 static int trusts;
 static bool wifi_enterprise_trust(const muse_wifi_cert_t *cert) { (void)cert; trusts++; return true; }
-static const char *wifi_enterprise_problem(void) { return NULL; }
+static const char *wifi_enterprise_problem(void) { return corp_problem; }
 static char s_pass[MUSE_PASS_MAX + 1];
 static unsigned s_edit_setup_gen, setup_gen;
 static int creds_saves, forgets;
@@ -271,7 +274,7 @@ static void xTaskNotifyWait(int a, unsigned b, uint32_t *pending, int wait) {
     apply_tick();
     *pending = KEEP_WIFI;
 }
-''' + constants + function_source(glue, "static void note_failed(") + function_source(glue, "static void reload_creds(") + function_source(glue, "static void switch_network(") + function_source(glue, "static bool save_saved(") + function_source(glue, "static void save_proxy(") + function_source(glue, "static void keeper_task(") + r'''
+''' + constants + function_source(glue, "static const char *sign_in_problem(") + function_source(glue, "static void note_failed(") + function_source(glue, "static void reload_creds(") + function_source(glue, "static void switch_network(") + function_source(glue, "static bool save_saved(") + function_source(glue, "static void save_proxy(") + function_source(glue, "static void keeper_task(") + r'''
 static void run(void) {
     if (step) { wifi_on = connected = true; strcpy(s_ssid, saved_first); strcpy(on_network, saved_first); }
     else apply_tick();
@@ -484,6 +487,14 @@ int main(int argc, char **argv) {
         step = pick_steps; picks[1] = "Corp"; unsavable = true; nticks = 5; run();
         assert(connected && !disconnects && !joins && !s_chosen && !strcmp(s_failed, "Corp") && !strcmp(s_ssid, "Home"));
         break;
+    case 34: // An enterprise network's problem isn't another network's.
+        step = pick_steps; picks[1] = "Gone"; home_failure = "not_found"; corp_problem = "Check certificate"; nticks = 4; run();
+        assert(!connected && !strcmp(fail, "Can't connect. Trying again."));
+        break;
+    case 35: // It is its own.
+        step = pick_steps; picks[1] = "Corp"; corp_problem = "Check certificate"; nticks = 4; run();
+        assert(!connected && !strcmp(fail, corp_problem) && !strcmp(s_failed, "Corp") && !strcmp(s_why, corp_problem));
+        break;
     default: return 2;
     }
     return 0;
@@ -545,7 +556,7 @@ int main(int argc, char **argv) {
                 self.run_case(case)
 
     def test_a_pick_switches_or_goes_back(self):
-        for case in range(20, 34):
+        for case in range(20, 36):
             with self.subTest(case=case):
                 self.run_case(case)
 
