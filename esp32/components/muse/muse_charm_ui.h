@@ -151,6 +151,8 @@ lv_obj_t *muse_charm_compact_button(lv_obj_t *parent, const char *icon, const ch
 /* sw, an lv_switch at the end of button, as SwitchButton's: a tap anywhere on
  * the button turns it, and the button takes the on look while it's on. */
 void muse_charm_switch(lv_obj_t *button, lv_obj_t *sw);
+/* Only its look. */
+void muse_charm_switch_look(lv_obj_t *sw);
 /* RadioButton's control at the end of button; muse_charm_radio_set() selects it. */
 lv_obj_t *muse_charm_radio(lv_obj_t *button);
 void muse_charm_radio_set(lv_obj_t *radio, bool selected);

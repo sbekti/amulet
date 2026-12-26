@@ -26,7 +26,7 @@ def test_move_an_app_and_back(board):
     first, second = before[:2]
     board.swipe("up")
     board.ui(text=first).hold()
-    board.ui(text="Remove").wait()
+    board.ui(text="Remove").scroll_into_view()
     board.swipe("back")
 
     title = board.ui(text=f"Move {first}")

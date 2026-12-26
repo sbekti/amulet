@@ -1,4 +1,4 @@
-# Muse gadget apps API 1.15 (draft)
+# Muse gadget apps API 1.16 (draft)
 
 <!-- Generated from api.json by gen_api.py. Don't edit: change api.json. -->
 
@@ -241,6 +241,31 @@ int32_t sys_kept(void);
 The time kept for this app: ask in on_start, to go on from there.
 - Returns: ms left (0 once it's over) or so far, or ERR_NOT_FOUND.
 - WAMR signature: `()i`
+
+#### `sys_alarms`
+
+```c
+int32_t sys_alarms(const void *alarms, int32_t alarms_len);
+```
+
+Keeps these alarms for this installed app, in place of those it had. The gadget rings them itself, by its local time, also after the app closes, from sleep and with its speaker off, and offers Snooze and Stop. Not while it has no power. They take the place of sys_keep's time. ERR_LIMIT: four other apps keep time already. API 1.16.
+
+- `alarms`: int32_t each, up to 8: the minute of the day, the days << 16 (bit 0 is Monday; none: it rings once), and 1 << 24 if it's on.
+- Errors: `ERR_ARG`, `ERR_LIMIT`, `ERR_UNSUPPORTED`
+- WAMR signature: `(*~)i`
+
+#### `sys_alarms_kept`
+
+```c
+int32_t sys_alarms_kept(void *alarms, int32_t alarms_size);
+```
+
+This app's alarms as they are now: ask before each change, because one that rings once is off after it did. API 1.16.
+
+- `alarms`: Gets them, in the order they were given. Room for 8.
+- Returns: How many, or an ERR_.
+- Errors: `ERR_ARG`, `ERR_UNSUPPORTED`
+- WAMR signature: `(*~)i`
 
 #### `sys_exit`
 

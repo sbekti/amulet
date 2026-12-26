@@ -90,11 +90,21 @@ bool muse_app_view_home(const char *app, bool from_left)
 }
 
 static const char *s_due;   /* what a timer that is over says */
+static bool s_alarm_due, s_alarm_set;
+static int s_snoozed, s_stopped, s_alarm_notes, s_alarm_volume;
+bool muse_keep_next_alarm(int *minute) { *minute = 7 * 60; return s_alarm_set; }
+void muse_keep_snooze(const char *app) { assert(!strcmp(app, "alarm")); s_snoozed++; }
+void muse_voice_alarm(int volume) { s_alarm_notes++; s_alarm_volume = volume; }
 bool muse_keep_first(muse_keep_t *out) { (void)out; return false; }
 int32_t muse_keep_ms(const muse_keep_t *k) { (void)k; return 0; }
-void muse_keep_seen(const char *app) { assert(!strcmp(app, "timer")); }
+void muse_keep_seen(const char *app) { s_stopped += !strcmp(app, "alarm"); }
 bool muse_keep_due(muse_keep_t *out)
 {
+    if (s_alarm_due) {
+        *out = (muse_keep_t){ .app = "alarm", .name = "Alarm", .text = "Alarm", .kind = MUSE_KEEP_ALARM, .rang = 7 * 60 };
+        s_alarm_due = false;
+        return true;
+    }
     if (!s_due) return false;
     *out = (muse_keep_t){ .app = "timer", .name = "Timer", .kind = MUSE_KEEP_COUNTDOWN };
     snprintf(out->text, sizeof(out->text), "%s", s_due);
@@ -240,6 +250,27 @@ static void plug_in(void)
     run(500);
 }
 
+/* An alarm rings for a minute, soft and then loud. Its alert stays, to be stopped even then. */
+static void check_alarm(void)
+{
+    s_alarm_due = true;
+    run(500);
+    assert(s_alarm_notes == 1 && s_alarm_volume == 30);
+    run(32000);
+    assert(s_alarm_notes >= 8 && s_alarm_volume == 70);
+    run(60000);
+    assert(s_alarm_notes == 15 && !muse_ui_ringing() && !s_snoozed && !s_stopped);
+    s_alarm_due = true;   /* the next try takes its place */
+    run(500);
+    assert(s_alarm_volume == 30);
+    tap("Snooze");
+    assert(s_snoozed == 1 && !s_stopped);
+    s_alarm_due = true;
+    run(500);
+    tap("Stop");
+    assert(s_snoozed == 1 && s_stopped == 1 && !muse_ui_ringing());
+}
+
 static void check_alerts(void)
 {
     plug_in();
@@ -367,6 +398,7 @@ int main(int argc, char **argv)
         check_question();
         check_swipes();
         check_alerts();
+        check_alarm();
         check_guest();
         return 0;
     }
@@ -375,6 +407,8 @@ int main(int argc, char **argv)
     else if (!strcmp(argv[1], "question")) ask_a_question();
     else if (!strcmp(argv[1], "guest-muse")) show_guest_alert(MUSE_PASS_WHY_TALK);
     else if (!strcmp(argv[1], "guest-blocked")) show_guest_alert(MUSE_PASS_WHY_BLOCKED);
+    else if (!strcmp(argv[1], "alarm-rings")) s_alarm_due = true, run(500);
+    else if (!strcmp(argv[1], "alarm-battery")) s_alarm_set = true, muse_ui_low_battery(true), run(500);
     else assert(!"a scene");
     view_answer(argv[2]);
     return 0;

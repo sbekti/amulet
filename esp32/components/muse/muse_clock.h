@@ -26,6 +26,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <time.h>
 
 #ifdef __cplusplus
@@ -51,6 +52,13 @@ bool muse_clock_local(struct tm *out);
 bool muse_clock_local_at(int64_t utc, struct tm *out);
 /* A 24-hour clock (mg_clock_flag_24_hour). */
 bool muse_clock_24h(void);
+/* A minute of the day as that clock has it: "07:00" or "7:00 AM". */
+static inline void muse_clock_text(unsigned minute, char *out, size_t n)
+{
+    unsigned hour = minute / 60 % 24;
+    if (muse_clock_24h()) snprintf(out, n, "%02u:%02u", hour, minute % 60);
+    else snprintf(out, n, "%u:%02u %s", hour % 12 ? hour % 12 : 12, minute % 60, hour < 12 ? "AM" : "PM");
+}
 
 /* ---- Settings > Date & time (kept in NVS, the owner's) ---- */
 

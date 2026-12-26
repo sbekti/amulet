@@ -42,6 +42,8 @@ void muse_audio_close_until_used(void);
 const char *muse_audio_lock_holder(void);
 
 void muse_audio_set_volume(int volume);          /* 0..100 */
+/* While an alarm's notes play: this volume, whatever the owner's is, and no mute. 0: the owner's again. */
+void muse_audio_alarm_volume(int volume);
 void muse_audio_set_mic_gain(int db);            /* 0..MUSE_MIC_GAIN_MAX, applied now */
 /* A client's set_mic_gain for its connection's captures (mgcommands.h): db,
  * or -1 to go back to the user's Settings gain (muse_settings_mic_gain, the

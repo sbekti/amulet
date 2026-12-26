@@ -449,6 +449,47 @@ static inline charm_action_t charm_row(int list, charm_row_style_t style, const 
     return row;
 }
 
+/* A second line under a row's first. */
+static inline int charm_row_detail(charm_action_t row, const char *text)
+{
+    int detail = ui_create(W_LABEL, row.button);
+    int width = ui_get(row.label, P_WIDTH);
+    ui_set(detail, P_TEXT_FONT, FONT_SMALL);
+    ui_set(detail, P_TEXT_COLOR, MUSE_CHARM_ON_SURFACE_VARIANT);
+    ui_set(detail, P_WIDTH, width);
+    ui_set(detail, P_LONG_MODE, LONG_DOTS);
+    ui_set(detail, P_MAX_HEIGHT, ui_text_height(FONT_SMALL, width, "A"));
+    ui_align(detail, ALIGN_LEFT_MID, charm_px(14), charm_px(11));
+    ui_align(row.label, ALIGN_LEFT_MID, charm_px(14), charm_px(-8));
+    ui_set_text(detail, P_TEXT, text);
+    return detail;
+}
+
+/* A switch at a row's end. It shows a state and takes no taps itself: they are the row's, or charm_row_split()'s. */
+static inline int charm_row_switch(charm_action_t row, int on)
+{
+    int s = ui_create(W_SWITCH, row.button);
+    ui_set(s, P_CLICKABLE, 0);
+    ui_align(s, ALIGN_RIGHT_MID, charm_px(-14), 0);
+    ui_set(s, P_CHECKED, on);
+    ui_set(row.label, P_WIDTH, charm_px(CHARM_LIST_WIDTH - 14 - 60));
+    return s;
+}
+
+/* A part of its own at a row's end, 60 dp wide, under what is there: Wear's SplitSwitchButton. Its taps come with its handle. */
+static inline int charm_row_split(charm_action_t row, charm_row_style_t style)
+{
+    int end = ui_create(W_BUTTON, row.button);
+    ui_set(end, P_WIDTH, charm_px(60));
+    ui_set(end, P_HEIGHT, style.height);
+    ui_set(end, P_EVENT_BUBBLE, 1);
+    ui_style_add(end, style.button, PART_MAIN);
+    ui_style_add(end, style.pressed, STATE_PRESSED);
+    ui_align(end, ALIGN_RIGHT_MID, 0, 0);
+    ui_set(end, P_INDEX, 0);
+    return end;
+}
+
 /* An icon at a row's start, and its text after it. */
 static inline int charm_row_icon(charm_action_t row, const char *glyph)
 {

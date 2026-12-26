@@ -279,9 +279,7 @@ static int host_touches(int16_t at[2][2])
  * paused, to show. */
 static bool host_stopping(void)
 {
-    muse_keep_t kept;
-    bool over = muse_keep_first(&kept) && kept.kind == MUSE_KEEP_COUNTDOWN && !muse_keep_ms(&kept);
-    return muse_state_asleep() || over || muse_battery_low_level() >= MUSE_BATTERY_LEVEL_CRITICAL || s_stopping();
+    return muse_state_asleep() || !muse_keep_wake_in_s() || muse_battery_low_level() >= MUSE_BATTERY_LEVEL_CRITICAL || s_stopping();
 }
 
 static bool host_data_write(size_t at, const void *bytes, size_t len)

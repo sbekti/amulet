@@ -38,21 +38,23 @@ The charm's alert, over everything and the lock too: **Alarm**, the alarm's time
 
 | What happens | Then |
 |---|---|
-| Snooze, any side button, or a swipe right | It rings again 10 minutes from now |
+| Snooze, any side button, or a swipe right | It rings again 10 minutes from now, and has three tries again |
 | Stop | It's over until its next day. An alarm that rings once is off |
-| Nobody answers for a minute | The screen goes dark. It rings again 10 and 20 minutes after the first time, then gives up |
-| It gave up | Home's chip says "Alarm" until it is tapped or another alarm rings |
-| Snoozed | Home's chip counts down to it. A tap opens the app, and the alarm still rings |
+| Nobody answers for a minute | The screen sleeps as usual. It rings again 10 and 20 minutes after the first time, then gives up |
+| It gave up | Home's chip says "Alarm" until the app is opened or another alarm rings |
+| Snoozed | Home's chip counts down to it. A tap opens the app. Turning that alarm off there, or deleting it, ends the snooze |
 | Another alarm comes while one is snoozed | It rings and takes the snoozed one's place |
-| A call, a voice turn, a pairing card or the keypad shows | It waits for the end, as a timer does |
+| A call, a voice turn, a pairing card or the keypad shows | It waits for the end, as a timer does, and wakes the screen for it every 30 s |
 | Doom runs | Doom saves and closes, as for a timer |
-| Restart, or Spectrum's | It rings after that, if it is less than 30 minutes late. Later, Home's chip says "Alarm" |
+| Restart, or Spectrum, which has no sound of its own | It rings after that, if it is less than 30 minutes late. Later, Home's chip says "Alarm" |
 | Powered off or out of battery | It can't ring: the clock chip's alarm goes only to the ESP32 (GPIO13), and the power chip turns on only by its button or USB |
 
 - **Sound:** Time's Up's notes every 4 s, from 30 % to 70 % volume over the first 30 s, whatever the volume, Speaker and Flip to Mute say. 70 % because
   a song at 100 % drew 814 mA, twice what this battery is made for.
 - **Warnings:** if the next alarm is less than a day away, the power menu says "Your 7:00 AM alarm won't ring while it's off", and the alerts at 15 % and
-  10 % add "Charge it for your 7:00 AM alarm."
+  10 % add "Your 7:00 AM alarm needs power."
+- **Daylight saving:** the alarm follows it if a city is chosen in Date & Time. With only the phone's zone the charm knows no rule, so on that one morning it can be
+  an hour off until the phone connects.
 
 ## Who keeps what
 
@@ -65,23 +67,27 @@ stay in one place. Its record grows by:
 | Field | Meaning |
 |---|---|
 | `alarms[8]` | Minute of the day, days (bit 0 is Monday; none: once), on |
-| `from` | UTC: everything before it is dealt with |
+| `from` | UTC: everything before it is dealt with. An edit sets it to now |
 | `again` | UTC: the snooze or the next try; 0: none |
-| `rang`, `tries` | The minute that rang, and how often nobody answered |
+| `rang`, `tries` | The minute that rang last, and how often nobody answered |
 
-- One pure function finds the first alarm after `from`, by the local time of each day, so a change to daylight saving can't move one. A time that is
-  skipped that night rings when the clock jumps; one that comes twice rings the first time.
-- `at`, which the timer waits for, is the earlier of that and `again`. It is worked out again when an alarm changes, rings or is answered, and when the
-  clock or the zone changes. Because it starts at `from`, a clock corrected forward by a minute can't jump over an alarm, and one corrected back can't
-  ring it twice. A new zone starts from now.
-- `muse_keep_due()` notes the ring at once: it turns off an alarm that rings once and sets `again`. A crash or a missed answer then only costs that ring.
+- **Alarms are kept in UTC**, never in the time since the start as countdowns are, so they can be read and saved while the clock isn't known.
+- One pure function finds the first alarm after `from`, by the local time of each day. A time that daylight saving skips rings as much later.
+- What the timer waits for is the earlier of that and `again`, worked out from these fields and never stored. The timer looks again when anything
+  changes, and when the clock or the zone does: `muse_keep_clock_changed()` only starts it, since the clock is set by tasks that mustn't wait for a flash write.
+- Because it starts at `from`, a clock corrected forward by a minute can't jump over an alarm, and one corrected back can't ring it twice. A `from` more than an
+  hour ahead comes from a wrong date and becomes now.
+- `muse_keep_due()` notes the ring at once and sets `again`, so a crash or a lost alert only costs that ring. An alarm that rings once is off when it ends: stopped,
+  given up or replaced by another.
+- An alarm that is due but not yet shown wakes the charm again every 30 s.
 - `muse_keep_first()` gives Home a snoozed alarm as a countdown and one that gave up as over, so Home's code stays as it is.
 - Records of 1.13 are shorter and still load. 1.13 drops the longer ones after a downgrade.
 
 **App API 1.16:** `sys_alarms(list)` replaces the app's alarms, `sys_alarms_kept(list)` reads them. An alarm is one `int32_t`: minute, days << 16, on << 24.
-The four apps that may keep time stay four: Timer, Stopwatch, Pomodoro and Alarm.
+The app reads them before each change, since the firmware turns some off. The four apps that may keep time stay four: Timer, Stopwatch, Pomodoro and Alarm.
 
-**Sound:** a note can carry a volume of its own. While it plays, the codec has that volume and mute doesn't count.
+**Sound:** `muse_audio.c` holds the alarm's volume while its notes play. It goes before the owner's wherever that is applied, so opening the codec again or a slider
+can't undo it, and mute doesn't count.
 
 **Shared:** Timer's wheels move to `charm.h` for both apps, and Settings' time text ("7:00 AM") moves beside the clock for Settings, the alert and the warnings.
 

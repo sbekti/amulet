@@ -122,10 +122,12 @@ static bool codecs_reachable(void)
     return s_open || !muse_board->codec_power;
 }
 
+static volatile int s_alarm_volume;   /* 0: none */
+
 static void apply_volume(int volume)
 {
     if (s_spk && codecs_reachable()) {
-        esp_codec_dev_set_out_vol(s_spk, volume);
+        esp_codec_dev_set_out_vol(s_spk, s_alarm_volume ? s_alarm_volume : volume);
     }
 }
 
@@ -454,6 +456,14 @@ void muse_audio_set_volume(int volume)
     unlock();
 }
 
+void muse_audio_alarm_volume(int volume)
+{
+    LOCK();
+    s_alarm_volume = volume;
+    apply_volume(muse_settings_volume());
+    unlock();
+}
+
 void muse_audio_set_mic_gain(int db)
 {
     LOCK();
@@ -702,7 +712,7 @@ static esp_err_t write_open(const int16_t *mono, size_t frames, bool silent)
     /* Speaker off still plays silence at the same pace, so captions timed to
      * the audio scroll as if it were heard. */
     while (frames) {
-        bool mute = silent || !muse_settings_speaker_on() || muse_motion_quiet();
+        bool mute = silent || (!s_alarm_volume && (!muse_settings_speaker_on() || muse_motion_quiet()));
         /* Pieces that stay in one DMA buffer, so a barge-in's clear knows where each went (muse_audio_tx.h). */
         size_t n = muse_audio_tx_note_begin(frames > MUSE_AUDIO_CHUNK ? MUSE_AUDIO_CHUNK : frames);
         for (size_t i = 0; i < n; i++) {

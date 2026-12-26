@@ -694,7 +694,7 @@ As C defines, for an app:
 <!-- BEGIN gadget.h -->
 ```c
 /*
- * gadget.h: the Muse gadget apps API, version 1.15 (draft).
+ * gadget.h: the Muse gadget apps API, version 1.16 (draft).
  *
  * Generated from components/muse_apps/sdk/api/api.json by components/muse_apps/sdk/api/gen_api.py. Don't edit it:
  * change api.json and run gen_api.py.
@@ -720,7 +720,7 @@ As C defines, for an app:
 #include <stdint.h>
 
 #define GADGET_API_MAJOR 1
-#define GADGET_API_MINOR 15
+#define GADGET_API_MINOR 16
 
 #ifdef __wasm__
 #define GADGET_IMPORT(name) __attribute__((import_module("gadget"), import_name(#name)))
@@ -1532,6 +1532,24 @@ GADGET_IMPORT(sys_keep) int32_t sys_keep(int32_t kind, int32_t ms, const char *t
  * left (0 once it's over) or so far, or ERR_NOT_FOUND.
  */
 GADGET_IMPORT(sys_kept) int32_t sys_kept(void);
+
+/*
+ * Keeps these alarms for this installed app, in place of those it had. The
+ * gadget rings them itself, by its local time, also after the app closes, from
+ * sleep and with its speaker off, and offers Snooze and Stop. Not while it has
+ * no power. They take the place of sys_keep's time. ERR_LIMIT: four other apps
+ * keep time already. API 1.16. alarms: int32_t each, up to 8: the minute of
+ * the day, the days << 16 (bit 0 is Monday; none: it rings once), and 1 << 24
+ * if it's on.
+ */
+GADGET_IMPORT(sys_alarms) int32_t sys_alarms(const void *alarms, int32_t alarms_len);
+
+/*
+ * This app's alarms as they are now: ask before each change, because one that
+ * rings once is off after it did. API 1.16. alarms: Gets them, in the order
+ * they were given. Room for 8. Returns how many, or an ERR_.
+ */
+GADGET_IMPORT(sys_alarms_kept) int32_t sys_alarms_kept(void *alarms, int32_t alarms_size);
 
 /*
  * Ends the app once the current callback returns, after on_stop(STOP_EXIT).

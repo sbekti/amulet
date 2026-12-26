@@ -728,12 +728,11 @@ static void on_switch_state(lv_event_t *e)
     lv_obj_set_state(lv_event_get_user_data(e), LV_STATE_CHECKED, lv_obj_has_state(sw, LV_STATE_CHECKED));
 }
 
-void muse_charm_switch(lv_obj_t *button, lv_obj_t *sw)
+void muse_charm_switch_look(lv_obj_t *sw)
 {
     int h = muse_charm_px(SWITCH_H);
     lv_obj_remove_style_all(sw);
     lv_obj_set_size(sw, muse_charm_px(SWITCH_W), h);
-    control_gap(sw);
     lv_obj_set_style_radius(sw, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_bg_opa(sw, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(sw, lv_color_hex(MUSE_CHARM_SURFACE), 0);
@@ -749,8 +748,14 @@ void muse_charm_switch(lv_obj_t *button, lv_obj_t *sw)
     lv_obj_set_style_pad_all(sw, -(h - muse_charm_px(THUMB_OFF)) / 2, LV_PART_KNOB);
     lv_obj_set_style_pad_all(sw, -(h - muse_charm_px(THUMB_ON)) / 2, LV_PART_KNOB | LV_STATE_CHECKED);
     lv_obj_set_style_anim_duration(sw, CONTROL_MS, 0);
-    lv_obj_remove_flag(sw, LV_OBJ_FLAG_CLICKABLE);   /* the button is the control */
     lv_obj_add_event_cb(sw, on_switch_draw, LV_EVENT_DRAW_MAIN_END, NULL);
+}
+
+void muse_charm_switch(lv_obj_t *button, lv_obj_t *sw)
+{
+    muse_charm_switch_look(sw);
+    control_gap(sw);
+    lv_obj_remove_flag(sw, LV_OBJ_FLAG_CLICKABLE);   /* the button is the control */
     lv_obj_add_event_cb(sw, on_switch_state, LV_EVENT_STATE_CHANGED, button);
     lv_obj_add_event_cb(button, on_button_click, LV_EVENT_CLICKED, sw);
     lv_obj_add_flag(button, LV_OBJ_FLAG_CLICKABLE);

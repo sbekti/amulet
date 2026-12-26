@@ -392,7 +392,7 @@ static volatile bool s_monitor;
 static volatile float s_monitor_db = -100.0f;
 static volatile bool s_chirp;
 #if CONFIG_MUSE_APP_SPEAKER
-typedef struct { uint16_t hz, ms; uint8_t volume; } note_t;
+typedef struct { uint16_t hz, ms; uint8_t volume, alarm; } note_t;   /* alarm: muse_audio_alarm_volume(), 0 for others */
 enum { NOTE_COUNT = 8 };
 static note_t s_notes[NOTE_COUNT];
 static atomic_uchar s_note_head, s_note_tail;   /* serialized producers, one voice task consumer */
@@ -3196,13 +3196,16 @@ static void voice_task(void *arg)
             }
 #if CONFIG_MUSE_APP_SPEAKER
             if (notes) {
+                int alarm = 0;
                 muse_wakeword_set_playback(true);
                 while (s_note_head != s_note_tail) {
                     uint8_t tail = s_note_tail;
                     note_t note = s_notes[tail % NOTE_COUNT];
+                    if (note.alarm != alarm) muse_audio_alarm_volume(alarm = note.alarm);
                     muse_audio_note(note.hz, note.ms, note.volume);
                     s_note_tail = tail + 1;
                 }
+                if (alarm) muse_audio_alarm_volume(0);
                 muse_wakeword_set_playback(false);
                 pre_reset();
             }
@@ -3689,7 +3692,7 @@ void muse_voice_request_chirp(void)
 }
 
 #if CONFIG_MUSE_APP_SPEAKER
-bool muse_voice_request_note(int hz, int ms, int volume)
+static bool queue_note(note_t note)
 {
     if (muse_state_mode(NULL) != MUSE_MODE_IDLE || muse_voice_in_call()) {
         return false;
@@ -3698,7 +3701,7 @@ bool muse_voice_request_note(int hz, int ms, int volume)
     uint8_t head = s_note_head;
     bool queued = (uint8_t)(head - s_note_tail) < NOTE_COUNT;
     if (queued) {
-        s_notes[head % NOTE_COUNT] = (note_t){hz, ms, volume};
+        s_notes[head % NOTE_COUNT] = note;
         s_note_head = head + 1;
     }
     portEXIT_CRITICAL(&s_note_lock);
@@ -3706,15 +3709,24 @@ bool muse_voice_request_note(int hz, int ms, int volume)
     return queued;
 }
 
+bool muse_voice_request_note(int hz, int ms, int volume) { return queue_note((note_t){ hz, ms, volume, 0 }); }
+
+static void queue_sound(muse_sound_t sound, int alarm)
+{
+    for (int i = 0; i < 4 && SOUNDS[sound].notes[i].hz; i++) {
+        queue_note((note_t){ SOUNDS[sound].notes[i].hz, SOUNDS[sound].notes[i].ms, SOUNDS[sound].volume, alarm });
+    }
+}
+
+void muse_voice_alarm(int volume) { queue_sound(MUSE_SOUND_OVER, volume); }
+
 void muse_voice_sound(muse_sound_t sound)
 {
     /* Not over music, which would stop for half a second as the speaker leaves its rate, or an app's sound. */
     bool minor = sound == MUSE_SOUND_CHARGING || sound == MUSE_SOUND_FULL || sound == MUSE_SOUND_TAP;
     if (minor && (muse_music_playing() || muse_clip_playing())) return;
     if (sound == MUSE_SOUND_TAP && s_note_head != s_note_tail) return;   /* a slider's tap has its own sound */
-    for (int i = 0; i < 4 && SOUNDS[sound].notes[i].hz; i++) {
-        muse_voice_request_note(SOUNDS[sound].notes[i].hz, SOUNDS[sound].notes[i].ms, SOUNDS[sound].volume);
-    }
+    queue_sound(sound, 0);
 }
 
 void muse_voice_tap_sound(void)

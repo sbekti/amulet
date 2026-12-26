@@ -62,6 +62,7 @@ Lines starting with `>` are commands (`esp32/components/muse/muse_input.c`); a s
   restart. `>tailnet.relay?`: the seconds left, and the relays connected to.
 - `>history=N`: the usage history from event N on, 32 at a time. `amulet history` reads all of it.
 - `>swipes?`, `>swipe.left=ID`, `>swipe.right=ID`: what a swipe on Home opens: an app's ID, `@settings`, `@activity`, `@store`, or nothing.
+- `>alarms?`, `>alarms=N,N`: the app Alarm's, as `sys_alarms` has them (`esp32/components/muse_apps/sdk/gadget.h`).
 - `>chime=N`: one of the charm's sounds, by its place in `muse_sound_t` (`esp32/components/muse/muse_voice.h`).
 - `>restart`: a planned restart. The port survives it.
 - `>page=face|settings|settings/PAGE`, `>page?`: go to a page (wifi, bluetooth, muse, sound, display, battery,
@@ -136,4 +137,4 @@ Never run host tests during a firmware build: both rewrite `esp32/managed_compon
   `esp32/devices/waveshare-s3-216.md`.
 - Updates, recovery and releases: `tools/amulet/OTA.md`.
 - Design decisions: `docs/superpowers/specs/`.
-- Apps: `apps/` (Pomodoro, Timer, Stopwatch, Music, Clawdmeter, Calculator, Sampler, Spectrum, World Clock), Bounce, for the owner's charm only (`tools/amulet/bounce/README.md`), and Doom, a native app (`muse_apps/include/muse_native_api.h`); SDK in `esp32/components/muse_apps/sdk`.
+- Apps: `apps/` (Pomodoro, Timer, Stopwatch, Alarm, Music, Clawdmeter, Calculator, Sampler, Spectrum, World Clock), Bounce, for the owner's charm only (`tools/amulet/bounce/README.md`), and Doom, a native app (`muse_apps/include/muse_native_api.h`); SDK in `esp32/components/muse_apps/sdk`.

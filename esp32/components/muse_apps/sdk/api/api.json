@@ -2,7 +2,7 @@
   "schema": 1,
   "title": "Muse gadget apps API",
   "module": "gadget",
-  "version": [1, 15],
+  "version": [1, 16],
   "status": "draft",
   "lvgl": "9.6",
   "doc": "What a WebAssembly app on a Muse gadget can call, the events it gets and the constants it uses. The firmware embeds its machine-readable projection and serves it in parts with app.api; gen_api.py makes the C header apps include, the reference, and the firmware's import table from it.",
@@ -452,6 +452,28 @@
       "args": [],
       "ret": ["int", "ms left (0 once it's over) or so far, or ERR_NOT_FOUND."],
       "doc": "The time kept for this app: ask in on_start, to go on from there."
+    },
+    {
+      "name": "sys_alarms",
+      "group": "sys",
+      "args": [
+        [
+          "alarms",
+          "bytes",
+          "int32_t each, up to 8: the minute of the day, the days << 16 (bit 0 is Monday; none: it rings once), and 1 << 24 if it's on."
+        ]
+      ],
+      "ret": ["result", ""],
+      "errors": ["ARG", "LIMIT", "UNSUPPORTED"],
+      "doc": "Keeps these alarms for this installed app, in place of those it had. The gadget rings them itself, by its local time, also after the app closes, from sleep and with its speaker off, and offers Snooze and Stop. Not while it has no power. They take the place of sys_keep's time. ERR_LIMIT: four other apps keep time already. API 1.16."
+    },
+    {
+      "name": "sys_alarms_kept",
+      "group": "sys",
+      "args": [["alarms", "out", "Gets them, in the order they were given. Room for 8."]],
+      "ret": ["int", "How many, or an ERR_."],
+      "errors": ["ARG", "UNSUPPORTED"],
+      "doc": "This app's alarms as they are now: ask before each change, because one that rings once is off after it did. API 1.16."
     },
     {
       "name": "sys_exit",

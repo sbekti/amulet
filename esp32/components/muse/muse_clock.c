@@ -15,6 +15,7 @@
  */
 #include "muse_clock.h"
 #include "muse_board.h"
+#include "muse_keep.h"
 #include "muse_owner_keys.h"
 #include "muse_tz.h"
 
@@ -113,11 +114,27 @@ static void mark_synced(int64_t utc)
     portEXIT_CRITICAL(&s_mux);
 }
 
+/* Alarms ring at times of day. */
+static void tell_alarms(void)
+{
+#if CONFIG_MUSE_CHARM_UI
+    muse_keep_clock_changed();
+#endif
+}
+
+/* The chosen zone has the phone's time now: then its rule also knows what the phone will say after daylight saving changes. */
+static bool zone_agrees(void)
+{
+    struct timeval tv;
+    gettimeofday(&tv, NULL);
+    return muse_tz_offset(s_zone, tv.tv_sec) == s_offset;
+}
+
 /* Minutes east of UTC at utc; false while no zone is known. */
 static bool offset_at(int64_t utc, int *min)
 {
     load();
-    if (s_zone >= 0 && !(s_auto_zone && s_zone_known)) {
+    if (s_zone >= 0 && (!(s_auto_zone && s_zone_known) || zone_agrees())) {
         *min = muse_tz_offset(s_zone, utc);
         return true;
     }
@@ -138,6 +155,7 @@ static void mark_set(void)
             ESP_LOGW(TAG, "clock chip not set: %s", esp_err_to_name(err));
         }
     }
+    tell_alarms();
 }
 
 static void set_time(int64_t unix_ms)
@@ -188,6 +206,7 @@ void muse_clock_set(int64_t unix_ms, bool has_offset, int16_t offset_min, bool h
     int16_t off = s_offset;
     uint8_t fl = s_flags;
     portEXIT_CRITICAL(&s_mux);
+    tell_alarms();
     if (store && (off != s_saved_offset || fl != s_saved_flags)) {
         /* Only when they change: no flash write on every connection. */
         nvs_handle_t h;
@@ -354,6 +373,7 @@ void muse_clock_set_auto_zone(bool on)
     load();
     s_auto_zone = on;
     save_u8("auto_zone", on);
+    tell_alarms();
 }
 
 int muse_clock_zone(void)
@@ -384,6 +404,7 @@ void muse_clock_set_zone(int zone)
     if (s_auto_zone && s_zone_known && muse_tz_offset(zone, tv.tv_sec) != s_offset) {
         muse_clock_set_auto_zone(false);
     }
+    tell_alarms();
 }
 
 void muse_clock_set_local(const struct tm *local)

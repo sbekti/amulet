@@ -79,6 +79,7 @@
 #include "muse_video.h"
 #endif
 #include "muse_mem.h"
+#include "muse_keep.h"
 #include "muse_motion.h"
 #if !CONFIG_MUSE_UI_FREEINK
 #include "muse_home.h"
@@ -3182,6 +3183,26 @@ static bool console_command(char *line, bool whole)
         muse_settings_home_swipe(false, left);
         muse_settings_home_swipe(true, right);
         printf("@swipes {\"left\":\"%s\",\"right\":\"%s\"}\n", left, right);
+        return true;
+    }
+#endif
+#if CONFIG_MUSE_CHARM_UI
+    /* alarms?, alarms=N,N...: the app Alarm's, as sys_alarms has them */
+    if (!strcmp(line, "alarms?") || !strncmp(line, "alarms=", 7)) {
+        int32_t alarms[MUSE_KEEP_ALARMS];
+        int count = 0;
+        if (line[6] == '=') {
+            for (char *at = (char *)line + 7; *at && count < MUSE_KEEP_ALARMS; at += *at == ',') {
+                char *number = at;
+                alarms[count++] = strtol(number, &at, 10);
+                if (at == number) break;
+            }
+            if (muse_keep_alarms_valid(alarms, count)) muse_keep_set_alarms("alarm", "Alarm", alarms, count);
+        }
+        count = muse_keep_alarms("alarm", alarms);
+        printf("@alarms {\"alarms\":[");
+        for (int i = 0; i < count; i++) printf(i ? ",%d" : "%d", (int)alarms[i]);
+        printf("]}\n");
         return true;
     }
 #endif

@@ -21,7 +21,7 @@ class KeepTests(unittest.TestCase):
                 *shlex.split(os.environ.get("CC", "cc")), "-std=gnu11", "-Wall", "-Wextra", "-Werror",
                 *sanitizer_flags(), "-DLINK_FAKE_CUSTOM_TIMER", "-DEXT_RAM_BSS_ATTR=",
                 "-I", str(TESTS / "link_fakes"), "-I", str(TESTS.parent / "simulator/compat"),
-                "-I", str(TESTS.parent / "components/muse"), str(TESTS / "muse_keep_harness.c"), "-o", str(binary),
+                "-I", str(TESTS.parent / "components/muse"), str(TESTS / "muse_keep_harness.c"), str(TESTS.parent / "components/muse/muse_tz.c"), "-o", str(binary),
             ], capture_output=True, text=True)
             self.assertEqual(built.returncode, 0, built.stderr)
             run = subprocess.run([str(binary)], capture_output=True, text=True)

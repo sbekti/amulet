@@ -734,7 +734,7 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_simulator.py
         target_compile_definitions(amulet_clawdmeter_app PRIVATE "ART=\"${CLAWD_ART}\"")
     endif()
     target_sources(amulet_time_apps PRIVATE "${MUSE_COMPONENT_DIR}/muse_tz.c" "${MUSE_COMPONENT_DIR}/../muse_apps/muse_apps_plot.c")
-    foreach(app pomodoro timer stopwatch calculator worldclock)
+    foreach(app pomodoro timer stopwatch calculator worldclock alarm)
         set(source "${CMAKE_CURRENT_SOURCE_DIR}/../../apps/${app}/${app}.c")
         target_sources(amulet_time_apps PRIVATE "${source}")
         set_source_files_properties("${source}" PROPERTIES COMPILE_DEFINITIONS

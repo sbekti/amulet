@@ -2225,6 +2225,11 @@ int32_t gadget_ui_create(wasm_exec_env_t env, int32_t type, int32_t parent)
         muse_apps_uncharge(s_cost[type]);
         return GADGET_ERR_NO_MEMORY;
     }
+#if CONFIG_MUSE_CHARM_UI
+    if (type == GADGET_W_SWITCH) {
+        muse_charm_switch_look(o);
+    }
+#endif
     if (type == GADGET_W_CHART) {
         lv_obj_add_event_cb(o, chart_guard, LV_EVENT_DRAW_MAIN | LV_EVENT_PREPROCESS, NULL);
         lv_obj_add_event_cb(o, chart_guard, LV_EVENT_PRESSED | LV_EVENT_PREPROCESS, NULL);

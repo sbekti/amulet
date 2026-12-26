@@ -111,6 +111,8 @@ bool muse_voice_request_note(int hz, int ms, int volume);
 void muse_voice_tap_sound(void);
 /* One of the charm's own sounds, when idle. Only those that need the person interrupt music or an app's sound. */
 void muse_voice_sound(muse_sound_t sound);
+/* An alarm's, at a volume of its own (1 to 100): also with the speaker off or the charm face down. */
+void muse_voice_alarm(int volume);
 #else
 static inline void muse_voice_sound(muse_sound_t sound) { (void)sound; }
 static inline void muse_voice_tap_sound(void) {}

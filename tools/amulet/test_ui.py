@@ -42,7 +42,8 @@ APPS = {
     "store-long": "Install", "store-newer": "Update Charm", "store-remove": "Remove App?",
     "store-updating-all": "Updating 2 of 3...", "store-update-stopped": "Wi-Fi Settings",
 }
-FACE = {"pair": "Confirm", "pair-code": "123456", "question": "Pasta", "guest-muse": "Muse Is Off", "guest-blocked": "Not Available"}
+FACE = {"pair": "Confirm", "pair-code": "123456", "question": "Pasta", "guest-muse": "Muse Is Off", "guest-blocked": "Not Available",
+        "alarm-rings": "Snooze", "alarm-battery": "OK"}
 TIME_APPS = {
     "pomodoro": "Focus", "pomodoro-dim": "min", "timer": "Custom", "timer-custom": "sec", "timer-running": "Timer",
     "timer-paused": "Paused", "timer-over": "Time's Up", "timer-dim": "min", "stopwatch": "Start",
@@ -51,6 +52,9 @@ TIME_APPS = {
     "calculator-tips-most": "9,600.00",
     "worldclock": "World Clock", "worldclock-more": "Add City", "worldclock-map": "Tokyo", "worldclock-map-shifted": "Here at 13:45", "worldclock-map-around": "Singapore", "worldclock-12h": "World Clock", "worldclock-new": "Add City", "worldclock-waiting": "The time isn't set yet. See Settings, Date & Time.",
     "worldclock-city": "Tokyo", "worldclock-shifted": "Now", "worldclock-regions": "Africa", "worldclock-add": "America",
+    "alarm": "Weekdays", "alarm-more": "Add Alarm", "alarm-24h": "06:30", "alarm-new": "No alarms yet.", "alarm-one": "Delete",
+    "alarm-time": "min", "alarm-time-24h": "min", "alarm-repeat": "Monday",
+    "alarm-failed": "Not saved. Stop a timer or stopwatch, then try again.",
 }
 MUSIC = {
     "music": "Cafe del Mar", "music-current": "\ue037", "music-many": "First 100 of 130", "music-reading": "Reading your card...",

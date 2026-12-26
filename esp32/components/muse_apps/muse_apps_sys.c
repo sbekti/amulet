@@ -166,6 +166,40 @@ int32_t gadget_sys_kept(wasm_exec_env_t env)
     return muse_keep_get(id, &k) ? muse_keep_ms(&k) : GADGET_ERR_NOT_FOUND;
 }
 
+int32_t gadget_sys_alarms(wasm_exec_env_t env, const void *alarms, uint32_t alarms_len)
+{
+    (void)env;
+    char id[MUSE_APPS_ID_MAX];
+    int32_t list[MUSE_KEEP_ALARMS];
+    muse_apps_running_id(id, sizeof(id));
+    if (!id[0]) {
+        return GADGET_ERR_UNSUPPORTED;
+    }
+    if (alarms_len > sizeof(list) || alarms_len % sizeof(*list) || (alarms_len && !alarms)) {
+        return GADGET_ERR_ARG;
+    }
+    if (alarms_len) memcpy(list, alarms, alarms_len);
+    int count = (int)(alarms_len / sizeof(*list));
+    if (!muse_keep_alarms_valid(list, count)) {
+        return GADGET_ERR_ARG;
+    }
+    return muse_keep_set_alarms(id, muse_apps_title(), list, count) ? 0 : GADGET_ERR_LIMIT;
+}
+
+int32_t gadget_sys_alarms_kept(wasm_exec_env_t env, void *alarms, uint32_t alarms_size)
+{
+    (void)env;
+    char id[MUSE_APPS_ID_MAX];
+    int32_t list[MUSE_KEEP_ALARMS];
+    if (!alarms || alarms_size < sizeof(list)) {
+        return GADGET_ERR_ARG;
+    }
+    muse_apps_running_id(id, sizeof(id));
+    int count = muse_keep_alarms(id, list);
+    memcpy(alarms, list, count * sizeof(*list));
+    return count;
+}
+
 int32_t gadget_sys_zone(wasm_exec_env_t env, int32_t zone, void *buf, uint32_t buf_size)
 {
     if (zone < -1 || zone >= MUSE_TZ_COUNT || !buf || !buf_size) {

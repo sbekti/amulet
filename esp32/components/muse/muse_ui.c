@@ -61,6 +61,7 @@
 #endif
 #include "muse_icons.h"
 #include "muse_input.h"
+#include "muse_clock.h"
 #include "muse_keep.h"
 #include "muse_chat.h"
 #include "muse_console.h"
@@ -139,7 +140,6 @@ LV_FONT_DECLARE(muse_font_charm_face_date_480);
 #include "muse_nav_core.h"
 #endif
 #if CONFIG_MUSE_AMBIENT
-#include "muse_clock.h"
 #include "muse_orbit_core.h"
 #include "muse_standby.h"
 #endif
@@ -5245,6 +5245,18 @@ static void volume_watch(void)
     }
 }
 
+#if CONFIG_MUSE_CHARM_UI
+/* False: no alarm within a day. */
+static bool next_alarm_text(char *out, size_t n)
+{
+    int minute;
+    if (!muse_keep_next_alarm(&minute)) return false;
+    muse_clock_text(minute, out, n);
+    return true;
+}
+
+#endif
+
 #if CONFIG_MUSE_CHARM_UI && CONFIG_MUSE_BOARD_WAVESHARE_S3_216
 /* The input task posts the long-press time. Only LVGL owns the overlay. */
 #if CONFIG_MUSE_CHARM_OTA
@@ -5352,19 +5364,20 @@ static void power_menu_tick(void)
         power_choice(card, false);
         power_choice(card, true);
         s_power_hint = muse_charm_label(s_power_overlay, MUSE_CHARM_SECONDARY, MUSE_CHARM_ON_BACKGROUND, "");
+        lv_obj_set_style_text_align(s_power_hint, LV_TEXT_ALIGN_CENTER, 0);
         lv_obj_align(s_power_hint, LV_ALIGN_BOTTOM_MID, 0, -muse_charm_px(24));
     }
     lv_obj_move_foreground(s_power_overlay);   /* over an alert that came since: the buttons act on the menu */
     uint32_t elapsed = lv_tick_elaps(opened);
+    char text[64] = "", at[12];
     if (atomic_load(&s_power_held)) {
-        int seconds = elapsed < 4000 ? 4 - (int)(elapsed / 1000) : 0;
-        char text[40];
-        snprintf(text, sizeof(text), "Release now. Power off in %d s", seconds);
-        if (strcmp(lv_label_get_text(s_power_hint), text)) lv_label_set_text(s_power_hint, text);
-    } else {
-        lv_obj_set_hidden(s_power_hint, true);
-        if (elapsed >= 12000) muse_ui_power_menu_close();
+        snprintf(text, sizeof(text), "Release now. Power off in %d s", elapsed < 4000 ? 4 - (int)(elapsed / 1000) : 0);
+    } else if (elapsed >= 12000) {
+        muse_ui_power_menu_close();
+    } else if (next_alarm_text(at, sizeof(at))) {
+        snprintf(text, sizeof(text), "While it's off, your\n%s alarm won't ring", at);
     }
+    if (strcmp(lv_label_get_text(s_power_hint), text)) lv_label_set_text(s_power_hint, text);
 }
 #endif
 
@@ -5389,11 +5402,15 @@ static void saver_off(void)
     muse_battery_set_saver(false);
 }
 
-/* An app's time is over (muse_keep.h): its sound every 4 s for half a minute, the screen on. */
+/* An app's time is over (muse_keep.h): its sound every 4 s for half a minute, the screen on. An alarm's goes on for a minute, from soft
+ * to loud in the first half. The screen then sleeps as if it had been left alone since. */
 #define RING_MS 4000
 #define RINGS 8
+#define ALARM_RINGS 15
+enum { ALARM_SOFT = 30, ALARM_LOUD = 70 };   /* louder draws more than the battery is made for */
 static EXT_RAM_BSS_ATTR char s_over_app[32];
 static atomic_int s_rings;   /* still to come */
+static bool s_alarm;         /* those are an alarm's */
 
 bool muse_ui_ringing(void)
 {
@@ -5404,6 +5421,12 @@ static void over_seen(void)
 {
     s_rings = 0;
     muse_keep_seen(s_over_app);
+}
+
+static void over_snoozed(void)
+{
+    s_rings = 0;
+    muse_keep_snooze(s_over_app);
 }
 
 static void over_open(void)
@@ -5417,13 +5440,15 @@ static void over_open(void)
 static void ring_tick(void)
 {
     static uint32_t rang_at;
-    if (!s_rings || (s_rings < RINGS && lv_tick_elaps(rang_at) < RING_MS)) {
+    int all = s_alarm ? ALARM_RINGS : RINGS;
+    if (!s_rings || (s_rings < all && lv_tick_elaps(rang_at) < RING_MS)) {
         return;
     }
-    s_rings--;
+    int rung = all - s_rings--;
     rang_at = lv_tick_get();
-    muse_state_poke();
-    muse_voice_sound(MUSE_SOUND_OVER);
+    if (!s_alarm || s_rings * RING_MS >= muse_settings_sleep_s() * 1000) muse_state_poke();
+    if (s_alarm) muse_voice_alarm(LV_MIN(ALARM_SOFT + rung * 2 * (ALARM_LOUD - ALARM_SOFT) / ALARM_RINGS, ALARM_LOUD));
+    else muse_voice_sound(MUSE_SOUND_OVER);
 }
 
 /* The last run crashed: says so, with what helps to debug it, on every wake until the person dismisses it. */
@@ -5477,9 +5502,10 @@ static void alert_tick(void)
         s_rings = 0;
         muse_voice_sound(p.charge_done ? MUSE_SOUND_FULL : MUSE_SOUND_CHARGING);
     } else if (!s_rings && atomic_exchange(&s_low_battery, false)) {
-        char text[48];
+        char text[96], at[12];
         bool saver = muse_battery_saver();   /* the person may have turned it off before the second alert */
-        snprintf(text, sizeof(text), "%d%% left.%s", p.battery_pct, saver ? "\nBattery Saver is on." : "");
+        int n = snprintf(text, sizeof(text), "%d%% left.%s", p.battery_pct, saver ? "\nBattery Saver is on." : "");
+        if (next_alarm_text(at, sizeof(at))) snprintf(text + n, sizeof(text) - n, "\nYour %s alarm\nneeds power.", at);
         muse_charm_alert("Battery Low", text, "OK", NULL, saver ? "Turn Off Saver" : NULL, saver_off);
         charging_at = 0;   /* its screen gave way */
         s_rings = 0;
@@ -5491,11 +5517,18 @@ static void alert_tick(void)
         bool muse = blocked == MUSE_PASS_WHY_TALK || blocked == MUSE_PASS_WHY_CALL || blocked == MUSE_PASS_WHY_PHONE_CALL;
         muse_charm_alert(muse ? "Muse Is Off" : "Not Available", "Guest Mode is on.", "OK", NULL, NULL, NULL);
         charging_at = 0;
-    } else if (!s_rings && muse_keep_due(&over)) {
+    } else if (!s_rings && !muse_spectrum_mode() && muse_keep_due(&over)) {   /* there it couldn't be heard */
         strlcpy(s_over_app, over.app, sizeof(s_over_app));
-        muse_charm_alert(over.text, over.name, "Stop", over_seen, muse_passcode_locked() ? NULL : "Open", over_open);
+        s_alarm = over.kind == MUSE_KEEP_ALARM;
+        if (s_alarm) {
+            char at[12];
+            muse_clock_text(over.rang, at, sizeof(at));
+            muse_charm_alert(over.name, at, "Snooze", over_snoozed, "Stop", over_seen);   /* any button snoozes */
+        } else {
+            muse_charm_alert(over.text, over.name, "Stop", over_seen, muse_passcode_locked() ? NULL : "Open", over_open);
+        }
         charging_at = 0;
-        s_rings = RINGS;
+        s_rings = s_alarm ? ALARM_RINGS : RINGS;
     }
     ring_tick();
 }

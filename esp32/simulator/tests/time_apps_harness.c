@@ -1,4 +1,4 @@
-/* Pomodoro, Timer, Stopwatch, Calculator and World Clock (apps/) on charm_app_sim.h. "flow" works each one with a finger, closing and opening it as
+/* Pomodoro, Timer, Stopwatch, Alarm, Calculator and World Clock (apps/) on charm_app_sim.h. "flow" works each one with a finger, closing and opening it as
  * the charm does: every opening is a process of its own, so an app starts from nothing but what it saved and the time
  * the charm kept. Any other scene draws one screen for tools/amulet/test_ui.py. */
 #undef NDEBUG
@@ -12,7 +12,7 @@
 #define APP(name) \
     void name##_start(void); \
     void name##_event(int32_t type, int32_t a, int32_t b);
-APP(pomodoro) APP(timer) APP(stopwatch) APP(calculator) APP(worldclock)
+APP(pomodoro) APP(timer) APP(stopwatch) APP(calculator) APP(worldclock) APP(alarm)
 void pomodoro_stop(int32_t reason);
 void timer_stop(int32_t reason);
 void stopwatch_stop(int32_t reason);
@@ -32,6 +32,8 @@ static const app_t TIMER = { "timer", timer_start, timer_event, timer_stop, NULL
 static const app_t STOPWATCH = { "stopwatch", stopwatch_start, stopwatch_event, stopwatch_stop, stopwatch_frame };
 static const app_t CALCULATOR = { "calculator", calculator_start, calculator_event, calculator_stop, NULL };
 static const app_t WORLDCLOCK = { "worldclock", worldclock_start, worldclock_event, worldclock_stop, NULL };
+static void nothing(int32_t reason) { (void)reason; }
+static const app_t ALARM = { "alarm", alarm_start, alarm_event, nothing, NULL };
 static const app_t *s_app;
 
 /* What outlives an app: the charm's clock, its kept time and its flash. */
@@ -40,7 +42,8 @@ static struct {
     int kind, notes;
     int64_t at;
     char text[32], state[256];
-    int size, saves;
+    int size, saves, alarm_count;
+    int32_t alarms[8];
 } *s_charm;
 static bool s_ambient, s_awake;
 static int s_fps;
@@ -62,6 +65,21 @@ int32_t sys_kept(void)
     if (s_charm->kind == GADGET_KEEP_NONE) return GADGET_ERR_NOT_FOUND;
     int64_t ms = s_charm->kind == GADGET_KEEP_COUNTDOWN ? s_charm->at - s_now : s_now - s_charm->at;
     return ms < 0 ? 0 : (int32_t)ms;
+}
+static bool s_no_room;
+int32_t sys_alarms(const void *alarms, int32_t size)
+{
+    assert(size >= 0 && size <= (int32_t)sizeof(s_charm->alarms) && size % 4 == 0);
+    if (s_no_room) return GADGET_ERR_LIMIT;
+    memcpy(s_charm->alarms, alarms, (size_t)size);
+    s_charm->alarm_count = size / 4;
+    return 0;
+}
+int32_t sys_alarms_kept(void *alarms, int32_t size)
+{
+    assert(size == sizeof(s_charm->alarms));
+    memcpy(alarms, s_charm->alarms, (size_t)size);
+    return s_charm->alarm_count;
 }
 int32_t state_local_save(const void *data, int32_t size)
 {
@@ -839,6 +857,127 @@ static void worldclock_damaged(void)
     assert(s_exited);
 }
 
+/* ---- Alarm ---- */
+
+#define ALARM_AT(h, m, days, on) (((h) * 60 + (m)) | (days) << 16 | (on) << 24)
+enum { WORKDAYS = 31, ALL_DAYS = 127 };
+
+static void alarms_are(int count, int32_t a, int32_t b, int32_t c)
+{
+    const int32_t want[] = { a, b, c };
+    assert(s_charm->alarm_count == count && !memcmp(s_charm->alarms, want, (size_t)count * 4));
+}
+/* A wheel's next row. */
+static void turn(int x) { press(x, 216, x, 152); run(600); }
+/* The switch in the row that says text. */
+static void turn_on_or_off(const char *text)
+{
+    char selector[40];
+    int x, y;
+    snprintf(selector, sizeof(selector), "text=%s", text);
+    assert(muse_ui_query_point(selector, &x, &y));
+    press(400, y, 400, y);
+}
+
+static void alarm_first(void)
+{
+    see("No alarms yet.");
+    key(GADGET_BUTTON_PRIMARY);
+    see("hr");
+    key(GADGET_BUTTON_SECONDARY);
+    see("No alarms yet.");
+    alarms_are(0, 0, 0, 0);
+    tap("Add Alarm");
+    turn(168);
+    tap(CHECK);
+    see("08:00");
+    see("Once");
+    alarms_are(1, ALARM_AT(8, 0, 0, 1), 0, 0);
+    tap("Repeat");
+    tap("Tuesday");
+    alarms_are(1, ALARM_AT(8, 0, 2, 1), 0, 0);
+    tap("Monday");
+    tap("Tuesday");
+    tap("Wednesday");
+    swipe_back();
+    see("Mon, Wed");
+    tap("Time");
+    turn(312);
+    swipe_back();   /* without the check */
+    see("08:00");
+    alarms_are(1, ALARM_AT(8, 0, 5, 1), 0, 0);
+    tap("Time");
+    turn(312);
+    key(GADGET_BUTTON_PRIMARY);
+    see("08:01");
+    swipe_back();
+    see("Alarm");
+    key(GADGET_BUTTON_PRIMARY);
+    tap(CHECK);   /* 7:00: first in the list */
+    alarms_are(2, ALARM_AT(7, 0, 0, 1), ALARM_AT(8, 1, 5, 1), 0);
+}
+static void alarm_switches(void)
+{
+    turn_on_or_off("08:01");
+    alarms_are(2, ALARM_AT(7, 0, 0, 1), ALARM_AT(8, 1, 5, 0), 0);
+    press(200, 200, 380, 200);   /* a swipe over a row presses nothing */
+    alarms_are(2, ALARM_AT(7, 0, 0, 1), ALARM_AT(8, 1, 5, 0), 0);
+    assert(s_exited);
+    s_exited = false;
+    s_charm->alarms[0] = ALARM_AT(7, 0, 0, 0);   /* it rang */
+    run(1200);
+    turn_on_or_off("08:01");
+    alarms_are(2, ALARM_AT(7, 0, 0, 0), ALARM_AT(8, 1, 5, 1), 0);
+    tap("07:00");
+    tap("Repeat");
+    reach("Sunday");
+    tap("Sunday");   /* a day turns it on */
+    swipe_back();
+    alarms_are(2, ALARM_AT(7, 0, 64, 1), ALARM_AT(8, 1, 5, 1), 0);
+    tap("Delete");
+    alarms_are(1, ALARM_AT(8, 1, 5, 1), 0, 0);
+    s_no_room = true;
+    turn_on_or_off("08:01");
+    see("Not saved. Stop a timer or stopwatch, then try again.");
+    key(GADGET_BUTTON_SECONDARY);
+    see("08:01");
+    alarms_are(1, ALARM_AT(8, 1, 5, 1), 0, 0);
+    s_no_room = false;
+    for (int i = 0; i < 9; i++) {
+        key(GADGET_BUTTON_PRIMARY);
+        if (i < 7) key(GADGET_BUTTON_PRIMARY);
+        swipe_back();
+    }
+    assert(s_charm->alarm_count == 8);   /* and no more */
+}
+static void alarm_noon(void)
+{
+    s_clock_24h = false;
+    tap("Add Alarm");
+    turn(376);
+    tap(CHECK);
+    see("7:00 PM");
+    tap("Time");
+    for (int i = 0; i < 5; i++) turn(104);
+    tap(CHECK);
+    see("12:00 PM");
+    alarms_are(1, ALARM_AT(12, 0, 0, 1), 0, 0);
+    tap("Time");
+    press(376, 152, 376, 230);
+    run(600);
+    tap(CHECK);
+    see("12:00 AM");
+    alarms_are(1, ALARM_AT(0, 0, 0, 1), 0, 0);
+}
+static void alarm_waiting(void)
+{
+    see("The time isn't set yet. See Settings, Date & Time.");
+    key(GADGET_BUTTON_PRIMARY);
+    s_no_time = false;
+    run(1100);
+    see("No alarms yet.");
+}
+
 static void flow(void)
 {
     visit(&POMODORO, pomodoro_first, 600 - 1);
@@ -911,11 +1050,35 @@ static void flow(void)
     s_charm->state[4] = 99;   /* that many cities */
     s_no_time = true;
     visit(&WORLDCLOCK, worldclock_damaged, 0);
+    charm_new();
+    visit(&ALARM, alarm_waiting, 0);
+    s_no_time = false;
+    visit(&ALARM, alarm_first, 0);
+    visit(&ALARM, alarm_switches, 0);
+    charm_new();
+    visit(&ALARM, alarm_noon, 0);
     printf("ok\n");
 }
 
 static void scene(const char *name)
 {
+    if (!strncmp(name, "alarm", 5)) {
+        const char *of = name + 5;
+        s_clock_24h = !strcmp(of, "-24h") || !strcmp(of, "-time-24h");
+        if (strcmp(of, "-new")) {
+            const int32_t alarms[] = { ALARM_AT(6, 30, WORKDAYS, 1), ALARM_AT(7, 15, ALL_DAYS - 64, 0), ALARM_AT(9, 0, 96, 1),
+                                       ALARM_AT(12, 0, 47, 1), ALARM_AT(22, 45, 0, 1) };
+            memcpy(s_charm->alarms, alarms, sizeof(alarms));
+            s_charm->alarm_count = 5;
+        }
+        app_open(&ALARM);
+        if (!strcmp(of, "-more")) press(200, 400, 200, 80), run(800);
+        if (!strcmp(of, "-one") || !strcmp(of, "-repeat")) tap("6:30 AM");
+        if (!strcmp(of, "-repeat")) tap("Repeat");
+        if (!strncmp(of, "-time", 5)) key(GADGET_BUTTON_PRIMARY);
+        if (!strcmp(of, "-failed")) s_no_room = true, turn_on_or_off("6:30 AM");
+        return;
+    }
     if (!strncmp(name, "pomodoro", 8)) {
         app_open(&POMODORO);
         tap(PLAY);

@@ -3162,15 +3162,6 @@ static lv_obj_t *second_line(lv_obj_t *card)
     return v;
 }
 
-static void format_time(const struct tm *tm, char *out, size_t n)
-{
-    if (muse_clock_24h()) {
-        snprintf(out, n, "%02d:%02d", tm->tm_hour, tm->tm_min);
-    } else {
-        snprintf(out, n, "%d:%02d %s", tm->tm_hour % 12 ? tm->tm_hour % 12 : 12, tm->tm_min, tm->tm_hour < 12 ? "AM" : "PM");
-    }
-}
-
 static void format_date(const struct tm *tm, char *out, size_t n)
 {
     static const char *const DAYS[] = { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" };
@@ -3228,7 +3219,7 @@ static void tick_date_time(void)
     if (!automatic) {
         strlcpy(buf, T("Set by hand"), sizeof(buf));
     } else if (synced && muse_clock_local_at(synced, &tm)) {
-        format_time(&tm, at, sizeof(at));
+        muse_clock_text(tm.tm_hour * 60 + tm.tm_min, at, sizeof(at));
         snprintf(buf, sizeof(buf), T("Synced %s"), at);
     } else {
         strlcpy(buf, T("Not synced yet"), sizeof(buf));
@@ -3239,7 +3230,7 @@ static void tick_date_time(void)
     if (muse_clock_local(&tm)) {
         format_date(&tm, buf, sizeof(buf));
         set_text(s_date_val, buf);
-        format_time(&tm, buf, sizeof(buf));
+        muse_clock_text(tm.tm_hour * 60 + tm.tm_min, buf, sizeof(buf));
         set_text(s_time_val, buf);
     } else {
         set_text(s_date_val, "Not set");

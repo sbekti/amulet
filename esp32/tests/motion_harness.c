@@ -34,6 +34,7 @@ static int enable_calls, reads;
 static esp_err_t enable_error, read_error;
 static muse_motion_sample_t sample;
 static bool speaker_on = true, expect_silence;
+static int s_alarm_volume;
 static int audio_writes;
 bool muse_settings_lift_wake(void) { return lift; }
 bool muse_settings_face_down_quiet(void) { return quiet; }
@@ -306,6 +307,10 @@ static void audio_test(void)
     speaker_on = false;
     expect_silence = true;
     assert(muse_audio_write(pcm, 24) == ESP_OK);  /* saved mute still wins */
+    s_alarm_volume = 30;
+    expect_silence = false;
+    assert(muse_audio_write(pcm, 24) == ESP_OK);  /* but not over an alarm */
+    s_alarm_volume = 0;
 }
 
 static void sleep_test(void)
