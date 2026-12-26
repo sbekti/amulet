@@ -165,37 +165,12 @@ static void build_picker(void)
 {
     picker = charm_box(0, 240, 240);
     static const char *const units[] = {"hr", "min", "sec"};
-    char options[60 * 3], *p = options;
-    for (int i = 0; i < 60; i++) {
-        p = charm_two_digits(p, i);
-        *p++ = i < 59 ? '\n' : 0;
-    }
     for (int i = 0; i < 3; i++) {
-        int x = 62 * (i - 1);
-        int unit = charm_label(picker, FONT_BODY, 0);
-        ui_align(unit, ALIGN_CENTER, charm_px(x), charm_px(-84));
-        ui_set(unit, P_TEXT_COLOR, MUSE_CHARM_ON_SURFACE_VARIANT);
-        ui_set_text(unit, P_TEXT, units[i]);
-        int wheel = wheels[i] = ui_create(W_ROLLER, picker);
-        ui_set(wheel, P_WIDTH, charm_px(58));
-        ui_set(wheel, P_BG_OPA, 0);
-        ui_set(wheel, P_TEXT_FONT, FONT_DISPLAY);
-        ui_set(wheel, P_TEXT_COLOR, MUSE_CHARM_SURFACE_HIGH);
-        ui_style(wheel, PART_SELECTED, P_BG_OPA, 0);
-        ui_style(wheel, PART_SELECTED, P_TEXT_FONT, FONT_DISPLAY);
-        ui_style(wheel, PART_SELECTED, P_TEXT_COLOR, MUSE_CHARM_ON_SURFACE);
-        if (!i) options[24 * 3 - 1] = 0;   /* hours, to 23 */
-        ui_set_text(wheel, P_OPTIONS, options);
-        options[24 * 3 - 1] = '\n';
-        ui_set(wheel, P_INFINITE, 1);
-        ui_set(wheel, P_VISIBLE_ROWS, 3);
-        ui_align(wheel, ALIGN_CENTER, charm_px(x), charm_px(-12));
-        ui_on(wheel, UI_VALUE_CHANGED);
+        char options[60 * 3];
+        charm_numbers(options, 0, i ? 59 : 23);
+        wheels[i] = charm_wheel(picker, 62 * (i - 1), units[i], options, FONT_DISPLAY);
     }
-    confirm = charm_icon_action(0, 84, 56, 1);
-    ui_set(confirm.button, P_WIDTH, charm_px(132));   /* as in Settings' pickers */
-    ui_set_parent(confirm.button, picker);
-    ui_set_text(confirm.label, P_TEXT, MUSE_CHARM_ICON_CHECK);
+    confirm = charm_confirm(picker);
 }
 
 /* Goes on from what was saved, and from the time the charm kept while the app was closed. */

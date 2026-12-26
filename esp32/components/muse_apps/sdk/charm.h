@@ -342,6 +342,50 @@ static inline int charm_list(const char *title)
     return list;
 }
 
+/* ---- Pickers: wheels side by side, and the check under them ---- */
+
+/* The numbers from first to last with two digits, a line each, for a wheel: 3 bytes a number. */
+static inline void charm_numbers(char *to, int first, int last)
+{
+    for (int i = first; i <= last; i++) {
+        to = charm_two_digits(to, i);
+        *to++ = i < last ? '\n' : 0;
+    }
+}
+
+/* A wheel x dp from parent's middle, with its unit over it. Its choice is P_SELECTED, and UI_VALUE_CHANGED says it changed. */
+static inline int charm_wheel(int parent, int x, const char *unit, const char *options, int font)
+{
+    int label = charm_label(parent, FONT_BODY, 0);
+    ui_align(label, ALIGN_CENTER, charm_px(x), charm_px(-84));
+    ui_set(label, P_TEXT_COLOR, MUSE_CHARM_ON_SURFACE_VARIANT);
+    ui_set_text(label, P_TEXT, unit);
+    int wheel = ui_create(W_ROLLER, parent);
+    ui_set(wheel, P_WIDTH, charm_px(58));
+    ui_set(wheel, P_BG_OPA, 0);
+    ui_set(wheel, P_TEXT_FONT, font);
+    ui_set(wheel, P_TEXT_COLOR, MUSE_CHARM_SURFACE_HIGH);
+    ui_style(wheel, PART_SELECTED, P_BG_OPA, 0);
+    ui_style(wheel, PART_SELECTED, P_TEXT_FONT, font);
+    ui_style(wheel, PART_SELECTED, P_TEXT_COLOR, MUSE_CHARM_ON_SURFACE);
+    ui_set_text(wheel, P_OPTIONS, options);
+    ui_set(wheel, P_INFINITE, 1);
+    ui_set(wheel, P_VISIBLE_ROWS, 3);
+    ui_align(wheel, ALIGN_CENTER, charm_px(x), charm_px(-12));
+    ui_on(wheel, UI_VALUE_CHANGED);
+    return wheel;
+}
+
+/* The check under the wheels, as in Settings' pickers. */
+static inline charm_action_t charm_confirm(int parent)
+{
+    charm_action_t a = charm_icon_action(0, 84, 56, 1);
+    ui_set(a.button, P_WIDTH, charm_px(132));
+    ui_set_parent(a.button, parent);
+    ui_set_text(a.label, P_TEXT, MUSE_CHARM_ICON_CHECK);
+    return a;
+}
+
 typedef struct {
     int button, pressed, label, height;
 } charm_row_style_t;
