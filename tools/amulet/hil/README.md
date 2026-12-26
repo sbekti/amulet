@@ -41,6 +41,7 @@ skipped: they read the boot, lock the charm, which ends the Wi-Fi session, or ta
 | `store` | Open the App Store, read about Pomodoro and go back. Needs Wi-Fi, the internet and published apps. Installs nothing. |
 | `charging` | Choose another charging current, restart, and find it kept. Restores the original. |
 | `passcode` | Sleep, unlock and check the delay after repeated wrong codes. Restart, then lock and unlock before the screen has slept. Lock the charm in Pomodoro and find it again after unlocking. Requires a charm without a passcode. Only the temporary code is cleared. |
+| `guest` | Hold Lock to start Guest Mode. Find Talk, Call and Reset Options refused, also from Pomodoro, then sleep, wake and end it with the passcode. Requires a charm without a passcode. Only the temporary code is cleared. |
 | `board` | Restart once and reconnect with the same firmware, network and preferences. |
 
 ## Release candidate
