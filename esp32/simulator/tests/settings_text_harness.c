@@ -72,12 +72,12 @@ static int pairing_resets;
 void muse_link_reset_setup(void) { assert(sweep); pairing_resets++; }
 bool muse_link_sdk_token_set(const char *s) { (void)s; abort(); }
 #if CONFIG_MUSE_CHARM_UI
-int muse_link_wifi_proxy_get(const char *s, network_proxy_config_t *p) { (void)s; memset(p, 0, sizeof(*p)); return 0; }
+static network_proxy_config_t proxy_saved;
+int muse_link_wifi_proxy_get(const char *s, network_proxy_config_t *p) { (void)s; *p = proxy_saved; return 0; }
 #else
 int muse_link_wifi_proxy_get(const char *s, network_proxy_config_t *p) { (void)s; (void)p; abort(); }
 #endif
 #if CONFIG_MUSE_CHARM_UI
-static network_proxy_config_t proxy_saved;
 bool muse_link_wifi_proxy_set(const char *s, const network_proxy_config_t *p) { assert(!strcmp(s, "Office")); proxy_saved = *p; return true; }
 bool network_proxy_valid(const network_proxy_config_t *p) { (void)p; return true; }
 #else

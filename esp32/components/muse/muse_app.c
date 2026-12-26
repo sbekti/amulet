@@ -83,6 +83,7 @@ static void on_setting(muse_setting_t what)
         wake_for_outside_volume();
         break;
     case MUSE_SETTING_SPEAKER:
+        if (muse_settings_speaker_on()) muse_audio_set_volume(muse_settings_volume());   /* a slider's drag to 0 left the codec there */
         wake_for_outside_volume();
         break;
     case MUSE_SETTING_MIC_GAIN:

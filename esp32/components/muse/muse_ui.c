@@ -5346,6 +5346,7 @@ static void power_menu_tick(void)
         s_power_hint = muse_charm_label(s_power_overlay, MUSE_CHARM_SECONDARY, MUSE_CHARM_ON_BACKGROUND, "");
         lv_obj_align(s_power_hint, LV_ALIGN_BOTTOM_MID, 0, -muse_charm_px(24));
     }
+    lv_obj_move_foreground(s_power_overlay);   /* over an alert that came since: the buttons act on the menu */
     uint32_t elapsed = lv_tick_elaps(opened);
     if (atomic_load(&s_power_held)) {
         int seconds = elapsed < 4000 ? 4 - (int)(elapsed / 1000) : 0;
@@ -5482,7 +5483,7 @@ static void alert_tick(void)
         bool muse = blocked == MUSE_PASS_WHY_TALK || blocked == MUSE_PASS_WHY_CALL || blocked == MUSE_PASS_WHY_PHONE_CALL;
         muse_charm_alert(muse ? "Muse Is Off" : "Not Available", "Guest Mode is on.", "OK", NULL, NULL, NULL);
         charging_at = 0;
-    } else if (muse_keep_due(&over)) {
+    } else if (!s_rings && muse_keep_due(&over)) {
         strlcpy(s_over_app, over.app, sizeof(s_over_app));
         muse_charm_alert(over.text, over.name, "Stop", over_seen, muse_passcode_locked() ? NULL : "Open", over_open);
         charging_at = 0;

@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "esp_attr.h"
+#include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
@@ -22,7 +23,6 @@ static EXT_RAM_BSS_ATTR muse_keep_t s_kept[SLOTS];   /* all under s_lock */
 static EXT_RAM_BSS_ATTR char s_on_screen[sizeof(s_kept[0].app)];
 static SemaphoreHandle_t s_lock;
 static esp_timer_handle_t s_timer;
-static int64_t s_next;   /* what s_timer waits for; 0: nothing */
 
 static void lock(void) { xSemaphoreTake(s_lock, portMAX_DELAY); }
 static void unlock(void) { xSemaphoreGive(s_lock); }
@@ -46,34 +46,35 @@ static void save(int slot)
     char key[2] = { (char)('0' + slot), 0 };
     int64_t base;
     nvs_handle_t h;
-    if (nvs_open(NVS_NS, NVS_READWRITE, &h) != ESP_OK) {
-        return;
+    esp_err_t err = nvs_open(NVS_NS, NVS_READWRITE, &h);
+    if (err == ESP_OK) {
+        if (k.kind != MUSE_KEEP_NONE && utc_base(&base)) {
+            k.at = base + k.at / 1000;
+            k.utc = true;
+            err = nvs_set_blob(h, key, &k, sizeof(k));
+        } else {
+            err = nvs_erase_key(h, key);
+            if (err == ESP_ERR_NVS_NOT_FOUND) err = ESP_OK;
+        }
+        if (err == ESP_OK) err = nvs_commit(h);
+        nvs_close(h);
     }
-    if (k.kind != MUSE_KEEP_NONE && utc_base(&base)) {
-        k.at = base + k.at / 1000;
-        k.utc = true;
-        nvs_set_blob(h, key, &k, sizeof(k));
-    } else {
-        nvs_erase_key(h, key);
-    }
-    nvs_commit(h);
-    nvs_close(h);
+    if (err != ESP_OK) ESP_LOGW("keep", "%s's time isn't saved: %s", k.app, esp_err_to_name(err));
 }
 
 /* Wakes the charm for the next countdown to end. */
 static void arm(void)
 {
-    int64_t now = esp_timer_get_time();
-    s_next = 0;
+    int64_t now = esp_timer_get_time(), next = 0;
     for (int i = 0; i < SLOTS; i++) {
         const muse_keep_t *k = &s_kept[i];
-        if (k->kind == MUSE_KEEP_COUNTDOWN && !k->utc && k->at > now && (!s_next || k->at < s_next)) {
-            s_next = k->at;
+        if (k->kind == MUSE_KEEP_COUNTDOWN && !k->utc && k->at > now && (!next || k->at < next)) {
+            next = k->at;
         }
     }
     esp_timer_stop(s_timer);
-    if (s_next) {
-        esp_timer_start_once(s_timer, (uint64_t)(s_next - now));
+    if (next) {
+        esp_timer_start_once(s_timer, (uint64_t)(next - now));
     }
 }
 
@@ -109,6 +110,12 @@ static void on_timer(void *arg)
 {
     (void)arg;
     muse_state_set_asleep(false);
+    if (xSemaphoreTake(s_lock, 0)) {
+        arm();
+        unlock();
+    } else {   /* a save writes the flash: never wait for that in the timers' task */
+        esp_timer_start_once(s_timer, 100 * 1000);
+    }
 }
 
 void muse_keep_start(void)
@@ -203,9 +210,6 @@ bool muse_keep_due(muse_keep_t *out)
     lock();
     settle();
     int64_t now = esp_timer_get_time();
-    if (s_next && now >= s_next) {
-        arm();
-    }
     for (int i = 0; !due && i < SLOTS; i++) {
         muse_keep_t *k = &s_kept[i];
         due = k->kind == MUSE_KEEP_COUNTDOWN && k->state == RUNNING && !k->utc && now >= k->at &&

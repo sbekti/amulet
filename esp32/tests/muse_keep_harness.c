@@ -65,7 +65,7 @@ void muse_state_set_asleep(bool asleep) { assert(!asleep); s_wakes++; }
 static void after(int s)
 {
     int64_t until = s_us + s * 1000000LL;
-    if (s_fires && s_fires <= until) {
+    while (s_fires && s_fires <= until) {
         s_us = s_fires;
         s_fires = 0;
         on_timer(NULL);
@@ -82,6 +82,8 @@ static void reboot(int off_s)
     s_on_screen[0] = 0;
     muse_keep_start();
 }
+
+const char *esp_err_to_name(esp_err_t err) { (void)err; return ""; }
 
 static int left(const char *app)
 {
@@ -136,6 +138,14 @@ int main(void)
     muse_keep_forget();
     assert(!muse_keep_first(&k) && !s_fires);
     puts("the open app speaks for itself");
+
+    /* Each one wakes the charm, also when nothing asked what's due in between. */
+    s_wakes = 0;
+    assert(count("a", 10) && count("b", 20));
+    after(30);
+    assert(s_wakes == 2);
+    muse_keep_forget();
+    puts("no wake-up is lost");
 
     /* What Home shows: over, then the next to end, then a stopwatch. One for each app, four in all. */
     assert(muse_keep_set("w", "", MUSE_KEEP_STOPWATCH, 5000, "") && !strcmp(first(), "w"));

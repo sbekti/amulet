@@ -706,6 +706,9 @@ static void check_proxy_page(void)
            !lv_obj_has_flag(s_proxy_fields, LV_OBJ_FLAG_HIDDEN));
     on_proxy_save(NULL);
     assert(proxy_saved.type == NETWORK_PROXY_HTTP && proxy_saved.port == 1080);
+    go_back();
+    assert(s_current == s_network && !s_proxy && find_label(s_network, "HTTP"));   /* the network's page has what was saved */
+    on_wifi_proxy(NULL);
     lv_obj_send_event(row_card(s_proxy_checks[NETWORK_PROXY_OFF]), LV_EVENT_CLICKED, NULL);
     on_proxy_save(NULL);
     assert(proxy_saved.type == NETWORK_PROXY_OFF && !proxy_saved.host[0] && !proxy_saved.port);
@@ -958,12 +961,16 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
         muse_settings_ui_ask_usage_server("clawdmeter");
         lv_textarea_set_text(s_text_ta, "100.64.0.1");
         lv_obj_send_event(s_text_kb, LV_EVENT_READY, NULL);   /* kept, and back to the app */
-        assert(!strcmp(computer, "100.64.0.1") && !strcmp(opened, "clawdmeter"));
+        assert(!strcmp(computer, "100.64.0.1") && !strcmp(opened, "clawdmeter") && s_current == s_home);
         opened = "";
         muse_settings_ui_ask_usage_server("clawdmeter");
         lv_textarea_set_text(s_text_ta, "wrong");
         go_back();
-        assert(!strcmp(computer, "100.64.0.1") && !strcmp(opened, "clawdmeter"));
+        assert(!strcmp(computer, "100.64.0.1") && !strcmp(opened, "clawdmeter") && s_current == s_home);
+        opened = "";
+        muse_settings_ui_ask_usage_server("clawdmeter");
+        muse_settings_ui_go_home();   /* Home, the lock or another page: the app stays closed */
+        assert(s_current == s_home && !s_text && !*opened);
         muse_settings_ui_ask_usage_server("clawdmeter");
     }
     else if (!strcmp(scenario, "display")) open_page(&SLEEP);

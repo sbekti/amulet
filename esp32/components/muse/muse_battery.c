@@ -529,6 +529,7 @@ void muse_battery_set_saver(bool on)
  * USB nothing is low and nothing shuts down (muse_battery_policy_step). */
 static void check_low(const muse_power_t *p)
 {
+    if (!p->usb && p->battery_pct < 0) return;   /* a failed reading changes nothing */
     muse_battery_level_t was = s_low.level;
     muse_battery_level_t now = muse_battery_policy_step(&s_low, &s_low_thresholds, p->battery_pct, p->battery_mv,
                                                         p->usb);

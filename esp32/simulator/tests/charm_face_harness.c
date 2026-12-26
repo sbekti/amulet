@@ -77,15 +77,16 @@ void muse_app_view_cover_tick(void) {}
 bool muse_app_view_enter(muse_charm_move_t move) { (void)move; return false; }
 bool muse_app_view_home(const char *app) { snprintf(s_opened_app, sizeof(s_opened_app), "%s", app); return true; }
 
-static bool s_due;
+static const char *s_due;   /* what a timer that is over says */
 bool muse_keep_first(muse_keep_t *out) { (void)out; return false; }
 int32_t muse_keep_ms(const muse_keep_t *k) { (void)k; return 0; }
 void muse_keep_seen(const char *app) { assert(!strcmp(app, "timer")); }
 bool muse_keep_due(muse_keep_t *out)
 {
     if (!s_due) return false;
-    s_due = false;
-    *out = (muse_keep_t){ .app = "timer", .name = "Timer", .text = "Time's Up", .kind = MUSE_KEEP_COUNTDOWN };
+    *out = (muse_keep_t){ .app = "timer", .name = "Timer", .kind = MUSE_KEEP_COUNTDOWN };
+    snprintf(out->text, sizeof(out->text), "%s", s_due);
+    s_due = NULL;
     return true;
 }
 
@@ -215,7 +216,7 @@ static void check_alerts(void)
     assert(!shows("Charging"));
     /* A timer that ends takes the charging screen's place, and that one's end doesn't close it. */
     plug_in();
-    s_due = true;
+    s_due = "Time's Up";
     run(CHARGING_MS + 1000);
     see("Time's Up");
     /* Nothing else takes its place while it rings. */
@@ -231,6 +232,16 @@ static void check_alerts(void)
     tap("OK");
     run(CHARGING_MS);
     assert(!shows("Charging"));   /* old news */
+    /* Two timers: the second waits for the first. */
+    s_due = "Time's Up";
+    run(500);
+    s_due = "Focus Done";
+    run(1000);
+    see("Time's Up");
+    tap("Stop");
+    run(500);
+    see("Focus Done");
+    tap("Stop");
 }
 
 static void ask(muse_pass_why_t why)
@@ -280,7 +291,7 @@ static void check_guest(void)
     press(x, y, x, y);
     see("Muse Is Off");
     tap("OK");
-    s_due = true;   /* a timer rings: its Stop stays */
+    s_due = "Time's Up";   /* a timer rings: its Stop stays */
     run(1000);
     ask(MUSE_PASS_WHY_PHONE_CALL);
     see("Time's Up");

@@ -172,6 +172,10 @@ class LowBatteryTest(HarnessCase):
         self.assertEqual(self.saver("p 0 15 3690", "saver 0", "p 0 14 3680", "p 0 10 3600", "p 0 5 3500", "p 1 5 3600",
                                     "p 0 15 3690"), [1, 0, 0, 0, 0, 0, 1])
 
+    def test_a_failed_reading_changes_nothing(self) -> None:
+        self.assertEqual(self.saver("p 0 15 3690", "saver 0", "p 0 -1 3690", "p 0 15 3690"), [1, 0, 0, 0])
+        self.assertEqual(self.events("p 0 15 3700", "p 0 -1 3700", "p 0 15 3700"), ["@ui.lowbat 15 1"])
+
     def test_warnings(self) -> None:
         ev = self.events("p 0 40 3900", "p 0 15 3700", "level", "p 0 14 3690", "p 0 10 3660", "level",
                          "p 0 11 3670", "p 0 12 3680", "p 0 13 3690", "level")

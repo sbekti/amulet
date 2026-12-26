@@ -1326,7 +1326,7 @@ void muse_settings_ui_restart(void)
 
 static void forget_controls(lv_obj_t *p);
 
-static lv_obj_t *s_confirm_parent, *s_saved_row, *s_proxy_row, *s_forget_row;
+static lv_obj_t *s_confirm_parent, *s_saved_row, *s_proxy_row, *s_proxy_type, *s_forget_row;
 static lv_obj_t *s_add, *s_saved_page, *s_network, *s_advanced;
 static const page_t WIFI, SAVED_NETWORKS, SLEEP, MUSE, BATTERY, SOUND;
 static lv_obj_t *s_calibration;
@@ -1503,6 +1503,9 @@ static void open_page(const page_t *page)
 }
 
 static void close_text(void);
+#if CONFIG_MUSE_CHARM_UI
+static void show_proxy_type(void);
+#endif
 
 static void go_back(void)
 {
@@ -1512,6 +1515,9 @@ static void go_back(void)
     } else if (s_current == s_confirm) {
         show(s_confirm_parent);
     } else if (s_current == s_proxy) {
+#if CONFIG_MUSE_CHARM_UI
+        show_proxy_type();
+#endif
         show(s_network ? s_network : s_wifi);
 #if CONFIG_MUSE_APPS_NAV
     } else if (s_current == s_activity) {
@@ -1633,6 +1639,7 @@ static void close_text(void)
     lv_textarea_set_text(s_text_ta, "");   /* don't leave secrets in the widget */
 #if CONFIG_MUSE_APPS_ONLINE
     if (!s_text_back) {
+        show(s_home);
         muse_ui_show_face();
         muse_app_view_home(s_text_app);
         return;
@@ -2657,6 +2664,17 @@ static void on_connect(lv_event_t *e)
 }
 #endif
 
+#if CONFIG_MUSE_CHARM_UI
+/* On the network's page. A change is saved a moment after Save, which may be after the way back here. */
+static void show_proxy_type(void)
+{
+    network_proxy_config_t config;
+    s_proxy_saving = muse_link_wifi_proxy_get(s_network_ssid, &config) == 1;
+    set_text(s_proxy_type, config.type == NETWORK_PROXY_OFF ? "Off" : config.type == NETWORK_PROXY_HTTP ? "HTTP" : "SOCKS5");
+    network_proxy_wipe(&config, sizeof(config));
+}
+#endif
+
 static void build_network(lv_obj_t *tile)
 {
     lv_obj_t *list;
@@ -2679,15 +2697,12 @@ static void build_network(lv_obj_t *tile)
     }
 #endif
 #if CONFIG_MUSE_CHARM_UI
-    lv_obj_t *password, *proxy;
+    lv_obj_t *password;
     group(row(list, NULL, "Password", &password, on_password, NULL));
     const muse_wifi_saved_t *known = saved_net(s_network_ssid);
     set_text(password, known && known->open ? "None" : "********");
-    s_proxy_row = row(list, NULL, "Proxy", &proxy, on_wifi_proxy, NULL);
-    network_proxy_config_t config;
-    muse_link_wifi_proxy_get(s_network_ssid, &config);
-    set_text(proxy, config.type == NETWORK_PROXY_OFF ? "Off" : config.type == NETWORK_PROXY_HTTP ? "HTTP" : "SOCKS5");
-    network_proxy_wipe(&config, sizeof(config));
+    s_proxy_row = row(list, NULL, "Proxy", &s_proxy_type, on_wifi_proxy, NULL);
+    show_proxy_type();
     s_forget_row = button(list, LV_SYMBOL_TRASH " Forget Network", COLOR_DANGER, on_forget, NULL);
     group(s_forget_row);
 #else
@@ -6988,6 +7003,10 @@ void muse_settings_ui_tick(bool visible)
 #endif
     } else if (s_current == s_proxy) {
         tick_proxy();
+#if CONFIG_MUSE_CHARM_UI
+    } else if (s_current == s_network && s_proxy_saving) {
+        show_proxy_type();
+#endif
     } else if (s_current == s_wifi || s_current == s_add || s_current == s_saved_page) {
         tick_wifi();
     } else if (s_current == s_muse || s_current == s_account) {
@@ -7143,9 +7162,7 @@ void muse_settings_ui_back(void)
 
 void muse_settings_ui_go_home(void)
 {
-    if (s_current == s_text) {
-        close_text();
-    }
+    if (s_text) lv_textarea_set_text(s_text_ta, "");   /* don't leave secrets in the widget */
     if (s_home && s_current != s_home) {
         show(s_home);
     }
