@@ -36,7 +36,7 @@ def check(condition, message):
 
 
 def names(pattern):
-    """The launcher's glyphs or colours: the charm refuses an app with any other."""
+    """The launcher's glyphs or colors: the charm refuses an app with any other."""
     return re.findall(pattern, ICONS.read_text())
 
 

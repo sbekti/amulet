@@ -32,7 +32,6 @@
 #                                      --update-goldens with reviewed names
 #   amulet [--wifi] hil FEATURE...|--release   device tests of the named features (hil lists them), or every one
 #   amulet [--wifi] fps [--daily|--full]   frame rates with the installed apps. Only --full installs others for a while
-#   amulet sim SCENARIO OUT.png [BOARD]  one UI simulator screenshot (esp32/simulator/README.md: scenario keys, boards)
 #
 # Drive and read the charm
 #   amulet [--wifi] console LINE       send one console line, print the reply
@@ -91,8 +90,6 @@ get_freeink() {
         mv -T "$new" "$dir"
 }
 
-mount_dir() { mounts+=(-v "$1:$1"); }
-
 run() {
     mkdir -p "$home"
     # A name for your uid, which ESP-IDF's export.sh and other tools look up.
@@ -113,11 +110,20 @@ run() {
 
 key=${AMULET_SIGNING_KEY_FILE:-$HOME/.config/amulet/signing.pem}
 
+need_key() { [[ -f $key && -r $key ]] || { echo "Missing $key" >&2; exit 1; }; }   # else Docker makes a folder of that name
+
+# One at a time in a checkout: builds share build-amulet, and the host tests' setup rewrites esp32/managed_components too.
+take_build() {
+    exec {building}>> "$(git -C "$root" rev-parse --path-format=absolute --git-path amulet-build.lock)"
+    flock --nonblock "$building" || { echo "Another build or host test runs in $root." >&2; exit 1; }
+}
+
 # The signed app: built without device credentials, signed in a
 # container with no network, as the release workflow does.
 build() {
     local b=$root/esp32/build-amulet
-    [[ -r $key ]] || { echo "Missing $key" >&2; exit 1; }
+    need_key
+    take_build
     run python ../tools/amulet/firmware.py >&2
     sign "$b" muse-gadget.bin amulet-s3-216.bin
     echo "$b/amulet-s3-216.bin"
@@ -192,11 +198,13 @@ link() {
         { echo "No USB link to $bench_host. See journalctl --user -u amulet-usb" >&2; exit 1; }
 }
 
-# The SDK's Python, with its pinned Zig (sdk/zig.txt), in a venv in the container's HOME.
+# The SDK's Python, with its pinned Zig (sdk/zig.txt), in a venv in the container's HOME, which every checkout shares: one at a
+# time. The copy of zig.txt says it's complete.
 sdk_python() {
-    run bash -c 'v=$HOME/sdk-venv
-        [ -x "$v/bin/python" ] || { python3 -m venv "$v" &&
-            "$v/bin/pip" install -q --require-hashes -r components/muse_apps/sdk/zig.txt; } &&
+    run bash -c 'v=$HOME/sdk-venv zig=components/muse_apps/sdk/zig.txt
+        exec {using}>> "$v.lock" && flock "$using" &&
+        cmp -s "$zig" "$v/zig.txt" || { rm -rf "$v" && python3 -m venv "$v" &&
+            "$v/bin/pip" install -q --require-hashes -r "$zig" && cp "$zig" "$v/"; } &&
         exec "$v/bin/python" "$@"' _ "$@"
 }
 
@@ -272,6 +280,7 @@ ota)
     ;;
 test)
     [ $# -eq 1 ] || usage
+    take_build
     get_freeink || echo "Couldn't get FreeInk: the e-ink tests need it" >&2
     # As upstream's ESP32 CI: cJSON comes from a
     # host-tests configure, and each module runs under the freeze watchdog.
@@ -295,17 +304,6 @@ test-ui)
         cmake --build simulator/build --target $target
         python ../tools/amulet/test_ui.py "$@"
         [ "$1" != --release ] || ctest --test-dir simulator/build -j "$(nproc)" --timeout 300 --output-on-failure' _ "$@"
-    ;;
-sim)
-    [ $# -ge 2 ] || usage
-    scenario=$(realpath "$1"); out=$(realpath "$2")
-    mount_dir "$(dirname "$scenario")"; mount_dir "$(dirname "$out")"
-    run bash -c 'cmake -S simulator -B simulator/build -G Ninja -DCMAKE_BUILD_TYPE=Debug > /dev/null &&
-        cmake --build simulator/build --parallel > /dev/null &&
-        MUSE_SIM_BOARD=$3 SDL_VIDEODRIVER=dummy simulator/build/muse_simulator --headless --scenario "$1" --screenshot "$2.ppm" > /dev/null &&
-        python -c "import sys; from PIL import Image; Image.open(sys.argv[1]).save(sys.argv[2])" "$2.ppm" "$2" && rm "$2.ppm"' \
-        _ "$scenario" "$out" "${3:-mosaico}"
-    echo "$out"
     ;;
 idf) run idf.py "$@" ;;
 app)
@@ -349,6 +347,7 @@ bounce)
     ;;
 doom)
     [ $# -eq 0 ] || { [ $# -eq 1 ] && [ "$1" = --install ]; } || usage
+    need_key
     d=$root/apps/doom/build-charm
     run python ../apps/doom/charm/build.py link
     sign "$d" doom.mod doom.signed
@@ -398,7 +397,8 @@ console) [ $# -eq 1 ] || usage; console console "$1" ;;
 tap | press | key) [ $# -eq 1 ] || usage; console console ">$cmd=$1" ;;
 heap) console console '>wake?' --until 'hb t=' --secs 40 ;;
 fps | history | mem)
-    file=${*: -1}
+    file=
+    [ $# -eq 0 ] || file=${*: -1}
     [[ $cmd != fps ]] || take_charm
     [[ $transport == wifi || ($cmd == history && -f $file) ]] || link
     python3 "$bench/$cmd.py" "$transport" "$@"

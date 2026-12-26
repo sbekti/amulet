@@ -46,6 +46,8 @@ which pulls in `waveshare/esp_lcd_touch_cst9217`.
 
 ## Build and flash
 
+This is the SDK's own build for the board. Amulet's is `tools/amulet/amulet build` and `flash` (`AGENTS.md`): never put this one on an Amulet charm.
+
 ```sh
 tools/muse/board.sh build s3-216        # -> build-muse-waveshare-s3-216/muse-gadget.bin
 tools/muse/board.sh flash s3-216        # finds the port by its USB serial number (the chip's MAC)
@@ -128,7 +130,7 @@ Without it:
 - **Sampler** (`CONFIG_MUSE_CLIP`, `apps/sampler/sampler.c`): pads that play short .opus files from the app itself, through the apps
   API's `sound_play` (1.10). The firmware's player (`muse_clip.c`) takes about 35 KB of PSRAM while a sound plays. Music waits
   meanwhile.
-- **Music** (`CONFIG_MUSE_MUSIC`, `apps/music/music.c`): plays the MP3s in a FAT32 card's main folder in mono, on
+- **Music** (`CONFIG_MUSE_MUSIC`, `apps/music/music.c`): plays the MP3s of a FAT32 card, one folder at a time, in mono, on
   other screens and with the screen off too, whenever Muse is idle. The firmware's player (`muse_music.c`) is the apps
   API's `music` device, and the app is its screens. Home shows the playing song, and a tap there
   opens Music. The card is only read. The player takes about 53 KB of PSRAM, and

@@ -182,7 +182,7 @@ wheels' hashes in `sdk/zig.txt`:
 imports and signatures against `api.capabilities.json`, exports and the manifest.
 
 Each app's PSRAM budget is set at start: free PSRAM minus a 1 MB reserve for
-the gadget, capped at 2 MB, refusing below 1 MB (`budget_now()`). It covers
+the gadget, capped at 2 MB, refusing below 512 KB (`budget_now()`). It covers
 WAMR code, linear memory and stack, module allocations (`muse_apps_alloc`)
 and charges for LVGL objects and the text LVGL keeps for them
 (`muse_apps_charge`, `muse_apps_text.c`). `device.guide` and
@@ -339,7 +339,7 @@ via USB. `--vm PATH` runs a VM app; `--install PATH`/`--install-file APP`
 install, with `--id`, `--name`, `--icon`, `--color` overrides. `--run ID`,
 `--remove ID`, `--list`, `--launcher` and `--key` drive the remaining app
 controls. `--files`, `--file-put PATH`, `--file-upload FILE` (USB up to
-256 KB), `--file-remove NAME` drive files. `--put PATH FILE` writes an app,
+384 KB), `--file-remove NAME` drive files. `--put PATH FILE` writes an app,
 or any file it reads (a sound, an image), to the VM with gadget credentials
 (`POST /fs/upload`), only in an app's folder (`workspace/gadgets/apps/<name>/`):
 an app goes in as `app.wasm`, another file under its own name. `--stop`, `--status`, `--logs`, `--api`

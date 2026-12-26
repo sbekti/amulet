@@ -1,4 +1,4 @@
-# Both OTA profiles are signed separately, after validating the unsigned app.
+# Signed separately, after the unsigned app is checked (tools/amulet/sign.sh).
 CONFIG_MUSE_CHARM_OTA=y
 CONFIG_MUSE_APPS_ONLINE=y
 CONFIG_HOMEHUB_DEV_BUILD=n

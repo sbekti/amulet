@@ -497,7 +497,7 @@ The same on every gadget that runs apps:
 - **Memory:** up to 2 MB for everything an app takes: its own memory and
   stack, and what the gadget holds for it (objects and their text, styles,
   canvases, images, chat text, device queues). A gadget short of PSRAM gives less, never under
-  1 MB: `device.guide` says how much (`capabilities.wasm.budget_kb`), and so does
+  512 KB: `device.guide` says how much (`capabilities.wasm.budget_kb`), and so does
   `sys_info(INFO_MEM_BUDGET)`. `sys_info(INFO_MEM_USED)` says how much is in
   use, and `app.status` the peak. Past it, calls answer `ERR_NO_MEMORY`.
 - **Time:** each call into the app gets 4 million WebAssembly instructions

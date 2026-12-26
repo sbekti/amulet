@@ -51,9 +51,6 @@
 #include "src/image/lv_image_decoder_private.h"  /* custom decoder */
 #include "src/misc/lv_area_private.h"            /* lv_area_intersect, for the ring */
 #include "src/misc/lv_event_private.h"           /* an event handler's filter, for Tap sound */
-#if CONFIG_MUSE_BENCH_IMAGE
-#endif
-
 #include "muse_ble.h"
 #include "muse_audio.h"
 #include "muse_battery.h"

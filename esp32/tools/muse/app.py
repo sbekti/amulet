@@ -42,7 +42,7 @@
                                                            copy a file from the VM to the gadget's flash,
                                                            as files.put does
     python3 tools/muse/app.py [--port PORT] --file-upload FILE [--as NAME]
-                                                           copy one from this machine over USB (256 KB at most)
+                                                           copy one from this machine over USB (384 KB at most)
     python3 tools/muse/app.py [--port PORT] --file-remove NAME
                                                            remove one
     python3 tools/muse/app.py [--port PORT] --stop         close the running app

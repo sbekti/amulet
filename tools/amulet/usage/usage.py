@@ -133,6 +133,7 @@ class Provider:
         self.state, self.observed, self.windows = UNREAD, 0, {}
         self.next, self.failures = 0, 0
         self.waits = {}   # a session's log, and when its hook ran and its waiting starts
+        self.lock = threading.Lock()   # of waits: each request has a thread
 
     def due(self, now):
         reset = any(self.observed < at <= now for _, at in self.windows.values())
@@ -155,14 +156,15 @@ class Provider:
         """A session asks something or has finished its turn. Another account's can share the settings with the hook."""
         log = Path(event.get("transcript_path") or "")
         if log.is_relative_to(self.logs):
-            self.waits[log] = now, now + (IDLE_S if event.get("hook_event_name") == "Stop" else 0)
+            with self.lock:
+                self.waits[log] = now, now + (IDLE_S if event.get("hook_event_name") == "Stop" else 0)
 
     def waiting(self, now):
         """Whether a session waits: until its log goes on, which needs no second hook."""
-        for log, (asked, start) in list(self.waits.items()):
-            if now > start + WAITING_MAX_S or written(log) > asked + SETTLE_S:
-                self.waits.pop(log, None)
-        return any(start <= now for _, start in list(self.waits.values()))
+        with self.lock:
+            self.waits = {log: (asked, start) for log, (asked, start) in self.waits.items()
+                          if now <= start + WAITING_MAX_S and written(log) <= asked + SETTLE_S}
+            return any(start <= now for _, start in self.waits.values())
 
     def working(self, now):
         return any(now - written(log) < WORKING_S for log in self.logs.rglob("*.jsonl"))

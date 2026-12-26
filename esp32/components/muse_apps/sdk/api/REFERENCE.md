@@ -21,7 +21,7 @@ The same on every gadget that runs apps.
 | Limit | Value | |
 |---|---|---|
 | `module_bytes` | 393,216 | The largest .wasm file. 262144 before 1.10. |
-| `budget_bytes` | 2,097,152 | The most memory one app takes: its linear memory and stack, and what the firmware holds for it (objects, styles, canvases, images, chat text, device queues). Gadgets give each app this much, or less where PSRAM is short (never under 1 MB): device.guide capabilities.wasm.budget_kb and sys_info(INFO_MEM_BUDGET) say how much. |
+| `budget_bytes` | 2,097,152 | The most memory one app takes: its linear memory and stack, and what the firmware holds for it (objects, styles, canvases, images, chat text, device queues). Gadgets give each app this much, or less where PSRAM is short (never under 512 KB): device.guide capabilities.wasm.budget_kb and sys_info(INFO_MEM_BUDGET) say how much. |
 | `instructions` | 4,000,000 | Instructions per callback, well under a second. Past that the app traps and stops. |
 | `instructions_start` | 16,000,000 | Instructions for _initialize and on_start together. |
 | `objects` | 256 | UI objects alive at once, the root included. |
