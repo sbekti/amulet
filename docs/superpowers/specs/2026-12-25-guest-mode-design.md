@@ -90,13 +90,15 @@ gate knows about the alert.
 |---|---|
 | `muse_input.c` | `talk_input()`. It also ends the talk view that a hold in an app opened, and asks for nothing if the press woke the screen |
 | `muse_call.c` | Its five checks: starting a call, the phone's call, and a call from an unproven phone. `muse_call_poll()` ends a call that is up in Guest Mode |
-| `muse_ble.c` | Its two checks before pairing. A device that types a passkey is refused in Guest Mode only |
+| `muse_ble.c` | Its two checks before pairing, and a third for a device that types a passkey, which had none |
 | `muse_glue.c` | The check before a firmware update over Bluetooth |
 | `muse_ui.c` | Reply text and drawn files. Muse's choices get the check too: they have none today |
 | `muse_home.c` | The caption of a turn |
 
-Only for Guest Mode: `screen_talks()` is false, a tap on Call asks for the alert instead of saying "Hold to call" (both in `muse_home.c`),
-`app_resetup_open()` (`app.c`) refuses a new setup, and a press on the prompt of one that began before only dismisses it.
+A new setup from another phone had no check for the lock at all. `app_resetup_open()` (`app.c`) now refuses it, and a press on the prompt of one
+that began before only dismisses it.
+
+Only for Guest Mode: `screen_talks()` is false, and a tap on Call asks for the alert instead of saying "Hold to call" (both in `muse_home.c`).
 
 **What is blocked elsewhere** asks one function, `muse_passcode_guest_blocks()`: in Guest Mode it requests the alert and returns true.
 

@@ -60,7 +60,6 @@ static void ble_store_util_delete_peer(int *addr) { (void)addr; }
 static bool secure_random(void *p, size_t n) { memset(p, 1, n); return true; }
 static void muse_state_poke(void) {}
 static bool locked, guest;
-static bool muse_passcode_guest(void) { return guest; }
 static bool muse_passcode_muse_off(void) { return locked || guest; }
 static void apply_device_name(void) {}
 static void ask_to_pair(uint16_t conn) { (void)conn; }
@@ -132,16 +131,20 @@ int main(void)
     muse_ble_compare_answer(123456, true);
     assert(answers == 1 && last_answer == 0);
 
-    /* A device that types a passkey: its code shows, but not to a guest. */
+    /* A device that types a passkey: its code shows, but not on a locked charm or to a guest. */
     struct ble_gap_event passkey = { .type = BLE_GAP_EVENT_PASSKEY_ACTION, .passkey = { 7, { BLE_SM_IOACT_DISP, 0 } } };
     start();
     event(passkey);
     assert(shown == 1 && !refused && s_passkey);
     event((struct ble_gap_event){ .type = BLE_GAP_EVENT_DISCONNECT });
+    start();
+    locked = true;
+    event(passkey);
+    assert(shown == 1 && refused == 1 && !s_passkey);
     guest = true;
     start();
     event(passkey);
-    assert(shown == 1 && refused == 1 && !s_passkey);
+    assert(shown == 1 && refused == 2 && !s_passkey);
     ask(123456);
     assert(answers == 1 && last_answer == 0 && !s_compare);
     guest = false;

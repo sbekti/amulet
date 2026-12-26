@@ -761,7 +761,7 @@ int muse_ble_gap_event(struct ble_gap_event *ev)
         break;
     case BLE_GAP_EVENT_PASSKEY_ACTION:
         if (ev->passkey.params.action == BLE_SM_IOACT_DISP) {
-            if (muse_passcode_guest()) {
+            if (muse_passcode_muse_off()) {
                 ble_gap_terminate(ev->passkey.conn_handle, BLE_ERR_AUTH_FAIL);
                 break;
             }

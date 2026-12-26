@@ -5391,18 +5391,19 @@ bool app_resetup_open(void) {
     if (SETUP_MODE_EXEMPT) return true;
     if (muse_bootguard_mode() == MUSE_BOOT_SAFE) return false;   // SAFE never completes a re-setup
 #if CONFIG_MUSE_ENABLED
-    if (muse_passcode_guest()) return false;
+    if (muse_passcode_muse_off()) return false;
 #endif
     return !talk_key_only() || app_setup_mode();
 }
 
 // A press that only dismisses the pairing prompt (no confirm, no talk turn): a talk-key press on a set-up gadget's
 // prompt outside setup mode (the talk key never confirms a re-setup), or any press while the setup marker can't be
-// read (config_setup_t: no setup is confirmed over what may be an owner's, setup mode or not), or in Guest Mode.
+// read (config_setup_t: no setup is confirmed over what may be an owner's, setup mode or not), or while the passcode
+// locks the gadget or in Guest Mode.
 #if CONFIG_MUSE_ENABLED || CONFIG_MUSE_GADGET_BLE_AUDIO   /* its callers' builds */
 static bool talk_press_dismisses(bool talk_key) {
 #if CONFIG_MUSE_ENABLED
-    if (muse_passcode_guest()) return true;
+    if (muse_passcode_muse_off()) return true;
 #endif
     config_setup_t setup = config_setup_state();
     return setup == CONFIG_SETUP_UNKNOWN || (talk_key && setup == CONFIG_SETUP_DONE && !app_setup_mode());

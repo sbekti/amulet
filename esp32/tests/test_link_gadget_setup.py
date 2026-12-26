@@ -1271,8 +1271,8 @@ static bool setup_mode;
 static int dismisses;
 static bool app_setup_mode(void) { return setup_mode; }
 #define CONFIG_MUSE_ENABLED 1
-static bool guest;
-static bool muse_passcode_guest(void) { return guest; }
+static bool locked, guest;
+static bool muse_passcode_muse_off(void) { return locked || guest; }
 static void app_dismiss_pairing_prompt(void) { if (pending) { dismisses++; pending = armed = false; } }
 static bool shown;   /* the prompt on show (app.c's prompt_shown(): after it's armed) */
 static bool prompt_shown(void) { return shown; }
@@ -1326,11 +1326,14 @@ int main(void) {
     reset(true, true, true);
     setup_mode = true;
     assert(app_confirm_pairing_press(0, true) && confirms == 1 && dismisses == 0);
-    /* A guest dismisses a prompt that was up before Guest Mode, with the Confirm tap too. */
-    reset(true, true, true);
-    guest = true;
-    assert(app_confirm_pairing_press(0, false) && confirms == 0 && dismisses == 1 && !pending);
-    guest = false;
+    /* A prompt that was up before the charm locked, or before Guest Mode, is only dismissed, with the Confirm tap too. */
+    for (int off = 0; off < 2; off++) {
+        reset(true, true, true);
+        locked = off;
+        guest = !off;
+        assert(app_confirm_pairing_press(0, false) && confirms == 0 && dismisses == 1 && !pending);
+    }
+    locked = guest = false;
     /* A setup marker that can't be read (config_setup_t): a talk press only dismisses a prompt, never confirms a
      * setup over what may be an owner's. */
     for (int mode = 0; mode < 2; mode++) {   /* in setup mode or not */
@@ -1469,8 +1472,8 @@ static int led;
 static void led_status_set_state(led_state_t s) { led = s; }
 static bool app_setup_mode(void) { return setup_mode; }
 #define CONFIG_MUSE_ENABLED 1
-static bool guest;
-static bool muse_passcode_guest(void) { return guest; }
+static bool locked, guest;
+static bool muse_passcode_muse_off(void) { return locked || guest; }
 static void factory_test_on_button_press(void) {}
 static int timeout_tasks;
 static void confirm_timeout_task(void *arg) { (void)arg; }
@@ -1816,7 +1819,7 @@ class LinkGadgetSetupTest(unittest.TestCase):
                   .replace("@DISMISSES@", dismisses))
         self.assertIn("PASS press", self.build_and_run(source, []))
 
-    def test_a_guest_cannot_set_the_gadget_up_for_a_new_owner(self) -> None:
+    def test_a_locked_gadget_or_a_guest_takes_no_new_owner(self) -> None:
         app = (ROOT / "main/app.c").read_text()
         source = """
 #include <assert.h>
@@ -1824,9 +1827,9 @@ class LinkGadgetSetupTest(unittest.TestCase):
 #define CONFIG_MUSE_ENABLED 1
 #define SETUP_MODE_EXEMPT false
 enum { MUSE_BOOT_NORMAL, MUSE_BOOT_SAFE };
-static bool guest;
+static bool locked, guest;
 static int muse_bootguard_mode(void) { return MUSE_BOOT_NORMAL; }
-static bool muse_passcode_guest(void) { return guest; }
+static bool muse_passcode_muse_off(void) { return locked || guest; }
 static bool talk_key_only(void) { return false; }   /* the charm has a touch screen */
 static bool app_setup_mode(void) { return false; }
 static bool app_resetup_open(void) {
@@ -1835,6 +1838,9 @@ static bool app_resetup_open(void) {
 int main(void) {
     assert(app_resetup_open());
     guest = true;
+    assert(!app_resetup_open());
+    guest = false;
+    locked = true;
     assert(!app_resetup_open());
     return 0;
 }

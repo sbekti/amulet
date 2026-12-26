@@ -277,7 +277,8 @@ firmware, the public ESP32 Wi-Fi builds and the Linux reference
   musegadgets advertisement): `pairing_client_hello` is answered as before
   setup, never `error_pairing_unavailable` because it is set up (except, on
   a release build, a gadget whose only key is its talk key outside its setup
-  mode: see The press), with the same handshake and the same press. The
+  mode: see The press, and an ESP32 gadget that its passcode locks or that
+  is in Guest Mode), with the same handshake and the same press. The
   `provision_v2` commit replaces the
   token pair, K and the setup markers atomically: after `auth_ok` the old
   device token and K are gone (never two token sets), and a token proof
