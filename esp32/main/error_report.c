@@ -95,6 +95,7 @@ static RETAINED_ATTR retained_t s_retained;
 static atomic_bool s_armed = ATOMIC_VAR_INIT(false);
 static bool s_noted_early;
 static atomic_bool s_has_pending = ATOMIC_VAR_INIT(false);
+static char s_crash_version[32], s_crash_detail[96];
 
 static uint32_t record_checksum(const crash_record_t *record) {
     const uint8_t *bytes = (const uint8_t *)record;
@@ -170,6 +171,8 @@ void error_report_init(void) {
         // Replaces a report still waiting from an earlier crash.
         if (valid) {
             *pending = *record;
+            strlcpy(s_crash_version, record->version, sizeof(s_crash_version));
+            strlcpy(s_crash_detail, record->detail, sizeof(s_crash_detail));
         } else {
             memset(pending, 0, sizeof(*pending));
         }
@@ -231,6 +234,11 @@ void error_report_note_panic(const void *address, const void *return_address,
     copy_printable(record->cause, sizeof(record->cause), cause);
     copy_printable(record->detail, sizeof(record->detail), detail);
     record->checksum = record_checksum(record);
+}
+
+void error_report_crash(const char **version, const char **detail) {
+    *version = s_crash_version;
+    *detail = s_crash_detail;
 }
 
 static cJSON *add_object(cJSON *parent, const char *name) {

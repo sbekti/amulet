@@ -36,6 +36,9 @@ void error_report_init(void);
 char *error_report_pending_json(void);
 void error_report_mark_sent(void);
 
+// The version that crashed before this boot and its panic's message, also once the report is sent. "" if there is none.
+void error_report_crash(const char **version, const char **detail);
+
 // Drops a queued report unsent. A factory reset and an unpair call it, since
 // the device may change hands; nothing may be sending the report at the time.
 void error_report_discard(void);

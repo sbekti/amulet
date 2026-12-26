@@ -41,6 +41,12 @@ jobs:
             esp32/build-amulet/doom.mod
           if-no-files-found: error
           retention-days: 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: elf   # to find the line that a crash report's address names
+          path: esp32/build-amulet/muse-gadget.elf
+          if-no-files-found: error
+          retention-days: 90
 
   publish:
     needs: build

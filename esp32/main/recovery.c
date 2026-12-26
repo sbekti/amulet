@@ -41,8 +41,10 @@ static void paint(const char *title, const char *detail, const char *const items
     line(32, title, 0xdddddd);
     line(70, detail, 0);
     for (int i = 0; i < count; i++) line(172 + i * 36, items[i], selected == i ? 0xffdf55 : 0);
-    lv_obj_t *keys = line(410, "Left " LV_SYMBOL_UP "      Middle OK      Right " LV_SYMBOL_DOWN, 0);
-    lv_obj_set_style_text_align(keys, LV_TEXT_ALIGN_CENTER, 0);
+    if (count) {
+        lv_obj_t *keys = line(410, "Left " LV_SYMBOL_UP "      Middle OK      Right " LV_SYMBOL_DOWN, 0);
+        lv_obj_set_style_text_align(keys, LV_TEXT_ALIGN_CENTER, 0);
+    }
     board->display_unlock();
 }
 
@@ -132,6 +134,23 @@ static void reset_options(void)
             return;
         }
     }
+}
+
+/* Safe Mode runs no Muse and no menu: this says why the charm seems off, and how to leave. The key watch does the rest
+ * (muse_bootguard_safe_watch). Dark after 2 minutes, and from the start if it may have crashed here the last time. */
+void charm_safe_screen(void)
+{
+    esp_reset_reason_t reset = esp_reset_reason();
+    if (muse_bootguard_safe_why() != MUSE_BOOT_WHY_CRASHES && reset != ESP_RST_SW && reset != ESP_RST_POWERON) return;
+    board = muse_board_get();
+    if (board->init() != ESP_OK || !board->display_start(NULL)) return;
+    int64_t since_start_ms = esp_timer_get_time() / 1000;
+    if (since_start_ms < MUSE_BOOTGUARD_ENTRY_WINDOW_MS) {   /* a hold that begins sooner doesn't count */
+        vTaskDelay(pdMS_TO_TICKS(MUSE_BOOTGUARD_ENTRY_WINDOW_MS - since_start_ms));
+    }
+    paint("Safe Mode", "Muse, apps and alarms are off.\n\nHold Right for 5 seconds\nto start normally.", NULL, 0, -1);
+    board->set_brightness(50);
+    vTaskDelay(pdMS_TO_TICKS(2 * 60 * 1000));
 }
 
 void charm_recovery(void)

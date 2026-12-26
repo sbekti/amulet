@@ -1,6 +1,7 @@
 #pragma once
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -34,6 +35,8 @@ static inline const char *charm_name(const char *version, const char *other)
 
 void charm_status(charm_status_t *out);
 bool charm_start(charm_action_t action);
+/* What crashed before this start: a failed check's message, if any, and the version, which needn't be this one. */
+void charm_crash_text(char *out, size_t cap);
 bool charm_busy(void);
 void charm_forget_offer(void);
 

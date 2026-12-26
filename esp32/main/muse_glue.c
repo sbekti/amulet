@@ -1061,6 +1061,7 @@ static void boot_task(void *arg) {
         if (b && b->safe_init && b->safe_init() != ESP_OK) {
             ESP_LOGE(TAG, "SAFE mode: the board's minimum setup failed");
         }
+#if !CONFIG_MUSE_CHARM_OTA   // the charm says so first, below
         // The panel dark (the C6: an AMOLED keeps the last frame
         // across the reset, so SAFE looked like a working home), without its
         // display init or LVGL: a reset held or a backlight off.
@@ -1070,6 +1071,7 @@ static void boot_task(void *arg) {
         } else {
             ESP_LOGW(TAG, "SAFE mode: this board's panel can't be turned off without its display");
         }
+#endif
         ESP_LOGW(TAG, "SAFE mode: the Muse UI, audio and input stay off");
         // The way out without a phone: the USB
         // console's recovery words, and a 5 s hold of the talk key where the
@@ -1082,6 +1084,10 @@ static void boot_task(void *arg) {
         } else {
             ESP_LOGW(TAG, "SAFE mode: no key hold on this board (safe.off or >safe=0 leaves SAFE)");
         }
+#if CONFIG_MUSE_CHARM_OTA
+        charm_safe_screen();
+        b->safe_display_off();
+#endif
         MUSE_TASK_END();
     }
     load_creds();

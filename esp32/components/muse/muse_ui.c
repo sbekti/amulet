@@ -5466,13 +5466,16 @@ static void crash_seen(void)
 
 static void crash_alert(void)
 {
-    char brief[140], text[180];
+    char brief[140], crash[132] = "", text[280];
     if (!muse_crashrec_this_boot_brief(brief, sizeof(brief))) {
         s_crash = CRASH_SEEN;
         return;
     }
     s_crash = CRASH_SHOWN;
-    snprintf(text, sizeof(text), "%s\n%s", brief, esp_app_get_description()->version);
+#if CONFIG_MUSE_CHARM_OTA
+    charm_crash_text(crash, sizeof(crash));
+#endif
+    snprintf(text, sizeof(text), "%s%s%s", brief, *crash ? "\n" : "", crash);
     muse_charm_alert("Restarted After a Problem", text, "OK", crash_seen, NULL, NULL);
 }
 

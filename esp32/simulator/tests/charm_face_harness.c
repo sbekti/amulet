@@ -35,6 +35,7 @@ static void run(int ms)
 
 /* ---- Stand-ins ---- */
 
+void charm_crash_text(char *out, size_t cap) { if (cap) *out = 0; }
 void mg_ble_update_ui_clear(void) {}
 uint8_t mg_ble_update_ui(uint8_t *pct) { *pct = 0; return 0; }
 const char *mg_ble_update_stop_text(void) { return ""; }

@@ -16,6 +16,7 @@
 #include "owner_data.h"
 #include "nvs_flash.h"
 #include "charm_version.h"
+#include "error_report.h"
 #include "wifi_mgr.h"
 
 #define RELEASE_SERVER "https://github.com/sbekti/amulet/releases/latest/download"
@@ -133,11 +134,25 @@ static bool resume_reset(void)
     return ok;
 }
 
+void charm_crash_text(char *out, size_t cap)
+{
+    const char *version = "", *detail = "";
+#if CONFIG_HOMEHUB_ERROR_REPORT
+    error_report_crash(&version, &detail);
+#endif
+    snprintf(out, cap, "%s%s%s", detail, *detail ? "\n" : "", version);
+}
+
 void charm_boot(void)
 {
-    while (nvs_flash_init() != ESP_OK || !resume_reset()) {
+    for (int tries = 1; nvs_flash_init() != ESP_OK || !resume_reset(); tries++) {
         ESP_LOGE("link.charm", "Storage or reset incomplete. Keeping apps and radios off.");
         vTaskDelay(pdMS_TO_TICKS(3000));
+        esp_ota_img_states_t state;
+        bool trial = esp_ota_get_state_partition(esp_ota_get_running_partition(), &state) == ESP_OK &&
+                     state == ESP_OTA_IMG_PENDING_VERIFY;
+        if (!trial) charm_recovery();
+        else if (tries == 3) muse_restart(MUSE_RESTART_OTHER);   /* the bootloader goes back to the other version */
     }
     esp_app_desc_t desc;
     const esp_partition_t *slot = other_version(&desc);

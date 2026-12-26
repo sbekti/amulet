@@ -38,6 +38,7 @@ DIRECT = {
     ("components/muse_restart/muse_restart.c", "later_task"): "the restart task, MUSE_RESTART_TASK_STACK",
     ("components/muse_restart/muse_restart.c", "muse_restart_soon_after"): "no restart task: on the caller's stack",
     ("main/ota.c", "download"): "ota_task or charm_update, both 16 KB",
+    ("main/charm.c", "charm_boot"): "main (8 KB) before startup",
     ("main/charm.c", "charm_request_reset"): "charm_update or early recovery on main (8 KB)",
     ("main/charm.c", "charm_select_other"): "charm_update or early recovery on main (8 KB)",
     ("main/charm.c", "resume_reset"): "main (8 KB) before startup",
