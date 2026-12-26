@@ -793,6 +793,79 @@ static void show_result(const char *what, const char *action, int does)
     open_dialog(MESSAGE, action, does);
 }
 
+/* ---- The controls while a level plays ----
+ * A finger may land anywhere. It rolls the ball by sliding, and makes it jump by swiping up or with a tap. */
+
+typedef struct {
+    int x, y;
+} spot_t;
+enum { SLIDE = 8, RISE = 20 };                      /* dp until a slide rolls the ball, and until a swipe up makes it jump */
+enum { TAP_MS = 250, RISE_MS = 300 };               /* the longest tap, and the longest a finger takes to rise: a thumb creeps up slower */
+enum { PUSH_TICKS = 21 };                           /* a slide rolls at least so long, so a flick rolls the ball a block or two */
+static struct {
+    enum { AWAY, RESTS, MOVED, STEERS } finger;     /* since it landed. One that landed before the level went on is AWAY */
+    spot_t slide, rise;                             /* where its next slide and its next rise count from */
+    int32_t landed_ms, rise_ms;
+    int jumped;                                     /* by this rise: the next one needs the finger to come down first */
+    int roll, push;                                 /* the key that rolls the ball, and for how many ticks even without the finger */
+    int button;
+} controls;
+
+/* Whether a finger went so far one way, and more than half as far as it went the other. */
+static int goes(int along, int across, int least) { return along >= charm_px(least) && 2 * along > across; }
+
+/* Judges both ways before either spot moves, so a swipe up at an angle rolls the ball and makes it jump. */
+static void follow_finger(spot_t at)
+{
+    int32_t now = sys_millis();
+    int sideways = __builtin_abs(at.x - controls.slide.x), upright = __builtin_abs(at.y - controls.slide.y);
+    int slides = goes(sideways, upright, SLIDE), flat = slides && !goes(upright, sideways, 0);
+    int below = at.y - controls.rise.y;
+    if (!controls.jumped && goes(-below, __builtin_abs(at.x - controls.rise.x), RISE)) {
+        keys_tapped |= KEY_JUMP;
+        controls.jumped = 1;
+    } else if (below >= charm_px(SLIDE)) controls.jumped = 0;
+    if (slides) {
+        int way = at.x < controls.slide.x ? KEY_LEFT : KEY_RIGHT;
+        if (way != controls.roll || controls.finger != STEERS) controls.push = PUSH_TICKS;
+        controls.roll = way;
+        controls.finger = STEERS;
+        controls.slide = at;
+    } else if (controls.finger == RESTS && maximum(sideways, upright) >= charm_px(SLIDE)) controls.finger = MOVED;
+    if (controls.jumped ? below < 0 : below > 0 || flat || now - controls.rise_ms > RISE_MS) {
+        controls.rise = at;
+        controls.rise_ms = now;
+        if (controls.jumped) controls.slide = at;   /* what a swipe up drifts sideways turns nothing */
+    }
+}
+
+static void read_controls(int type, int a, int b)
+{
+    spot_t at = {a, b};
+    if (type == EV_BUTTON && a == BUTTON_PRIMARY && b != BTN_LONG) {
+        controls.button = b == BTN_DOWN ? KEY_JUMP : 0;
+        keys_tapped |= controls.button;
+    } else if (type == EV_TOUCH_DOWN) {
+        controls.finger = RESTS;
+        controls.slide = controls.rise = at;
+        controls.landed_ms = controls.rise_ms = sys_millis();
+        controls.jumped = 0;
+    } else if ((type == EV_TOUCH_MOVE || type == EV_TOUCH_UP) && controls.finger != AWAY) {
+        follow_finger(at);
+        if (type == EV_TOUCH_MOVE) return;
+        if (controls.finger == RESTS && sys_millis() - controls.landed_ms < TAP_MS) keys_tapped |= KEY_JUMP;
+        controls.finger = AWAY;
+    }
+}
+
+/* The keys for the next tick. */
+static int keys_now(void)
+{
+    if (controls.push) controls.push--;
+    else if (controls.finger != STEERS) controls.roll = 0;
+    return controls.roll | controls.button;
+}
+
 /* ---- Playing ---- */
 
 /* What the bar shows. */
@@ -864,6 +937,7 @@ static void show_game(void)
     camera_plot = doubled_plot(camera_w, camera_h, bar_top + BAR_H + camera_h / 2);
     bar_shown.lives = -1;
     keys_held = keys_tapped = ms_left = 0;
+    memset(&controls, 0, sizeof controls);
     last_ms = sys_millis();
     draw_game();
     sys_frame_rate(MOST_FPS);
@@ -1035,38 +1109,6 @@ static void touch_menu(int type, int x, int y)
     if (type == EV_TOUCH_UP && pressed != NO_ITEM) act(items[pressed].does);
 }
 
-/* A side rolls the ball. The middle makes it jump, as long as the finger that came down there stays. Each slide up jumps once, also at a
- * side, so a thumb that only drifts there doesn't jump on and on. */
-static int touch_keys(int type, int x, int y)
-{
-    enum { SLIDE = 20 };                            /* dp up */
-    static int lowest_y, in_middle;
-    int width = sys_info(INFO_SCREEN_WIDTH);
-    int roll = x < width / 3 ? KEY_LEFT : x >= width * 2 / 3 ? KEY_RIGHT : 0;
-    if (type == EV_TOUCH_UP) return 0;
-    if (type == EV_TOUCH_DOWN) {
-        lowest_y = y;
-        in_middle = 1;
-    }
-    if (roll) in_middle = 0;
-    lowest_y = maximum(lowest_y, y);
-    if (lowest_y - y > charm_px(SLIDE)) {
-        lowest_y = y;
-        keys_tapped |= KEY_JUMP;
-    }
-    return in_middle ? KEY_JUMP : roll;
-}
-
-static void read_keys(int type, int a, int b)
-{
-    static int touch, button;                       /* each keeps its own keys when the other lets go */
-    if (!keys_held) touch = button = 0;
-    if (type == EV_TOUCH_DOWN || type == EV_TOUCH_MOVE || type == EV_TOUCH_UP) touch = touch_keys(type, a, b);
-    if (type == EV_BUTTON && a == BUTTON_PRIMARY && b != BTN_LONG) button = b == BTN_DOWN ? KEY_JUMP : 0;
-    keys_tapped |= (touch | button) & ~keys_held;
-    keys_held = touch | button;
-}
-
 /* Five taps on the logo. */
 static void count_taps(int type, int y)
 {
@@ -1101,10 +1143,12 @@ GADGET_EXPORT(on_start) void on_start(void)
 
 GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
 {
-    static int pressed_on;                          /* a button pressed on one screen does nothing on the next */
+    static int pressed_on, touched_on;              /* a button or a finger down on one screen does nothing on the next */
     int up = charm_button_up(type, a, b);
     if (type == EV_BUTTON && b == BTN_DOWN) pressed_on = screen;
     if (pressed_on != (int)screen) up = 0;
+    if (type == EV_TOUCH_DOWN) touched_on = screen;
+    if ((type == EV_TOUCH_MOVE || type == EV_TOUCH_UP || type == EV_GESTURE) && touched_on != (int)screen) return;
     charm_saved(&save_op, type, a, b);
     if (type == EV_DONE && load_op && a == load_op) take_saved(b);
     if (type == EV_DONE && a == sound_op) sound_op = 0;
@@ -1112,7 +1156,7 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
         /* A finger that rolls the ball swipes all the time, so a swipe doesn't go back. */
         int on_bar = type == EV_TOUCH_DOWN && b < sys_info(INFO_SCREEN_HEIGHT) / 2 + charm_px(bar_top + BAR_H);
         if (up == BUTTON_SECONDARY || on_bar || (type == EV_SCREEN && !a)) pause_game();
-        else read_keys(type, a, b);
+        else read_controls(type, a, b);
         return;
     }
     if (charm_back(type, a, up)) {
@@ -1132,7 +1176,10 @@ GADGET_EXPORT(on_frame) void on_frame(int32_t now)
     if (passed < 0 || passed > MOST_MS) passed = MOST_MS;
     ms_left += passed * TICK_HZ;
     last_ms = now;
-    MEASURE(PERF_TICKS, for (; ms_left >= SECOND_MS && lives >= 0 && !level_done; ms_left -= SECOND_MS) tick());
+    MEASURE(PERF_TICKS, for (; ms_left >= SECOND_MS && lives >= 0 && !level_done; ms_left -= SECOND_MS) {
+        keys_held = keys_now();
+        tick();
+    });
     if (level_done) end_level();
     else if (lives < 0) game_over();
     else draw_game();

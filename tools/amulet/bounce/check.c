@@ -13,7 +13,7 @@
 
 /* ---- The charm's side ---- */
 
-enum { MOST_WIDGETS = 8, LOAD_OP = 7, SCREEN = 480 };
+enum { MOST_WIDGETS = 8, LOAD_OP = 7, SCREEN = 480, FRAME_MS = 33 };
 static struct { int type, width, height; } widgets[MOST_WIDGETS];
 static int widget_count, frame_rate, exited, plays, stops, now_ms;
 static saved_t flash;
@@ -96,13 +96,16 @@ static void choose(int does)
     tap(b.x1 + b.x2, b.y1 + b.y2);                  /* its middle, in pixels of the charm */
 }
 static void button(int which) { on_event(EV_BUTTON, which, BTN_DOWN); on_event(EV_BUTTON, which, BTN_UP); }
+static int jumps;                                   /* since rest() */
 static void run(int ms)
 {
     while (ms > 0 && frame_rate) {
         int frame_ms = 1000 / frame_rate;
+        double before = speed_y;
         ms -= frame_ms;
         now_ms += frame_ms;
         on_frame(now_ms);
+        jumps += speed_y < -0.9 && before > speed_y + 0.5;   /* faster than it bounces by itself */
     }
 }
 static void open_app(void)
@@ -142,6 +145,7 @@ static void first_game(void)
     choose(OPEN_HELP);
     picture_of("menu-help");
     assert(!has(CONTINUE));
+    on_event(EV_TOUCH_DOWN, 100, 240);
     on_event(EV_GESTURE, GESTURE_RIGHT, 0);
     assert(screen == OPTIONS);
     button(BUTTON_SECONDARY);
@@ -159,34 +163,186 @@ static void first_game(void)
     assert(screen == PLAYING && level == 0 && lives == FIRST_LIVES && frame_rate);
 }
 
-static void rolling_and_jumping(void)
+/* A finger's way from one place to another, in dp, in as many readings as the charm would take in so many ms, with the game going on. */
+static double finger_x, finger_y;
+static void lands(double x, double y) { on_event(EV_TOUCH_DOWN, charm_px(finger_x = x), charm_px(finger_y = y)); }
+static void lifts(void) { on_event(EV_TOUCH_UP, charm_px(finger_x), charm_px(finger_y)); }
+static void slides(double across, double up, int ms)
 {
-    double x = ball_x;                              /* a finger at the right, which then slides up */
-    run(300);
-    on_event(EV_TOUCH_DOWN, 470, 300);
+    int steps = maximum(ms / FRAME_MS, 1);
+    for (int i = 0; i < steps; i++) {
+        on_event(EV_TOUCH_MOVE, charm_px(finger_x += across / steps), charm_px(finger_y -= up / steps));
+        run(FRAME_MS);
+    }
+}
+static int rolls(void) { return controls.roll; }
+
+/* At rest on the ground where level 1 starts, with room on both sides. */
+static void rest(void)
+{
+    lifts();
+    load_level(levels[0]);
+    show_game();
+    run(3000);
+    assert(!speed_x && !controls.roll && !keys_tapped);
+    jumps = 0;
+}
+
+static void steering(void)
+{
+    rest();                                         /* from anywhere, also from the other side */
+    double x = ball_x;
+    lands(200, 150);
+    run(500);
+    assert(!rolls() && ball_x == x);                /* a finger that rests does nothing */
+    slides(-5, 0, 33);
+    assert(!rolls());
+    slides(-5, 0, 33);
+    assert(rolls() == KEY_LEFT);
+    slides(15, 0, 66);                              /* and back, without lifting */
+    assert(rolls() == KEY_RIGHT);
     run(1000);
-    assert(ball_x > x + 5 && keys_held == KEY_RIGHT);
+    assert(rolls() == KEY_RIGHT && ball_x > x + 5); /* until it lifts */
     on_event(EV_GESTURE, GESTURE_RIGHT, 0);
     assert(screen == PLAYING);
-    on_event(EV_TOUCH_MOVE, 470, 240);
-    assert(keys_held == KEY_RIGHT && keys_tapped & KEY_JUMP);
+    lifts();
+    run(500);
+    assert(!rolls() && !jumps);
+
+    rest();                                         /* right and left between two frames: left */
+    lands(120, 150);
+    on_event(EV_TOUCH_MOVE, charm_px(140), charm_px(150));
+    on_event(EV_TOUCH_MOVE, charm_px(120), charm_px(150));
+    x = ball_x;
     run(100);
-    on_event(EV_TOUCH_MOVE, 470, 230);              /* one slide is one jump */
-    assert(keys_held == KEY_RIGHT && !keys_tapped);
-    on_event(EV_TOUCH_UP, 470, 230);
-    assert(!keys_held);
-    on_event(EV_TOUCH_DOWN, 240, 300);              /* the middle jumps until the finger leaves it */
-    assert(keys_held == KEY_JUMP);
-    on_event(EV_TOUCH_MOVE, 100, 300);
-    assert(keys_held == KEY_LEFT);
-    on_event(EV_TOUCH_MOVE, 240, 300);              /* and going through it doesn't jump */
-    assert(!keys_held);
-    on_event(EV_TOUCH_UP, 240, 300);
-    run(3000);
-    double ground = ball_y, highest = ball_y;       /* the button, too short for a frame to see */
+    assert(rolls() == KEY_LEFT && ball_x < x);
+}
+
+static void flicking(void)
+{
+    static const int frame_times[][2] = {{33, 33}, {10, 10}, {20, 90}, {150, 40}};
+    double first = 0.0;
+    for (int i = 0; i < 4; i++) {
+        for (int way = -1; way <= 1; way += 2) {
+            rest();
+            double x = ball_x;
+            lands(120, 150);
+            on_event(EV_TOUCH_MOVE, charm_px(120 + way * 15), charm_px(150));
+            on_event(EV_TOUCH_UP, charm_px(120 + way * 30), charm_px(150));
+            for (int n = 0; n < 200; n++) on_frame(now_ms += frame_times[i][n % 2]);
+            double went = (ball_x - x) * way;
+            if (!first) first = went;
+            assert(!rolls() && went == first && went > BLOCK && went < 2 * BLOCK);
+        }
+    }
+    printf("a flick rolls the ball %.1f pixels\n", first);
+    rest();                                         /* a second one the same way pushes again */
+    lands(120, 150), slides(20, 0, 66), lifts();
+    lands(120, 150), slides(20, 0, 66), lifts();
+    assert(controls.push > PUSH_TICKS / 2);
+    lands(120, 150);                                /* a finger that only rests doesn't keep it going, and a tap doesn't end it */
+    int left = controls.push;
+    lifts();
+    assert(controls.push == left && keys_tapped == KEY_JUMP);
+    lands(120, 150);
+    run(500);
+    assert(!rolls());
+}
+
+static int jumps_after(int ms)
+{
+    run(ms);
+    return jumps;
+}
+
+static void jumping(void)
+{
+    rest();
+    lands(120, 150), run(66), lifts();              /* a tap */
+    assert(jumps_after(500) == 1);
+    rest();
+    lands(120, 150), run(500), lifts();             /* too long for one */
+    assert(!jumps_after(500));
+    rest();
+    lands(120, 100), slides(0, -30, 66), lifts();   /* down */
+    assert(!jumps_after(500) && !rolls());
+    rest();
+    lands(120, 200), slides(5, 25, 66);             /* up, from anywhere */
+    assert(jumps_after(300) == 1 && !rolls());
+    run(6000);
+    assert(jumps == 1);                             /* a finger that stays up there doesn't jump on */
+    slides(0, -20, 66), slides(0, 25, 66);          /* down and up again is another */
+    assert(jumps_after(300) == 2);
+    rest();
+    lands(120, 200), slides(0, 140, 2000 / 7), lifts();   /* one long swipe is one jump */
+    assert(jumps_after(3000) == 1);
+    rest();
+    lands(120, 200), slides(0, 25, 66);
+    finger_y -= 60;
+    on_event(EV_TOUCH_MOVE, charm_px(finger_x), charm_px(finger_y));
+    assert(!keys_tapped);                           /* also under a ceiling, where the ball is back at once */
+    rest();
+    lands(120, 200), slides(0, 40, 3000), lifts();  /* a thumb that creeps up */
+    assert(!jumps_after(500));
+    for (int way = -1; way <= 1; way += 2) {        /* at an angle, slow and fast, it does both */
+        for (int ms = FRAME_MS; ms <= 200; ms += FRAME_MS) {
+            rest();
+            lands(120, 200), slides(way * 40, 45, ms);
+            assert(rolls() == (way < 0 ? KEY_LEFT : KEY_RIGHT) && jumps_after(100) == 1);
+        }
+    }
+}
+
+static void jumping_while_rolling(void)
+{
+    rest();
+    lands(120, 200), slides(20, 0, 66);
+    slides(-12, 60, 133);                           /* it drifts back, and the ball still rolls on */
+    assert(rolls() == KEY_RIGHT && jumps == 1);
+    slides(-12, 0, 66);                             /* a slide back right after it turns the ball */
+    assert(rolls() == KEY_LEFT);
+    rest();
+    lands(60, 200), slides(100, 0, 133), slides(0, 25, 66);   /* up, at the end of a long slide */
+    assert(rolls() == KEY_RIGHT && jumps_after(100) == 1);
+    rest();
+    lands(100, 200), slides(60, 25, 200);           /* a thumb slides in an arc */
+    assert(rolls() == KEY_RIGHT && !jumps_after(300));
+    rest();
+    lands(120, 200), slides(20, 0, 66);             /* the button, while a thumb rolls */
+    button(BUTTON_PRIMARY);                         /* too short for a frame to see */
+    assert(jumps_after(300) == 1 && rolls() == KEY_RIGHT);
+    rest();
+    on_event(EV_BUTTON, BUTTON_PRIMARY, BTN_DOWN);  /* held, it goes on */
+    on_event(EV_BUTTON, BUTTON_PRIMARY, BTN_LONG);
+    assert(jumps_after(6000) > 2);
+    on_event(EV_BUTTON, BUTTON_PRIMARY, BTN_UP);
+}
+
+/* What was down before a level stopped does nothing after it. */
+static void letting_go(void)
+{
+    rest();
+    lands(120, 150), slides(20, 0, 66);
+    on_event(EV_BUTTON, BUTTON_PRIMARY, BTN_DOWN);
+    button(BUTTON_SECONDARY);
+    assert(screen == PAUSED);
+    on_event(EV_GESTURE, GESTURE_RIGHT, 0);
+    on_event(EV_TOUCH_MOVE, 240, 400);
+    on_event(EV_BUTTON, BUTTON_PRIMARY, BTN_UP);
+    assert(screen == PAUSED);
     button(BUTTON_PRIMARY);
-    for (int i = 0; i < 40; i++) { run(50); if (ball_y < highest) highest = ball_y; }
-    assert(highest < ground - 20);
+    assert(screen == PLAYING && !controls.push && !controls.roll);
+    slides(-20, 30, 66), lifts();
+    assert(!rolls() && !keys_tapped);
+    lands(120, 150), slides(20, 0, 66);
+    level_done = 1;
+    run(33);
+    assert(screen == MESSAGE);
+    on_event(EV_GESTURE, GESTURE_RIGHT, 0);
+    lifts();
+    assert(screen == MESSAGE);
+    new_game(0);
+    rest();
 }
 
 static void pausing(void)
@@ -472,7 +628,11 @@ int main(int argc, char **argv)
 {
     folder = argc > 1 ? argv[1] : 0;
     first_game();
-    rolling_and_jumping();
+    steering();
+    flicking();
+    jumping();
+    jumping_while_rolling();
+    letting_go();
     pausing();
     coming_back();
     losing();
