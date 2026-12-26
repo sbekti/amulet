@@ -18,6 +18,23 @@ Bluetooth and the charm's Software Update remain independent.
 Check the running image and both slots before `amulet protect off`. An ordinary update
 overwrites the inactive slot. Keep the lock set while the fallback is inactive.
 
+## Amulet 1.13.1
+
+This release fixes bugs all over the charm:
+
+- **Sound:** unmuting after you drag Volume to 0 is no longer silent. Music shows the volume when a song starts while muted.
+- **Timers:** when two end together, the second waits for the first. The next one always wakes the charm.
+- **Battery Saver:** one failed battery reading no longer turns it back on.
+- **Settings:** Clawdmeter's Change Address opens every time. Without Wi-Fi, Software Update offers Wi-Fi Settings. A network's page shows its
+  proxy as you saved it. A work network's sign-in problem no longer shows for another network.
+- **Passcode:** a computer paired over Wi-Fi can no longer remove it.
+- **Apps:** they pause while Muse's face covers them. Left, or a swipe right, ends Doom's download.
+
+Update Timer, World Clock and Calculator in the App Store too. World Clock saves a city as soon as you add or remove it, and Timer says
+"Time's Up" even if you press Pause just as it ends.
+
+Pairing, settings and installed apps stay.
+
 ## Amulet 1.13.0
 
 **Take a screenshot on the charm.** Hold the middle button, then press left. The picture is saved as a PNG in the `Screenshots` folder of the microSD
