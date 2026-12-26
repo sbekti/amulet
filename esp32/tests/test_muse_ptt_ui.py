@@ -575,6 +575,10 @@ class StopWatchPTT(unittest.TestCase):
         self.run_case('input', 24)
         self.run_case('input', 24, board=0)
 
+    def test_a_guest_cannot_talk_and_a_waking_press_only_wakes(self):
+        self.run_case('input', 34)
+        self.run_case('input', 34, board=0)
+
     def test_an_injected_aux_key_never_confirms_a_prompt_that_armed_after_it(self):
         # A Nordic UART line's key=aux queued before the setup prompt armed, taken by the input task after: on a
         # release image it confirms nothing (checked where the press is used, aux_key), and with no prompt up it

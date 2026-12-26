@@ -268,6 +268,8 @@ static bool guest;
 static int guest_ends;   /* the keypad asked for, to end Guest Mode */
 bool muse_passcode_guest(void) { return guest; }
 bool muse_passcode_guest_start(void) { return guest = pass_on; }
+static int blocked;   /* "Not Available", asked for */
+void muse_passcode_request_keypad(muse_pass_why_t why) { blocked += why == MUSE_PASS_WHY_BLOCKED; }
 muse_pass_lock_t muse_passcode_lock_mode(void) { return MUSE_PASS_LOCK_SCREEN_OFF; }
 void muse_passcode_set_lock_mode(muse_pass_lock_t mode) { (void)mode; abort(); }
 void muse_passcode_ui_flow(muse_pass_flow_t flow, void (*done)(bool changed)) { (void)done; assert(flow == MUSE_PASS_FLOW_GUEST); guest_ends++; }

@@ -2995,14 +2995,14 @@ static void image_sync(void)
 #if CONFIG_MUSE_CHARM_UI
         if (!muse_app_view_is_open()) lv_obj_move_foreground(s_image);   /* a panel that opened came to the front */
 #endif
-        if (!muse_passcode_ui_locked_face()) {
+        if (!image_held_off()) {
             muse_state_set_asleep(false);
         }
     }
     /* Drawn files are held off the locked screen; one still up shows
      * once it's unlocked. */
-    if (s_image_dsc.data && lv_obj_has_flag(s_image, LV_OBJ_FLAG_HIDDEN) != muse_passcode_ui_locked_face()) {
-        lv_obj_set_flag(s_image, LV_OBJ_FLAG_HIDDEN, muse_passcode_ui_locked_face());
+    if (s_image_dsc.data && lv_obj_has_flag(s_image, LV_OBJ_FLAG_HIDDEN) != image_held_off()) {
+        lv_obj_set_flag(s_image, LV_OBJ_FLAG_HIDDEN, image_held_off());
     }
     if (s_image_dirty) {
         lv_obj_invalidate_area(s_image, &s_image_area);
@@ -4171,7 +4171,7 @@ static void update_card_wake(void)
 
 static void update_chrome(float now)
 {
-    muse_options_ui_tick(face_shown() && !muse_voice_in_call() && !s_image_dsc.data &&
+    muse_options_ui_tick(face_shown() && !muse_passcode_guest() && !muse_voice_in_call() && !s_image_dsc.data &&
                          muse_state_mode(NULL) != MUSE_MODE_LISTENING &&
                          lv_obj_has_flag(s_pair, LV_OBJ_FLAG_HIDDEN));
     if (now < s_next_settings_tick) {
@@ -4855,8 +4855,8 @@ static void update_status(muse_mode_t mode, float now)
             view.stale = true;   /* a page wrapped for the old layout is wrapped again */
 #endif
         }
-        if ((mode == MUSE_MODE_THINKING || mode == MUSE_MODE_SPEAKING) && !muse_passcode_ui_locked_face()) {
-            answer = layout;   /* no reply text on the locked face */
+        if ((mode == MUSE_MODE_THINKING || mode == MUSE_MODE_SPEAKING) && !muse_passcode_guest() && !muse_passcode_ui_locked_face()) {
+            answer = layout;   /* no reply text on the locked face, nor for a guest */
         }
 #if CONFIG_MUSE_GADGET_BLE_LIVE_CALL
         if (MUSE_CALL_ON_HOME && (muse_call_active() || muse_call_ended_within(MUSE_HOME_CAPTION_MS))) {
@@ -5174,10 +5174,10 @@ static void passcode_screens_tick(void)
     }
 }
 
-/* Drawn files are held off the locked face. */
+/* Drawn files are held off the locked face, and from a guest. */
 static bool image_held_off(void)
 {
-    return muse_passcode_ui_locked_face();
+    return muse_passcode_ui_locked_face() || muse_passcode_guest();
 }
 
 /* Every speaker change the
@@ -5442,6 +5442,8 @@ static void alert_tick(void)
     if (s_rings) atomic_store(&s_plugged_in, false);
     muse_power_t p = muse_state_power();
     muse_keep_t over;
+    int blocked = 0;   /* what a guest asked for (muse_pass_why_t): it waits for a timer that rings, and is dropped over a card or a turn */
+    if (muse_passcode_guest() && !muse_state_asleep() && (!s_rings || !clear)) blocked = muse_passcode_take_keypad_request();
     if (!clear || (charging_at && lv_tick_elaps(charging_at) > CHARGING_MS)) {
         muse_charm_alert_close();
         atomic_store(&s_plugged_in, false);
@@ -5465,6 +5467,10 @@ static void alert_tick(void)
         charging_at = 0;   /* its screen gave way */
         s_rings = 0;
         muse_voice_sound(MUSE_SOUND_LOW);
+    } else if (blocked) {
+        bool muse = blocked == MUSE_PASS_WHY_TALK || blocked == MUSE_PASS_WHY_CALL || blocked == MUSE_PASS_WHY_PHONE_CALL;
+        muse_charm_alert(muse ? "Muse Is Off" : "Not Available", "Guest Mode is on.", "OK", NULL, NULL, NULL);
+        charging_at = 0;
     } else if (muse_keep_due(&over)) {
         strlcpy(s_over_app, over.app, sizeof(s_over_app));
         muse_charm_alert(over.text, over.name, "Stop", over_seen, muse_passcode_locked() ? NULL : "Open", over_open);

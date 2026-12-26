@@ -58,7 +58,7 @@ static void ble_store_util_delete_peer(int *addr) { (void)addr; }
 static bool secure_random(void *p, size_t n) { memset(p, 1, n); return true; }
 static void muse_state_poke(void) {}
 static bool locked;
-static bool muse_passcode_locked(void) { return locked; }
+static bool muse_passcode_muse_off(void) { return locked; }   /* locked, or in Guest Mode */
 static void apply_device_name(void) {}
 static void ask_to_pair(uint16_t conn) { (void)conn; }
 

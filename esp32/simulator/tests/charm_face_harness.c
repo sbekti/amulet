@@ -228,6 +228,64 @@ static void check_alerts(void)
     assert(!shows("Charging"));   /* old news */
 }
 
+static void ask(muse_pass_why_t why)
+{
+    muse_passcode_request_keypad(why);
+    run(500);
+}
+
+/* Guest Mode: what is asked of Muse, and what is blocked, gets an alert. Muse says and shows nothing. */
+static void check_guest(void)
+{
+    static const struct { muse_pass_why_t why; const char *title; } ASKS[] = {
+        { MUSE_PASS_WHY_TALK, "Muse Is Off" },          { MUSE_PASS_WHY_CALL, "Muse Is Off" },
+        { MUSE_PASS_WHY_PHONE_CALL, "Muse Is Off" },    { MUSE_PASS_WHY_UPDATE, "Not Available" },
+        { MUSE_PASS_WHY_BLOCKED, "Not Available" },
+    };
+    assert(muse_passcode_set("1234"));
+    ask(MUSE_PASS_WHY_TALK);
+    assert(!shows("Muse Is Off") && muse_passcode_take_keypad_request() == MUSE_PASS_WHY_TALK);   /* the keypad's */
+    muse_state_set_mode(MUSE_MODE_SPEAKING);
+    muse_state_set_caption("A secret");
+    run(500);
+    see("A secret");
+    assert(muse_passcode_guest_start());
+    run(500);
+    assert(!shows("A secret"));
+    muse_state_set_own_turn(true);
+    ask(MUSE_PASS_WHY_TALK);   /* over a turn it would be closed at once: none, and none after it */
+    muse_state_set_mode(MUSE_MODE_IDLE);
+    run(1000);
+    assert(!shows("Muse Is Off") && !shows("A secret"));
+    for (size_t i = 0; i < sizeof(ASKS) / sizeof(ASKS[0]); i++) {
+        ask(ASKS[i].why);
+        see(ASKS[i].title);
+        see("Guest Mode is on.");
+        tap("OK");
+        assert(!shows(ASKS[i].title));
+    }
+    s_due = true;   /* a timer rings: its Stop stays */
+    run(1000);
+    ask(MUSE_PASS_WHY_PHONE_CALL);
+    see("Time's Up");
+    tap("Stop");
+    run(500);
+    see("Muse Is Off");
+    tap("OK");
+    muse_options_t question = { .count = 1, .selected = -1, .widget_id = "widget", .message_id = "guest",
+                                .question = "Lunch?", .labels = { "Pasta" } };
+    assert(muse_options_publish(&question));
+    run(1000);
+    assert(!muse_options_ui_open());
+    muse_options_clear();
+}
+
+static void show_guest_alert(muse_pass_why_t why)
+{
+    assert(muse_passcode_set("1234") && muse_passcode_guest_start());
+    ask(why);
+}
+
 int main(int argc, char **argv)
 {
     assert(argc == 2 || argc == 3);
@@ -236,11 +294,14 @@ int main(int argc, char **argv)
         check_pairing();
         check_question();
         check_alerts();
+        check_guest();
         return 0;
     }
     if (!strcmp(argv[1], "pair")) ask_to_pair(true);
     else if (!strcmp(argv[1], "pair-code")) ask_to_compare(123456);
     else if (!strcmp(argv[1], "question")) ask_a_question();
+    else if (!strcmp(argv[1], "guest-muse")) show_guest_alert(MUSE_PASS_WHY_TALK);
+    else if (!strcmp(argv[1], "guest-blocked")) show_guest_alert(MUSE_PASS_WHY_BLOCKED);
     else assert(!"a scene");
     view_answer(argv[2]);
     return 0;

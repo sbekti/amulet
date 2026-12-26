@@ -309,7 +309,7 @@ static void start_call(const char *why, const char *by, const char *detail)
         ESP_LOGW(TAG, "start (%s): no call on this board", why);   /* any entry point: never ASKED for nothing */
         return;
     }
-    muse_call_start_t may = muse_call_may_start(call_phase() == MUSE_CALL_NONE, muse_passcode_locked(), ui_stream_on());
+    muse_call_start_t may = muse_call_may_start(call_phase() == MUSE_CALL_NONE, muse_passcode_muse_off(), ui_stream_on());
     if (may == MUSE_CALL_START_IN_CALL) {
         return;
     }
@@ -441,7 +441,7 @@ static void held_poll(void)
     if (!st) {
         return;
     }
-    if (!muse_passcode_locked()) {
+    if (!muse_passcode_muse_off()) {
         s_held_state = 0;
         mg_ble_live_call_held(false);
         ESP_LOGI(TAG, "unlocked: the phone's call opens");
@@ -473,7 +473,7 @@ static void client_state(uint8_t state, bool unproven)
     bool starts = state == mg_live_call_state_connecting || state == mg_live_call_state_live;
     if (unproven) {
         bool owner_call = muse_call_owner_active() || s_held_state;
-        if (!muse_call_unproven_shows(owner_call, muse_passcode_locked(), muse_state_asleep())) {
+        if (!muse_call_unproven_shows(owner_call, muse_passcode_muse_off(), muse_state_asleep())) {
             ESP_LOGI(TAG, "call state %u from an unproven central: not shown", state);
             return;
         }
@@ -484,7 +484,7 @@ static void client_state(uint8_t state, bool unproven)
         call_store_unproven(false);   /* proven now (or the answer to the gadget's own start): the owner's call */
     }
     muse_call_phase_t phase = call_phase();
-    if (muse_call_keypad_holds(phase == MUSE_CALL_NONE || phase == MUSE_CALL_ASKED, starts, muse_passcode_locked())) {
+    if (muse_call_keypad_holds(phase == MUSE_CALL_NONE || phase == MUSE_CALL_ASKED, starts, muse_passcode_muse_off())) {
         if (!s_held_state) {
             s_held_us = now_us();
             ESP_LOGI(TAG, "a call from the phone while locked: waiting behind the keypad");
@@ -670,9 +670,9 @@ void muse_call_poll(void)
     default:
         break;
     }
-    if (muse_call_unproven() && muse_call_unproven_closes(muse_passcode_locked(), muse_state_asleep())) {
+    if (muse_call_unproven() && muse_call_unproven_closes(muse_passcode_muse_off(), muse_state_asleep())) {
         ESP_LOGI(TAG, "the unproven central's call view goes: the gadget %s",
-                 muse_passcode_locked() ? "locked" : "slept");
+                 muse_passcode_muse_off() ? "locked" : "slept");
         finish(NULL, 0, "unproven: locked or asleep");
     }
     poll_video_touch();

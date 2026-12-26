@@ -253,12 +253,14 @@ class CallLock(unittest.TestCase):
         # Guard: every start and every phone-reported state goes through the lock's decisions.
         call = (MUSE / "muse_call.c").read_text()
         start = function(call, "static void start_call(const char *why, const char *by, const char *detail)\n{")
-        self.assertIn("    muse_call_start_t may = muse_call_may_start(call_phase() == MUSE_CALL_NONE, muse_passcode_locked(), "
+        self.assertIn("    muse_call_start_t may = muse_call_may_start(call_phase() == MUSE_CALL_NONE, muse_passcode_muse_off(), "
                       "ui_stream_on());", start)
         state = function(call, "static void client_state(uint8_t state, bool unproven)\n{")
         self.assertIn("    muse_call_phase_t phase = call_phase();\n"
                       "    if (muse_call_keypad_holds(phase == MUSE_CALL_NONE || phase == MUSE_CALL_ASKED, starts, "
-                      "muse_passcode_locked())) {", state)
+                      "muse_passcode_muse_off())) {", state)
+        # Guest Mode counts as locked for every one of them, the poll's too.
+        self.assertNotIn("muse_passcode_locked()", call)
 
 
 if __name__ == "__main__":

@@ -1075,7 +1075,7 @@ void muse_passcode_ui_tick(bool face)
         }
         muse_home_set_locked(locked);
     }
-    int why = muse_passcode_take_keypad_request();
+    int why = muse_passcode_guest() ? 0 : muse_passcode_take_keypad_request();   /* a guest's is an alert's (muse_ui.c) */
     if (why) s_pending_why = why;
     if (s_pending_why && !locked) s_pending_why = 0;
     if (s_pending_why && locked && face) {

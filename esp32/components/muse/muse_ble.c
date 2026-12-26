@@ -712,7 +712,7 @@ void muse_ble_compare_answer(uint32_t passkey, bool same)
     }
     taskEXIT_CRITICAL(&s_compare_mux);
     if (asked) {
-        answer_compare(conn, same && !muse_passcode_locked());
+        answer_compare(conn, same && !muse_passcode_muse_off());
     }
 }
 
@@ -777,8 +777,8 @@ int muse_ble_gap_event(struct ble_gap_event *ev)
             ble_sm_inject_io(ev->passkey.conn_handle, &io);
         } else if (ev->passkey.params.action == BLE_SM_IOACT_NUMCMP) {
             uint32_t passkey = ev->passkey.params.numcmp;
-            if (!passkey || muse_passcode_locked()) {
-                /* 0 is "none" everywhere here: one pairing in a million starts over. A locked charm pairs nobody. */
+            if (!passkey || muse_passcode_muse_off()) {
+                /* 0 is "none" everywhere here: one pairing in a million starts over. A locked charm pairs nobody, nor does a guest. */
                 answer_compare(ev->passkey.conn_handle, false);
                 break;
             }

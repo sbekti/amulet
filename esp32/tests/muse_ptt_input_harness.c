@@ -113,9 +113,10 @@ uint32_t muse_link_prompt_seq(void) { return 0; }   /* the press-before-the-prom
 bool muse_menu_is_open(void) { return menu; }
 /* The passcode lock: unlocked unless a scenario locks it. lapse_due: "After 5 Min" lapsed in the dark, applied at
  * the next press (muse_passcode_locked_at_press) or the UI's tick. */
-static bool locked, lapse_due;
+static bool locked, lapse_due, guest;
 static int keypads;
 bool muse_passcode_locked(void) { return locked; }
+bool muse_passcode_guest(void) { return guest; }
 bool muse_passcode_locked_at_press(void) { locked |= lapse_due; lapse_due = false; return locked; }
 void muse_passcode_request_keypad(muse_pass_why_t why) { assert(why==MUSE_PASS_WHY_TALK || why==MUSE_PASS_WHY_CALL); ++keypads; }
 void muse_menu_key(muse_menu_key_t key) { selected=key; }
@@ -229,6 +230,13 @@ int main(int argc,char **argv) {
          * and opens the keypad; it never talks. */
         asleep=true; lapse_due=true; talk_button(MUSE_BTN_TALK_PRESS|MUSE_BTN_TALK_RELEASE);
         assert(!asleep && locked && !queue.n && keypads==1);
+    } else if(scenario==34) {
+        /* Guest Mode: a talk press asks for its alert and never talks. One that wakes the screen only wakes it. */
+        guest=true; talk_button(MUSE_BTN_TALK_PRESS); talk_button(MUSE_BTN_TALK_RELEASE);
+        assert(!queue.n && keypads==1);
+        asleep=true; talk_button(MUSE_BTN_TALK_PRESS); talk_button(MUSE_BTN_TALK_RELEASE);
+        assert(!asleep && !queue.n && keypads==1);
+        guest=false; talk_button(MUSE_BTN_TALK_PRESS); assert(queue.n==1 && queue.items[0].type==MUSE_PTT_DOWN);
 #if CONFIG_MUSE_REALTIME_VOICE_CALL_HOOKS
     } else if(scenario==32) {
         /* A talk press from the screen (its hold region's touch-down, before it can tell a hold from a swipe) is

@@ -35,6 +35,7 @@
 #include "muse_icons.h"
 #include "muse_input.h"
 #include "muse_link.h"
+#include "muse_passcode.h"
 #include "muse_pixel.h"
 #include "muse_settings.h"
 #include "muse_state.h"
@@ -526,7 +527,7 @@ static bool call_controls_take(void)
 
 static bool screen_talks(void)
 {
-    return s_talks && (!muse_input_talk_choice() || muse_settings_talk_mode() != MUSE_TALK_BUTTON);
+    return s_talks && !muse_passcode_guest() && (!muse_input_talk_choice() || muse_settings_talk_mode() != MUSE_TALK_BUTTON);
 }
 
 /*
@@ -1025,7 +1026,9 @@ static void on_call(lv_event_t *e)
     case LV_EVENT_RELEASED:
     case LV_EVENT_PRESS_LOST:
         if (s_call_press.down && !s_call_press.fired) {
-            if (!MUSE_CALL_ON_HOME || !muse_call_active()) {
+            if (muse_passcode_guest()) {
+                muse_passcode_request_keypad(MUSE_PASS_WHY_CALL);
+            } else if (!MUSE_CALL_ON_HOME || !muse_call_active()) {
                 muse_state_set_caption(call_ready() ? "Hold to call" : "Open Muse app");
             } else if (lv_event_get_code(e) == LV_EVENT_RELEASED) {
                 muse_call_end_touch("Call button", s_call_press.at.x, s_call_press.at.y, lv_tick_elaps(s_call_press.t0));
@@ -1588,9 +1591,9 @@ void muse_home_tick(const muse_home_state_t *st)
     /* No SDK token keeps the Muse identity and
      * says so here until one is stored (the app can't finish setup without it). */
     bool no_sdk_token = !muse_link_sdk_token();
-    /* Locked, no reply text on the screen; low battery and the
+    /* Locked or in Guest Mode, no reply text on the screen; low battery and the
      * rest of the captions still show. */
-    if (s_caption[0] && lv_tick_diff(now, s_caption_at) < MUSE_HOME_CAPTION_MS && !(s_locked && s_caption_turn)) {
+    if (s_caption[0] && lv_tick_diff(now, s_caption_at) < MUSE_HOME_CAPTION_MS && !((s_locked || muse_passcode_guest()) && s_caption_turn)) {
         line = s_caption;
         color = COLOR_TEXT;
         if (st->on_show) {

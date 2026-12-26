@@ -860,16 +860,23 @@ static void talk_input(unsigned ev)
             if (screen_confirm && muse_state_asleep()) set_asleep(false, muse_board->talk_button);
             muse_state_poke();
             swallow = true;
-        } else if (muse_passcode_locked_at_press()) {
+        } else if (muse_passcode_locked_at_press() || muse_passcode_guest()) {
             /* The passcode lock: a talk press opens the keypad,
              * "Unlock to Talk", and is never replayed (a turn needs a new
              * press). A talk from a dark panel is for unlocked only, "After
-             * 5 min" applied at the press itself. */
-            if (muse_state_asleep()) {
+             * 5 min" applied at the press itself. In Guest Mode an alert
+             * says Muse is off, but not for a press that only wakes. */
+            bool woke = muse_state_asleep();
+            if (woke) {
                 set_asleep(false, muse_board->talk_button);
             }
             muse_state_poke();
-            muse_passcode_request_keypad(MUSE_PASS_WHY_TALK);
+            if (!woke || !muse_passcode_guest()) {
+                muse_passcode_request_keypad(MUSE_PASS_WHY_TALK);
+            }
+#if CONFIG_MUSE_APP_VIEW
+            muse_app_view_talk_end();   /* the app stays in view */
+#endif
             swallow = true;
         } else if (muse_state_asleep()) {
             set_asleep(false, muse_board->talk_button);

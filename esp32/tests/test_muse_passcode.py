@@ -365,7 +365,7 @@ class Wiring(unittest.TestCase):
         home = read("muse_home.c")
         self.has("lv_obj_t *const objs[] = {\n        s_spk,\n#if CONFIG_MUSE_GADGET_BLE_LIVE_CALL\n        s_call,\n"
                  "#endif\n        s_hold,\n    };", home)   # no buttons (Call only with Live call)
-        self.has("!(s_locked && s_caption_turn)", home)
+        self.has("!((s_locked || muse_passcode_guest()) && s_caption_turn)", home)
 
     def test_never_logged(self):
         for name in ("muse_passcode.c", "muse_passcode_esp.c", "muse_passcode_ui.c"):

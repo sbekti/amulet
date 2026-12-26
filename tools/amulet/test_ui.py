@@ -42,7 +42,7 @@ APPS = {
     "store-long": "Install", "store-newer": "Update Charm", "store-remove": "Remove App?",
     "store-updating-all": "Updating 2 of 3...", "store-update-stopped": "Wi-Fi Settings",
 }
-FACE = {"pair": "Confirm", "pair-code": "123456", "question": "Pasta"}
+FACE = {"pair": "Confirm", "pair-code": "123456", "question": "Pasta", "guest-muse": "Muse Is Off", "guest-blocked": "Not Available"}
 TIME_APPS = {
     "pomodoro": "Focus", "pomodoro-dim": "min", "timer": "Custom", "timer-custom": "sec", "timer-running": "Timer",
     "timer-paused": "Paused", "timer-over": "Time's Up", "timer-dim": "min", "stopwatch": "Start",
