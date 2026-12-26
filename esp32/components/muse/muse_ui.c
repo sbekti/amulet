@@ -121,6 +121,7 @@ LV_FONT_DECLARE(muse_font_charm_face_date_480);
 #include "muse_vol_show.h"
 #include "muse_ring_clip.h"
 #include "muse_spectrum.h"
+#include "muse_lvgl_hold.h"
 #include "muse_state.h"
 #include "muse_text.h"
 #include "muse_wifi.h"
@@ -429,11 +430,32 @@ static void ring_fill(uint8_t *row, int x, int w, int a, int b, bool swapped)
     while (p < e) *p++ = px;   /* exactly 0xE1C7 on the panel */
 }
 
+/* The talk ring and the turn's dot, over LVGL's pixels of area in RGB565. */
+static void paint_over(uint8_t *pixels, uint32_t stride, const lv_area_t *area, bool swapped)
+{
+    int w = lv_area_get_width(area);
+    if (muse_turn_dot_shown() != MUSE_TURN_DOT_OFF) {
+        muse_turn_dot_paint(pixels, (int)stride, area->x1, area->y1, w, lv_area_get_height(area), swapped);
+    }
+    bool ring = muse_mic_ring_on();
+    for (int y = area->y1; ring && y <= area->y2; y++) {
+        int o0, o1, i0, i1;
+        if (!muse_mic_ring_row(y, &o0, &o1, &i0, &i1)) {
+            continue;
+        }
+        uint8_t *row = pixels + (size_t)(y - area->y1) * stride;
+        if (i0 >= i1) {
+            ring_fill(row, area->x1, w, o0, o1, swapped);
+        } else {
+            ring_fill(row, area->x1, w, o0, i0, swapped);
+            ring_fill(row, area->x1, w, i1, o1, swapped);
+        }
+    }
+}
+
 static void on_flush_start(lv_event_t *e)
 {
-    bool ring = muse_mic_ring_on();
-    bool dot = muse_turn_dot_shown() != MUSE_TURN_DOT_OFF;   /* the turn dot: the same way, after the ring */
-    if (!ring && !dot) {
+    if (!muse_mic_ring_on() && muse_turn_dot_shown() == MUSE_TURN_DOT_OFF) {
         return;
     }
     lv_display_t *disp = lv_event_get_target(e);
@@ -445,28 +467,12 @@ static void on_flush_start(lv_event_t *e)
     }
     uint32_t stride = buf->header.stride;
     uint8_t *base = buf->data;
-    int w = lv_area_get_width(a);
     if (lv_display_get_render_mode(disp) == LV_DISPLAY_RENDER_MODE_PARTIAL) {
         /* the buffer holds just this area */
     } else {
         base += (size_t)a->y1 * stride + (size_t)a->x1 * 2;   /* a frame-sized buffer */
     }
-    if (dot) {
-        muse_turn_dot_paint(base, (int)stride, a->x1, a->y1, w, a->y2 - a->y1 + 1, cf == LV_COLOR_FORMAT_RGB565_SWAPPED);
-    }
-    for (int y = a->y1; ring && y <= a->y2; y++) {
-        int o0, o1, i0, i1;
-        if (!muse_mic_ring_row(y, &o0, &o1, &i0, &i1)) {
-            continue;
-        }
-        uint8_t *row = base + (size_t)(y - a->y1) * stride;
-        if (i0 >= i1) {
-            ring_fill(row, a->x1, w, o0, o1, cf == LV_COLOR_FORMAT_RGB565_SWAPPED);
-        } else {
-            ring_fill(row, a->x1, w, o0, i0, cf == LV_COLOR_FORMAT_RGB565_SWAPPED);
-            ring_fill(row, a->x1, w, i1, o1, cf == LV_COLOR_FORMAT_RGB565_SWAPPED);
-        }
-    }
+    paint_over(base, stride, a, cf == LV_COLOR_FORMAT_RGB565_SWAPPED);
 }
 
 /* Redraws only the ring's own band when it turns on or off: slabs of rows,
@@ -5020,6 +5026,30 @@ void muse_ui_bench_page(bool settings)
 #endif
 
 #if LV_USE_SNAPSHOT
+#if CONFIG_MUSE_CHARM_UI
+/* The screen as the glass shows it, drawn once: what is over it needs no picture of its own. */
+static lv_draw_buf_t *capture_snapshot(void)
+{
+    if (muse_settings_private_screen() || muse_lvgl_hold_stopped()) return NULL;   /* stopped: Doom or a video is on the glass */
+    lv_draw_buf_t *buf = lv_draw_buf_create(muse_board->width, muse_board->height, LV_COLOR_FORMAT_RGB565, LV_STRIDE_AUTO);
+    if (!buf) return NULL;
+    lv_obj_t *const layers[] = { lv_screen_active(), lv_layer_top(), lv_layer_sys() };
+    const lv_area_t all = { 0, 0, muse_board->width - 1, muse_board->height - 1 };
+    for (int i = 0; i < 3; i++) lv_obj_update_layout(layers[i]);
+    if (lv_obj_get_style_bg_opa(layers[0], 0) != LV_OPA_COVER) lv_draw_buf_clear(buf, NULL);
+    muse_charm_draw(layers, 3, buf, &all);
+    paint_over(buf->data, buf->header.stride, &all, false);
+    return buf;
+}
+
+lv_draw_buf_t *muse_ui_capture(void)
+{
+    muse_app_view_lock();
+    lv_draw_buf_t *buf = capture_snapshot();
+    muse_app_view_unlock();
+    return buf;
+}
+#else
 /* What the top layer shows (cards, the keypad, captions) blended onto the screen's snapshot, as the panel
  * shows them. */
 static void blend_top_layer(lv_draw_buf_t *screen)
@@ -5044,9 +5074,6 @@ static void blend_top_layer(lv_draw_buf_t *screen)
 
 static lv_draw_buf_t *capture_snapshot(void)
 {
-#if CONFIG_MUSE_CHARM_TAILNET
-    if (muse_settings_private_screen()) return NULL;
-#endif
     lv_draw_buf_t *buf = lv_snapshot_take(lv_screen_active(), LV_COLOR_FORMAT_RGB565);
     if (!buf) return NULL;
     /* The transparent top layer needs a 900 KiB ARGB buffer at 480 px only when an overlay is shown. */
@@ -5060,6 +5087,7 @@ static lv_draw_buf_t *capture_snapshot(void)
     }
     return buf;
 }
+#endif
 
 static bool send_snapshot(const lv_draw_buf_t *buf, bool (*write_line)(const void *, size_t))
 {
@@ -5089,33 +5117,11 @@ static bool send_snapshot(const lv_draw_buf_t *buf, bool (*write_line)(const voi
 #endif
 
 #if CONFIG_MUSE_CHARM_OTA
-/* Only LVGL creates and destroys the buffer. The TLS task borrows it read-only. */
-enum { SHOT_IDLE, SHOT_REQUESTED, SHOT_READY, SHOT_RELEASE };
-static atomic_int s_shot_state;
-static lv_draw_buf_t *s_shot;
-
-static void wireless_snapshot_tick(void)
-{
-    if (s_shot_state == SHOT_REQUESTED) {
-        s_shot = capture_snapshot();
-        int expected = SHOT_REQUESTED;
-        atomic_compare_exchange_strong(&s_shot_state, &expected, SHOT_READY);
-    }
-    if (s_shot_state == SHOT_RELEASE) {
-        if (s_shot) lv_draw_buf_destroy(s_shot);
-        s_shot = NULL;
-        s_shot_state = SHOT_IDLE;
-    }
-}
-
 bool muse_ui_wireless_snapshot(bool (*write_line)(const void *, size_t))
 {
-    if (s_shot_state != SHOT_IDLE) return false;
-    s_shot_state = SHOT_REQUESTED;
-    int64_t deadline = esp_timer_get_time() + 2000000;
-    while (s_shot_state == SHOT_REQUESTED && esp_timer_get_time() < deadline) vTaskDelay(1);
-    bool ok = s_shot_state == SHOT_READY && s_shot && send_snapshot(s_shot, write_line);
-    s_shot_state = SHOT_RELEASE;
+    lv_draw_buf_t *buf = muse_ui_capture();
+    bool ok = buf && send_snapshot(buf, write_line);
+    if (buf) lv_draw_buf_destroy(buf);
     return ok;
 }
 #endif
@@ -5511,9 +5517,6 @@ static void frame_tick_body(void)
     muse_latest_reply_tick();
 #endif
     update_control_hints(muse_state_mode(NULL));
-#if CONFIG_MUSE_CHARM_OTA
-    wireless_snapshot_tick();
-#endif
     if (s_snapshot) {
         s_snapshot = false;
 #if LV_USE_SNAPSHOT

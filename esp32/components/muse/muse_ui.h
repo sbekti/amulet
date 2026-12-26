@@ -194,6 +194,11 @@ void muse_ui_notify_hide(void);
 
 /* Bench testing, from any task: streams the screen over USB serial. */
 void muse_ui_request_snapshot(void);
+#if CONFIG_MUSE_CHARM_UI
+/* The screen as the glass shows it, RGB565, for lv_draw_buf_destroy(). NULL: no memory, a private page, or LVGL
+ * is stopped. Any task. */
+struct _lv_draw_buf_t *muse_ui_capture(void);
+#endif
 /* The update card asks for its confirm press and is on show (muse_local_press_set_shown). Any task. */
 bool muse_ui_update_prompt_shown(void);
 /* A card that asks for a press or a code is up: pairing, an update, or the passcode keypad. Any task. */

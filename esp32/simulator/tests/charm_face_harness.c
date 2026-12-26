@@ -44,6 +44,9 @@ bool muse_local_press_prompting(void) { return false; }
 bool muse_local_press_note(const char *what) { (void)what; return false; }
 void muse_local_press_cancel(const char *what) { (void)what; }
 bool muse_touch_bench_pressing(void) { return false; }
+bool muse_lvgl_hold_stopped(void) { return false; }
+void muse_app_view_lock(void) {}
+void muse_app_view_unlock(void) {}
 static uint32_t s_compared;
 void muse_ble_compare_answer(uint32_t passkey, bool same) { s_compared = same ? passkey : 0; }
 

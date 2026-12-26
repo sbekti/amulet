@@ -16,9 +16,13 @@
 import os
 import shlex
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))   # its helpers, also when run from esp32/ as tests.<module>
+from host_sanitizers import sanitizer_flags  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -108,11 +112,13 @@ int main(int argc,char **argv) {
     def test_uart_driver_error(self):
         self.assertEqual(self.run_writer(True,3)[0],0)
 
-class SnapshotAbort(unittest.TestCase):
-    def run_snapshot(self, failure):
+class Snapshot(unittest.TestCase):
+    """The charm's capture, for USB on LVGL's task and for other tasks."""
+    def run_snapshot(self, scenario, failure=0):
         source = (ROOT / 'components/muse/muse_ui.c').read_text()
-        start = source.index('static lv_draw_buf_t *capture_snapshot(void)')
-        end = source.index('\n#endif', source.index('static bool send_snapshot(', start))
+        start = source.index('/* The screen as the glass shows it, drawn once')
+        end = source.index('#else', start)
+        send = source.index('static bool send_snapshot(', end)
         tick = source.index('    if (s_snapshot) {')
         harness = r"""
 #include <stdbool.h>
@@ -121,26 +127,43 @@ class SnapshotAbort(unittest.TestCase):
 #include <stdlib.h>
 #include <string.h>
 #define LV_USE_SNAPSHOT 1
-#define CONFIG_MUSE_CHARM_TAILNET 1
-#define LV_COLOR_FORMAT_RGB565 0
-#define LV_OBJ_FLAG_HIDDEN 1
+enum { LV_COLOR_FORMAT_RGB565, LV_STRIDE_AUTO = 0, LV_OPA_COVER = 255 };
 typedef int lv_obj_t;
-static lv_obj_t children[] = {1, 1};
-static lv_obj_t *lv_layer_top(void) {return children;}
-static unsigned lv_obj_get_child_count(lv_obj_t *p) {(void)p;return 2;}
-static lv_obj_t *lv_obj_get_child(lv_obj_t *p,unsigned i) {return p+i;}
-static bool lv_obj_has_flag(lv_obj_t *p,int flag) {return *p & flag;}
-static int blends;
-static int failure, writes, destroyed, ended;
-static bool s_snapshot = true;
-static bool muse_settings_private_screen(void) {return failure == -1;}
+typedef struct {int x1,y1,x2,y2;} lv_area_t;
 typedef struct {struct {unsigned w,h,stride;} header; unsigned char *data;} lv_draw_buf_t;
-static unsigned char pixels[600];
-static lv_draw_buf_t buffer={{150,2,300},pixels};
-static void *lv_screen_active(void) {return NULL;}
-static lv_draw_buf_t *lv_snapshot_take(void *s,int f) {(void)s;(void)f;return &buffer;}
-static void lv_draw_buf_destroy(lv_draw_buf_t *b) {(void)b;destroyed++;}
-static void blend_top_layer(lv_draw_buf_t *b) {(void)b;blends++;}
+static struct {int width,height;} board={150,2}, *muse_board=&board;
+static lv_obj_t screen=255, top, sys;
+static lv_obj_t *lv_screen_active(void) {return &screen;}
+static lv_obj_t *lv_layer_top(void) {return &top;}
+static lv_obj_t *lv_layer_sys(void) {return &sys;}
+static void lv_obj_update_layout(lv_obj_t *o) {(void)o;}
+static int lv_obj_get_style_bg_opa(lv_obj_t *o,int part) {(void)part;return *o;}
+static bool private_page, no_memory, stopped;
+static bool muse_lvgl_hold_stopped(void) {return stopped;}
+static bool muse_settings_private_screen(void) {return private_page;}
+static int failure, writes, ended, drawn, painted, cleared, buffers;
+static bool s_snapshot, usb;
+static int locks;
+static void muse_app_view_lock(void) {locks++;}
+static void muse_app_view_unlock(void) {locks--;}
+static lv_draw_buf_t *lv_draw_buf_create(int w,int h,int cf,int stride) {
+    (void)cf;(void)stride;
+    if(no_memory)return NULL;
+    lv_draw_buf_t *b=malloc(sizeof(*b));
+    *b=(lv_draw_buf_t){{w,h,2*w},calloc(h,2*w)};
+    buffers++;
+    return b;
+}
+static void lv_draw_buf_destroy(lv_draw_buf_t *b) {free(b->data);free(b);buffers--;}
+static void lv_draw_buf_clear(lv_draw_buf_t *b,const lv_area_t *a) {(void)b;(void)a;cleared++;}
+static void muse_charm_draw(lv_obj_t *const *o,int n,lv_draw_buf_t *b,const lv_area_t *a) {
+    if(locks!=!usb||n!=3||o[0]!=&screen||o[1]!=&top||o[2]!=&sys||a->x2!=149||a->y2!=1)exit(2);
+    memset(b->data,1,600);drawn++;
+}
+static void paint_over(uint8_t *p,uint32_t stride,const lv_area_t *a,bool swapped) {
+    if(!p[0]||stride!=300||a->x2!=149||swapped)exit(3);
+    painted++;
+}
 static int mbedtls_base64_encode(unsigned char *b,size_t cap,size_t *out,const unsigned char *p,size_t n) {
     (void)p;(void)n;(void)cap;*out=4;memcpy(b,"AAAA",4);return 0;
 }
@@ -150,39 +173,58 @@ static bool muse_console_write(const void *p,size_t n) {
     return true;
 }
 """
-        # Execute the actual UI function, isolating unrelated UI/LVGL machinery.
-        harness += source[start:end]
+        # Execute the actual UI functions, isolating unrelated UI/LVGL machinery.
+        harness += source[start:end] + source[send:source.index('\n#endif', send)]
         harness += '\nstatic void tick(void) {\n' + source[tick:source.index('    image_sync();', tick)] + '}\n'
         harness += r"""
 int main(int argc,char **argv) {
     (void)argc;
-    failure=atoi(argv[1]);
-    if (failure == -2) children[1] = 0;
-    tick();
-    if (blends != (failure == -2)) return 1;
-    printf("%d %d %d\n",writes,destroyed,ended);
+    char *what=argv[1];
+    failure=atoi(argv[2]);
+    private_page=!!strstr(what,"private");
+    no_memory=!!strstr(what,"memory");
+    stopped=!!strstr(what,"stopped");
+    if(strstr(what,"clear"))screen=0;
+    if(strstr(what,"usb")) {
+        s_snapshot=usb=true;   /* LVGL's own task needs no lock */
+        tick();
+        printf("%d %d %d\n",writes,buffers,ended);
+        return 0;
+    }
+    lv_draw_buf_t *b=muse_ui_capture();
+    printf("%d %d %d %d\n",b!=NULL,drawn,painted,cleared);
+    if(b)lv_draw_buf_destroy(b);
+    return buffers||locks;
 }
 """
         with tempfile.TemporaryDirectory() as tmp:
             p=Path(tmp);(p/'test.c').write_text(harness)
-            built=subprocess.run([*shlex.split(os.environ.get('CC','cc')),'-std=c11','-Wall','-Wextra','-Werror',str(p/'test.c'),'-o',str(p/'run')],capture_output=True,text=True)
+            built=subprocess.run([*shlex.split(os.environ.get('CC','cc')),'-std=c11','-Wall','-Wextra','-Werror',*sanitizer_flags(),str(p/'test.c'),'-o',str(p/'run')],capture_output=True,text=True)
             self.assertEqual(built.returncode,0,built.stderr)
-            r=subprocess.run([str(p/'run'),str(failure)],check=True,text=True,capture_output=True,timeout=2)
+            r=subprocess.run([str(p/'run'),scenario,str(failure)],text=True,capture_output=True,timeout=5)
+            self.assertEqual(r.returncode,0,r.stdout+r.stderr)
             return list(map(int,r.stdout.split()))
 
-    def test_private_screen_never_sent(self):
-        self.assertEqual(self.run_snapshot(-1), [0, 0, 0])
-
-    def test_visible_overlay_is_blended(self):
-        self.assertEqual(self.run_snapshot(-2), [8, 1, 1])
+    def test_another_task_draws_under_the_lock(self):
+        self.assertEqual(self.run_snapshot('task'), [1, 1, 1, 0])
+    def test_unopaque_screen_is_cleared_first(self):
+        self.assertEqual(self.run_snapshot('task clear'), [1, 1, 1, 1])
+    def test_private_page_is_refused(self):
+        self.assertEqual(self.run_snapshot('task private'), [0, 0, 0, 0])
+        self.assertEqual(self.run_snapshot('usb private'), [0, 0, 0])
+    def test_what_covers_lvgl_is_refused(self):
+        self.assertEqual(self.run_snapshot('task stopped'), [0, 0, 0, 0])
+    def test_no_memory(self):
+        self.assertEqual(self.run_snapshot('task memory'), [0, 0, 0, 0])
+        self.assertEqual(self.run_snapshot('usb memory'), [0, 0, 0])
 
     def test_complete_snapshot_frees_buffer_and_ends(self):
-        self.assertEqual(self.run_snapshot(0),[8,1,1])
+        self.assertEqual(self.run_snapshot('usb'),[8,0,1])
     def test_header_failure_frees_buffer_and_aborts(self):
-        self.assertEqual(self.run_snapshot(1),[1,1,0])
+        self.assertEqual(self.run_snapshot('usb',1),[1,0,0])
     def test_mid_frame_failure_stops_writes_and_frees_buffer(self):
-        self.assertEqual(self.run_snapshot(3),[3,1,0])
+        self.assertEqual(self.run_snapshot('usb',3),[3,0,0])
     def test_end_failure_still_frees_buffer(self):
-        self.assertEqual(self.run_snapshot(8),[8,1,0])
+        self.assertEqual(self.run_snapshot('usb',8),[8,0,0])
 
 if __name__=='__main__':unittest.main()

@@ -642,7 +642,7 @@ static void start(bool pair)
     if (!muse_settings_developer()) return;
     if (!s_out) s_out = xRingbufferCreateWithCaps(32 * 1024, RINGBUF_TYPE_BYTEBUF, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     if (!s_out || !log_tee_add(&sink) ||
-        (!s_running && muse_task_slot_run(&s_slot, wireless_task, "charm_wifi", 8192, NULL, 4,
+        (!s_running && muse_task_slot_run(&s_slot, wireless_task, "charm_wifi", 12288, NULL, 4,
                                           NULL, tskNO_AFFINITY) != pdPASS)) {
         s_error = "Low memory. Restart and try again.";
         return;
