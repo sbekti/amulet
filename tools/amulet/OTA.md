@@ -33,6 +33,8 @@ can't ring while the charm is off, so the power menu says so before you turn it 
 - An hour takes about 30 MB in the card's `Recordings` folder, as `.opus` files that VLC and most browsers play. Nothing is uploaded.
 - Meanwhile Talk, calls and music wait. Alarms and timers still ring.
 
+For app developers: a game can keep a held right button and the bottom edge of the screen while a level plays (`sys_game_controls`, API 1.17).
+
 Install both from the App Store after this update. Update Timer and Spectrum there too.
 
 Pairing, settings and installed apps stay.
