@@ -5,7 +5,6 @@ import time
 
 from charm import until
 
-ROLL_MS = 1500
 HELD_MS = 1000    # past the 0.5 s after which the right button is Muse's
 QUIET_DB = 40     # a held turn that never gets this much louder isn't sent to Muse
 WATCH_S = 1
@@ -43,28 +42,24 @@ def go_home(board):
 
 
 def test_a_level_plays(board):
-    """Needs Bounce installed. It is left in the middle of a level."""
+    """Needs Bounce installed. It plays the game that is saved there, so the ball only jumps where it is: a roll could cost the
+    player's last life. It is left in the middle of a level."""
     bounce = board.ui(text="Bounce")
-    muse = board.ui(name="home.volume")                              # on Muse's face
-    width, height = board.size
+    muse = board.ui(text="Didn't catch that")                        # what its face says after a hold without a word
     play(board, bounce)
-    board.press(width * 3 // 4, height // 2, width // 4, height // 2, ROLL_MS, settle=False)
-    press(board, "talk")
-    assert plays(board)
     try:
         board.ask(f">ptt.minrise={QUIET_DB}", "@ptt.minrise")
         hold_right(board)                                            # the level's
         assert plays(board) and not muse.exists()
         board.swipe("home", settle=False)                            # this too
         assert plays(board)
-        board.ask(f">key=talk,{HELD_MS}", "key talk pressed")        # and a pause while it is held
+        board.ask(f">key=talk,{HELD_MS}", r"key talk,\d+ pressed")   # and a pause while it is held
         press(board, "aux")
         time.sleep(HELD_MS / 1000)
         assert not plays(board) and not muse.exists()
         hold_right(board)                                            # paused, it is Muse's as everywhere
         muse.wait()
-        press(board, "aux")
-        muse.wait_gone()
+        press(board, "aux")                                          # and gives the game back, paused
         assert not plays(board)
     finally:
         board.ask(">ptt.minrise=0", "@ptt.minrise")
