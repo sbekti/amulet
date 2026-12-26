@@ -28,7 +28,8 @@
 # Test
 #   amulet test PATTERN                esp32 host tests matching PATTERN (test_*.py: all, about an hour)
 #   amulet test-tools                  these tools' own tests, about 20 s
-#   amulet test-ui SCREEN...|--release   compare named 480 px screens, or all. --update-goldens with reviewed names
+#   amulet test-ui SCREEN...|--release   compare named 480 px screens, or all and run the simulator's own tests.
+#                                      --update-goldens with reviewed names
 #   amulet [--wifi] hil FEATURE...|--release   device tests of the named features (hil lists them), or every one
 #   amulet [--wifi] fps [--daily|--full]   frame rates with the installed apps. Only --full installs others for a while
 #   amulet sim SCENARIO OUT.png [BOARD]  one UI simulator screenshot (esp32/simulator/README.md: scenario keys, boards)
@@ -289,9 +290,11 @@ test-tools)
     ;;
 test-ui)
     if [ "$#" -eq 0 ]; then exec python3 "$root/tools/amulet/test_ui.py"; fi
-    run bash -ec 'cmake -S simulator -B simulator/build -G Ninja -DCMAKE_BUILD_TYPE=Debug &&
-        cmake --build simulator/build --target amulet_screens &&
-        python ../tools/amulet/test_ui.py "$@"' _ "$@"
+    run bash -ec 'cmake -S simulator -B simulator/build -G Ninja -DCMAKE_BUILD_TYPE=Debug
+        [ "$1" = --release ] && target=all || target=amulet_screens
+        cmake --build simulator/build --target $target
+        python ../tools/amulet/test_ui.py "$@"
+        [ "$1" != --release ] || ctest --test-dir simulator/build -j "$(nproc)" --timeout 300 --output-on-failure' _ "$@"
     ;;
 sim)
     [ $# -ge 2 ] || usage

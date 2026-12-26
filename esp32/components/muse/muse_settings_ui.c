@@ -1485,11 +1485,15 @@ static void show(lv_obj_t *p)
     show_from(p, back ? MUSE_CHARM_BACK : MUSE_CHARM_OPEN);
 }
 
+#if CONFIG_MUSE_CHARM_UI
 static bool owners_page(const page_t *page);
+#endif
 
 static void open_page(const page_t *page)
 {
+#if CONFIG_MUSE_CHARM_UI
     if (owners_page(page) && muse_passcode_guest_blocks()) return;
+#endif
     if (!*page->obj) {
         page->build(s_tile);
     }
