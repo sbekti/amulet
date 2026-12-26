@@ -36,7 +36,7 @@ static char typed[DIGITS + 3] = "0";   /* the number shown, as its digits: "-123
 static int typing;          /* the next digit goes on with it */
 static char lit;            /* the operator just pressed */
 static state_t saved;
-static int load_op, number;
+static int load_op, save_op, number;
 static charm_action_t keys[KEY_COUNT];
 static int colon;           /* over a minus, it makes the divide sign no app font has */
 
@@ -384,9 +384,9 @@ GADGET_EXPORT(on_start) void on_start(void)
 
 static void save(void)
 {
-    if (load_op || now.value == saved.value) return;
-    state_t next = {1, now.value};
-    if (state_local_save(&next, sizeof(next)) >= 0) saved = next;
+    if (load_op || (save_op >= 0 && now.value == saved.value)) return;
+    saved = (state_t){1, now.value};
+    save_op = state_local_save(&saved, sizeof(saved));
 }
 
 GADGET_EXPORT(on_stop) void on_stop(int32_t reason)
@@ -397,6 +397,7 @@ GADGET_EXPORT(on_stop) void on_stop(int32_t reason)
 
 GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
 {
+    charm_saved(&save_op, type, a, b);
     int button = charm_button_up(type, a, b), tapped = charm_tap(type, a, b);
     if (type == EV_DONE && a == load_op) {
         load_op = 0;

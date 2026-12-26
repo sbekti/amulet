@@ -259,15 +259,23 @@ static inline void charm_clock_show(charm_clock_t *c, int ms, int countdown)
 }
 
 /* Saves state, a struct without gaps, unless the flash has it already: saved is what was loaded or saved last. Call it
- * when something is done or paused, when the screen goes off and in on_stop, but not before the saved state is known. */
-static inline void charm_save(void *saved, const void *state, int size)
+ * when something is done or paused, when the screen goes off and in on_stop, but not before the saved state is known.
+ * op: the last save's operation, 0 at first. Below 0 it failed, and the next call saves again. */
+static inline void charm_save(int *op, void *saved, const void *state, int size)
 {
     const char *from = state;
     char *to = saved;
-    int same = 1;
+    int same = *op >= 0;
     for (int i = 0; i < size; i++) same &= to[i] == from[i];
-    if (same || state_local_save(state, size) < 0) return;
+    if (same) return;
+    *op = state_local_save(state, size);
     for (int i = 0; i < size; i++) to[i] = from[i];
+}
+
+/* From on_event, for every event: whether the last save failed. */
+static inline void charm_saved(int *op, int type, int a, int b)
+{
+    if (type == EV_DONE && a == *op && b < 0) *op = b;
 }
 
 /* Notes on the speaker, for an app that "uses" it. */

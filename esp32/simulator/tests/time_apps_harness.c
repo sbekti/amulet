@@ -13,6 +13,7 @@
     void name##_start(void); \
     void name##_event(int32_t type, int32_t a, int32_t b);
 APP(pomodoro) APP(timer) APP(stopwatch) APP(calculator) APP(worldclock)
+void pomodoro_stop(int32_t reason);
 void timer_stop(int32_t reason);
 void stopwatch_stop(int32_t reason);
 void calculator_stop(int32_t reason);
@@ -26,7 +27,7 @@ typedef struct {
     void (*stop)(int32_t);
     void (*frame)(int32_t);
 } app_t;
-static const app_t POMODORO = { "pomodoro", pomodoro_start, pomodoro_event, NULL, NULL };
+static const app_t POMODORO = { "pomodoro", pomodoro_start, pomodoro_event, pomodoro_stop, NULL };
 static const app_t TIMER = { "timer", timer_start, timer_event, timer_stop, NULL };
 static const app_t STOPWATCH = { "stopwatch", stopwatch_start, stopwatch_event, stopwatch_stop, stopwatch_frame };
 static const app_t CALCULATOR = { "calculator", calculator_start, calculator_event, calculator_stop, NULL };
@@ -45,6 +46,8 @@ static bool s_ambient, s_awake;
 static int s_fps;
 static void *s_load_into;
 static bool s_slow_load;   /* the flash is busy when the app opens */
+static bool s_full;        /* the flash takes no saves */
+static bool s_slow_save;   /* nor says so by itself: saved() does */
 
 int32_t sys_keep(int32_t kind, int32_t ms, const char *text)
 {
@@ -63,10 +66,13 @@ int32_t sys_kept(void)
 int32_t state_local_save(const void *data, int32_t size)
 {
     assert(size > 0 && size <= 256);
-    memcpy(s_charm->state, data, (size_t)size);
-    s_charm->size = size;
-    s_charm->saves++;
-    return 8;
+    if (!s_full) {
+        memcpy(s_charm->state, data, (size_t)size);
+        s_charm->size = size;
+    }
+    int op = 8 + s_charm->saves++;
+    if (!s_slow_save) muse_apps_post(GADGET_EV_DONE, op, s_full ? GADGET_ERR_FAILED : 0);
+    return op;
 }
 int32_t state_local_load(void *buf, int32_t size)
 {
@@ -454,6 +460,45 @@ static void start_five(void) { tap("5 min"); }
 static void five_goes_on(void) { see(PAUSE); about(3, 59); }
 static void pomodoro_goes_on(void) { see(PAUSE); about(23, 59); }
 
+/* The flash takes no save at first. The app doesn't try again by itself, but when it closes, though nothing changed. */
+static void unsaved(void (*steps)(void))
+{
+    s_full = true;
+    steps();
+    run(1000);
+    assert(s_charm->saves == 1 && !s_charm->size);
+    s_full = false;
+}
+static void lap_unsaved(void) { unsaved(lap_and_stop); }
+static void timer_unsaved(void) { unsaved(pause_timer); }
+static void pomodoro_skip(void) { tap(SKIP); tap(CHECK); see("Short Break"); }
+static void pomodoro_unsaved(void) { unsaved(pomodoro_skip); }
+static void pomodoro_break(void) { see("Short Break"); see(PLAY); }
+static void break_unsaved(void) { unsaved(pomodoro_skip); s_full = true; tap(PLAY); assert(s_charm->saves == 2); s_full = false; }
+static void break_goes_on(void) { see("Short Break"); see(PAUSE); about(3, 59); assert(s_charm->saves == 3); }
+
+static void saved(int save, int result) { muse_apps_post(GADGET_EV_DONE, 7 + save, result); run(10); }
+/* Another save before the first one's answer: only the last one's counts. */
+static void saves_overlap(void)
+{
+    s_slow_save = true;
+    lap_and_stop();
+    lap_and_stop();
+    assert(s_charm->saves == 2);
+    saved(1, GADGET_ERR_FAILED);
+    saved(2, 0);
+    screen(0);
+    assert(s_charm->saves == 2);
+    screen(1);
+    lap_and_stop();
+    lap_and_stop();
+    saved(3, 0);
+    saved(4, GADGET_ERR_FAILED);
+    screen(0);
+    assert(s_charm->saves == 5);
+    saved(5, 0);
+}
+
 /* ---- Calculator ---- */
 
 /* Presses keys: digits and . + - * / = % as they are, C is AC, ~ is +/- and < deletes. */
@@ -468,6 +513,7 @@ static void keys(const char *s)
 
 static void count(void) { keys("12"); screen(0); }
 static void count_kept(void) { see("12"); }
+static void count_unsaved(void) { unsaved(count); }
 
 static void calculator_sums(void)
 {
@@ -708,6 +754,9 @@ static void worldclock_map(void)
     press(20, 200, 260, 200);   /* only from the edge */
     assert(s_exited);
 }
+static void add_tokyo(void) { add_city("Asia", "Tokyo"); screen(0); }
+static void tokyo_unsaved(void) { unsaved(add_tokyo); }
+static void tokyo_kept(void) { to_list(); reach("Tokyo"); }
 static void worldclock_city(void)
 {
     to_list();
@@ -808,6 +857,22 @@ static void flow(void)
     charm_new();
     visit_and(false, &CALCULATOR, count, 60);
     visit(&CALCULATOR, count_kept, 0);
+    static const struct { const app_t *app; void (*unsaved)(void), (*kept)(void); } FAILED[] = {
+        { &STOPWATCH, lap_unsaved, lap_kept }, { &TIMER, timer_unsaved, timer_kept }, { &POMODORO, pomodoro_unsaved, pomodoro_break },
+        { &CALCULATOR, count_unsaved, count_kept }, { &WORLDCLOCK, tokyo_unsaved, tokyo_kept },
+    };
+    for (size_t i = 0; i < sizeof(FAILED) / sizeof(FAILED[0]); i++) {
+        charm_new();
+        visit(FAILED[i].app, FAILED[i].unsaved, 0);
+        assert(s_charm->saves == 2);
+        visit(FAILED[i].app, FAILED[i].kept, 0);
+    }
+    charm_new();
+    visit(&POMODORO, break_unsaved, 60);
+    visit(&POMODORO, break_goes_on, 0);
+    charm_new();
+    visit(&STOPWATCH, saves_overlap, 0);
+    assert(s_charm->saves == 5);
     charm_new();
     visit(&TIMER, start_five, 60);
     s_charm->saves = 0;

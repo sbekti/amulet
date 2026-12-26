@@ -17,7 +17,7 @@ typedef struct {
 } session_t;
 
 static session_t session = {1, FOCUS, 0, 25 * 60000}, saved;
-static int running, confirm, load_op;   /* running: the charm keeps the time (sys_keep) */
+static int running, confirm, load_op, save_op;   /* running: the charm keeps the time (sys_keep) */
 static uint32_t chime_ms;
 static int reminder;
 static int ring, marks[4];
@@ -98,13 +98,19 @@ static void back(void)
     draw();
 }
 
+/* While it runs the charm keeps the time, so there is only something to save if the last one failed. */
+static void save(void)
+{
+    if (!load_op && (!running || save_op < 0)) charm_save(&save_op, &saved, &session, sizeof session);
+}
+
 static void set_running(int on)
 {
     if (sys_keep(on ? KEEP_COUNTDOWN : KEEP_NONE, session.left_ms, done[session.phase]) < 0) on = 0;
     running = on;
     confirm = NONE;
     sys_ambient(on);
-    if (!on) charm_save(&saved, &session, sizeof session);
+    save();
     draw();
 }
 
@@ -193,8 +199,15 @@ GADGET_EXPORT(on_start) void on_start(void)
     else draw();
 }
 
+GADGET_EXPORT(on_stop) void on_stop(int32_t reason)
+{
+    (void)reason;
+    save();
+}
+
 GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
 {
+    charm_saved(&save_op, type, a, b);
     int button = charm_button_up(type, a, b), tapped = charm_tap(type, a, b);
     if (type == EV_DONE && a == load_op) {
         restore(b);
@@ -203,6 +216,7 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
     } else if (type == EV_TIMER && a == TICK) {
         tick();
     } else if (type == EV_SCREEN) {
+        if (a != 1) save();
         charm_clock_dim(&face, a == 2);
         confirm = NONE;
         draw();

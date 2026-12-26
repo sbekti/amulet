@@ -16,7 +16,7 @@ typedef struct {
 } state_t;
 
 static state_t state = {.version = 1}, saved;
-static int screen, running, load_op, ring_ticks;
+static int screen, running, load_op, save_op, ring_ticks;
 static int presets, preset[4], custom, picker, wheels[3], ring;
 static charm_clock_t face;
 static charm_action_t left, right, confirm;
@@ -47,7 +47,7 @@ static void draw(void)
 
 static void save(void)
 {
-    if (!load_op) charm_save(&saved, &state, sizeof state);
+    if (!load_op) charm_save(&save_op, &saved, &state, sizeof state);
 }
 
 static void show(int next)
@@ -232,6 +232,7 @@ GADGET_EXPORT(on_stop) void on_stop(int32_t reason)
 
 GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
 {
+    charm_saved(&save_op, type, a, b);
     int button = charm_button_up(type, a, b), tapped = charm_tap(type, a, b);
     if (ring_ticks && (button || type == EV_TOUCH_DOWN || type == EV_UI)) {
         sound(0);

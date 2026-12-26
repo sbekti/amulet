@@ -21,7 +21,7 @@ typedef struct {
 } state_t;
 
 static state_t state = {.version = 1}, saved;
-static int screen, load_op, asleep, count, zone, step, seeking, city_from, add_from;
+static int screen, load_op, save_op, asleep, count, zone, step, seeking, city_from, add_from;
 static int zones[MAX_CITIES];
 static char region[NAME];
 static charm_row_style_t row_style;
@@ -751,7 +751,7 @@ static void save(void)
     if (load_op) return;   /* nothing known to save */
     state.count = count;
     for (int i = 0; i < MAX_CITIES; i++) state.cities[i] = i < count ? hash_of(zones[i]) : 0;
-    charm_save(&saved, &state, sizeof state);
+    charm_save(&save_op, &saved, &state, sizeof state);
 }
 
 static void restore(int size)
@@ -790,6 +790,7 @@ GADGET_EXPORT(on_stop) void on_stop(int32_t reason)
 
 GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
 {
+    charm_saved(&save_op, type, a, b);
     int up = charm_button_up(type, a, b), touched = charm_tap(type, a, b);
     if (screen == MAP && type == EV_UI && (b == UI_PRESSED || b == UI_RELEASED)) follow_map(1);
     if (up == BUTTON_PRIMARY) {

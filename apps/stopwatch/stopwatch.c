@@ -13,7 +13,7 @@ typedef struct {
 } state_t;
 
 static state_t state = {.version = 1}, saved;
-static int running, asks, load_op, box, cents, laps, list;
+static int running, asks, load_op, save_op, box, cents, laps, list;
 static charm_clock_t face;
 static charm_action_t left, right;
 
@@ -77,7 +77,7 @@ static void draw(void)
 
 static void save(void)
 {
-    if (!load_op) charm_save(&saved, &state, sizeof state);
+    if (!load_op) charm_save(&save_op, &saved, &state, sizeof state);
 }
 
 static void start_stop(void)
@@ -172,6 +172,7 @@ GADGET_EXPORT(on_frame) void on_frame(int32_t now_ms)
 
 GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
 {
+    charm_saved(&save_op, type, a, b);
     int button = charm_button_up(type, a, b), tapped = charm_tap(type, a, b);
     if (type == EV_DONE && a == load_op) restore(b);
     else if (charm_back(type, a, button)) {

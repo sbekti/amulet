@@ -32,7 +32,7 @@ Start from the app nearest to yours:
 | Pages | `charm_page_dots()` |
 | Time and progress | `charm_clock()`, `charm_ring()`, `charm_progress()`, `charm_seek_bar()` |
 | Dots, bars and cards | `charm_shape()`, `charm_box()` to place or hide several things together |
-| Saving | `charm_save()`, which writes only what changed |
+| Saving | `charm_save()`, which writes only what changed, and `charm_saved()` first in `on_event`: it notes a failed write, so that the next save tries again |
 | Text from pieces | `charm_add_text()`, `charm_add_number()`, `charm_two_digits()`, `charm_time()`, `charm_time_of_day()` |
 
   A part that two apps need belongs in `charm.h`. Move it there instead of copying it.

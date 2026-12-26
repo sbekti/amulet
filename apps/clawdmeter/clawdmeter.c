@@ -57,7 +57,7 @@ static usage_t usage = {.accounts = {{.state = UNREAD}, {.state = UNREAD}}};
 static char answer[1024];
 static int problem;   /* why the last answer didn't come */
 static int reading, next_ms, got_ms, failures;
-static int shown, chosen, saved, loading, switched, dark, dim, minute;
+static int shown, chosen, saved, loading, save_op, switched, dark, dim, minute;
 static int device, battery;
 
 static int greet, clock_label, alert, alert_label, dots[PAGES];
@@ -382,7 +382,7 @@ GADGET_EXPORT(on_start) void on_start(void)
 /* chosen: the account the person picked last, which it opens with. */
 static void save(void)
 {
-    if (loading <= 0) charm_save(&saved, &chosen, sizeof chosen);
+    if (loading <= 0) charm_save(&save_op, &saved, &chosen, sizeof chosen);
 }
 
 GADGET_EXPORT(on_stop) void on_stop(int32_t reason)
@@ -393,6 +393,7 @@ GADGET_EXPORT(on_stop) void on_stop(int32_t reason)
 
 GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
 {
+    charm_saved(&save_op, type, a, b);
     int button = charm_button_up(type, a, b);
     int tapped = charm_tap(type, a, b);
     int swiped = type == EV_GESTURE ? a : 0;
