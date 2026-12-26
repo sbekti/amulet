@@ -91,7 +91,8 @@ static int64_t utc_of(int64_t time, int64_t near)
     return local(utc) == time || utc > guess ? utc : guess;
 }
 
-static bool rings_once(const muse_keep_t *k, int32_t alarm) { return ALARM_MINUTE(alarm) == k->rang && !ALARM_DAYS(alarm); }
+/* The one that rang last, if it rings only once. */
+static bool was_once(const muse_keep_t *k, int32_t alarm) { return ALARM_MINUTE(alarm) == k->rang && !ALARM_DAYS(alarm); }
 
 /* The first alarm after k->from; 0: none. */
 static int64_t next_alarm(const muse_keep_t *k, int *minute)
@@ -99,7 +100,7 @@ static int64_t next_alarm(const muse_keep_t *k, int *minute)
     int64_t next = 0, today = local(k->from) / DAY;
     for (int i = 0; i < MUSE_KEEP_ALARMS; i++) {
         int32_t alarm = k->alarms[i];
-        if (!(alarm & ALARM_ON) || (k->again && rings_once(k, alarm))) continue;   /* that one has rung */
+        if (!(alarm & ALARM_ON) || (k->again && was_once(k, alarm))) continue;
         for (int day = 0; day <= 7; day++) {
             int weekday = (int)((today + day + 3) % 7);   /* 0: Monday. 1970 began on a Thursday */
             if (ALARM_DAYS(alarm) && !(ALARM_DAYS(alarm) >> weekday & 1)) continue;
@@ -115,12 +116,9 @@ static int64_t next_alarm(const muse_keep_t *k, int *minute)
     return next;
 }
 
-/* The next to ring, an alarm or a snoozed one, in esp_timer's us; 0: none, or the clock isn't known. */
-static int64_t alarm_at(muse_keep_t *k, int *minute)
+/* The next to ring, an alarm or a snoozed one, in UTC; 0: none. */
+static int64_t next_ring(muse_keep_t *k, int64_t now, int *minute)
 {
-    int64_t base;
-    if (!utc_base(&base)) return 0;
-    int64_t now = (base + esp_timer_get_time() / 1000) / 1000;
     if (!k->from || k->from > now + 3600) k->from = now;   /* set before the clock was known, or while it was wrong */
     if (k->again > now + SNOOZE_S) k->again = now + SNOOZE_S;
     int64_t utc = next_alarm(k, minute);
@@ -128,37 +126,40 @@ static int64_t alarm_at(muse_keep_t *k, int *minute)
         utc = k->again;
         *minute = k->rang;
     }
-    return utc ? (utc * 1000 - base) * 1000 : 0;
+    return utc;
+}
+
+static void set_once(muse_keep_t *k, bool on)
+{
+    for (int i = 0; i < MUSE_KEEP_ALARMS; i++) {
+        if (was_once(k, k->alarms[i])) k->alarms[i] = on ? k->alarms[i] | ALARM_ON : k->alarms[i] & ~ALARM_ON;
+    }
 }
 
 /* It was stopped, given up, or another one rings now. */
 static void end_alarm(muse_keep_t *k)
 {
-    for (int i = 0; (k->tries || k->again) && i < MUSE_KEEP_ALARMS; i++) {
-        if (rings_once(k, k->alarms[i])) k->alarms[i] &= ~ALARM_ON;
-    }
+    if (k->tries || k->again) set_once(k, false);
     k->again = 0;
     k->tries = 0;
 }
 
-/* Notes the alarm that is due, before anyone hears it. False: it's too late for it to ring. */
-static bool ring_alarm(muse_keep_t *k, int64_t at, int minute)
+/* Notes the alarm that is due since utc, before anyone hears it. False: it's too late for it to ring. */
+static bool ring_alarm(muse_keep_t *k, int64_t utc, int64_t now, int minute)
 {
-    int64_t now = esp_timer_get_time(), base = 0;
-    utc_base(&base);
-    int64_t utc = (base + now / 1000) / 1000;
-    bool late = now - at > LATE_S * 1000000LL;
-    if (!k->again || (base + at / 1000) / 1000 < k->again) {   /* another alarm, not a snoozed one's turn */
+    bool late = now - utc > LATE_S;
+    if (utc != k->again) {   /* another alarm, not the snoozed one's turn */
         end_alarm(k);
         k->rang = (int16_t)minute;
+        k->from = utc;
     }
-    k->from = utc;
     k->tries = late ? TRIES : k->tries + 1;
     if (k->tries < TRIES) {
-        k->again = utc + SNOOZE_S;
+        k->again = now + SNOOZE_S;
     } else {
         end_alarm(k);
         k->tries = TRIES;   /* nobody answered: Home says so */
+        if (now - k->from > DAY) k->from = now - DAY;   /* each has its time in the last day: enough to look at */
     }
     return !late;
 }
@@ -175,18 +176,21 @@ static int64_t ends_at(const muse_keep_t *k)
  * now. */
 static bool arm(void)
 {
-    int64_t now = esp_timer_get_time(), next = 0;
-    bool due = false;
+    esp_timer_stop(s_timer);   /* first: if the clock changes meanwhile, that starts it, and it isn't started here */
+    int64_t base, now = esp_timer_get_time(), next = 0;
+    bool due = false, known = utc_base(&base);
     for (int i = 0; i < SLOTS; i++) {
         muse_keep_t *k = &s_kept[i];
         int minute;
-        if (k->kind == MUSE_KEEP_ALARM) k->at = alarm_at(k, &minute);
+        if (k->kind == MUSE_KEEP_ALARM) {
+            int64_t utc = known ? next_ring(k, (base + now / 1000) / 1000, &minute) : 0;
+            k->at = utc ? (utc * 1000 - base) * 1000 : 0;
+        }
         int64_t at = ends_at(k);
         if (at && at <= now && k->state == RUNNING) due = true;
         if (at && at <= now && k->kind == MUSE_KEEP_ALARM) at = now + WAITING_S * 1000000LL;
         if (at > now && (!next || at < next)) next = at;
     }
-    esp_timer_stop(s_timer);
     if (next) {
         esp_timer_start_once(s_timer, (uint64_t)(next - now));
     }
@@ -255,10 +259,10 @@ void muse_keep_start(void)
 
 void muse_keep_clock_changed(void)
 {
-    if (s_lock) {
+    if (!s_lock) return;
+    do {
         esp_timer_stop(s_timer);
-        esp_timer_start_once(s_timer, 0);
-    }
+    } while (esp_timer_start_once(s_timer, 0) == ESP_ERR_INVALID_STATE);   /* arm() started it in between */
 }
 
 /* That app's slot, or a free one; NULL: there is none. */
@@ -344,12 +348,13 @@ int muse_keep_alarms(const char *app, int32_t out[MUSE_KEEP_ALARMS])
 
 bool muse_keep_next_alarm(int *minute)
 {
-    int64_t now = esp_timer_get_time(), next = 0;
+    int64_t base, now = esp_timer_get_time(), next = 0;
     lock();
     for (int i = 0; i < SLOTS; i++) {
         muse_keep_t *k = &s_kept[i];
-        if (k->kind == MUSE_KEEP_ALARM && k->at && k->at < now + DAY * 1000000LL && (!next || k->at < next)) {
-            next = alarm_at(k, minute);
+        if (k->kind == MUSE_KEEP_ALARM && k->at && k->at < now + DAY * 1000000LL && (!next || k->at < next) && utc_base(&base)) {
+            next = k->at;
+            next_ring(k, (base + now / 1000) / 1000, minute);
         }
     }
     unlock();
@@ -410,11 +415,16 @@ bool muse_keep_due(muse_keep_t *out)
     int64_t now = esp_timer_get_time();
     for (int i = 0; !due && i < SLOTS; i++) {
         muse_keep_t *k = &s_kept[i];
-        int minute;
-        if (k->kind == MUSE_KEEP_ALARM && k->at && k->at <= now) {
-            int64_t at = alarm_at(k, &minute);
-            due = at && ring_alarm(k, at, minute);
-            save(i);
+        int64_t base;
+        if (k->kind == MUSE_KEEP_ALARM && k->at && k->at <= now && utc_base(&base)) {
+            int64_t utc_now = (base + now / 1000) / 1000, utc;
+            int minute;
+            bool noted = false;
+            while (!due && (utc = next_ring(k, utc_now, &minute)) && utc <= utc_now) {
+                due = ring_alarm(k, utc, utc_now, minute);
+                noted = true;
+            }
+            if (noted) save(i);
             arm();
             if (due) *out = *k;
             continue;
@@ -451,6 +461,7 @@ void muse_keep_snooze(const char *app)
     if (k && utc_base(&base)) {
         k->again = (base + esp_timer_get_time() / 1000) / 1000 + SNOOZE_S;
         k->tries = 0;
+        set_once(k, true);   /* the last try turned it off */
         save(k - s_kept);
         arm();
     }

@@ -152,6 +152,24 @@ static void test_chosen_zone(void)
     assert(hour() == 21);
 }
 
+/* The phone is away while daylight saving begins: a chosen zone that agreed with it goes on by its own rule. */
+static void test_phone_away(void)
+{
+    enum { BEFORE = 1804993200, AFTER = BEFORE + 6 * 3600 };   /* New York, 2027-03-13 22:00 and 2027-03-14 05:00 */
+    struct tm tm;
+    factory();
+    muse_clock_set(BEFORE * 1000LL, true, -300, false, 0, false);
+    muse_clock_set_zone(muse_tz_find("America/New_York"));
+    assert(hour() == 22 && muse_clock_auto_zone());
+    assert(muse_clock_local_at(AFTER, &tm) && tm.tm_hour == 5);
+    network_time(AFTER);
+    assert(hour() == 5);
+    muse_clock_set(AFTER * 1000LL, true, -240, false, 0, false);
+    assert(hour() == 5);
+    muse_clock_set(AFTER * 1000LL, true, -300, false, 0, false);   /* now in Chicago */
+    assert(hour() == 4);
+}
+
 static void test_sync_from(void)
 {
     factory();
@@ -226,6 +244,7 @@ int main(void)
 {
     test_zone_is_never_guessed();
     test_chosen_zone();
+    test_phone_away();
     test_sync_from();
     test_by_hand();
     test_chip();

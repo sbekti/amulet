@@ -53,8 +53,8 @@ The charm's alert, over everything and the lock too: **Alarm**, the alarm's time
   a song at 100 % drew 814 mA, twice what this battery is made for.
 - **Warnings:** if the next alarm is less than a day away, the power menu says "Your 7:00 AM alarm won't ring while it's off", and the alerts at 15 % and
   10 % add "Your 7:00 AM alarm needs power."
-- **Daylight saving:** the alarm follows it if a city is chosen in Date & Time. With only the phone's zone the charm knows no rule, so on that one morning it can be
-  an hour off until the phone connects.
+- **Daylight saving:** the alarm follows it if a city is chosen in Date & Time and the phone last agreed with it. With only the phone's zone the charm knows no
+  rule, so on that one morning it can be an hour off until the phone connects.
 
 ## Who keeps what
 
@@ -73,7 +73,7 @@ stay in one place. Its record grows by:
 
 - **Alarms are kept in UTC**, never in the time since the start as countdowns are, so they can be read and saved while the clock isn't known.
 - One pure function finds the first alarm after `from`, by the local time of each day. A time that daylight saving skips rings as much later.
-- What the timer waits for is the earlier of that and `again`, worked out from these fields and never stored. The timer looks again when anything
+- What the timer waits for is the earlier of that and `again`, worked out from these fields and never saved. The timer looks again when anything
   changes, and when the clock or the zone does: `muse_keep_clock_changed()` only starts it, since the clock is set by tasks that mustn't wait for a flash write.
 - Because it starts at `from`, a clock corrected forward by a minute can't jump over an alarm, and one corrected back can't ring it twice. A `from` more than an
   hour ahead comes from a wrong date and becomes now.

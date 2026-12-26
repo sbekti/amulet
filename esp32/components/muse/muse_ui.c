@@ -3319,7 +3319,7 @@ static void system_swipe_sample(void)
         char opens[MUSE_HOME_SWIPE_CAP];
         bool right = swipe == MUSE_NAV_RIGHT;
         muse_settings_home_swipe(right, opens);
-        if (*opens) {
+        if (*opens && (muse_settings_apps_on() || !strcmp(opens, MUSE_SCREEN_SETTINGS))) {
             ESP_LOGI(TAG, "touch: swipe %s, %s", right ? "right" : "left", opens);
             muse_app_view_home(opens, right);
         }
@@ -5403,7 +5403,7 @@ static void saver_off(void)
 }
 
 /* An app's time is over (muse_keep.h): its sound every 4 s for half a minute, the screen on. An alarm's goes on for a minute, from soft
- * to loud in the first half. The screen then sleeps as if it had been left alone since. */
+ * to loud in the first half. */
 #define RING_MS 4000
 #define RINGS 8
 #define ALARM_RINGS 15
@@ -5446,7 +5446,7 @@ static void ring_tick(void)
     }
     int rung = all - s_rings--;
     rang_at = lv_tick_get();
-    if (!s_alarm || s_rings * RING_MS >= muse_settings_sleep_s() * 1000) muse_state_poke();
+    muse_state_poke();
     if (s_alarm) muse_voice_alarm(LV_MIN(ALARM_SOFT + rung * 2 * (ALARM_LOUD - ALARM_SOFT) / ALARM_RINGS, ALARM_LOUD));
     else muse_voice_sound(MUSE_SOUND_OVER);
 }

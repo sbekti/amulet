@@ -10,6 +10,8 @@
 
 #include "esp_timer.h"
 
+#define ESP_ERR_INVALID_STATE 0x103
+
 typedef struct { void (*callback)(void *); const char *name; } esp_timer_create_args_t;
 typedef const esp_timer_create_args_t *esp_timer_handle_t;
 static int64_t s_us, s_fires;
@@ -22,7 +24,13 @@ static int esp_timer_create(const esp_timer_create_args_t *args, esp_timer_handl
     return 0;
 }
 static int esp_timer_stop(esp_timer_handle_t t) { (void)t; s_fires = 0; return 0; }
-static int esp_timer_start_once(esp_timer_handle_t t, uint64_t us) { (void)t; s_fires = us ? s_us + (int64_t)us : -1; return 0; }   /* -1: now */
+static int esp_timer_start_once(esp_timer_handle_t t, uint64_t us)
+{
+    (void)t;
+    if (s_fires) return ESP_ERR_INVALID_STATE;   /* it runs already */
+    s_fires = us ? s_us + (int64_t)us : -1;   /* -1: now */
+    return 0;
+}
 
 #include "../components/muse/muse_keep.c"
 #include "../components/muse/muse_tz.h"
@@ -34,6 +42,7 @@ static int s_summer_s, s_winter_s;   /* the zone's offset, and when it changes; 
 static int64_t s_spring, s_autumn;
 static int64_t s_utc = 1800000000000LL;   /* at s_us 0 */
 static bool s_clock = true;
+static int s_look_us;   /* what a look at the clock takes; its milliseconds then don't turn with esp_timer's */
 
 esp_err_t nvs_open(const char *ns, nvs_open_mode_t mode, nvs_handle_t *h) { (void)ns, (void)mode; *h = 1; return ESP_OK; }
 void nvs_close(nvs_handle_t h) { (void)h; }
@@ -59,7 +68,8 @@ void muse_clock_get(int64_t *ms, int16_t *offset, uint8_t *flags)
 {
     *offset = 0;
     *flags = 0;
-    *ms = s_clock ? s_utc + s_us / 1000 : INT64_MIN;
+    s_us += s_look_us;
+    *ms = s_clock ? s_utc + (s_us + (s_look_us ? 500 : 0)) / 1000 : INT64_MIN;
 }
 bool muse_clock_local_at(int64_t utc, struct tm *out)
 {
@@ -138,9 +148,10 @@ static bool rings(int in, int hour, int minute)
 {
     muse_keep_t k;
     s_wakes = 0;
-    after(in - 1);
+    after(in - 2);
     if (s_wakes || muse_keep_due(&k)) return false;
-    after(1);
+    s_us += 1000;   /* its milliseconds may turn later */
+    after(2);
     return s_wakes == 1 && muse_keep_due(&k) && k.kind == MUSE_KEEP_ALARM && !strcmp(k.name, "Alarm") && k.rang == hour * 60 + minute &&
            !muse_keep_due(&k);
 }
@@ -156,9 +167,10 @@ static void ring_alarms(void)
 {
     muse_keep_t k;
     int minute;
+    s_look_us = 7;
     /* Monday 2027-03-01, 6:00. */
     set_clock(2027, 3, 1, 6, 0);
-    assert(alarms(1, AT(7, 0, 0), 0) && !muse_keep_first(&k) && muse_keep_wake_in_s() == HOUR);
+    assert(alarms(1, AT(7, 0, 0), 0) && !muse_keep_first(&k) && muse_keep_wake_in_s() >= HOUR - 1);
     assert(muse_keep_next_alarm(&minute) && minute == 7 * 60);
     assert(rings(HOUR, 7, 0) && on(0));
     muse_keep_seen("alarm");
@@ -187,7 +199,7 @@ static void ring_alarms(void)
     set_clock(2027, 3, 1, 6, 59);
     alarms(1, AT(7, 0, 0), 0);
     assert(rings(60, 7, 0));
-    assert(muse_keep_first(&k) && k.kind == MUSE_KEEP_COUNTDOWN && muse_keep_ms(&k) == 600000);   /* what Home shows meanwhile */
+    assert(muse_keep_first(&k) && k.kind == MUSE_KEEP_COUNTDOWN && (muse_keep_ms(&k) + 500) / 1000 == 600);   /* what Home shows meanwhile */
     assert(rings(600, 7, 0) && on(0));
     muse_keep_snooze("alarm");
     for (int i = 0; i < 3; i++) assert(rings(600, 7, 0));   /* all its tries again */
@@ -196,6 +208,12 @@ static void ring_alarms(void)
     muse_keep_on_screen("alarm");
     muse_keep_on_screen("");
     assert(!muse_keep_first(&k));
+    set_clock(2027, 3, 1, 6, 59);
+    alarms(2, AT(7, 0, 0), AT(9, 0, TUE));
+    assert(rings(60, 7, 0) && rings(600, 7, 0) && rings(600, 7, 0));
+    muse_keep_snooze("alarm");   /* the last try counts too */
+    assert(on(0) && alarms(2, AT(7, 0, 0), AT(9, 30, TUE)) && rings(600, 7, 0));
+    muse_keep_seen("alarm");
     puts("three tries, then it gives up");
 
     set_clock(2027, 3, 1, 6, 59);
@@ -271,6 +289,33 @@ static void ring_alarms(void)
     reboot(DAY + HOUR);
     after(1);
     assert(!muse_keep_due(&k) && muse_keep_first(&k) && !muse_keep_ms(&k));   /* an hour late: Home says so */
+    set_clock(2027, 3, 1, 6, 50);
+    alarms(2, AT(7, 0, 0), AT(7, 20, 0));
+    reboot(45 * 60);
+    after(1);
+    assert(muse_keep_due(&k) && k.rang == 7 * 60 + 20 && !on(0));   /* 7:00 is too late, 7:20 isn't */
+    muse_keep_seen("alarm");
+    set_clock(2027, 3, 1, 6, 50);
+    alarms(2, AT(7, 0, 0), AT(8, 0, EVERY));
+    s_writes = 0;
+    reboot(400 * DAY);
+    after(1);
+    assert(!muse_keep_due(&k) && !on(0) && on(1) && s_writes == 1);
+    muse_keep_on_screen("alarm");
+    muse_keep_on_screen("");
+    assert(quiet(HOUR));
+    set_clock(2027, 3, 1, 6, 59);
+    alarms(2, AT(7, 0, 0), AT(7, 1, 0));
+    after(180);   /* a call goes on until 7:02 */
+    assert(muse_keep_due(&k) && k.rang == 7 * 60 && muse_keep_due(&k) && k.rang == 7 * 60 + 1 && !muse_keep_due(&k));
+    muse_keep_seen("alarm");
+    assert(!on(0) && !on(1));
+    /* The clock is put back just before the look at what is due. */
+    set_clock(2027, 3, 1, 6, 59);
+    alarms(1, AT(7, 0, EVERY), 0);
+    after(61);
+    s_utc -= 600 * 1000;
+    assert(!muse_keep_due(&k));
     muse_keep_forget();
     puts("through a restart");
 
@@ -278,7 +323,7 @@ static void ring_alarms(void)
     assert(count("a", 600));
     s_size[0] = offsetof(muse_keep_t, from);
     reboot(100);
-    assert(left("a") == 500000);
+    assert((left("a") + 500) / 1000 == 500);
     muse_keep_forget();
     puts("an older record");
 
@@ -391,7 +436,7 @@ int main(void)
     after(100);
     assert(left("a") == 500000 && left("w") == 100000 && s_writes == 2);
     s_utc += 3600000;
-    assert(left("a") == 500000);
+    assert((left("a") + 500) / 1000 == 500);
     s_utc -= 3600000;
     s_clock = false;
     reboot(100);

@@ -31,7 +31,8 @@ def alarms(board):
 
 def set_speaker(board, on):
     board.ask(f">speaker={int(on)}", f"cmd speaker={int(on)} -> ok")
-    board.ui(name="home.volume").wait_gone(10)   # its card takes the next press
+    board.ui(name="home.volume").wait()   # its card takes the next press
+    board.ui(name="home.volume").wait_gone(10)
 
 
 def open_app(board):

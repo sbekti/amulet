@@ -78,7 +78,8 @@ bool muse_app_view_enter(muse_charm_move_t move) { (void)move; return false; }
 static void go_home(void) {}   /* muse_ui.c has it for the charm's own board */
 bool muse_app_view_pulls(bool landing) { (void)landing; return false; }
 bool muse_app_view_leave(muse_charm_move_t move) { (void)move; return false; }
-bool muse_settings_apps_on(void) { return true; }
+static bool s_apps_off;
+bool muse_settings_apps_on(void) { return !s_apps_off; }
 static char s_swipe_opens[2][MUSE_HOME_SWIPE_CAP];
 void muse_settings_home_swipe(bool right, char out[MUSE_HOME_SWIPE_CAP]) { strcpy(out, s_swipe_opens[right]); }
 static bool s_from_left;
@@ -241,6 +242,12 @@ static void check_swipes(void)
     assert(!strcmp(s_opened_app, MUSE_SCREEN_SETTINGS) && s_from_left);
     press(240, 400, 240, 200);
     assert(!strcmp(s_opened_app, "apps"));
+    s_apps_off = true;   /* Run Apps: Settings still opens */
+    press(380, 240, 100, 240);
+    assert(!strcmp(s_opened_app, "apps"));
+    press(100, 240, 380, 240);
+    assert(!strcmp(s_opened_app, MUSE_SCREEN_SETTINGS));
+    s_apps_off = false;
 }
 
 static void plug_in(void)
@@ -251,8 +258,11 @@ static void plug_in(void)
 }
 
 /* An alarm rings for a minute, soft and then loud. Its alert stays, to be stopped even then. */
+static int s_pokes;
+static void count_poke(void) { s_pokes++; }
 static void check_alarm(void)
 {
+    muse_state_set_poke_listener(count_poke);
     s_alarm_due = true;
     run(500);
     assert(s_alarm_notes == 1 && s_alarm_volume == 30);
@@ -260,6 +270,7 @@ static void check_alarm(void)
     assert(s_alarm_notes >= 8 && s_alarm_volume == 70);
     run(60000);
     assert(s_alarm_notes == 15 && !muse_ui_ringing() && !s_snoozed && !s_stopped);
+    assert(s_pokes >= 15);   /* the screen can't sleep before the last one: that would end the ringing */
     s_alarm_due = true;   /* the next try takes its place */
     run(500);
     assert(s_alarm_volume == 30);
