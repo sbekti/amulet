@@ -48,7 +48,8 @@ whose immediate-mode canvas and raw VM requests are gone.
 gadgets built with `CONFIG_MUSE_AMBIENT`.
 
 1.16 added `sys_alarms` and `sys_alarms_kept`: alarms at times of day that the gadget rings, on gadgets built with
-`CONFIG_MUSE_CHARM_UI`. There `W_SWITCH` has the charm's own look.
+`CONFIG_MUSE_CHARM_UI`. There `W_SWITCH` has the charm's own look. Gadgets with `CONFIG_MUSE_RECORDER` have the device `recorder`:
+speech on the microSD card, which goes on after the app closes.
 
 1.15 added flat pictures that are drawn and not kept: `ui_plot_runs`, `ui_plot_light` and a plot's `P_VER_DIV_LINES`. `sys_zone` also names the gadget's own zone.
 

@@ -18,6 +18,25 @@ Bluetooth and the charm's Software Update remain independent.
 Check the running image and both slots before `amulet protect off`. An ordinary update
 overwrites the inactive slot. Keep the lock set while the fallback is inactive.
 
+## Amulet 1.14.0
+
+**Swipe left or right on Home to open what you use most.** Hold an app, Activity, App Store or Settings in Apps, then turn on Home Swipe Left or
+Home Swipe Right.
+
+**Alarm**, a new app: up to 8 alarms, once or on the days you choose. They ring on a sleeping charm, and when it is muted or in Guest Mode. The
+sound starts soft and gets louder. Any side button snoozes for 10 minutes. If nobody answers, it rings for a minute, three times in all. An alarm
+can't ring while the charm is off, so the power menu says so before you turn it off.
+
+**Recorder**, a new app: record notes and meetings on a FAT32 microSD card. Press the right button to start, and again to stop and save.
+
+- It goes on after you leave the app and with the screen off. A red microphone shows while it does.
+- An hour takes about 15 MB in the card's `Recordings` folder, as `.opus` files that VLC and most browsers play. Nothing is uploaded.
+- Meanwhile Talk, calls and music wait. Alarms and timers still ring.
+
+Install both from the App Store after this update. Update Timer and Spectrum there too.
+
+Pairing, settings and installed apps stay.
+
 ## Amulet 1.13.1
 
 This release fixes bugs all over the charm:

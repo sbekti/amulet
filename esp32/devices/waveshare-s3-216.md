@@ -136,6 +136,11 @@ Without it:
   API's `music` device, and the app is its screens. Home shows the playing song, and a tap there
   opens Music. The card is only read. The player takes about 53 KB of PSRAM, and
   only while the app is open or a song plays.
+- **Alarm** (`apps/alarm/alarm.c`): the app edits the alarms and the firmware rings them (`sys_alarms`, `muse_keep.c`), so they need no open app.
+  They ring from deep sleep and after a restart, not while the charm is off.
+- **Recorder** (`CONFIG_MUSE_RECORDER`, `apps/recorder/recorder.c`): speech as Opus, 32 kbit/s, 16 kHz, mono, in `Recordings` on a FAT32 card. The
+  firmware records (`muse_recorder.c`, the apps API's `recorder` device), so it goes on without the app. With the screen off, Wi-Fi rests as in
+  normal sleep and the speaker's chip is off. A crash costs 16 s at most. It takes about 230 KB of PSRAM while its app is open or it records.
 - **Spectrum** (`CONFIG_MUSE_SPECTRUM`, `apps/spectrum/spectrum.c`): the 2.4 GHz band, live. Opening it restarts the charm into a mode without
   Wi-Fi, Bluetooth and Muse, and closing it restarts the charm normally (`muse_spectrum.h`), so only the USB console works meanwhile. The
   radio's samples land in the bank of internal RAM that is the DMA reserve otherwise. The log says every 1,000 snapshots how many were missed
