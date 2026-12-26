@@ -217,6 +217,7 @@ static void flow(void)
     tap(DELETE);
     asked("pause");
     see("Delete this recording?");
+    see("Dec 26, 9:12 AM");
     tap(CLOSE);
     see(MUSE_CHARM_ICON_FORWARD_10);
     tap(DELETE);
@@ -226,13 +227,13 @@ static void flow(void)
     tap(CHECK);
     asked("delete Recording_20261226-091200");
     run(200);
-    see("Recorder");
+    see("5:30 PM");   /* the list, where it was */
     assert(!shows("9:12 AM"));
 
     /* A guest is told so by the charm; nothing changes here. */
     s_guest = true;
     key(GADGET_BUTTON_PRIMARY);
-    see("Recorder");
+    see("5:30 PM");
     s_guest = false;
 
     /* Opened again while it records. */

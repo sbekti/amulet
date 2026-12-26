@@ -326,7 +326,7 @@ static void check_recording(void)
     assert(!strcmp(s_opened_app, "recorder"));
     assert(muse_recorder_refuses());
     run(500);
-    see("Stop it before you talk or call.");
+    see("Stop the recording first.");
     tap("OK");
     s_recorded = -1;
     s_recording_problem = "Insert a microSD card.";

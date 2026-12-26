@@ -177,6 +177,8 @@ lv_obj_t *muse_charm_confirm_button(lv_obj_t *parent);
 lv_obj_t *muse_charm_dialog(lv_obj_t *parent, const char *title, const char *detail);
 /* The label with a dialog's meaning, to change it. */
 lv_obj_t *muse_charm_dialog_detail(lv_obj_t *dialog);
+/* A swipe right on what covers the screen closes it. */
+void muse_charm_on_swipe_right(lv_obj_t *cover, void (*close)(void));
 /* Wear's AlertDialog, over everything, the lock screen too: a title, what it means, a button that only closes it, and
  * under that another for action (NULL: none). A swipe right closes it as dismiss does. A new one takes the place of the
  * last. on_dismiss may be NULL. Say nothing private in one. LVGL task. */

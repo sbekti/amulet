@@ -5358,6 +5358,7 @@ static void power_menu_tick(void)
         lv_obj_set_style_bg_color(s_power_overlay, lv_color_black(), 0);
         lv_obj_set_style_bg_opa(s_power_overlay, LV_OPA_80, 0);
         lv_obj_add_event_cb(s_power_overlay, power_action, LV_EVENT_CLICKED, NULL);
+        muse_charm_on_swipe_right(s_power_overlay, muse_ui_power_menu_close);
         lv_obj_t *card = lv_obj_create(s_power_overlay);
         lv_obj_remove_style_all(card);
         lv_obj_set_size(card, muse_charm_list_width(), LV_SIZE_CONTENT);
@@ -5535,10 +5536,10 @@ static void alert_tick(void)
         muse_charm_alert("Screenshot Not Saved", problem, "OK", NULL, NULL, NULL);
         charging_at = 0;
     } else if (!s_rings && (problem = muse_recorder_problem())) {
-        muse_charm_alert("Recording Stopped", problem, "OK", NULL, NULL, NULL);
+        muse_charm_alert(problem == MUSE_RECORDER_NOT_DELETED ? "Not Deleted" : "Recording Stopped", problem, "OK", NULL, NULL, NULL);
         charging_at = 0;
     } else if (!s_rings && muse_recorder_refused()) {
-        muse_charm_alert("Recording", "Stop it before you talk or call.", "OK", NULL, NULL, NULL);
+        muse_charm_alert("Recording", "Stop the recording first.", "OK", NULL, NULL, NULL);
         charging_at = 0;
     } else if (blocked) {
         bool muse = blocked == MUSE_PASS_WHY_TALK || blocked == MUSE_PASS_WHY_CALL || blocked == MUSE_PASS_WHY_PHONE_CALL;

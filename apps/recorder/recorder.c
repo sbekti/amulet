@@ -128,7 +128,7 @@ static void show_live(void)
         main_button = red_button(-26, 1);
         face = charm_clock(52);
         ui_align(face.title, ALIGN_CENTER, 0, charm_px(-92));
-        pause = charm_icon_action(0, 94, 44, 0);
+        pause = charm_icon_action(0, 92, 48, 0);
         for (int i = 0; i < COLUMNS; i++) levels[i] = i % 2 ? 0 : GAP;
         loudest = 0;
     }
@@ -161,6 +161,7 @@ static void show_list(void)
         ui_set_text(length, P_TEXT, time);
         recordings[i].row = r.button;
     }
+    if (chosen && count) ui_scroll_to_view(recordings[chosen < count ? chosen : count - 1].row, 0);   /* where it was */
 }
 
 static void show_player(void)
@@ -189,8 +190,12 @@ static void show_player(void)
 
 static void show_question(void)
 {
+    char date[NAME], time[NAME], which[2 * NAME];
     start(QUESTION);
-    ui_set_text(charm_lines(-36, 204, MUSE_CHARM_ON_SURFACE), P_TEXT, "Delete this recording?");
+    ui_set_text(charm_lines(-54, 204, MUSE_CHARM_ON_SURFACE), P_TEXT, "Delete this recording?");
+    char *end = charm_add_text(which, date_text(date, recordings[chosen].name, time));
+    if (*time) charm_add_text(charm_add_text(end, ", "), time);
+    ui_set_text(charm_lines(-20, 204, MUSE_CHARM_ON_SURFACE_VARIANT), P_TEXT, which);
     cancel = charm_icon_action(-36, 44, 60, 0);
     ui_set_text(cancel.label, P_TEXT, MUSE_CHARM_ICON_CLOSE);
     main_button = charm_icon_action(36, 44, 60, 1);
@@ -277,7 +282,7 @@ static void press_main(void)
         dev_close(recorder);
         open_card();
     } else if (screen == LIST) {
-        call(RECORD, "");
+        if (!call(RECORD, "")) chosen = 0;   /* the new one */
     } else if (screen == LIVE) {
         call(STOP, "");
     } else if (screen == PLAYER) {

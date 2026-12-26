@@ -508,9 +508,10 @@ static void tapped(int button)
         int number = row - folders + 1;
         if (row == count && button != current.button) return;
         if (row < count && number != value(HERE)) {
+            float where = (float)number;
+            if (dev_call(music, PLAY, &where, sizeof where, "") < 0) return;   /* the charm says why */
             *song = 0;
             artist = "";
-            command_to(PLAY, (float)number);
         }
         dev_read(music, &now, sizeof now);
         show_player();

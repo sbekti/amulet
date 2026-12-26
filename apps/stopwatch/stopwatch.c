@@ -68,8 +68,10 @@ static void draw(void)
     ui_set(right.button, P_HIDDEN, dim);
     ui_set_text(face.title, P_TEXT, dim ? "Stopwatch" : asks ? "Reset Laps?" : "");
     charm_enable(left, running || state.time_ms);
-    ui_set_text(left.label, P_TEXT, running ? "Lap" : asks ? "Cancel" : "Reset");
-    ui_set_text(right.label, P_TEXT, running ? "Stop" : asks ? "Reset" : "Start");
+    ui_set(left.label, P_TEXT_FONT, asks ? FONT_ICON : FONT_BODY);
+    ui_set(right.label, P_TEXT_FONT, asks ? FONT_ICON : FONT_BODY);
+    ui_set_text(left.label, P_TEXT, running ? "Lap" : asks ? MUSE_CHARM_ICON_CLOSE : "Reset");
+    ui_set_text(right.label, P_TEXT, running ? "Stop" : asks ? MUSE_CHARM_ICON_CHECK : "Start");
     sys_frame_rate(running && !dim ? 20 : 0);
     sys_ambient(running);
     show_time();
@@ -146,7 +148,6 @@ GADGET_EXPORT(on_start) void on_start(void)
     laps = charm_box(2, 200, 62);   /* four of them */
     ui_set(laps, P_SCROLLABLE, 1);
     ui_set(laps, P_SCROLL_DIR, DIR_VER);
-    ui_set(laps, P_SCROLLBAR_MODE, SCROLLBAR_OFF);
     list = charm_label(laps, FONT_BODY, 0);
     ui_align(list, ALIGN_TOP_MID, 0, 0);
     ui_set(list, P_TEXT_COLOR, MUSE_CHARM_ON_SURFACE_VARIANT);

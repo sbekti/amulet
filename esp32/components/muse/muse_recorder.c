@@ -20,6 +20,8 @@
 #include "muse_passcode.h"
 #include "muse_spk_dsp.h"
 #include "muse_state.h"
+#include "muse_ui.h"
+#include "muse_vol_show.h"
 #include "ogg_opus.h"
 
 static const char *TAG = "muse_recorder";
@@ -392,8 +394,9 @@ static void recorder_task(void *arg)
             if (!muse_recorder_on()) s.mode = READY;
             unlock();
         } else if (ok && wish == DELETE) {
-            f_unlink(path);
+            ok = f_unlink(path) == FR_OK;
         }
+        if (!ok && wish == DELETE) atomic_store(&s_problem, MUSE_RECORDER_NOT_DELETED);
         ok = list(j) && ok;
         if (!ok && card) {   /* another card may come */
             muse_card_close();
@@ -527,6 +530,7 @@ static int device_call(const capability_t *dev, int action, const float *params,
     }
     if (ok) xTaskNotifyGive(s_task);
     unlock();
+    if (ok && action == DO_PLAY && muse_vol_is_muted()) muse_ui_show_volume();   /* why nothing is heard */
     if (ok) changed();
     return ok ? 0 : -1;
 }

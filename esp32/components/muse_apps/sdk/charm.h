@@ -513,8 +513,10 @@ static inline charm_seek_t charm_seek_bar(int y, int width, int max)
     ui_align(track, ALIGN_CENTER, 0, charm_px(y));
     int bar = ui_create(W_SLIDER, UI_ROOT);
     ui_set(bar, P_WIDTH, charm_px(width + 22));
-    ui_set(bar, P_HEIGHT, charm_px(28));
+    ui_set(bar, P_HEIGHT, charm_px(48));   /* for a finger; 6 of it are the bar */
     ui_set(bar, P_PAD_ALL, charm_px(11));
+    ui_set(bar, P_PAD_TOP, charm_px(21));
+    ui_set(bar, P_PAD_BOTTOM, charm_px(21));
     ui_set(bar, P_BG_OPA, 0);
     ui_set(bar, P_MAX_VALUE, max);
     ui_style(bar, PART_KNOB, P_BG_OPA, 0);

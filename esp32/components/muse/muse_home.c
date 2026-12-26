@@ -795,6 +795,7 @@ static void build_slider(void)
     lv_obj_remove_flag(s_slider_box, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_event_cb(s_slider_box, on_slider_backdrop, LV_EVENT_CLICKED, NULL);
 #if CONFIG_MUSE_CHARM_UI
+    muse_charm_on_swipe_right(s_slider_box, slider_close);
     /* Wear's: the level over its slider, on a dark scrim over the face. */
     lv_obj_set_style_bg_color(s_slider_box, lv_color_black(), 0);
     lv_obj_set_style_bg_opa(s_slider_box, LV_OPA_80, 0);
@@ -809,6 +810,7 @@ static void build_slider(void)
     s_slider_val = muse_charm_label(wc, MUSE_CHARM_TITLE, MUSE_CHARM_ON_BACKGROUND, "");
     s_slider_by = muse_charm_label(wc, MUSE_CHARM_SECONDARY, MUSE_CHARM_ON_SURFACE_VARIANT, "");
     s_slider = muse_charm_slider(wc, 0, 100, 0, 10);
+    lv_obj_remove_flag(s_slider, LV_OBJ_FLAG_GESTURE_BUBBLE);   /* a drag to the right is louder, not away */
     lv_obj_add_event_cb(s_slider, on_slider, LV_EVENT_VALUE_CHANGED, NULL);
     lv_obj_add_event_cb(s_slider, on_slider, LV_EVENT_RELEASED, NULL);
     lv_obj_add_event_cb(s_slider, on_slider, LV_EVENT_READY, NULL);
@@ -1510,6 +1512,7 @@ static void show_keep(void)
         int n = s < 3600 ? 0 : snprintf(text, sizeof(text), "%d:", s / 3600);
         snprintf(text + n, sizeof(text) - n, n ? "%02d:%02d" : "%d:%02d", s / 60 % 60, s % 60);
     }
+    set_label(lv_obj_get_child(s_keep, 0), muse_recorder_seconds() >= 0 ? MUSE_CHARM_ICON_MIC : MUSE_CHARM_ICON_TIMER);
     set_label(lv_obj_get_child(s_keep, -1), text);
 }
 

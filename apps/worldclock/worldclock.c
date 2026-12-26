@@ -35,7 +35,7 @@ static struct {
 /* The map goes around: it is there TURNS times, one after the other. While it moves it is taken back, unseen, by whole
  * turns to the one in the middle, so it has no end. */
 static struct {
-    int zone, pin, time;
+    int zone, pin, spot, time;   /* spot: what a finger hits around the dot */
 } pins[TURNS * (MAX_CITIES + 1)];
 static int view, land, passed, caption, pinned, view_x;   /* view_x: how far it was moved */
 static charm_action_t list_button, add_button;   /* Add is Now while the time is another */
@@ -270,6 +270,8 @@ static int overlap(box_t a, box_t b)
     return (apart < a.x2 - a.x || MAP_WIDTH - apart < b.x2 - b.x) && a.y < b.y2 && b.y < a.y2;
 }
 
+enum { SPOT = 24 };
+
 /* A city's dot, and its name and time in `box`. */
 static void add_pin(int of, int x, int y, box_t box)
 {
@@ -291,12 +293,17 @@ static void add_pin(int of, int x, int y, box_t box)
         if (i) pins[pinned].time = l;
         else ui_set_text(l, P_TEXT, city_of(of, name));
     }
-    int dot = charm_shape(view, 11, 11, 6, of == HERE ? 0xffffff : 0xf29d2e);
-    ui_set(dot, P_X, x - charm_px(11) / 2);
-    ui_set(dot, P_Y, y - charm_px(11) / 2);
+    int spot = charm_shape(view, SPOT, SPOT, 0, 0), dot = charm_shape(spot, 11, 11, 6, of == HERE ? 0xffffff : 0xf29d2e);
+    ui_set(spot, P_BG_OPA, 0);
+    ui_set(spot, P_CLICKABLE, 1);
+    ui_on(spot, CHARM_TAP | UI_RELEASED);
+    ui_set(spot, P_X, x - charm_px(SPOT) / 2);
+    ui_set(spot, P_Y, y - charm_px(SPOT) / 2);
+    ui_align(dot, ALIGN_CENTER, 0, 0);
     ui_set(dot, P_BORDER_COLOR, 0);
     ui_set(dot, P_BORDER_WIDTH, 3);
     pins[pinned].zone = of;
+    pins[pinned].spot = spot;
     pins[pinned++].pin = pin;
 }
 
@@ -729,7 +736,7 @@ static void tapped(int button)
 {
     if (screen == MAP) {
         for (int i = 0; i < pinned; i++) {
-            if (button == pins[i].pin && pins[i].zone != HERE) {
+            if ((button == pins[i].pin || button == pins[i].spot) && pins[i].zone != HERE) {
                 show_city(pins[i].zone);
                 return;
             }

@@ -59,12 +59,24 @@ static void countdown(void)
     charm_ring_left(ring, session.left_ms, duration(session.phase));
 }
 
+static int started(void) { return running || session.left_ms < duration(session.phase); }
+
+/* Beside the main button. A question puts X where its own button was, so a second tap there changes nothing. */
+static void draw_side(charm_action_t side, int asks, const char *icon, int color)
+{
+    int answer = confirm && confirm != asks;
+    ui_set(side.button, P_HIDDEN, face.dim);
+    ui_set_text(side.label, P_TEXT, !confirm ? icon : answer ? MUSE_CHARM_ICON_CHECK : MUSE_CHARM_ICON_CLOSE);
+    ui_set(side.button, P_BG_COLOR, answer ? color : MUSE_CHARM_SURFACE);
+    ui_set(side.label, P_TEXT_COLOR, answer ? MUSE_CHARM_ON_PRIMARY : MUSE_CHARM_ON_SURFACE);
+}
+
 static void draw(void)
 {
     static const int colors[] = {0xff9385, 0x79dfbf, 0x91caff};
     int color = colors[session.phase];
     const char *title = names[session.phase];
-    if (confirm == RESET) title = "Reset Timer?";
+    if (confirm == RESET) title = started() ? "Reset Timer?" : "Start Over?";
     if (confirm == SKIP) title = session.phase == FOCUS ? "Go to Break?" : "Go to Focus?";
     int dim = face.dim;
     ui_set_text(face.title, P_TEXT, title);
@@ -78,13 +90,8 @@ static void draw(void)
     ui_set(primary.button, P_HIDDEN, dim || confirm);
     ui_set(primary.button, P_BG_COLOR, color);
     ui_set_text(primary.label, P_TEXT, running ? MUSE_CHARM_ICON_PAUSE : MUSE_CHARM_ICON_PLAY_ARROW);
-    ui_set(reset.button, P_HIDDEN, dim);
-    ui_set(skip.button, P_HIDDEN, dim);
-    /* The question takes the buttons' places: cancel where reset is, the answer where skip is. */
-    ui_set_text(reset.label, P_TEXT, confirm ? MUSE_CHARM_ICON_CLOSE : MUSE_CHARM_ICON_RESTART_ALT);
-    ui_set_text(skip.label, P_TEXT, confirm ? MUSE_CHARM_ICON_CHECK : MUSE_CHARM_ICON_SKIP_NEXT);
-    ui_set(skip.button, P_BG_COLOR, confirm ? color : MUSE_CHARM_SURFACE);
-    ui_set(skip.label, P_TEXT_COLOR, confirm ? MUSE_CHARM_ON_PRIMARY : MUSE_CHARM_ON_SURFACE);
+    draw_side(reset, RESET, MUSE_CHARM_ICON_RESTART_ALT, color);
+    draw_side(skip, SKIP, MUSE_CHARM_ICON_SKIP_NEXT, color);
     countdown();
 }
 
@@ -146,18 +153,21 @@ static void action(int button)
         set_running(!running);
         return;
     }
+    int asked = button == reset.button ? RESET : SKIP;
     if (!confirm) {
-        confirm = button == reset.button ? RESET : SKIP;
-        draw();
-        return;
-    }
-    if (button == reset.button) {
+        if (asked == RESET && !started() && session.phase == FOCUS && !session.completed) return;
+        confirm = asked;
+        if (asked == RESET || started()) {
+            draw();
+            return;
+        }
+    } else if (asked == confirm) {
         back();
         return;
     }
-    int choice = confirm;
-    if (choice == RESET) session.left_ms = duration(session.phase);
-    else advance(0);
+    if (confirm == SKIP) advance(0);
+    else if (started()) session.left_ms = duration(session.phase);
+    else session = (session_t){1, FOCUS, 0, duration(FOCUS)};
     set_running(0);
 }
 
@@ -223,7 +233,7 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
     } else if (load_op) {
         return;
     } else if (button == BUTTON_PRIMARY) {
-        action(confirm ? skip.button : primary.button);   /* its check mark, while it asks */
+        action(confirm == RESET ? skip.button : confirm ? reset.button : primary.button);   /* its check mark, while it asks */
     } else if (tapped) {
         action(tapped);
     }

@@ -257,18 +257,29 @@ static void pomodoro_over(void)
     assert(s_charm->notes == 4 && s_charm->kind == GADGET_KEEP_NONE);   /* open, it says so itself */
     run(61000);
     assert(s_charm->notes == 8);
+    key(GADGET_BUTTON_PRIMARY);
     tap(SKIP);
     see("Go to Break?");
     key(GADGET_BUTTON_SECONDARY);
     see("Focus");
     tap(SKIP);
     see("Go to Break?");
+    press(364, 328, 364, 328);   /* a second tap in the same place */
+    see("Focus");
+    tap(SKIP);
     key(GADGET_BUTTON_PRIMARY);
     see("Short Break");
+    tap(SKIP);   /* nothing to lose: no question */
+    see("Focus");
     tap(RESET);
-    see("Reset Timer?");
-    press(116, 328, 356, 328);   /* starts on the cancel button, and presses nothing */
-    see("Short Break");
+    see("Start Over?");
+    press(116, 328, 356, 328);   /* starts on the cancel button, and presses nothing: Back */
+    see("Focus");
+    tap(RESET);
+    tap(CHECK);
+    see("Focus");
+    tap(RESET);   /* nothing left to clear */
+    see("Focus");
     assert(!s_exited);
     swipe_back();
     assert(s_exited);
@@ -433,7 +444,7 @@ static void stopwatch_stopped(void)
     }
     tap("Reset");
     see("Reset Laps?");
-    tap("Cancel");
+    tap(CLOSE);
     assert(label_has(s_root, "Lap 70"));
     tap("Reset");
     swipe_back();
@@ -499,7 +510,7 @@ static void unsaved(void (*steps)(void))
 }
 static void lap_unsaved(void) { unsaved(lap_and_stop); }
 static void timer_unsaved(void) { unsaved(pause_timer); }
-static void pomodoro_skip(void) { tap(SKIP); tap(CHECK); see("Short Break"); }
+static void pomodoro_skip(void) { tap(SKIP); see("Short Break"); }
 static void pomodoro_unsaved(void) { unsaved(pomodoro_skip); }
 static void pomodoro_break(void) { see("Short Break"); see(PLAY); }
 static void break_unsaved(void) { unsaved(pomodoro_skip); s_full = true; tap(PLAY); assert(s_charm->saves == 2); s_full = false; }

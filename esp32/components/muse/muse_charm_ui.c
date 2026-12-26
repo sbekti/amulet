@@ -1171,13 +1171,18 @@ static void on_alert_button(lv_event_t *e)
     }
 }
 
-static void on_alert_gesture(lv_event_t *e)
+static void on_swipe(lv_event_t *e)
 {
-    (void)e;
     if (lv_indev_get_gesture_dir(lv_indev_active()) == LV_DIR_RIGHT) {
         lv_indev_wait_release(lv_indev_active());
-        muse_charm_alert_dismiss();
+        ((void (*)(void))lv_event_get_user_data(e))();
     }
+}
+
+void muse_charm_on_swipe_right(lv_obj_t *cover, void (*close)(void))
+{
+    lv_obj_remove_flag(cover, LV_OBJ_FLAG_GESTURE_BUBBLE);
+    lv_obj_add_event_cb(cover, on_swipe, LV_EVENT_GESTURE, close);
 }
 
 /* What an alert is built on: opaque, over everything, taking every touch. */
@@ -1190,8 +1195,8 @@ static void alert_open(void)
     lv_obj_set_size(s_alert, lv_pct(100), lv_pct(100));
     lv_obj_set_style_bg_color(s_alert, lv_color_hex(MUSE_CHARM_BACKGROUND), 0);
     lv_obj_set_style_bg_opa(s_alert, LV_OPA_COVER, 0);
-    lv_obj_remove_flag(s_alert, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_GESTURE_BUBBLE);
-    lv_obj_add_event_cb(s_alert, on_alert_gesture, LV_EVENT_GESTURE, NULL);
+    lv_obj_remove_flag(s_alert, LV_OBJ_FLAG_SCROLLABLE);
+    muse_charm_on_swipe_right(s_alert, muse_charm_alert_dismiss);
 }
 
 void muse_charm_alert(const char *title, const char *detail, const char *dismiss, void (*on_dismiss)(void),
