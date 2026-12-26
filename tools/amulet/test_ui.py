@@ -64,7 +64,7 @@ CLAWDMETER = {
     "clawdmeter-waits": "Needs you", "clawdmeter-connect": "Enter Address", "clawdmeter-unreachable": "Try Again",
     "clawdmeter-computer": "Change Address", "clawdmeter-computer-unreachable": "Try Again",
 }
-SAMPLER = {"sampler": "DJ Horn", "sampler-playing": "Startup", "sampler-muted": "Muted", "sampler-end": "Whistle"}
+SAMPLER = {"sampler": "DJ Horn", "sampler-playing": "Startup", "sampler-muted": "Muted", "sampler-end": "Whistle", "sampler-move": "Move Modem"}
 SPECTRUM = {
     "spectrum": "10 s ago", "spectrum-marker": "Wi-Fi channel 11", "spectrum-paused": "Paused", "spectrum-oven": "10 s ago", "spectrum-density": "Often",
     "spectrum-ssids": "Zigbee", "spectrum-picked": "Channel 6", "spectrum-usage": "Zigbee", "spectrum-zigbee": "Use channel 25", "spectrum-listening": "Listening...",

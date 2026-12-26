@@ -247,7 +247,7 @@ def array(name, data):
 
 def header(arrays, rows):
     return ("#pragma once\n\n" + "".join(arrays) + "\nstatic const struct {\n    const char *name, *icon;   /* a word of icons.h in the second */\n    const unsigned char *opus;\n"
-            "    int opus_size;\n    const unsigned char *png;   /* an image instead of that icon, or NULL */\n    int png_size;\n} PADS[] = {\n" + "".join(rows) + "};\n")
+            "    int opus_size;\n    const unsigned char *png;   /* an image instead of that icon, or NULL */\n    int png_size;\n    const art_t *art;           /* or pixel art instead of it, or NULL */\n} PADS[] = {\n" + "".join(rows) + "};\n")
 
 
 def main():
@@ -260,7 +260,7 @@ def main():
         key = pad.__name__
         sound = encode(master(pad()), out / f"{number:02}-{key}")
         arrays.append(array(f"{key}_opus", sound))
-        rows.append(f'    {{"{label}", "{label}", {key}_opus, sizeof {key}_opus, 0, 0}},\n')
+        rows.append(f'    {{"{label}", "{label}", {key}_opus, sizeof {key}_opus, 0, 0, 0}},\n')
         total += len(sound)
         print(f"{label:10} {len(sound):6} B")
     HEADER.write_text("/* Made by tools/amulet/sampler/make_sounds.py. */\n" + header(arrays, rows))

@@ -1,7 +1,14 @@
 /* The pads' icons, a letter for each pixel. */
 #pragma once
 
-enum { ART = 24, ICON = 2 * ART };
+enum { ART = 24, ART_SCALE = 2 };
+
+/* Pixel art: a level for each pixel, and each level's color. The pad shows through '.'. */
+typedef struct {
+    int columns, rows;
+    const void *cells;
+    unsigned short *inks;
+} art_t;
 
 #define INK(rgb) (unsigned short)(((rgb) >> 8 & 0xf800) | ((rgb) >> 5 & 0x07e0) | ((rgb) >> 3 & 0x1f))   /* RGB565 */
 static unsigned short inks[256] = {
@@ -292,30 +299,30 @@ static const struct {
      "........kkkkkk.........."
      "........................"},
     {"fart",
-     "........................"
-     "........................"
-     "........................"
-     "................kkk....."
-     "kkkkkkkkkk....kkGGGkk..."
-     "bbbbbbbbbbk..kGGGllGGk.."
-     "bbbbbbbbbbk..kGllGGGGk.."
-     "bbbbbbbbbbk.kGGGGGGGGGk."
-     "BBBBBBBBBBkkGGGGGGGGGGk."
-     "kkppppppkkkGGlGGGGGGGGk."
-     "kpppPppppkkGlGGGGGGGGGk."
-     "ppppPpppppGGGGGGHGGGGGk."
-     "ppppPpppppGGGGGGGHGGGGGk"
-     "ppppPpppppGGGGGGGGHGGHGk"
-     "ppppPpppppkGGGGGGGGGGHGk"
-     "ppppPpppppkGGGGGGGGGHGk."
-     "ppppPpppppkkGGGGGGGGGGk."
-     "kpppPppppk.kGGGGGHHHGk.."
-     ".kppPpppk...kGGHHGGkk..."
-     "..kppppk.....kGGGGk....."
-     "...kkkk.......kkkk......"
-     "........................"
-     "........................"
-     "........................"},
+     ".............k.........."
+     "............knk........."
+     "............knnk........"
+     "...........knnnnk......."
+     ".........kkknnnnk......."
+     ".......kknnnnnnnk......."
+     "......knnPPPPPPnnk......"
+     ".....knnnnnnnnnnnnk....."
+     ".....knnPPnnnnnnnnk....."
+     ".....knPnnnnnnnnnnk....."
+     ".....knnnnnnnNNNNNk....."
+     "....knPnwwNNNnwwnnnk...."
+     "...knPnwwwwnnwwwwnnnk..."
+     "...knnnwkkwnnwkkwnnnk..."
+     "....knnwkkwnnwkkwnNNk..."
+     "..kknnnnwwnnnnwwnNnnkk.."
+     ".knnPnnnnnnnnnnnnnnnnnk."
+     "knnPnnnnkkkkkkkknnnnnnnk"
+     "knnnnnnnnwwwwwwnnnnnnNnk"
+     "knnnnnnnnnwwwwnnnnnnNnnk"
+     ".knnnnnnnnnnnnnnnnnnnnk."
+     "..kknNNNNNNNNNNNNNNnkk.."
+     "....kkknnnnnnnnnnkkk...."
+     ".......kkkkkkkkkk......."},
     {"boing",
      "........................"
      "....kkkkkkkkkkkkkkkk...."
@@ -992,30 +999,30 @@ static const struct {
      "....k..................."
      "........................"},
     {"terrain",
-     "..kkkkbk................"
-     ".kbbbbk.........k......."
-     "..kbbbwk....kkkksk......"
-     ".kwbbwwwkkkkssssk......."
-     "..kkbwwwsssssssk........"
-     "....kwwwwssssssk........"
-     ".....kkswwwsssk........."
-     "......ksswwwbwkk........"
-     ".....kssssswwbwwk......."
-     ".....ksssssswwgk........"
-     ".....ksssskkkwkgk......."
-     "....kssskk...k.k........"
-     "....kskk........w......."
-     ".....k.........www......"
-     ".......w......NwwwN....."
-     "......NwN.....wwwww....."
-     ".....NwwwN...NnnwnnN...."
-     ".....NnnnnN.NnnnnnnnN..."
-     "....NnnnnnnNnnnnnnnnnN.."
-     "...NnnnnnnnnnnnnnnnnnN.."
-     "..NnnnnnnnnnnnnnnnnnnnN."
-     "..NnnnnnnnnnnnnnnnnnnnnN"
-     ".NnnnnnnnnnnnnnnnnnnnnnN"
-     "NNNNNNNNNNNNNNNNNNNNNNNN"},
+     "........kkbkk..........."
+     "...kkkkkbbbbbk.........."
+     "..kwwwwbbbbbk..........."
+     "..kwwbbbbbbbk..........."
+     "..kswwbbbbbk............"
+     "..ksswwwbbbk............"
+     ".kkssbwwwBwk............"
+     "kbbbbbswwwwwk......k...."
+     "kbbbbbbswwwBwk..kkkgkk.."
+     ".kbbbkssswwwwwkkggggggk."
+     ".kbkk.kssgwwwBgggggggk.."
+     "..k....ksggwwwgggggkk..."
+     ".......kgggggwwBggk....."
+     ".......kggggggwwgwk....."
+     "......kggggggswwwwwk...."
+     "......kggggggsswwwllk..."
+     "......kgggggkksswwwlwk.."
+     ".....kgggggk..ksswwwwk.."
+     ".....kggggk....ksswwwwk."
+     "....kgggggk.....ksswwwk."
+     "....kggggk.......kkswwk."
+     ".....kkkk..........kkk.."
+     "........................"
+     "........................"},
     {"kabuki",
      "........kkkkkkkk........"
      "......kkkkkkkkkkkk......"
@@ -1178,11 +1185,15 @@ static int has_word(const char *name, const char *word)
     return 0;
 }
 
-/* The letters are the levels, so an icon holds a byte for each pixel of the art. */
-static void draw_icon(int plot, const char *name, int paper)
+static art_t icon_for(const char *name)
 {
-    int icon = 0;
-    while (*ICONS[icon].word && !has_word(name, ICONS[icon].word)) icon++;
-    inks['.'] = INK(paper);
-    ui_plot_levels(plot, ART, ICONS[icon].art, ART * ART, inks, sizeof inks);
+    int i = 0;
+    while (*ICONS[i].word && !has_word(name, ICONS[i].word)) i++;
+    return (art_t){ART, ART, ICONS[i].art, inks};
+}
+
+static void draw_art(int plot, art_t art, int paper)
+{
+    art.inks['.'] = INK(paper);
+    ui_plot_levels(plot, art.columns, art.cells, art.columns * art.rows, art.inks, sizeof inks);
 }

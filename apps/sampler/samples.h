@@ -2731,20 +2731,21 @@ static const struct {
     int opus_size;
     const unsigned char *png;   /* an image instead of that icon, or NULL */
     int png_size;
+    const art_t *art;           /* or pixel art instead of it, or NULL */
 } PADS[] = {
-    {"DJ Horn", "DJ Horn", dj_horn_opus, sizeof dj_horn_opus, 0, 0},
-    {"Startup", "Startup", startup_opus, sizeof startup_opus, 0, 0},
-    {"Modem", "Modem", modem_opus, sizeof modem_opus, 0, 0},
-    {"Rimshot", "Rimshot", rimshot_opus, sizeof rimshot_opus, 0, 0},
-    {"Trombone", "Trombone", sad_trombone_opus, sizeof sad_trombone_opus, 0, 0},
-    {"Wrong", "Wrong", wrong_opus, sizeof wrong_opus, 0, 0},
-    {"Applause", "Applause", applause_opus, sizeof applause_opus, 0, 0},
-    {"Crickets", "Crickets", crickets_opus, sizeof crickets_opus, 0, 0},
-    {"Correct", "Correct", correct_opus, sizeof correct_opus, 0, 0},
-    {"Drum Roll", "Drum Roll", drum_roll_opus, sizeof drum_roll_opus, 0, 0},
-    {"Scratch", "Scratch", record_scratch_opus, sizeof record_scratch_opus, 0, 0},
-    {"Fart", "Fart", fart_opus, sizeof fart_opus, 0, 0},
-    {"Boing", "Boing", boing_opus, sizeof boing_opus, 0, 0},
-    {"Duck", "Duck", rubber_duck_opus, sizeof rubber_duck_opus, 0, 0},
-    {"Whistle", "Whistle", slide_whistle_opus, sizeof slide_whistle_opus, 0, 0},
+    {"DJ Horn", "DJ Horn", dj_horn_opus, sizeof dj_horn_opus, 0, 0, 0},
+    {"Startup", "Startup", startup_opus, sizeof startup_opus, 0, 0, 0},
+    {"Modem", "Modem", modem_opus, sizeof modem_opus, 0, 0, 0},
+    {"Rimshot", "Rimshot", rimshot_opus, sizeof rimshot_opus, 0, 0, 0},
+    {"Trombone", "Trombone", sad_trombone_opus, sizeof sad_trombone_opus, 0, 0, 0},
+    {"Wrong", "Wrong", wrong_opus, sizeof wrong_opus, 0, 0, 0},
+    {"Applause", "Applause", applause_opus, sizeof applause_opus, 0, 0, 0},
+    {"Crickets", "Crickets", crickets_opus, sizeof crickets_opus, 0, 0, 0},
+    {"Correct", "Correct", correct_opus, sizeof correct_opus, 0, 0, 0},
+    {"Drum Roll", "Drum Roll", drum_roll_opus, sizeof drum_roll_opus, 0, 0, 0},
+    {"Scratch", "Scratch", record_scratch_opus, sizeof record_scratch_opus, 0, 0, 0},
+    {"Fart", "Fart", fart_opus, sizeof fart_opus, 0, 0, 0},
+    {"Boing", "Boing", boing_opus, sizeof boing_opus, 0, 0, 0},
+    {"Duck", "Duck", rubber_duck_opus, sizeof rubber_duck_opus, 0, 0, 0},
+    {"Whistle", "Whistle", slide_whistle_opus, sizeof slide_whistle_opus, 0, 0, 0},
 };

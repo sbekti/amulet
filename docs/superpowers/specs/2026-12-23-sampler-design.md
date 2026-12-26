@@ -37,6 +37,7 @@ Pages to swipe between were turned down: a swipe right is Back on the charm.
 | A pad is tapped | It plays, and is lit until its sound ends |
 | The pad that plays is tapped | It starts again from the top |
 | Another pad is tapped | It cuts in at once |
+| A pad is held | It gets a ring, and the top says "Move" and its name. A tap on another pad gives it that place, and those between make room, as in the apps menu. Left button or a swipe right gives up |
 | Right button | Stops the sound. Held, it talks to Muse |
 | Left, middle, or a swipe right | Back or Home, and the sound stops |
 | Music is playing | It waits during the sound, then goes on |
@@ -78,9 +79,12 @@ Pages to swipe between were turned down: a swipe right is Back on the charm.
 pixel art of 24 x 24, a letter for each pixel (`apps/sampler/icons.h`). A `W_PLOT` draws them twice as large and keeps only the letters.
 A pad gets its icon by a word in its name, or else a music note.
 
+The order of the pads is saved once one has moved, as a hash of each one's name, so it outlives a build with other pads: new ones go where that build has them.
+A pad under a finger keeps its color and gets a rim, because its icon is drawn on that color.
+
 `amulet sampler` builds the app from the recordings in `~/.local/share/amulet/sampler` instead (`tools/amulet/sampler/convert.py`). Each
-file is a pad, up to 30 s long. `pads.csv` beside them sets names, order, lengths and icons, which can be images of the owner's. That
-build stays outside the repository and has an ID of its own, `mysampler`, as the private Clawdmeter does.
+file is a pad, up to 30 s long. `pads.csv` beside them sets names, order, lengths and icons, which can be images of the owner's: up to 32 pixels a
+side they are pixel art too. That build stays outside the repository and has an ID of its own, `mysampler`, as the private Clawdmeter does.
 
 Sounds are `.opus` files, 16 kHz mono, the speaker's usual rate, so the codec needn't restart. They have no sound below 250 Hz, which the
 speaker can't play, and all are about as loud. The repository takes a recording only if it is CC0, with its source noted in the script.

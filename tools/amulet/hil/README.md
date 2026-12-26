@@ -32,7 +32,7 @@ skipped: they read the boot, lock the charm, which ends the Wi-Fi session, or ta
 | `calculator` | Work out a sum, leave with a swipe that starts on a key, and find the result on coming back. See its tips, split between two, and go back to the keys. Needs Calculator installed. Leaves it at 0. |
 | `doom` | Open Doom, press its buttons, hold the middle one to leave and find the memory it used free again. Needs Doom installed and opened once before. Starts a game, or fires a few shots in the one it was left in. |
 | `worldclock` | From the map: add Reykjavik, travel in time, move the map both ways, and remove Reykjavik from the list. Needs World Clock installed, without Reykjavik and with fewer than 8 cities. |
-| `sampler` | Play a few pads, stop one with the right button, scroll to the last one and leave while it plays. Makes short sounds. Needs Sampler installed. |
+| `sampler` | Play a few pads, stop one with the right button, leave while one plays. Move a pad and put it back. Makes short sounds. Needs Sampler installed. |
 | `apps` | Hold an app for its options and go back. Start to move it and change your mind, with a button and with a swipe. Move it and find the new order, then move it back. Pull the list down to close it, but only from its top. Needs two apps installed. |
 | `activity` | Open Activity from Apps, see how busy each core is, then go back to Apps. |
 | `music` | Play a song from the microSD card, open the volume card, go Home while it plays, come back from the song shown there and pause it. Needs Music installed and a FAT32 card with songs, in folders or not. |
