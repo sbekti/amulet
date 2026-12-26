@@ -95,6 +95,7 @@
 #include "muse_passcode_ui.h"
 #endif
 #include "muse_perf.h"
+#include "muse_screenshot.h"
 #include "muse_settings.h"
 #if CONFIG_MUSE_UI_THEME
 #include "muse_theme.h"
@@ -464,6 +465,7 @@ static void power_off(void)
     muse_app_view_finish();
 #endif
     muse_history_save_now(2000);
+    muse_screenshot_wait(2000);
     muse_state_set_asleep(false);
     update_power();
     muse_state_set_progress(0);
@@ -1472,13 +1474,14 @@ static unsigned charm_buttons(unsigned own, unsigned *typed)
         s.talk_waits = false;
         if (does & MUSE_CHARM_DO_HOME) muse_app_view_middle();
         if (does & MUSE_CHARM_DO_POWER_HOLD) (void)muse_app_view_power();   /* here: LVGL's task, which goes home, is paused */
-        does &= ~(MUSE_CHARM_DO_HOME | MUSE_CHARM_DO_POWER_HOLD);
+        does &= ~(MUSE_CHARM_DO_HOME | MUSE_CHARM_DO_POWER_HOLD | MUSE_CHARM_DO_SHOT);   /* LVGL has no picture of it */
     }
     if (does & MUSE_CHARM_DO_WAKE) set_asleep(false, "button");
     if (does & MUSE_CHARM_DO_SLEEP) set_asleep(true, "PWR");
     if (does & MUSE_CHARM_DO_POWER_HOLD) muse_ui_power_menu_hold(true);
     if (does & MUSE_CHARM_DO_POWER_LET_GO) muse_ui_power_menu_hold(false);
     if (does & MUSE_CHARM_DO_POWER_CLOSE) muse_ui_power_menu_close();
+    if (does & MUSE_CHARM_DO_SHOT) muse_screenshot_take();
     if ((does & MUSE_CHARM_DO_CONFIRM) && !talk_typed) ev |= charm_prompt(true);   /* only a real press confirms */
     if (does & MUSE_CHARM_DO_CANCEL) (void)charm_prompt(false);
     if (does & MUSE_CHARM_DO_TALK) muse_app_view_talk();
@@ -1754,8 +1757,8 @@ static unsigned bench_hold_take_due(void)
     return ms;
 }
 
-/* key=speaker|power|aux: a press of that button, its release on the next poll. While a setup or re-setup prompt is
- * up, a wireless line's (the Nordic UART's) presses nothing on a release image and answers "real press needed":
+/* key=speaker|power|aux: a press of that button (screenshot: of the charm's two for one), its release on the next poll.
+ * While a setup or re-setup prompt is up, a wireless line's (the Nordic UART's) presses nothing on a release image and answers "real press needed":
  * the prompt takes the gadget's own key, and aux is its confirm key (as a touch on its Confirm takes a finger:
  * touch_confirms). A wireless aux press is marked as such (s_bench_keys_wireless) and aux_key refuses it there too,
  * for a prompt that arms after this line ran. The wired console's presses in every build, and test, bench and
@@ -1770,6 +1773,7 @@ static void bench_key(const char *k)
     unsigned bit = !strcmp(k, "speaker") && muse_board->speaker_button ? MUSE_BTN_SPEAKER_PRESS
                  : !strcmp(k, "power") && power                      ? MUSE_BTN_POWER_PRESS
                  : !strcmp(k, "power,hold") && power                 ? MUSE_BTN_POWER_PRESS | MUSE_BTN_POWER_LONG
+                 : !strcmp(k, "screenshot") && power                 ? MUSE_BTN_POWER_PRESS | MUSE_BTN_AUX_PRESS
                  : !strcmp(k, "aux") && muse_board->aux_button       ? MUSE_BTN_AUX_PRESS
                                                                      : 0;
     if (!bit) {
@@ -2690,7 +2694,7 @@ static bool console_command(char *line, bool whole)
      *                         (the passcode's keypad, wait and Forgot),
      *                         pass.swipe.<k1>,<k2>[,...] (one stroke through those keys)
      *                         call.minus, call.plus, call.panel, call.swipe.down, call.swipe.up
-     *   key=speaker|power|aux a press and release of that button (never a hold)
+     *   key=speaker|power|aux|screenshot a press and release of that button (never a hold)
      *   page=face|settings|settings/<page>   (not during a call: it keeps its face)
      *   wake / wake?          the screen on / whether it is ("screen awake|asleep|dark")
      * A press on a sleeping screen is refused ("screen asleep"): wake it first.

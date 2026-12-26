@@ -122,6 +122,7 @@ LV_FONT_DECLARE(muse_font_charm_face_date_480);
 #include "muse_ring_clip.h"
 #include "muse_spectrum.h"
 #include "muse_lvgl_hold.h"
+#include "muse_screenshot.h"
 #include "muse_state.h"
 #include "muse_text.h"
 #include "muse_wifi.h"
@@ -5448,6 +5449,7 @@ static void alert_tick(void)
     if (s_rings) atomic_store(&s_plugged_in, false);
     muse_power_t p = muse_state_power();
     muse_keep_t over;
+    const char *problem;
     int blocked = 0;   /* what a guest asked for (muse_pass_why_t): it waits for a timer that rings, and is dropped over a card or a turn */
     if (muse_passcode_guest() && !muse_state_asleep() && (!s_rings || !clear)) blocked = muse_passcode_take_keypad_request();
     if (!clear || (charging_at && lv_tick_elaps(charging_at) > CHARGING_MS)) {
@@ -5473,6 +5475,9 @@ static void alert_tick(void)
         charging_at = 0;   /* its screen gave way */
         s_rings = 0;
         muse_voice_sound(MUSE_SOUND_LOW);
+    } else if (!s_rings && (problem = muse_screenshot_problem())) {
+        muse_charm_alert("Screenshot Not Saved", problem, "OK", NULL, NULL, NULL);
+        charging_at = 0;
     } else if (blocked) {
         bool muse = blocked == MUSE_PASS_WHY_TALK || blocked == MUSE_PASS_WHY_CALL || blocked == MUSE_PASS_WHY_PHONE_CALL;
         muse_charm_alert(muse ? "Muse Is Off" : "Not Available", "Guest Mode is on.", "OK", NULL, NULL, NULL);

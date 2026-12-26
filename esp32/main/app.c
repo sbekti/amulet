@@ -146,6 +146,7 @@
 #include "muse_app_view.h"
 #endif
 #include "muse_history.h"
+#include "muse_screenshot.h"
 #include "muse_input.h"
 #include "muse_spectrum.h"
 #include "muse_wakeword_glue.h"
@@ -2201,6 +2202,7 @@ static void drain_before_restart(void) {
 #endif
         muse_app_view_finish();
     muse_history_save_now(2000);   // to the SD card, if it's kept there
+    muse_screenshot_wait(2000);
 #endif
     token_rotation_drain();
 }

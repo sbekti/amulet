@@ -16,6 +16,7 @@
 
 #include "muse_theme_lvgl.h"
 #include "muse_settings_ui.h"
+#include "muse_card.h"
 #include "muse_history.h"
 #include "muse_settings_card.h"
 #include "muse_restart.h"
@@ -5163,7 +5164,7 @@ static void tick_history_page(void)
         [MUSE_HISTORY_NOT_SAVED] = "Goes to the microSD card now and then.",
         [MUSE_HISTORY_SAVING] = "Saving...",
         [MUSE_HISTORY_SAVED] = "Saved as amulet-history.txt. Whoever has the card can read it.",
-        [MUSE_HISTORY_NOT_WRITTEN] = "Couldn't save. Insert a microSD card formatted as FAT32, with free space.",
+        [MUSE_HISTORY_NOT_WRITTEN] = "Couldn't save. " MUSE_CARD_ADVICE,
     };
     set_text(s_history_note, muse_settings_history_card() ? RESULTS[muse_history_save_result()]
                                                           : "Keeps it after a restart, on a microSD card.");

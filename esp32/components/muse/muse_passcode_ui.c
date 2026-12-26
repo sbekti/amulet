@@ -568,8 +568,13 @@ static void wrong(const char *text, after_t after)
     paint();
 }
 
-static void toast(const char *text)
+void muse_passcode_ui_toast(const char *text)
 {
+    if (!text[0]) {
+        lv_obj_add_flag(s_toast, LV_OBJ_FLAG_HIDDEN);
+        s_toast_up = false;
+        return;
+    }
     lv_label_set_text(lv_obj_get_child(s_toast, 0), text);
     lv_obj_remove_flag(s_toast, LV_OBJ_FLAG_HIDDEN);
     lv_obj_move_foreground(s_toast);
@@ -600,7 +605,7 @@ static void submit(void)
             bool ok = muse_passcode_set(s_entry);
             memset(s_entry, 0, sizeof(s_entry));
             memset(s_first, 0, sizeof(s_first));
-            if (ok && setup) toast("Passcode on");
+            if (ok && setup) muse_passcode_ui_toast("Passcode on");
             finish(ok);
         } else {
             memset(s_first, 0, sizeof(s_first));
@@ -623,11 +628,11 @@ static void submit(void)
             set_prompt(purpose_prompt(), COLOR_TEXT);
             paint();
         } else if (s_purpose == P_END_GUEST) {
-            toast("Guest Mode off");
+            muse_passcode_ui_toast("Guest Mode off");
             finish(true);
         } else {
             muse_passcode_turn_off();
-            toast("Passcode off");
+            muse_passcode_ui_toast("Passcode off");
             finish(true);
         }
         break;

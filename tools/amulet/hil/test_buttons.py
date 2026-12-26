@@ -48,6 +48,31 @@ def test_power_menu(board):
     until(lambda: page(board) == "face", 3, "Home")
 
 
+def test_screenshot(board):
+    """Leaves a picture on the card, if there is one."""
+    def take():
+        before = page(board)
+        board.ask(">key=screenshot", "key screenshot pressed")
+        until(lambda: board.ui(text="Screenshot saved").exists() or board.ui(text="Screenshot Not Saved").exists(), 5,
+              "what became of it")
+        if board.ui(text="Screenshot Not Saved").exists():
+            board.ui(text="OK").tap()
+        board.ui(text="Screenshot saved").wait_gone()
+        assert page(board) == before and board.screen() == "awake"
+
+    take()
+    board.open_settings()
+    take()
+    press(board, "left")
+    until(lambda: page(board) == "face", 3, "Home")
+    board.swipe("up")
+    board.ui(text="Pomodoro").scroll_into_view().tap()
+    board.ui(text=PLAY).wait()
+    take()
+    board.ui(text=PLAY).wait()   # neither button reached the app
+    press(board, "middle")
+
+
 def test_apps(board):
     timer = board.ui(text="Pomodoro")
     board.swipe("up")

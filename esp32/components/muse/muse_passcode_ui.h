@@ -72,6 +72,9 @@ void muse_passcode_ui_flow(muse_pass_flow_t flow, void (*done)(bool changed));
 /* Guest Mode on, and Settings back on its first page. False without a passcode. LVGL task. */
 bool muse_passcode_ui_guest_start(void);
 
+/* The pill that says what was done, for a moment. "": gone. LVGL task. */
+void muse_passcode_ui_toast(const char *text);
+
 /* What's on show for the bench (muse_ui_page_name): "keypad", "wait",
  * "forgot", "locked", or NULL. */
 const char *muse_passcode_ui_page_name(void);
@@ -97,6 +100,7 @@ static inline void muse_passcode_ui_flow(muse_pass_flow_t flow, void (*done)(boo
     (void)done;
 }
 static inline bool muse_passcode_ui_guest_start(void) { return false; }
+static inline void muse_passcode_ui_toast(const char *text) { (void)text; }
 static inline const char *muse_passcode_ui_page_name(void) { return NULL; }
 static inline int muse_passcode_ui_bench_path(const char *keys, int *xs, int *ys, int max)
 {

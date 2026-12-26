@@ -5,6 +5,9 @@
 
 #include <stdbool.h>
 
+/* What to do when something couldn't be saved on it. */
+#define MUSE_CARD_ADVICE "Insert a microSD card formatted as FAT32, with free space."
+
 /* Once, before the rest. */
 void muse_card_init(void);
 /* Any task with some 4 KB of stack. False: no card answers, or it isn't FAT32. Each true wants a close, files first. */
