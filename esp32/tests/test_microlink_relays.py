@@ -39,10 +39,11 @@ class MicrolinkRelaysTest(unittest.TestCase):
                 flags = [*sanitizer_flags(kinds=kinds), f"-I{TESTS / 'microlink_derp_fakes'}", "-Wno-unused-parameter", f"-I{component / 'include'}",
                          f"-I{component / 'src'}"]
                 # Its clock and its waits run 20 times as fast.
-                derp = Path(tmp, "ml_derp.o")
-                subprocess.run([os.environ.get("CC", "cc"), "-g", "-Wall", "-Dselect=fast_select", *flags, "-c",
-                                component / "src/ml_derp.c", "-o", derp], check=True)
-                binary = self.build(tmp, TESTS / "microlink_derp_harness.c", component / "src/ml_relay.c", derp, flags=flags)
+                fast = [Path(tmp, f"{name}.o") for name in ("ml_derp", "ml_stun")]
+                for path in fast:
+                    subprocess.run([os.environ.get("CC", "cc"), "-g", "-Wall", "-Dselect=fast_select", *flags, "-c",
+                                    component / "src" / f"{path.stem}.c", "-o", path], check=True)
+                binary = self.build(tmp, TESTS / "microlink_derp_harness.c", component / "src/ml_relay.c", *fast, flags=flags)
                 subprocess.run([binary], check=True, timeout=60)
 
 

@@ -212,6 +212,9 @@ static void listen_all(void)
 
 /* The client, but for the tasks that aren't about relays */
 static microlink_t *ml;
+void microlink_ip_to_str(uint32_t ip, char *out) { snprintf(out, 16, "%u", ip); }
+void ml_bind_underlay(int fd) { CHECK(fd >= 0); }
+bool ml_relay_only(void) { return false; }
 static pthread_t tasks[ML_RELAYS];
 static atomic_int left;
 static const uint8_t PEER[][32] = {"0 home", "1 second", "2 third", "3 fourth"};
@@ -223,7 +226,7 @@ static void *task(void *arg) { ml_derp_task(arg); return NULL; }
 static void start(uint16_t home)
 {
     static const struct { uint16_t id; int servers[2]; } MAP[] = {
-        {1, {DOWN, HOME}}, {2, {SECOND}}, {3, {THIRD}}, {4, {FOURTH}}, {5, {MUTE}},
+        {1, {DOWN, HOME}}, {2, {SECOND}}, {3, {THIRD}}, {4, {FOURTH}}, {5, {MUTE}}, {6, {DOWN}},
     };
     ml = calloc(1, sizeof(*ml));
     ml->events = calloc(1, sizeof(struct events));
@@ -371,6 +374,21 @@ static void packets(void)
     stop();   /* connected */
 }
 
+static atomic_bool shown;
+static void *show(void *arg)
+{
+    for (microlink_relay_t r; shown; usleep(200)) {
+        for (int i = 0; i < ML_RELAYS; i++) microlink_get_relay(ml, i, &r);
+    }
+    return NULL;
+}
+static void measured(int region, uint16_t ms)
+{
+    portENTER_CRITICAL(&ml->relay_lock);
+    ml->derp_regions[region].ms = ms;
+    portEXIT_CRITICAL(&ml->relay_lock);
+}
+
 static void trouble(void)
 {
     start(1);
@@ -391,12 +409,27 @@ static void trouble(void)
     CHECK(ml_get_time_ms() - asked < 4000);   /* it doesn't wait for the silent one either */
     CHECK(conn_to(5) < 0 && conn(conn_to(2)).up);
 
-    /* The nearest one becomes another. */
-    portENTER_CRITICAL(&ml->relay_lock);
-    ml_relay_stay_at(&ml->relay, 4, true);
-    portEXIT_CRITICAL(&ml->relay_lock);
-    ml_derp_wake(&ml->derp[0]);
+    /* Measured without an answer, it stays. Then another one is nearer. The screen reads them all the while. */
+    pthread_t screen;
+    shown = true;
+    pthread_create(&screen, NULL, show, NULL);
+    ml_stun_measure_regions(ml);
+    CHECK(ml_derp_stay(ml, 1, true) == 1 && conn(0).up);
+    measured(0, 100);
+    measured(3, 10);
+    CHECK(ml_derp_stay(ml, 1, true) == 4);
     UNTIL(servers[FOURTH].noted == 1 && servers[HOME].fd < 0);
+    CHECK(ml_derp_stay(ml, 4, false) == 4);
+    shown = false;
+    pthread_join(screen, NULL);
+    stop();
+
+    start(6);   /* it can't be reached: another one, but not at the first failure */
+    UNTIL(conn(0).tries);
+    CHECK(ml_derp_stay(ml, 6, false) == 6);
+    UNTIL(conn(0).tries >= ML_RELAY_TRIES);
+    CHECK(ml_derp_stay(ml, 6, false) == 1);
+    UNTIL(conn(0).up);
     stop();
 
     start(5);   /* stops while it waits for TLS, */
