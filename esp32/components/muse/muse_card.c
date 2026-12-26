@@ -1,6 +1,7 @@
 #include "muse_card.h"
 
 #include <stdio.h>
+#include <string.h>
 #include <time.h>
 
 #include "diskio_impl.h"
@@ -121,6 +122,7 @@ bool muse_card_new_file(void *file, char path[MUSE_CARD_PATH], const char *folde
 {
     char at[24] = "", again[16] = "";
     struct tm now;
+    memset(file, 0, sizeof(FIL));   /* f_open() writes through a buffer pointer that is left over in it */
     if (muse_clock_local(&now)) strftime(at, sizeof(at), "_%Y%m%d-%H%M%S", &now);
     f_mkdir(folder);   /* or it's there */
     FRESULT result = FR_EXIST;
