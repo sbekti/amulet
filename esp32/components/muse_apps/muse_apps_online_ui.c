@@ -476,7 +476,7 @@ static void tapped(int what)
             if (muse_apps_store_open(&s_origin, apps[s_app].app.id)) {
                 strcpy(s_opened, apps[s_app].app.id);
             } else {
-                muse_apps_online_ui_open_failed();
+                muse_apps_online_ui_open_failed("Busy. Try again.");
             }
             break;
         case REMOVE:
@@ -486,15 +486,10 @@ static void tapped(int what)
     }
 }
 
-void muse_apps_online_ui_open_failed(void)
+void muse_apps_online_ui_open_failed(const char *text)
 {
     s_opened[0] = '\0';
-    if (s_page != PAGE_APP) return;
-    int count;
-    muse_apps_entry_t mine;
-    muse_apps_online_ui_note(muse_apps_store_find(muse_apps_online_list(&count)[s_app].app.id, &mine)
-                                 ? "This app couldn't open. If it happens again, restart your charm."
-                                 : "This app was damaged, so your charm removed it. Install it again.");
+    if (s_page == PAGE_APP) muse_apps_online_ui_note(text);
 }
 
 void muse_apps_online_ui_note(const char *text)
@@ -514,7 +509,7 @@ void muse_apps_online_ui_event(int type, int a, int b)
         int count;
         if (a) {
             s_failed[0] = '\0';
-            muse_apps_store_remove(&s_origin, muse_apps_online_list(&count)[s_app].app.id);
+            if (!muse_apps_store_remove(&s_origin, muse_apps_online_list(&count)[s_app].app.id)) strcpy(s_failed, "Busy. Try again.");
             if (!s_busy) {
                 s_installing = NO_APP;
             }
@@ -528,6 +523,10 @@ void muse_apps_online_ui_frame(void)
     bool next = s_next != NO_APP && !muse_apps_online_busy();
     if (next) {
         update_done(muse_apps_online_result());
+    }
+    const char *failure = muse_apps_store_failure();
+    if (failure) {
+        muse_apps_online_ui_note(failure);
     }
     bool busy = working();
     if (busy) {

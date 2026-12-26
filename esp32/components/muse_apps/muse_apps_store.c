@@ -116,7 +116,7 @@ static EXT_RAM_BSS_ATTR muse_apps_entry_t s_list[MUSE_APPS_MAX];
 static int s_list_n;
 static atomic_uint s_revision;  // moves with the copy
 static atomic_int s_moves;      // asked for and not done yet
-static atomic_bool s_move_failed;
+static _Atomic(const char *) s_failure;  // what couldn't be done, for the person
 static bool s_persistent;
 static bool s_files;  // the "files" partition is mounted
 static atomic_bool s_forget;  // unpaired: remove everything before anything else
@@ -365,11 +365,18 @@ static bool remove_native_data(const char *id) {
 }
 #endif
 
+static void remove_failed(const st_req_t *r, const char *code, const char *message) {
+    muse_apps_reply(&r->o, muse_apps_error(code, message));
+    if (r->o.from != MUSE_APPS_FROM_LAUNCHER) return;
+    atomic_store(&s_failure, "Couldn't remove the app. Try again.");
+    publish();
+}
+
 static void remove_app(const st_req_t *r) {
     muse_apps_stop_installed(r->id);
 #if CONFIG_MUSE_NATIVE_APPS
     if (!remove_native_data(r->id)) {
-        muse_apps_reply(&r->o, muse_apps_error("busy", "the app is still running"));
+        remove_failed(r, "busy", "the app is still running");
         return;
     }
 #endif
@@ -377,7 +384,7 @@ static void remove_app(const st_req_t *r) {
     bool removed = false;
     const char *code = muse_apps_catalog_remove(r->id, &removed, err, sizeof(err));
     if (code) {
-        muse_apps_reply(&r->o, muse_apps_error(code, err));
+        remove_failed(r, code, err);
         return;
     }
     publish();
@@ -394,7 +401,7 @@ static void move_app(const st_req_t *r) {
     char err[160] = "";
     if (muse_apps_catalog_move(r->id, r->to, err, sizeof(err))) {
         ESP_LOGW(TAG, "%s not moved: %s", r->id, err);
-        atomic_store(&s_move_failed, true);
+        atomic_store(&s_failure, "Couldn't save the new order");
     }
     publish();   // also when it failed: the grid shows the new order already
 }
@@ -846,8 +853,8 @@ bool muse_apps_store_moving(void) {
     return atomic_load(&s_moves) > 0;
 }
 
-bool muse_apps_store_move_failed(void) {
-    return atomic_exchange(&s_move_failed, false);
+const char *muse_apps_store_failure(void) {
+    return atomic_exchange(&s_failure, NULL);
 }
 
 bool muse_apps_store_open(const muse_apps_origin_t *o, const char *id) {

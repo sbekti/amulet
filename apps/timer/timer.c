@@ -192,8 +192,8 @@ static void build_picker(void)
         ui_align(wheel, ALIGN_CENTER, charm_px(x), charm_px(-12));
         ui_on(wheel, UI_VALUE_CHANGED);
     }
-    confirm = charm_icon_action(0, 84, 48, 1);
-    ui_set(confirm.button, P_WIDTH, charm_px(88));
+    confirm = charm_icon_action(0, 84, 56, 1);
+    ui_set(confirm.button, P_WIDTH, charm_px(132));   /* as in Settings' pickers */
     ui_set_parent(confirm.button, picker);
     ui_set_text(confirm.label, P_TEXT, MUSE_CHARM_ICON_CHECK);
 }

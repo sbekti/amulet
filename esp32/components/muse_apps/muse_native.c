@@ -59,6 +59,8 @@
 static const char *TAG = "native";
 static const esp_partition_t *s_part;   /* mg_queue: the data, then what the app saves */
 static bool (*s_stopping)(void);
+static atomic_bool s_back;   /* left was pressed: before the game runs, it doesn't start */
+static bool leaving(void) { return atomic_load(&s_back) || s_stopping(); }
 static atomic_uint s_buttons;
 static atomic_int s_running;
 #define TASKS_MAX 4
@@ -293,6 +295,7 @@ static bool host_data_write(size_t at, const void *bytes, size_t len)
 void muse_native_button(int button, bool down)
 {
     unsigned bit = button == MUSE_APP_BUTTON_PRIMARY ? 1 : button == MUSE_APP_BUTTON_SECONDARY ? 2 : button == MUSE_APP_BUTTON_ENTER ? 4 : 0;
+    if (down && button == MUSE_APP_BUTTON_SECONDARY) atomic_store(&s_back, true);
     if (down) atomic_fetch_or(&s_buttons, bit);
     else atomic_fetch_and(&s_buttons, ~bit);
 }
@@ -379,7 +382,7 @@ typedef struct {
 static bool take_sector(void *ctx, size_t at, const uint8_t *bytes)
 {
     download_t *d = ctx;
-    if (s_stopping()) return false;
+    if (leaving()) return false;
     muse_state_poke();   /* the screen stays on */
     muse_app_view_lock();
     lv_label_set_text_fmt(d->text, "Getting the game: %u %%", (unsigned)(at * 100 / d->size));
@@ -405,7 +408,7 @@ static const char *get_data(const muse_native_header_t *h, const void *data, con
     if (!d.first) return NO_MEMORY;
     if (!mg_ble_queue_lend()) {
         heap_caps_free(d.first);
-        return "Voice notes still use its space. Connect your phone, or try again in a minute.";
+        return "Its space isn't free yet. Connect your phone, or try again in a minute.";
     }
     muse_app_view_lock();
     lv_obj_t *dialog = muse_charm_dialog(muse_app_view_root(), title, "");
@@ -417,7 +420,7 @@ static const char *get_data(const muse_native_header_t *h, const void *data, con
     bool ok = !code && esp_partition_write(s_part, 0, d.first, SECTOR) == ESP_OK && has_data(h, data);
     heap_caps_free(d.first);
     if (!ok) mg_ble_queue_forget("its download failed");
-    return ok || s_stopping() ? NULL : code && !strcmp(code, "offline") ? "Connect to Wi-Fi to get the game." : "Couldn't get the game. Try again.";
+    return ok || leaving() ? NULL : code && !strcmp(code, "offline") ? "Connect to Wi-Fi to get the game." : "Couldn't get the game. Try again.";
 }
 
 /* ---- Running ---- */
@@ -476,6 +479,7 @@ static const char *play(muse_native_entry_t entry, const uint8_t *data, size_t d
 const char *muse_native_run(uint8_t *app, size_t len, const char *title, bool (*stopping)(void))
 {
     s_stopping = stopping;
+    atomic_store(&s_back, false);
     s_part = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, DATA_SUBTYPE, "mg_queue");
     size_t module_len = 0;
     const uint8_t *found = muse_native_find(app, len, &module_len);
@@ -497,7 +501,7 @@ const char *muse_native_run(uint8_t *app, size_t len, const char *title, bool (*
         job.signature = (const ets_secure_boot_signature_t *)(module + signed_len);
         if (mbedtls_md(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), module, signed_len, job.digest) || !map(&job)) {
             error = job.err == ESP_ERR_NO_MEM ? NO_MEMORY : "It isn't signed for this charm.";
-        } else if (!(error = get_data(h, job.at, title)) && !stopping()) {
+        } else if (!(error = get_data(h, job.at, title)) && !leaving()) {
             block = load(h);
             muse_native_entry_t entry = (muse_native_entry_t)(block + DATA_TO_CODE + h->entry);
             size_t data_bytes = h->data;

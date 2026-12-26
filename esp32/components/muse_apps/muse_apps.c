@@ -1403,6 +1403,9 @@ static void on_native_input(int type, int a, int b)
 {
     if (type == MUSE_APP_EV_BUTTON) {
         muse_native_button(a, b != MUSE_APP_BTN_UP);
+    } else if (type == MUSE_APP_EV_GESTURE && a == MUSE_APP_GESTURE_RIGHT) {   /* back, as the left button */
+        muse_native_button(MUSE_APP_BUTTON_SECONDARY, true);
+        muse_native_button(MUSE_APP_BUTTON_SECONDARY, false);
     }
 }
 
@@ -1720,7 +1723,9 @@ static void handle(req_t *r)
     case REQ_OPEN_FAILED:
         muse_apps_reply(&r->o, muse_apps_error(r->code, r->message));
         if (r->o.from == MUSE_APPS_FROM_LAUNCHER && s_launcher) {
-            muse_apps_launcher_open_failed(r->message);
+            muse_apps_launcher_open_failed(!strcmp(r->code, "damaged")
+                                               ? "This app is damaged. Install it again."
+                                               : "This app couldn't open. Try again, or restart.");
         }
         break;
     case REQ_LAUNCHER:

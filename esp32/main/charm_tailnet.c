@@ -32,7 +32,7 @@ static atomic_bool s_identity;   /* stored, from the first connection until Sign
 static pthread_mutex_t s_control = PTHREAD_MUTEX_INITIALIZER;
 static _Atomic(TaskHandle_t) s_worker;
 static EXT_RAM_BSS_ATTR char s_login[MICROLINK_AUTH_URL_MAX];
-static const char RETRY[] = "Turn Tailscale off and on to try again.";
+static const char RETRY[] = "Turn it off and on to try again.";
 
 /* What the screen lists, as the worker last saw it. */
 #define NAME_CAP 40

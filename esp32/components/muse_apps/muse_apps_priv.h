@@ -223,7 +223,7 @@ bool muse_apps_store_remove(const muse_apps_origin_t *o, const char *id);
  * Then the revision has moved, and failed says, once, that one couldn't be saved. */
 bool muse_apps_store_move(const char *id, int to);
 bool muse_apps_store_moving(void);
-bool muse_apps_store_move_failed(void);
+const char *muse_apps_store_failure(void);   /* once: what the launcher asked for and didn't get, or NULL */
 /* The App Store's requests (muse_apps_online.c), answered through muse_apps_online_done(). */
 bool muse_apps_store_online_list(void);
 bool muse_apps_store_online_install(const muse_apps_entry_t *app);
@@ -288,7 +288,7 @@ bool muse_apps_online_ui_shown(void);
 /* Registers the "usage" device, whose action asks for Clawdmeter's computer. */
 void muse_apps_online_ui_init(void);
 void muse_apps_online_ui_event(int type, int a, int b);
-void muse_apps_online_ui_open_failed(void);
+void muse_apps_online_ui_open_failed(const char *text);
 /* On the page of the app it is about, now or once that is back. */
 void muse_apps_online_ui_note(const char *text);
 void muse_apps_online_ui_frame(void);

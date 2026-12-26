@@ -21,6 +21,7 @@
 #include "muse_music_tag.h"
 #include "muse_text.h"
 #include "muse_ui.h"
+#include "muse_vol_show.h"
 #include "nvs.h"
 
 static const char *TAG = "muse_music";
@@ -756,7 +757,7 @@ static int device_call(const capability_t *dev, int action, const float *params,
         return 0;
     }
     lock();
-    bool ok = s_player && s.ready;
+    bool ok = s_player && s.ready, played = s.playing;
     if (action == PLAY && (ok = ok && value >= 1 && value <= s_player->songs)) {
         if ((int)value != here()) {
             arrange(s_player, (int)value);
@@ -789,7 +790,9 @@ static int device_call(const capability_t *dev, int action, const float *params,
         s.save = true;
     }
     if (ok) xTaskNotifyGive(s_task);
+    bool starts = s.playing && !played;
     unlock();
+    if (starts && muse_vol_is_muted()) muse_ui_show_volume();   /* why nothing is heard */
     if (ok) changed();
     return ok ? 0 : -1;
 }

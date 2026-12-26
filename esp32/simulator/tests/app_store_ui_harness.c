@@ -125,13 +125,15 @@ bool muse_apps_store_remove(const muse_apps_origin_t *o, const char *id)
 }
 
 static bool s_move_fails, s_moving;
+static const char *s_failure;
 static int s_moves;
 bool muse_apps_store_moving(void) { return s_moving; }
-bool muse_apps_store_move_failed(void)
+const char *muse_apps_store_failure(void)
 {
-    bool failed = s_move_fails;
+    const char *failure = s_move_fails ? "Couldn't save the new order" : s_failure;
     s_move_fails = false;
-    return failed;
+    s_failure = NULL;
+    return failure;
 }
 bool muse_apps_store_move(const char *id, int to)
 {
@@ -392,7 +394,7 @@ static void options(void)
     run(600);
     see("Remove App?");
     tap("Remove");
-    see("Removed Calculator");
+    see("Removing Calculator...");
     assert(order_is("pomodoro stopwatch clawdmeter"));
     muse_apps_store_remove(NULL, "stopwatch");
     muse_apps_store_remove(NULL, "clawdmeter");
@@ -583,13 +585,16 @@ static void flow(void)
     see("Updated");
     s_store_full = true;
     tap("Open");
-    see("This app couldn't open. If it happens again, restart your charm.");
+    see("Busy. Try again.");
     s_store_full = false;
     tap("Open");
     assert(!strcmp(s_opened, "pomodoro"));
-    muse_apps_launcher_open_failed("no memory");
+    muse_apps_launcher_open_failed("This app couldn't open. Try again, or restart.");
     run(300);
-    see("This app couldn't open. If it happens again, restart your charm.");
+    see("This app couldn't open. Try again, or restart.");
+    s_failure = "Couldn't remove the app. Try again.";
+    run(300);
+    see("Couldn't remove the app. Try again.");
 
     /* Closed, that app gives way to its page; closed with Home, it doesn't when Apps opens the next time. */
     tap("Open");

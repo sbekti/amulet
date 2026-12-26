@@ -19,7 +19,7 @@ SETTINGS = {
     "developer": "Updates", "developer-pairing": "012 345", "developer-more": "Restart", "history": "256 KB", "computer-address": "Computer Address",
     "reset": "Cancel", "reset-factory": "Hold to Erase (3 s)", "reset-pairing": "Hold to Erase (3 s)", "available": "Download & Install",
     "download": "Downloading 42%", "verify": "Verifying update...", "current": "Up to date",
-    "failed": "Try Again", "activity": "31%", "activity-more": "Pomodoro, 108 KB",
+    "failed": "Wi-Fi Settings", "activity": "31%", "activity-more": "Pomodoro, 108 KB",
     "activity-start": "CPU 1",
     "battery": "Works on battery only.", "battery-hot": "Charging slowly to stay cool",
     "battery-full": "Fully charged", "battery-low": "18%  3.61 V",

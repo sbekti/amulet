@@ -120,7 +120,7 @@ static void reset_options(void)
         if (!charm_request_reset(CHARM_RESET_PREFS)) info("Couldn't start the reset.");
         return;
     }
-    paint("Erase This Charm?", "Deletes your data, SDK token\nand previous version.\n\nHold Right for 3 seconds.\nMiddle cancels.",
+    paint("Erase This Charm?", "Erases your data, SDK token\nand previous version.\n\nHold Right for 3 seconds.\nMiddle cancels.",
           NULL, 0, -1);
     int64_t start = 0;
     for (;;) {

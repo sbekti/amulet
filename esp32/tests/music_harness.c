@@ -105,6 +105,11 @@ bool capabilities_registry_register(const capability_t *dev) { s_dev = dev; retu
 void capabilities_registry_event(const capability_t *dev, int event) { CHECK(dev == s_dev && !event); s_events++; }
 static int s_volume_shown;
 void muse_ui_show_volume(void) { s_volume_shown++; }
+static bool s_muted;
+bool muse_settings_speaker_on(void) { return !s_muted; }
+int muse_settings_volume(void) { return 70; }
+void muse_settings_set_speaker_on(bool on) { (void)on; }
+void muse_settings_set_volume(int pct) { (void)pct; }
 static atomic_bool s_ringing;
 bool muse_ui_ringing(void) { return s_ringing; }
 
@@ -785,6 +790,9 @@ int main(int argc, char **argv)
     check_text("/folder", "\n5\nfolder.mp3/\nApple\nbanana\nCafe del Mar, a rather long name\ndamaged\n");
     CHECK(call(PLAY, 0) < 0 && call(PLAY, 5) < 0 && call(SEEK, 50) < 0);
     CHECK(s_dev->call(s_dev, VOLUME, NULL, 0, NULL) == 0 && s_volume_shown == 1);
+    s_muted = true;   /* started while muted, a song shows the volume; the next one doesn't again */
+    CHECK(call(PLAY, 1) == 0 && s_volume_shown == 2 && call(PLAY, 2) == 0 && s_volume_shown == 2 && call(PAUSE, 0) == 0);
+    s_muted = false;
 
     /* Three songs in a row, past the picture and over the damaged one, then a stop. */
     int events = s_events;

@@ -444,7 +444,7 @@ void muse_apps_launcher_open_failed(const char *text)
     muse_app_view_lock();
 #if CONFIG_MUSE_APPS_ONLINE
     if (muse_apps_online_ui_shown()) {
-        muse_apps_online_ui_open_failed();
+        muse_apps_online_ui_open_failed(text);
     } else
 #endif
     muse_apps_launcher_note(text);
@@ -573,7 +573,7 @@ static void remove_picked(void)
 {
     int i = find(s->picked);
     bool removing = muse_apps_store_remove(&s_origin, s->picked);
-    note(removing ? "Removed %s" : "Busy. Try again.", s->apps[i].name);
+    note(removing ? "Removing %s..." : "Busy. Try again.", s->apps[i].name);
     go(VIEW_GRID, MUSE_CHARM_BACK);
 }
 
@@ -676,8 +676,9 @@ static void refresh(unsigned revision)
     s->count = muse_apps_store_list(s->apps, MUSE_APPS_MAX);
     s->layout++;
     fill();
-    if (muse_apps_store_move_failed()) {
-        note("Couldn't save the new order", "");
+    const char *failure = muse_apps_store_failure();
+    if (failure) {
+        note("%s", failure);
     }
     if (s->view != VIEW_GRID && find(s->picked) < 0) {
         go(VIEW_GRID, MUSE_CHARM_BACK);   /* removed meanwhile */

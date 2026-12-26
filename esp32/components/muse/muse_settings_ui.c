@@ -618,6 +618,18 @@ static void set_val(lv_obj_t *l, const char *fmt, int v)
     set_text(l, buf);
 }
 
+/* "45 min" or "2 h 3 min" */
+#define SPAN_CAP 24
+static const char *time_span(int minutes, char out[SPAN_CAP])
+{
+    if (minutes < 60) {
+        snprintf(out, SPAN_CAP, T("%d min"), minutes);
+    } else {
+        snprintf(out, SPAN_CAP, T("%d h %d min"), minutes / 60, minutes % 60);
+    }
+    return out;
+}
+
 static void go_back(void);
 
 static void on_gesture(lv_event_t *e)
@@ -1348,7 +1360,7 @@ static lv_obj_t *s_tailnet, *s_login, *s_home_tailnet, *s_tailnet_switch, *s_tai
 static lv_obj_t *s_tailnet_devices, *s_tailnet_networks, *s_tailnet_dns, *s_tailnet_expires, *s_tailnet_list, *s_tailnet_rows;
 static lv_obj_t *s_tailnet_ip, *s_tailnet_relay, *s_tailnet_note, *s_sign_in, *s_sign_out, *s_login_code, *s_login_note;
 #endif
-static lv_obj_t *s_check, *s_check_label, *s_install, *s_previous, *s_source;
+static lv_obj_t *s_check, *s_check_label, *s_update_wifi, *s_install, *s_previous, *s_source;
 static lv_obj_t *s_update_note, *s_update_build, *s_progress;
 static lv_obj_t *s_custom_switch, *s_address_row, *s_address, *s_server_note, *s_reset_note;
 #endif
@@ -4113,8 +4125,11 @@ static void build_standby(lv_obj_t *tile)
                               on_standby_bright);
     set_val(s_standby_bright_val, "%d%%", muse_settings_standby_brightness());
     switch_row(list, "Red at Night", muse_settings_standby_red(), on_standby_red);
-    note(list, muse_clock_24h() ? "From 22:00 to 7:00. Red light disturbs eyes in the dark least."
-                                : "From 10 PM to 7 AM. Red light disturbs eyes in the dark least.");
+    char hours[72];
+    snprintf(hours, sizeof(hours), "From %d%s to %d%s. Red light disturbs eyes in the dark least.",
+             MUSE_STANDBY_NIGHT_FROM - (muse_clock_24h() ? 0 : 12), muse_clock_24h() ? ":00" : " PM",
+             MUSE_STANDBY_NIGHT_TO, muse_clock_24h() ? ":00" : " AM");
+    note(list, hours);
 }
 
 static const page_t STANDBY = { &s_standby, build_standby, &SLEEP };
@@ -4868,13 +4883,7 @@ static void tick_activity(void)
         muse_text_to_ascii(text, sizeof(text));
     }
     set_text(s_act.app, app ? text : "None since restart");
-    int up = now / 60000000;
-    if (up < 60) {
-        snprintf(text, sizeof(text), "%d min", up);
-    } else {
-        snprintf(text, sizeof(text), "%d h %d min", up / 60, up % 60);
-    }
-    set_text(s_act.uptime, text);
+    set_text(s_act.uptime, time_span(now / 60000000, text));
 }
 
 static const page_t ACTIVITY = { &s_activity, build_activity, NULL };
@@ -5012,14 +5021,9 @@ static void tick_battery(void)
     muse_battery_t b;
     muse_battery_read(&b);
     muse_power_t p = muse_state_power();
-    char buf[96], t[24];
+    char buf[96], t[SPAN_CAP];
 
-    int h = (int)(b.secs / 3600), m = (int)(b.secs / 60 % 60);
-    if (h) {
-        snprintf(t, sizeof(t), T("%d h %d min"), h, m);
-    } else {
-        snprintf(t, sizeof(t), T("%d min"), m);
-    }
+    time_span(b.secs / 60, t);
     if (!b.started) {
         strlcpy(buf, T(p.battery_pct < 0 ? "No battery" : "Unplug USB to start measuring."), sizeof(buf));
     } else {
@@ -5422,9 +5426,7 @@ static void tick_dev(void)
     char buf[48];
     snprintf(buf, sizeof(buf), "%u KB", (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024));
     set_text(s_dev_heap, buf);
-    int64_t up = esp_timer_get_time() / 1000000;
-    snprintf(buf, sizeof(buf), "%d h %02d min", (int)(up / 3600), (int)(up / 60 % 60));
-    set_text(s_dev_up, buf);
+    set_text(s_dev_up, time_span(esp_timer_get_time() / 60000000, buf));
 #if CONFIG_MUSE_CHARM_UI
     tick_nap();
     tick_history();
@@ -6300,6 +6302,12 @@ static void confirm_previous(lv_event_t *e)
     confirm_button("Switch Version?", detail, "Restart", COLOR_ACCENT, boot_previous);
 }
 
+static void on_update_wifi(lv_event_t *e)
+{
+    (void)e;
+    open_page(&WIFI);
+}
+
 static void build_update(lv_obj_t *tile)
 {
     lv_obj_t *list;
@@ -6313,6 +6321,8 @@ static void build_update(lv_obj_t *tile)
     s_install = button(list, LV_SYMBOL_DOWNLOAD " Download & Install", COLOR_TEXT, confirm_update, NULL);
     muse_charm_main_button(s_install, true);
     s_check = button(list, LV_SYMBOL_REFRESH " Check for Update", COLOR_ACCENT, check_update, &s_check_label);
+    s_update_wifi = button(list, LV_SYMBOL_WIFI " Wi-Fi Settings", COLOR_ACCENT, on_update_wifi, NULL);
+    muse_charm_main_button(s_update_wifi, true);
     s_previous = button(list, "Previous Version", COLOR_TEXT, confirm_previous, NULL);
     group(s_previous);
     s_source = note(list, charm_server_enabled() ? charm_server() : "");
@@ -6369,7 +6379,11 @@ static void tick_update(void)
              status.phase == CHARM_IDLE ? "Check for Update" : "Check Again");
     muse_charm_main_button(s_check, !available);
     lv_obj_set_hidden(s_install, busy || !available);
-    lv_obj_set_hidden(s_check, busy);
+    muse_wifi_status_t wifi;
+    muse_wifi_status(&wifi);
+    bool offline = status.phase == CHARM_FAILED && wifi.state != MUSE_WIFI_CONNECTED;
+    lv_obj_set_hidden(s_update_wifi, busy || !offline);
+    lv_obj_set_hidden(s_check, busy || offline);
     lv_obj_set_hidden(s_previous, busy || !*status.previous);
     lv_obj_set_hidden(s_source, busy || !charm_server_enabled());
 }

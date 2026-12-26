@@ -917,7 +917,7 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
                                           .help = "Approve this device in Tailscale, or sign out and sign in again." };
     if (!strcmp(scenario, "tailnet-failed"))
         tailnet = (muse_tailnet_status_t){ .enabled = true, .identity = true, .status = "Can't connect",
-                                          .help = "Turn Tailscale off and on to try again." };
+                                          .help = "Turn it off and on to try again." };
     muse_settings_ui_build(s_tile);
     if (!strcmp(scenario, "settings")) {
         check_every_list();
@@ -1126,6 +1126,7 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
         else if (!strcmp(scenario, "failed")) {
             update.phase = CHARM_FAILED;
             strcpy(update.message, "Connect to Wi-Fi to update.");
+            wifi_becomes(MUSE_WIFI_NOT_NEARBY, "", "", "", "");
         } else abort();
         open_page(&UPDATE);
     }
