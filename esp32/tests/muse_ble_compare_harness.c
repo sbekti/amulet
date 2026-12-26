@@ -37,6 +37,7 @@ struct ble_gap_conn_desc { struct { bool encrypted, authenticated; } sec_state; 
 struct ble_sm_io { uint8_t action; uint32_t passkey; uint8_t numcmp_accept; };
 
 static int answers, last_answer;   /* numeric comparisons answered; -1: none yet */
+static int shown, refused;         /* passkeys given to the host, and connections ended */
 static int ble_sm_inject_io(uint16_t conn, struct ble_sm_io *io)
 {
     assert(conn == 7);
@@ -44,6 +45,7 @@ static int ble_sm_inject_io(uint16_t conn, struct ble_sm_io *io)
         answers++;
         last_answer = io->numcmp_accept;
     }
+    shown += io->action == BLE_SM_IOACT_DISP;
     return 0;
 }
 static int ble_gap_conn_find(uint16_t conn, struct ble_gap_conn_desc *d)
@@ -52,13 +54,14 @@ static int ble_gap_conn_find(uint16_t conn, struct ble_gap_conn_desc *d)
     *d = (struct ble_gap_conn_desc){ { true, true }, 0 };
     return 0;
 }
-static void ble_gap_terminate(uint16_t conn, int why) { (void)conn; (void)why; }
+static void ble_gap_terminate(uint16_t conn, int why) { assert(conn == 7 && why == BLE_ERR_AUTH_FAIL); refused++; }
 static void ble_store_clear(void) {}
 static void ble_store_util_delete_peer(int *addr) { (void)addr; }
 static bool secure_random(void *p, size_t n) { memset(p, 1, n); return true; }
 static void muse_state_poke(void) {}
-static bool locked;
-static bool muse_passcode_muse_off(void) { return locked; }   /* locked, or in Guest Mode */
+static bool locked, guest;
+static bool muse_passcode_guest(void) { return guest; }
+static bool muse_passcode_muse_off(void) { return locked || guest; }
 static void apply_device_name(void) {}
 static void ask_to_pair(uint16_t conn) { (void)conn; }
 
@@ -128,6 +131,20 @@ int main(void)
     locked = true;                                          /* it locked while asking */
     muse_ble_compare_answer(123456, true);
     assert(answers == 1 && last_answer == 0);
+
+    /* A device that types a passkey: its code shows, but not to a guest. */
+    struct ble_gap_event passkey = { .type = BLE_GAP_EVENT_PASSKEY_ACTION, .passkey = { 7, { BLE_SM_IOACT_DISP, 0 } } };
+    start();
+    event(passkey);
+    assert(shown == 1 && !refused && s_passkey);
+    event((struct ble_gap_event){ .type = BLE_GAP_EVENT_DISCONNECT });
+    guest = true;
+    start();
+    event(passkey);
+    assert(shown == 1 && refused == 1 && !s_passkey);
+    ask(123456);
+    assert(answers == 1 && last_answer == 0 && !s_compare);
+    guest = false;
 
     start();
     ask(0);

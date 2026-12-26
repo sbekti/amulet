@@ -1270,6 +1270,9 @@ static void notify_pairing_confirmed(uint32_t g) { assert(g == 7); confirms++; }
 static bool setup_mode;
 static int dismisses;
 static bool app_setup_mode(void) { return setup_mode; }
+#define CONFIG_MUSE_ENABLED 1
+static bool guest;
+static bool muse_passcode_guest(void) { return guest; }
 static void app_dismiss_pairing_prompt(void) { if (pending) { dismisses++; pending = armed = false; } }
 static bool shown;   /* the prompt on show (app.c's prompt_shown(): after it's armed) */
 static bool prompt_shown(void) { return shown; }
@@ -1323,6 +1326,11 @@ int main(void) {
     reset(true, true, true);
     setup_mode = true;
     assert(app_confirm_pairing_press(0, true) && confirms == 1 && dismisses == 0);
+    /* A guest dismisses a prompt that was up before Guest Mode, with the Confirm tap too. */
+    reset(true, true, true);
+    guest = true;
+    assert(app_confirm_pairing_press(0, false) && confirms == 0 && dismisses == 1 && !pending);
+    guest = false;
     /* A setup marker that can't be read (config_setup_t): a talk press only dismisses a prompt, never confirms a
      * setup over what may be an owner's. */
     for (int mode = 0; mode < 2; mode++) {   /* in setup mode or not */
@@ -1460,6 +1468,9 @@ typedef enum { LED_STATE_PAIRING_CONFIRM_REQUIRED = 1 } led_state_t;
 static int led;
 static void led_status_set_state(led_state_t s) { led = s; }
 static bool app_setup_mode(void) { return setup_mode; }
+#define CONFIG_MUSE_ENABLED 1
+static bool guest;
+static bool muse_passcode_guest(void) { return guest; }
 static void factory_test_on_button_press(void) {}
 static int timeout_tasks;
 static void confirm_timeout_task(void *arg) { (void)arg; }

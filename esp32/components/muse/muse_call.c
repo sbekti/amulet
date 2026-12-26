@@ -675,6 +675,9 @@ void muse_call_poll(void)
                  muse_passcode_muse_off() ? "locked" : "slept");
         finish(NULL, 0, "unproven: locked or asleep");
     }
+    if (muse_passcode_guest()) {
+        muse_call_end_from("Guest Mode");   /* one that was up, or opened just as it started */
+    }
     poll_video_touch();
     vstats_poll();
     muse_call_phase_t phase = call_phase();

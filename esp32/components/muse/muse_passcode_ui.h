@@ -69,7 +69,7 @@ void muse_passcode_ui_back(void);
  * something (on, a new code, off), done(false) if it was left. */
 void muse_passcode_ui_flow(muse_pass_flow_t flow, void (*done)(bool changed));
 
-/* Guest Mode on, a live call ended and Settings back on its first page. False without a passcode. LVGL task. */
+/* Guest Mode on, and Settings back on its first page. False without a passcode. LVGL task. */
 bool muse_passcode_ui_guest_start(void);
 
 /* What's on show for the bench (muse_ui_page_name): "keypad", "wait",

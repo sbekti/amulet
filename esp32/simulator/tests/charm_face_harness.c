@@ -5,6 +5,7 @@
 #include "sim_platform.h"
 #include "sim_services.h"
 #include "muse_ble.h"
+#include "muse_call.h"
 #include "muse_history.h"
 #include "muse_options.h"
 
@@ -249,7 +250,11 @@ static void check_guest(void)
     muse_state_set_caption("A secret");
     run(500);
     see("A secret");
+    muse_call_start_from("test");
+    assert(muse_call_active());
     assert(muse_passcode_guest_start());
+    muse_call_poll();
+    assert(!muse_call_active());   /* it ends with the owner's turn */
     run(500);
     assert(!shows("A secret"));
     muse_state_set_own_turn(true);
@@ -264,6 +269,13 @@ static void check_guest(void)
         tap("OK");
         assert(!shows(ASKS[i].title));
     }
+    enum { x = 413, y = 292 };   /* Call */
+    sim_stubs_set_call_available(false);   /* the owner's phone may be away */
+    press(x, y, x, y - 200);   /* a swipe that starts on Call: to the apps */
+    assert(!shows("Muse Is Off"));
+    press(x, y, x, y);
+    see("Muse Is Off");
+    tap("OK");
     s_due = true;   /* a timer rings: its Stop stays */
     run(1000);
     ask(MUSE_PASS_WHY_PHONE_CALL);

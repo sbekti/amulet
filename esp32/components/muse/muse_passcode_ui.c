@@ -24,7 +24,6 @@
 #include "lvgl.h"
 #include "muse_ble.h"
 #include "muse_board.h"
-#include "muse_call.h"
 #include "muse_home.h"
 #include "muse_icons.h"
 #include "muse_link.h"
@@ -1133,9 +1132,6 @@ void muse_passcode_ui_flow(muse_pass_flow_t flow, void (*done)(bool changed))
 bool muse_passcode_ui_guest_start(void)
 {
     if (!muse_passcode_guest_start()) return false;
-#if CONFIG_MUSE_GADGET_BLE_LIVE_CALL
-    if (muse_call_active()) muse_call_end_from("Guest Mode");
-#endif
     muse_settings_ui_go_home();   /* never a page a guest may not open */
     return true;
 }

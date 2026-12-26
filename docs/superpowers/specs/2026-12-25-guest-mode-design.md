@@ -89,14 +89,14 @@ gate knows about the alert.
 | File | Gate |
 |---|---|
 | `muse_input.c` | `talk_input()`. It also ends the talk view that a hold in an app opened, and asks for nothing if the press woke the screen |
-| `muse_call.c` | Its five checks: starting a call, the phone's call, and a call from an unproven phone |
-| `muse_ble.c` | Its two checks before pairing |
+| `muse_call.c` | Its five checks: starting a call, the phone's call, and a call from an unproven phone. `muse_call_poll()` ends a call that is up in Guest Mode |
+| `muse_ble.c` | Its two checks before pairing. A device that types a passkey is refused in Guest Mode only |
 | `muse_glue.c` | The check before a firmware update over Bluetooth |
 | `muse_ui.c` | Reply text and drawn files. Muse's choices get the check too: they have none today |
 | `muse_home.c` | The caption of a turn |
 
-Only for Guest Mode: `screen_talks()` is false, a tap on Call asks for the alert instead of saying "Hold to call" (both in `muse_home.c`), and
-`app_resetup_open()` (`app.c`) refuses a new setup.
+Only for Guest Mode: `screen_talks()` is false, a tap on Call asks for the alert instead of saying "Hold to call" (both in `muse_home.c`),
+`app_resetup_open()` (`app.c`) refuses a new setup, and a press on the prompt of one that began before only dismisses it.
 
 **What is blocked elsewhere** asks one function, `muse_passcode_guest_blocks()`: in Guest Mode it requests the alert and returns true.
 
@@ -105,6 +105,7 @@ Only for Guest Mode: `screen_talks()` is false, a tap on Call asks for the alert
   `confirm_previous()` and `on_about_fw()`.
 - One line in `on_answer()` (`muse_apps_grid.c`), except for Cancel. The apps grid and the App Store share it, so it covers Move and both
   Removes, also on a page left open from before.
+- One line where Move places an app, in case it was left open, and one where an app sends Muse a message (`muse_apps_chat.c`).
 - One line for Install, Update and Update All, one in `ask_server()` (both in `muse_apps_online_ui.c`), and one where Spectrum starts
   (`muse_spectrum.c`).
 
@@ -112,7 +113,7 @@ Only for Guest Mode: `screen_talks()` is false, a tap on Call asks for the alert
 its own purpose and its own branch in `submit()`, whose last branch turns the passcode off. Close on "Too Many Tries" leaves the flow:
 the existing Cancel there would open the keypad and so the wait again.
 
-**Starting** is one function for both places. It also takes Settings back to its first page, so a blocked page that was left open doesn't
+**Starting** is one function for both places. It takes Settings back to its first page, so a blocked page that was left open doesn't
 show.
 
 **Quick Settings:** Lock joins the buttons with a hold. No new button: the grid is full at nine.

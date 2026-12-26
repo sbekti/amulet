@@ -757,22 +757,29 @@ static void guest(void)
     assert(!strcmp(s_opened, "sampler") && s_blocked == 3);
     app_closes(true);
     s_guest = false;
+    hold("Calculator");
+    tap("Move");
+    s_guest = true;
+    tap("Timer");   /* its new place */
+    assert(s_blocked == 4 && order_is(before));
+    swipe_back();
+    s_guest = false;
     open_outdated_store();
     s_guest = true;
     s_wanted[0] = '\0';
     tap("Update All");
-    assert(s_blocked == 4 && !s_asked);
+    assert(s_blocked == 5 && !s_asked);
     tap("Pomodoro");
     tap("Update");
-    assert(s_blocked == 5 && !s_asked && !s_wanted[0]);
+    assert(s_blocked == 6 && !s_asked && !s_wanted[0]);
     if (!shows("Remove")) scroll_down();
     tap("Remove");
     int count = s_installed_count;
     tap("Remove");
-    assert(s_blocked == 6 && s_installed_count == count);
+    assert(s_blocked == 7 && s_installed_count == count);
     s_went[0] = '\0';
     s_usage->call(s_usage, 0, NULL, 0, NULL);
-    assert(s_blocked == 7 && !s_went[0]);
+    assert(s_blocked == 8 && !s_went[0]);
     s_guest = false;
 }
 

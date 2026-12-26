@@ -581,7 +581,7 @@ static void remove_picked(void)
 static void place(int to)
 {
     int from = find(s->picked);
-    if (to >= s->count || to == from) {
+    if (to >= s->count || to == from || muse_passcode_guest_blocks()) {
         return;
     }
     if (!muse_apps_store_move(s->picked, to)) {

@@ -1027,7 +1027,7 @@ static void on_call(lv_event_t *e)
     case LV_EVENT_PRESS_LOST:
         if (s_call_press.down && !s_call_press.fired) {
             if (muse_passcode_guest()) {
-                muse_passcode_request_keypad(MUSE_PASS_WHY_CALL);
+                if (!muse_ui_touch_swiped()) muse_passcode_request_keypad(MUSE_PASS_WHY_CALL);
             } else if (!MUSE_CALL_ON_HOME || !muse_call_active()) {
                 muse_state_set_caption(call_ready() ? "Hold to call" : "Open Muse app");
             } else if (lv_event_get_code(e) == LV_EVENT_RELEASED) {

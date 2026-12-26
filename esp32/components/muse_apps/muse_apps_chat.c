@@ -37,6 +37,7 @@
 #include "muse_apps_vm.h"
 #include "muse_chat_priv.h"   /* the gadget's node in every chat body */
 #include "muse_link.h"
+#include "muse_passcode.h"
 
 /* ---- The chat's formats and messages: plain C from here to "The chat for apps" ----
  * tests/test_apps_vm.py compiles this part on the host. The VM, not the
@@ -1569,6 +1570,9 @@ static void send_drop(void *arg)
 int32_t gadget_chat_send(wasm_exec_env_t env, const char *text)
 {
     if (!muse_apps_permitted("chat.send")) {
+        return GADGET_ERR_DENIED;
+    }
+    if (muse_passcode_guest_blocks()) {
         return GADGET_ERR_DENIED;
     }
     size_t n = text ? strnlen(text, SEND_TEXT_MAX + 1) : 0;

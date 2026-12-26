@@ -321,6 +321,8 @@ static char posted[1024];
 static int jobs;
 static void send_run(void *a) { (void)a; }
 static void send_drop(void *a) { (void)a; }
+static bool guest;
+static bool muse_passcode_guest_blocks(void) { return guest; }
 static bool muse_apps_vm_job(void (*run)(void *), void (*drop)(void *), void *arg) {
     (void)run; (void)drop;
     send_job_t *j = arg;
@@ -336,6 +338,9 @@ int main(void) {
     if (gadget_chat_send(NULL, "hi") != 5 || jobs != 1 || !strstr(posted, "\"node_id\":\"gadget-0a1b2c\"")) return 1;
     node = "";
     if (gadget_chat_send(NULL, "hi") != GADGET_ERR_OFFLINE || jobs != 1) return 2;
+    node = "gadget-0a1b2c";
+    guest = true;
+    if (gadget_chat_send(NULL, "hi") != GADGET_ERR_DENIED || jobs != 1) return 3;
     puts("PASS");
     return 0;
 }
