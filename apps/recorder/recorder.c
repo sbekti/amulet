@@ -9,8 +9,8 @@ enum { STATE, SECONDS, LENGTH, RECORDINGS, LEVEL, READINGS };
 enum { IDLE, RECORDING, PAUSED, PLAYING, HELD };
 enum { RECORD, PAUSE, STOP, PLAY, SEEK, DELETE };
 enum { MESSAGE, LIST, LIVE, PLAYER, QUESTION };
-enum { TICK = 1, MAX = 50, NAME = 40, STEPS = 1000, SKIP_S = 15, RED = 0xff453a };   /* as the sign in the status bar */
-enum { BARS = 60, WAVE_H = 100, WAVE_FPS = 20 };   /* 3 seconds of sound. More frames look the same and cost more */
+enum { TICK = 1, MAX = 50, NAME = 40, STEPS = 1000, SKIP_S = 10, RED = 0xff453a };   /* as the sign in the status bar */
+enum { COLUMNS = 120, WAVE_H = 100, WAVE_FPS = 30, GAP = -1 };   /* 4 seconds of sound: every other column is a bar */
 
 static int recorder, screen, asleep, seeking, read_op, stale;
 static gadget_reading_t now;
@@ -24,9 +24,10 @@ static struct {
 static charm_row_style_t style;
 static charm_clock_t face;
 static charm_seek_t seek;
-static charm_action_t main_button, pause, back_15, on_15, remove, cancel;
+static charm_action_t main_button, pause, replay, forward, remove, cancel;
 static int times, wave;
-static unsigned char levels[BARS];   /* the newest last */
+static signed char levels[COLUMNS];   /* the newest last */
+static int loudest;   /* since the last bar */
 
 static int value(int reading) { return (int)now.v[reading]; }
 static int call(int action, const char *name) { return dev_call(recorder, action, 0, 0, name); }
@@ -62,7 +63,7 @@ static void start(int next)
     screen = next;
     seeking = wave = 0;
     sys_frame_rate(0);
-    main_button = pause = back_15 = on_15 = remove = cancel = (charm_action_t){0, 0};
+    main_button = pause = replay = forward = remove = cancel = (charm_action_t){0, 0};
     ui_clean(UI_ROOT);
 }
 
@@ -87,19 +88,19 @@ static void show_message(const char *message, const char *action)
     main_button = charm_message(message, action);
 }
 
-/* The levels as bars around the middle, a bar's width apart. A layer is drawn over the one before it. */
+/* The levels as bars around the middle. A layer is drawn over the one before it. */
 static void show_wave(void)
 {
     enum { REACH, UNDER, LAYERS };
     const int colors[1 + LAYERS] = {MUSE_CHARM_BACKGROUND, value(STATE) == RECORDING ? RED : MUSE_CHARM_OUTLINE, MUSE_CHARM_BACKGROUND};
-    static unsigned short bars[LAYERS][2 * BARS];
+    static unsigned short bars[LAYERS][COLUMNS];
     int full = charm_px(WAVE_H);
-    for (int i = 0; i < BARS; i++) {
-        int tall = charm_px(2) + (full - charm_px(2)) * levels[i] / 100;
-        bars[REACH][2 * i] = (unsigned short)((full + tall) / 2);
-        bars[UNDER][2 * i] = (unsigned short)((full - tall) / 2);
+    for (int i = 0; i < COLUMNS; i++) {
+        int tall = levels[i] == GAP ? 0 : charm_px(2) + (full - charm_px(2)) * levels[i] / 100;
+        bars[REACH][i] = (unsigned short)((full + tall) / 2);
+        bars[UNDER][i] = (unsigned short)((full - tall) / 2);
     }
-    ui_plot_bars(wave, 2 * BARS, bars, sizeof bars, colors, sizeof colors);
+    ui_plot_bars(wave, COLUMNS, bars, sizeof bars, colors, sizeof colors);
 }
 
 static void show_time(void)
@@ -128,7 +129,8 @@ static void show_live(void)
         face = charm_clock(52);
         ui_align(face.title, ALIGN_CENTER, 0, charm_px(-92));
         pause = charm_icon_action(0, 94, 44, 0);
-        for (int i = 0; i < BARS; i++) levels[i] = 0;
+        for (int i = 0; i < COLUMNS; i++) levels[i] = i % 2 ? 0 : GAP;
+        loudest = 0;
     }
     ui_set_text(face.title, P_TEXT, on ? "Recording" : "Paused");
     ui_set(face.title, P_TEXT_COLOR, on ? RED : MUSE_CHARM_ON_SURFACE);
@@ -173,11 +175,11 @@ static void show_player(void)
         times = charm_label(UI_ROOT, FONT_BODY, -54);
         ui_set(times, P_TEXT_COLOR, MUSE_CHARM_ON_SURFACE_VARIANT);
         seek = charm_seek_bar(-30, 180, STEPS);
-        back_15 = charm_action(-68, 22, 52, 0);
-        ui_set_text(back_15.label, P_TEXT, "-15");
+        replay = charm_icon_action(-68, 22, 52, 0);
+        ui_set_text(replay.label, P_TEXT, MUSE_CHARM_ICON_REPLAY_10);
         main_button = charm_icon_action(0, 22, 72, 1);
-        on_15 = charm_action(68, 22, 52, 0);
-        ui_set_text(on_15.label, P_TEXT, "+15");
+        forward = charm_icon_action(68, 22, 52, 0);
+        ui_set_text(forward.label, P_TEXT, MUSE_CHARM_ICON_FORWARD_10);
         remove = charm_icon_action(0, 88, 48, 0);
         ui_set_text(remove.label, P_TEXT, MUSE_CHARM_ICON_DELETE);
     }
@@ -290,8 +292,8 @@ static void tapped(int button)
 {
     if (button == main_button.button) press_main();
     else if (button == pause.button) call(value(STATE) == RECORDING ? PAUSE : RECORD, "");
-    else if (button == back_15.button) go_to(now.v[SECONDS] - SKIP_S);
-    else if (button == on_15.button) go_to(now.v[SECONDS] + SKIP_S);
+    else if (button == replay.button) go_to(now.v[SECONDS] - SKIP_S);
+    else if (button == forward.button) go_to(now.v[SECONDS] + SKIP_S);
     else if (button == remove.button) call(PAUSE, ""), show_question();
     else if (button == cancel.button) show_player();
     for (int i = 0; screen == LIST && i < count; i++) {
@@ -349,8 +351,11 @@ GADGET_EXPORT(on_frame) void on_frame(int32_t now_ms)
 {
     (void)now_ms;
     if (screen != LIVE || dev_read(recorder, &now, sizeof now) < READINGS) return;
-    for (int i = 1; i < BARS; i++) levels[i - 1] = levels[i];
-    levels[BARS - 1] = (unsigned char)value(LEVEL);
+    if (value(LEVEL) > loudest) loudest = value(LEVEL);
+    int bar = levels[COLUMNS - 1] == GAP;
+    for (int i = 1; i < COLUMNS; i++) levels[i - 1] = levels[i];
+    levels[COLUMNS - 1] = (signed char)(bar ? loudest : GAP);
+    if (bar) loudest = 0;
     show_wave();
     show_time();
 }

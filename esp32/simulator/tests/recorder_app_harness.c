@@ -201,11 +201,11 @@ static void flow(void)
     asked("play Recording_20261226-091200");
     run(4000);
     see("00:04 / 42:10");
-    tap("+15");
+    tap(MUSE_CHARM_ICON_FORWARD_10);
     run(1000);
-    assert(!strncmp(s_asked, "seek 19", 7));
-    tap("-15");
-    tap("-15");
+    assert(!strncmp(s_asked, "seek 14", 7));
+    tap(MUSE_CHARM_ICON_REPLAY_10);
+    tap(MUSE_CHARM_ICON_REPLAY_10);
     asked("seek 0.0");
     press(240, 180, 340, 180);   /* the bar: a drag isn't a swipe */
     assert(!strncmp(s_asked, "seek ", 5) && !s_exited);
@@ -218,10 +218,10 @@ static void flow(void)
     asked("pause");
     see("Delete this recording?");
     tap(CLOSE);
-    see("+15");
+    see(MUSE_CHARM_ICON_FORWARD_10);
     tap(DELETE);
     key(GADGET_BUTTON_SECONDARY);
-    see("+15");
+    see(MUSE_CHARM_ICON_FORWARD_10);
     tap(DELETE);
     tap(CHECK);
     asked("delete Recording_20261226-091200");

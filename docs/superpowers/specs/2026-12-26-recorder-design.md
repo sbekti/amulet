@@ -27,13 +27,14 @@ After Voice Memos on Apple Watch ([its guide](https://support.apple.com/guide/wa
 | Screen | Shows | Right button |
 |---|---|---|
 | Recorder | A red disc in a ring to record. Under it the newest 50 recordings, each with its date, time and length | Record |
-| Recording | "Recording" in red or "Paused", the sound of the last 3 seconds as a waveform, a red square in the ring to stop, the time, and Pause | Stop, which saves |
-| A recording | Its date and time, a slider, 15 s back, Play or Pause, 15 s on, Delete | Play or Pause |
+| Recording | "Recording" in red or "Paused", the sound of the last 4 seconds as a waveform, a red square in the ring to stop, the time, and Pause | Stop, which saves |
+| A recording | Its date and time, a slider, 10 s back, Play or Pause, 10 s on, Delete | Play or Pause |
 
 - Left or a swipe right goes back. From Recording it leaves the app, and the recording goes on.
 - The list shows a new recording first as soon as it is saved. Delete asks: a recording can't be made again.
 - No card: the app says which one to insert, with Try Again.
-- The waveform runs at 20 frames a second and only while the screen is on. The device reports the loudest sound since the last reading.
+- Material's numbered arrows exist for 5, 10 and 30 seconds. Wear OS' media controls use them ([Horologist](https://github.com/google/horologist/blob/main/media/ui-material3/src/main/java/com/google/android/horologist/media/ui/material3/components/controls/MediaButton.kt)).
+- The waveform moves by a column 30 times a second and only while the screen is on. The device reports the loudest sound since the last reading.
 - **A red microphone in the status bar** shows while it records or is paused, over apps too, which have no such bar, and on the Standby Clock. No sound marks the
   start or the end.
 - Home shows the time under Muse, as for a stopwatch, and a tap there opens the app. Not for a guest or on a locked charm.

@@ -75,6 +75,7 @@ typedef enum { VIEW_GRID, VIEW_OPTIONS, VIEW_ASK, VIEW_MOVE } view_t;
 typedef struct {
     char text[7];   /* its Material icon, or its initial. As long as leaves no padding: looks are compared whole */
     bool icon;
+    int down;
     uint32_t disc, ink;
 } look_t;
 
@@ -119,6 +120,7 @@ static look_t look_of(const muse_apps_entry_t *app)
     look_t look = {.icon = glyph >= 0, .disc = muse_apps_colors[color].disc, .ink = muse_apps_colors[color].ink};
     if (look.icon) {
         snprintf(look.text, sizeof(look.text), "%s", muse_apps_glyphs[glyph].symbol);
+        look.down = muse_charm_px(muse_apps_glyphs[glyph].down);
     } else {
         char name[MUSE_APPS_NAME_MAX + 8];
         shown_name(app->name, name, sizeof(name));
@@ -145,7 +147,7 @@ static void draw_look(lv_layer_t *layer, const look_t *look, const lv_area_t *di
     icon.align = LV_TEXT_ALIGN_CENTER;
     lv_area_t box = *disc;
     int height = lv_font_get_line_height(icon.font);
-    box.y1 += (lv_area_get_height(disc) - height) / 2;
+    box.y1 += (lv_area_get_height(disc) - height) / 2 + look->down;
     box.y2 = box.y1 + height - 1;
     lv_draw_label(layer, &icon, &box);
 }

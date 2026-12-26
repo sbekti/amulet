@@ -4,7 +4,7 @@ import re
 import pytest
 
 from charm import until
-from fixtures import CHECK, DELETE, PAUSE, PLAY
+from fixtures import CHECK, DELETE, FORWARD_10, PAUSE, PLAY
 from test_alarm import alarms, ring_asleep  # noqa: F401 (a fixture)
 
 START_S = 10        # the card
@@ -53,7 +53,7 @@ def delete_the_last(board):
     until(lambda: recordings(board), START_S, "the list")
     lengths = tuple(f" / {s // 60:02}:{s % 60:02}" for s in (seconds, seconds + 1))   # the list rounds
     board.press(240, 380)   # the first one
-    board.ui(text="+15").wait()
+    board.ui(text=FORWARD_10).wait()
     shown = [item["text"] for item in board.query()]   # never delete another
     times = {f"{hour:02}:{minute:02}", f"{hour % 12 or 12}:{minute:02} {'AM' if hour < 12 else 'PM'}"}
     assert times & set(shown) and any(text.endswith(lengths) for text in shown), shown

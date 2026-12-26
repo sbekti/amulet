@@ -41,6 +41,7 @@ typedef struct {
     const char *name;
     const int16_t *strokes;  /* NULL on the charm */
     const char *symbol;  /* the Material icon's character, UTF-8 */
+    int down;  /* dp to move it on its disc, if its middle isn't where it looks */
 } muse_apps_glyph_t;
 
 typedef struct {

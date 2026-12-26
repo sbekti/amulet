@@ -33,6 +33,7 @@ static const char *TAG = "muse_recorder";
 #define RING (4 * RATE)         /* samples: a card may take that long */
 #define AT_ONCE (RATE / 2)      /* the processor sleeps longer between larger pieces */
 #define STACK (MG_OPUS_ENCODE_STACK + 2048)
+#define PRIORITY 2              /* as an app's, which draws meanwhile: the ring can wait */
 #define QUIET_DB 48             /* under full scale: level 0 */
 #define PSRAM (MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)
 
@@ -396,7 +397,7 @@ static bool start_task(void)
 {
     if (s_task) return true;
     s_job = heap_caps_calloc(1, sizeof(*s_job), PSRAM);
-    if (s_job && xTaskCreatePinnedToCoreWithCaps(recorder_task, "recorder", STACK, NULL, 4, &s_task, 0, PSRAM) == pdPASS) return true;
+    if (s_job && xTaskCreatePinnedToCoreWithCaps(recorder_task, "recorder", STACK, NULL, PRIORITY, &s_task, 0, PSRAM) == pdPASS) return true;
     heap_caps_free(s_job);
     s_job = NULL;
     return false;

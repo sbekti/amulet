@@ -72,15 +72,15 @@ static const int16_t g_tomato[] = {G_RING, 120, 140, 78, G_LINE, 3, 80, 105, 120
 static const int16_t g_planet[] = {G_DOT, 105, 120, 52, G_LINE, 7, 134, 15, 160, 42, 175, 85, 178, 120, 175, 155, 160, 198, 134, 225, G_END};
 static const int16_t g_marine[] = {G_BOX, 45, 25, 150, 190, 45, G_LINE, 5, 45, 85, 85, 65, 120, 80, 155, 65, 195, 85, G_LINE, 2, 75, 105, 108, 120, G_LINE, 2, 165, 105, 132, 120, G_LINE, 2, 92, 175, 148, 175, G_END};
 
-#define GLYPH(name, symbol) {#name, g_##name, symbol}
+#define GLYPH(id, ...) {.name = #id, .strokes = g_##id, .symbol = __VA_ARGS__}
 #else   /* its strokes would only take flash */
-#define GLYPH(name, symbol) {#name, NULL, symbol}
+#define GLYPH(id, ...) {.name = #id, .symbol = __VA_ARGS__}
 #endif
 
 const muse_apps_glyph_t muse_apps_glyphs[] = {
     GLYPH(timer, "\xEE\x90\xA5"),      GLYPH(clock, "\xEE\xA2\xB5"),      GLYPH(calendar, "\xEE\xA1\xB8"),
     GLYPH(check, "\xEE\x97\x8A"),      GLYPH(list, "\xEE\x89\x81"),       GLYPH(note, "\xEE\x8F\x89"),
-    GLYPH(chat, "\xEE\x82\xB7"),       GLYPH(mic, "\xEE\x80\xA9"),        GLYPH(music, "\xEE\x90\x85"),
+    GLYPH(chat, "\xEE\x82\xB7"),       GLYPH(mic, "\xEE\x80\xA9", .down = 1), GLYPH(music, "\xEE\x90\x85"),
     GLYPH(heart, "\xEE\xA1\xBD"),      GLYPH(pulse, "\xEE\xAA\xA2"),      GLYPH(moon, "\xEE\xBD\x84"),
     GLYPH(sun, "\xEE\x90\xB0"),        GLYPH(cloud, "\xEE\x8A\xBD"),      GLYPH(drop, "\xEE\x9E\x98"),
     GLYPH(leaf, "\xEE\xA8\xB5"),       GLYPH(bolt, "\xEE\xA8\x8B"),       GLYPH(star, "\xEE\xA0\xB8"),
