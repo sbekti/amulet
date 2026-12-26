@@ -4,7 +4,8 @@
  * What the charm's three buttons do, pure C (tests/test_charm_buttons.py;
  * docs/superpowers/specs/2026-12-22-buttons-design.md): left (BOOT, aux) is
  * Back, middle (PWR, power) is Home, right (KEY3, talk) is the screen's main
- * action, and Muse while it's held.
+ * action, and Muse while it's held. Left while middle is down takes a
+ * screenshot.
  */
 
 #include <stdbool.h>
@@ -39,16 +40,20 @@ enum {
     MUSE_CHARM_DO_POWER_HOLD = 1 << 8,   /* the power menu opens */
     MUSE_CHARM_DO_POWER_LET_GO = 1 << 9,
     MUSE_CHARM_DO_POWER_CLOSE = 1 << 10,
+    MUSE_CHARM_DO_SHOT = 1 << 11,
     /* With Tap Sound on, these sound. Not the screen going on or off, nor a hold: Muse would hear it. */
     MUSE_CHARM_DO_SOUNDS = MUSE_CHARM_DO_BACK | MUSE_CHARM_DO_HOME | MUSE_CHARM_DO_DISMISS | MUSE_CHARM_DO_CONFIRM |
-                           MUSE_CHARM_DO_CANCEL | MUSE_CHARM_DO_POWER_CLOSE,
+                           MUSE_CHARM_DO_CANCEL | MUSE_CHARM_DO_POWER_CLOSE | MUSE_CHARM_DO_SHOT,
 };
 
 typedef struct {
     bool talk_waits;        /* talk went down where only a hold talks */
     uint32_t talk_at;       /* when, ms */
+    bool power_down;        /* on a lit screen, before its long press: left now takes a screenshot */
     bool power_held;        /* past its long press */
     unsigned power_does;    /* on its release */
+    bool shot;              /* power's press took a screenshot, and does no more */
+    bool shot_left;         /* left's press too */
 } muse_charm_buttons_t;
 
 /* One poll's edges (MUSE_BTN_*) with `on` showing. Returns the edges that go on to the app or the firmware as they

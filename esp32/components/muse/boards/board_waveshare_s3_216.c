@@ -509,7 +509,8 @@ static unsigned poll_buttons(void)
     static unsigned tick;
 #if CONFIG_MUSE_CHARM_UI
     unsigned edges = muse_gpio_button_poll(&s_key) | (muse_gpio_button_poll(&s_boot) << 2);
-    if (tick++ % PMU_KEY_EVERY == 0) {
+    /* Left asks at once: with PWR already down it's a screenshot, not Back. */
+    if (tick++ % PMU_KEY_EVERY == 0 || edges & MUSE_BTN_AUX_PRESS) {
         unsigned pmu = muse_pmu_poll_key();
         if (pmu & MUSE_PMU_KEY_PRESS) edges |= MUSE_BTN_POWER_PRESS;
         if (pmu & MUSE_PMU_KEY_LONG) edges |= MUSE_BTN_POWER_LONG;
