@@ -18,6 +18,22 @@ Bluetooth and the charm's Software Update remain independent.
 Check the running image and both slots before `amulet protect off`. An ordinary update
 overwrites the inactive slot. Keep the lock set while the fallback is inactive.
 
+## Amulet 1.12.0
+
+**Guest Mode lets you hand over the charm.** Hold Lock in Quick Settings: a friend can look around and open apps, but can't talk to Muse, call,
+reset, pair, update, join a network, or add and remove apps. The same button and your passcode end it. A restart ends it too, locked. It needs
+a passcode.
+
+**A locked charm keeps its owner.** Before this version, someone with your locked charm could set it up again from their own phone's Muse app,
+which replaced you and erased the passcode. It now refuses until you unlock it. If you use a passcode, install this version.
+
+Also:
+
+- Doom has an icon of its own. Update it in the App Store.
+- Sampler takes less memory.
+
+Pairing, settings and installed apps stay.
+
 ## Amulet 1.11.0
 
 **Switch Wi-Fi with one tap.** The Wi-Fi page lists the networks around you, and a tap joins one. If that fails, the charm goes back to the
