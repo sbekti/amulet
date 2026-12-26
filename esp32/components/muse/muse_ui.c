@@ -268,7 +268,7 @@ bool muse_ui_face_active(void)
     return !muse_options_ui_open() && face_shown();
 }
 
-static bool image_held_off(void);   /* whether a shown image is held off the face right now */
+static bool muse_held_off(void);   /* whether what Muse says and draws is held off the face right now */
 
 /* A phone's app may have the touch (muse_touch_set_shareable): the face, nothing over it. Never Settings, its
  * keyboard, the passcode or the menu. From LVGL's read. */
@@ -2995,14 +2995,14 @@ static void image_sync(void)
 #if CONFIG_MUSE_CHARM_UI
         if (!muse_app_view_is_open()) lv_obj_move_foreground(s_image);   /* a panel that opened came to the front */
 #endif
-        if (!image_held_off()) {
+        if (!muse_held_off()) {
             muse_state_set_asleep(false);
         }
     }
     /* Drawn files are held off the locked screen; one still up shows
      * once it's unlocked. */
-    if (s_image_dsc.data && lv_obj_has_flag(s_image, LV_OBJ_FLAG_HIDDEN) != image_held_off()) {
-        lv_obj_set_flag(s_image, LV_OBJ_FLAG_HIDDEN, image_held_off());
+    if (s_image_dsc.data && lv_obj_has_flag(s_image, LV_OBJ_FLAG_HIDDEN) != muse_held_off()) {
+        lv_obj_set_flag(s_image, LV_OBJ_FLAG_HIDDEN, muse_held_off());
     }
     if (s_image_dirty) {
         lv_obj_invalidate_area(s_image, &s_image_area);
@@ -4555,7 +4555,7 @@ static void update_chrome(float now)
 #if CONFIG_MUSE_APP_VIEW
                        !muse_app_view_tick() &&
 #endif
-                       !(s_image_dsc.data && !image_held_off()),
+                       !(s_image_dsc.data && !muse_held_off()),
             .name = b.name,
         };
 #if CONFIG_MUSE_GADGET_BLE_STANDALONE
@@ -4855,8 +4855,8 @@ static void update_status(muse_mode_t mode, float now)
             view.stale = true;   /* a page wrapped for the old layout is wrapped again */
 #endif
         }
-        if ((mode == MUSE_MODE_THINKING || mode == MUSE_MODE_SPEAKING) && !muse_passcode_guest() && !muse_passcode_ui_locked_face()) {
-            answer = layout;   /* no reply text on the locked face, nor for a guest */
+        if ((mode == MUSE_MODE_THINKING || mode == MUSE_MODE_SPEAKING) && !muse_held_off()) {
+            answer = layout;
         }
 #if CONFIG_MUSE_GADGET_BLE_LIVE_CALL
         if (MUSE_CALL_ON_HOME && (muse_call_active() || muse_call_ended_within(MUSE_HOME_CAPTION_MS))) {
@@ -5174,8 +5174,8 @@ static void passcode_screens_tick(void)
     }
 }
 
-/* Drawn files are held off the locked face, and from a guest. */
-static bool image_held_off(void)
+/* Reply text and drawn files are held off the locked face, and from a guest. */
+static bool muse_held_off(void)
 {
     return muse_passcode_ui_locked_face() || muse_passcode_guest();
 }
@@ -5610,7 +5610,7 @@ static void frame_tick_body(void)
         image_hide_locked();
         return;   /* the menu covers the face */
     }
-    if (s_image_dsc.data && !image_held_off()) {
+    if (s_image_dsc.data && !muse_held_off()) {
         return;   /* the image covers the face */
     }
     if (s_tv && (!s_face_active || lv_obj_get_scroll_x(s_tv) != lv_obj_get_x(s_face) || muse_charm_sliding())) {

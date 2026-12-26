@@ -49,7 +49,7 @@ static atomic_bool s_ask_shown;   /* the update card on show (muse_ui.c): cleare
 static void passcode_rules_tick(void) {}     /* test_muse_passcode */
 static void passcode_screens_tick(void) {}
 static void muse_home_bench_tick(void) {}   /* the "Bench" mark */
-static bool image_held_off(void) { return false; }
+static bool muse_held_off(void) { return false; }
 static void update_chrome(float now) { (void)now; }
 static void update_card_wake(void) {}   /* test_muse_ptt_ui */
 static void sync_card(void) {}   /* the cards and the keypad: test_pairing_fresh_press, confirm_disc */

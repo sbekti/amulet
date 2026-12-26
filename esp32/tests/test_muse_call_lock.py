@@ -259,8 +259,6 @@ class CallLock(unittest.TestCase):
         self.assertIn("    muse_call_phase_t phase = call_phase();\n"
                       "    if (muse_call_keypad_holds(phase == MUSE_CALL_NONE || phase == MUSE_CALL_ASKED, starts, "
                       "muse_passcode_muse_off())) {", state)
-        # Guest Mode counts as locked for every one of them, the poll's too.
-        self.assertNotIn("muse_passcode_locked()", call)
 
 
 if __name__ == "__main__":

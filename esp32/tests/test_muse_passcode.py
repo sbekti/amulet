@@ -359,8 +359,8 @@ class Wiring(unittest.TestCase):
         ui = read("muse_ui.c")
         self.has("muse_passcode_screen_off(passcode_busy());", ui)   # the lock at screen-off
         self.has("muse_passcode_screen_on();", ui)                    # "After 5 Min" at the wake
-        self.has("&& !muse_passcode_ui_locked_face()) {\n            answer = layout;", ui)   # no reply text
-        self.has("if (s_image_dsc.data && !image_held_off()) {", ui)                        # no drawn files
+        self.has("&& !muse_held_off()) {\n            answer = layout;", ui)   # no reply text
+        self.has("if (s_image_dsc.data && !muse_held_off()) {", ui)                        # no drawn files
         self.has("!call && !locked;", ui)                             # no swipes to Status / Settings
         home = read("muse_home.c")
         self.has("lv_obj_t *const objs[] = {\n        s_spk,\n#if CONFIG_MUSE_GADGET_BLE_LIVE_CALL\n        s_call,\n"

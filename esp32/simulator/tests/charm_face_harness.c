@@ -5,6 +5,7 @@
 #include "sim_platform.h"
 #include "sim_services.h"
 #include "muse_ble.h"
+#include "mgcommands.h"
 #include "muse_call.h"
 #include "muse_history.h"
 #include "muse_options.h"
@@ -290,6 +291,19 @@ static void check_guest(void)
     run(1000);
     assert(!muse_options_ui_open());
     muse_options_clear();
+    /* A call from the phone waits as behind the keypad: declined after a minute, so the next one asks again, and opened
+     * once Guest Mode ends. */
+    for (int ends = 0; ends < 2; ends++) {
+        muse_call_client_state(mg_live_call_state_live);
+        run(500);
+        see("Muse Is Off");
+        tap("OK");
+        run(ends ? 1000 : 61000);
+        if (ends) assert(muse_passcode_check("1234") == MUSE_PASS_RIGHT);
+        muse_call_poll();
+        assert(muse_call_active() == ends);
+    }
+    muse_call_end_from("test");
 }
 
 static void show_guest_alert(muse_pass_why_t why)
