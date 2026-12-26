@@ -121,9 +121,6 @@ bool config_get_str(const char *key, char *out, size_t cap) {
     return record[0] != '\0';
 }
 bool config_set_str(const char *key, const char *value) {
-#if CONFIG_MUSE_CHARM_OTA
-    if (!strcmp(key, "ota_previous")) return true;
-#endif
     assert(strcmp(key, "ota_verify") == 0);
     if (record_set_fails) return false;
     snprintf(record, sizeof(record), "%s", value);

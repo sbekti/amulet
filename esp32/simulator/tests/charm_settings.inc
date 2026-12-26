@@ -457,11 +457,11 @@ static void check_guest(void)
 {
     static const page_t *const CLOSED[] = { &PASS, &DEV, &CHARGING, &ACCOUNT, &RESET_OPTIONS, &LOGIN };
     static void (*const ACTIONS[])(lv_event_t *e) = {
-        on_wifi_other, ask_forget_phones, on_link_reset, confirm_sign_out, confirm_update, confirm_previous,
+        on_wifi_other, ask_forget_phones, on_link_reset, confirm_sign_out, confirm_update, confirm_switch,
     };
     charm_status_t before = update;
     update.phase = CHARM_AVAILABLE;
-    strcpy(update.previous, "1.0.0");
+    strcpy(update.other, "1.0.0");
     wifi_place = guest = true;
     blocked = 0;
     int refused = 0;
@@ -1122,7 +1122,10 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
         if (!strcmp(scenario, "available")) update.phase = CHARM_AVAILABLE;
         else if (!strcmp(scenario, "download")) update.phase = CHARM_WRITING;
         else if (!strcmp(scenario, "verify")) { update.phase = CHARM_WRITING; update.percent = 100; }
-        else if (!strcmp(scenario, "current")) update.phase = CHARM_CURRENT;
+        else if (!strcmp(scenario, "current")) {
+            update.phase = CHARM_CURRENT;
+            strcpy(update.other, "1.14.0");
+        }
         else if (!strcmp(scenario, "failed")) {
             update.phase = CHARM_FAILED;
             strcpy(update.message, "Connect to Wi-Fi to update.");

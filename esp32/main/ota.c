@@ -444,18 +444,8 @@ void ota_verify_forget(void) {
 }
 
 #if CONFIG_MUSE_CHARM_OTA
-// A failed download may have overwritten a slot whose otadata still says VALID.
-// Only offer the image we actually ran before the last switch.
-bool ota_charm_previous_matches(const esp_partition_t *target, const uint8_t *sha) {
-    char want[OTA_VERIFY_LEN + 1], have[OTA_VERIFY_LEN + 2];
-    ota_verify_format(target->address, sha, want);
-    return config_get_str("ota_previous", have, sizeof(have)) && !strcmp(have, want);
-}
-
 bool ota_charm_select(const esp_partition_t *target, const uint8_t *sha) {
     char record[OTA_VERIFY_LEN + 1];
-    ota_verify_format(esp_ota_get_running_partition()->address, esp_app_get_description()->app_elf_sha256, record);
-    if (!config_set_str("ota_previous", record)) return false;
     ota_verify_format(target->address, sha, record);
     if (!config_set_str(OTA_VERIFY_KEY, record)) return false;
     if (esp_ota_set_boot_partition(target) == ESP_OK) return true;

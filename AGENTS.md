@@ -47,7 +47,7 @@ unlocked, over USB as over Wi-Fi. `>status` and `>version` always work over USB.
 Install only the signed `amulet-s3-216.bin`, never the unsigned app that `flash_args` lists.
 
 `amulet flash` and `amulet --wifi ota` never write the stable slot (`amulet protect`), and keep pairing, settings and apps. `amulet stable`
-goes back to it. Previous Version works only after an `ota`.
+goes back to it, as Switch to Stable does in Software Update and Recovery.
 
 ## Console words
 

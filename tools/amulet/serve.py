@@ -83,10 +83,7 @@ def run_stable(stable, query):
         charm.idle()
         charm.go("settings/system")
         charm.ui(text="Software Update").scroll_into_view().tap()
-        try:
-            charm.ui(text="Previous Version").scroll_into_view().tap()
-        except AssertionError:
-            raise RuntimeError("The charm can't go back to stable over Wi-Fi now. Use amulet flash, over USB.") from None
+        charm.tap("set.update.switch")
         charm.send(">ui.tap=text=Restart")
     finally:
         link.close()
@@ -111,7 +108,7 @@ def install(image, query):
         time.sleep(0.5)
         check = query(">update?", "update")
     if not check["ok"] or not check["available"]:
-        raise RuntimeError("No bench offer. Check the custom server address and Software Update.")
+        raise RuntimeError("No update offered. Check the custom server address and Software Update.")
     # Never repeat the install when a reply is lost. Only a confirmed boot of this ELF counts.
     try:
         if not query(">update.install=" + sha, "update")["ok"]:

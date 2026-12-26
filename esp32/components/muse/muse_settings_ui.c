@@ -1360,7 +1360,7 @@ static lv_obj_t *s_tailnet, *s_login, *s_home_tailnet, *s_tailnet_switch, *s_tai
 static lv_obj_t *s_tailnet_devices, *s_tailnet_networks, *s_tailnet_dns, *s_tailnet_expires, *s_tailnet_list, *s_tailnet_rows;
 static lv_obj_t *s_tailnet_ip, *s_tailnet_relay, *s_tailnet_note, *s_sign_in, *s_sign_out, *s_login_code, *s_login_note;
 #endif
-static lv_obj_t *s_check, *s_check_label, *s_update_wifi, *s_install, *s_previous, *s_source;
+static lv_obj_t *s_check, *s_check_label, *s_update_wifi, *s_install, *s_switch, *s_switch_label, *s_source;
 static lv_obj_t *s_update_note, *s_update_build, *s_progress;
 static lv_obj_t *s_custom_switch, *s_address_row, *s_address, *s_server_note, *s_reset_note;
 #endif
@@ -6267,30 +6267,26 @@ static void confirm_update(lv_event_t *e)
     charm_status_t status;
     charm_status(&status);
     if (status.phase != CHARM_AVAILABLE || charm_busy()) return;
-    const char *detail = status.bench ? "Enables developer tools and USB commands. The charm will restart." :
-                         strchr(esp_app_get_description()->version, '+') ? "Restarts on official firmware without developer tools." :
-                         "Keep the charm on until it restarts.";
-    confirm_button("Install Update?", detail, "Install", COLOR_ACCENT, install_update);
+    confirm_button("Install Update?", "Keep the charm on until it restarts.", "Install", COLOR_ACCENT, install_update);
 }
 
-static void boot_previous(lv_event_t *e)
+static void boot_other(lv_event_t *e)
 {
     (void)e;
     go_back();
-    charm_start(CHARM_PREVIOUS);
+    charm_start(CHARM_SWITCH);
 }
 
-static void confirm_previous(lv_event_t *e)
+static void confirm_switch(lv_event_t *e)
 {
     (void)e;
     if (muse_passcode_guest_blocks()) return;
     charm_status_t status;
     charm_status(&status);
-    if (!*status.previous || charm_busy()) return;
-    char detail[140];
-    snprintf(detail, sizeof(detail), "%s\nKeeps your data.%s", status.previous,
-             status.previous_bench ? "\nDeveloper build with USB commands." : "");
-    confirm_button("Switch Version?", detail, "Restart", COLOR_ACCENT, boot_previous);
+    if (!*status.other || charm_busy()) return;
+    char detail[80];
+    snprintf(detail, sizeof(detail), "%s %s\nKeeps your data.", charm_kind(status.other), status.other);
+    confirm_button("Switch Version?", detail, "Restart", COLOR_ACCENT, boot_other);
 }
 
 static void on_update_wifi(lv_event_t *e)
@@ -6314,8 +6310,8 @@ static void build_update(lv_obj_t *tile)
     s_check = button(list, LV_SYMBOL_REFRESH " Check for Update", COLOR_ACCENT, check_update, &s_check_label);
     s_update_wifi = button(list, LV_SYMBOL_WIFI " Wi-Fi Settings", COLOR_ACCENT, on_update_wifi, NULL);
     muse_charm_main_button(s_update_wifi, true);
-    s_previous = button(list, "Previous Version", COLOR_TEXT, confirm_previous, NULL);
-    group(s_previous);
+    s_switch = button(list, "", COLOR_TEXT, confirm_switch, &s_switch_label);
+    group(s_switch);
     s_source = note(list, charm_server_enabled() ? charm_server() : "");
     lv_obj_set_style_pad_top(s_source, muse_charm_px(6), 0);
 }
@@ -6329,14 +6325,15 @@ static void tick_update(void)
     bool writing = status.phase == CHARM_WRITING;
     bool available = status.phase == CHARM_AVAILABLE;
     char buf[48], build[72];
-    const char *version = esp_app_get_description()->version;
+    const char *running = esp_app_get_description()->version, *version = build;
+    snprintf(build, sizeof(build), "%s %s", charm_kind(running), running);
     const char *text = "Installed version";
     switch (status.phase) {
     case CHARM_IDLE: break;
     case CHARM_CHECKING: text = "Checking for updates..."; break;
     case CHARM_CURRENT: text = "Up to date"; break;
     case CHARM_AVAILABLE:
-        text = status.bench ? "Developer build" : "Update available";
+        text = "Update available";
         break;
     case CHARM_WRITING:
         snprintf(buf, sizeof(buf), "Downloading %d%%", status.percent);
@@ -6352,8 +6349,7 @@ static void tick_update(void)
     }
     if (available || writing) {
         unsigned tenths = (status.bytes + 50000) / 100000;
-        snprintf(build, sizeof(build), "%s   %u.%u MB", status.version, tenths / 10, tenths % 10);
-        version = build;
+        snprintf(build, sizeof(build), "%s %s   %u.%u MB", charm_kind(status.version), status.version, tenths / 10, tenths % 10);
     }
     bool was_writing = !lv_obj_is_hidden(s_progress);
     if (writing != was_writing) {
@@ -6375,7 +6371,9 @@ static void tick_update(void)
     bool offline = status.phase == CHARM_FAILED && wifi.state != MUSE_WIFI_CONNECTED;
     lv_obj_set_hidden(s_update_wifi, busy || !offline);
     lv_obj_set_hidden(s_check, busy || offline);
-    lv_obj_set_hidden(s_previous, busy || !*status.previous);
+    lv_obj_set_hidden(s_switch, busy || !*status.other);
+    snprintf(buf, sizeof(buf), "Switch to %s", charm_name(status.other, running));
+    set_text(s_switch_label, buf);
     lv_obj_set_hidden(s_source, busy || !charm_server_enabled());
 }
 
@@ -6404,7 +6402,7 @@ static void factory_reset(void)
 static void on_factory_reset(lv_event_t *e)
 {
     (void)e;
-    if (!charm_busy()) confirm_erase("Erase This Charm?", "Erases your data, SDK token and previous version.", factory_reset);
+    if (!charm_busy()) confirm_erase("Erase This Charm?", "Erases your data, SDK token and the other version.", factory_reset);
 }
 
 static void build_reset(lv_obj_t *tile)
@@ -7188,7 +7186,7 @@ static lv_obj_t *named(const char *what)
     if (!strcmp(what, "reset")) return s_current == s_system ? s_reset_row : NULL;
     if (!strcmp(what, "update.check")) return s_current == s_update ? s_check : NULL;
     if (!strcmp(what, "update.install")) return s_current == s_update ? s_install : NULL;
-    if (!strcmp(what, "update.previous")) return s_current == s_update ? s_previous : NULL;
+    if (!strcmp(what, "update.switch")) return s_current == s_update ? s_switch : NULL;
     if (!strcmp(what, "dev.custom")) return s_current == s_dev ? s_custom_switch : NULL;
     if (!strcmp(what, "dev.address")) return s_current == s_dev ? s_address_row : NULL;
 #endif

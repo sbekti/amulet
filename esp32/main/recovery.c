@@ -120,7 +120,7 @@ static void reset_options(void)
         if (!charm_request_reset(CHARM_RESET_PREFS)) info("Couldn't start the reset.");
         return;
     }
-    paint("Erase This Charm?", "Erases your data, SDK token\nand previous version.\n\nHold Right for 3 seconds.\nMiddle cancels.",
+    paint("Erase This Charm?", "Erases your data, SDK token\nand the other version.\n\nHold Right for 3 seconds.\nMiddle cancels.",
           NULL, 0, -1);
     int64_t start = 0;
     for (;;) {
@@ -144,10 +144,15 @@ void charm_recovery(void)
     board->set_brightness(50);
     charm_status_t status;
     charm_status(&status);
-    char detail[120];
-    snprintf(detail, sizeof(detail), "Current  %s\nPrevious  %s", esp_app_get_description()->version,
-             *status.previous ? status.previous : "unavailable");
-    const char *items[] = {"Boot Current Version", "Boot Previous Version", "Device Info",
+    const char *version = esp_app_get_description()->version;
+    char detail[120], boot[48], boot_other[48] = "No Other Version";
+    int used = snprintf(detail, sizeof(detail), "%s %s", charm_kind(version), version);
+    snprintf(boot, sizeof(boot), "Boot %s", charm_name(version, status.other));
+    if (*status.other) {
+        snprintf(detail + used, sizeof(detail) - used, "\n%s %s", charm_kind(status.other), status.other);
+        snprintf(boot_other, sizeof(boot_other), "Boot %s", charm_name(status.other, version));
+    }
+    const char *items[] = {boot, boot_other, "Device Info",
                            "Reset Options", "USB Recovery", "Power Off"};
     paint("Recovery Menu", detail, items, 6, 0);
     /* Drain the power-on press and the KEY3 hold that opened recovery. */
@@ -160,10 +165,8 @@ void charm_recovery(void)
             muse_restart(MUSE_RESTART_OTHER);
             break;
         case 1:
-            if (!*status.previous) info("No previous version.");
-            else if (confirm("Switch Version?", status.previous_bench ? "Keeps your data.\nDeveloper build with USB commands." :
-                             "Keeps your data.", "Restart") && !charm_select_previous())
-                info("Previous version unavailable.");
+            if (*status.other && confirm("Switch Version?", "Keeps your data.", "Restart") && !charm_select_other())
+                info("That version can't start.");
             break;
         case 2:
             device_info();

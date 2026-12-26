@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "esp_app_desc.h"
+#include "esp_image_format.h"
 #include "esp_ota_ops.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
@@ -73,26 +74,27 @@ static bool charm_image(uint8_t flags, const char *version)
     return (flags & ~MUSE_BOARD_DESC_F_BENCH) == required && charm_version(version, bench, parts);
 }
 
-static const esp_partition_t *previous(esp_app_desc_t *desc)
+/* The version in the other slot: one for this charm, that didn't fail to start. */
+static const esp_partition_t *other_version(esp_app_desc_t *desc)
 {
     const esp_partition_t *slot = esp_ota_get_next_update_partition(NULL);
     esp_ota_img_states_t state;
     uint8_t head[MUSE_IMAGE_HEAD_BYTES];
     muse_image_info_t info;
-    if (!slot || esp_ota_get_state_partition(slot, &state) != ESP_OK || state != ESP_OTA_IMG_VALID ||
+    if (!slot || (esp_ota_get_state_partition(slot, &state) == ESP_OK &&
+                  (state == ESP_OTA_IMG_ABORTED || state == ESP_OTA_IMG_INVALID)) ||
         esp_partition_read(slot, 0, head, sizeof(head)) != ESP_OK ||
         muse_image_check(head, sizeof(head), true, &info) != MUSE_IMAGE_OK ||
         esp_ota_get_partition_description(slot, desc) != ESP_OK ||
-        !memchr(desc->version, 0, sizeof(desc->version)) || !charm_image(info.flags, desc->version) ||
-        !ota_charm_previous_matches(slot, desc->app_elf_sha256) || !esp_ota_check_rollback_is_possible()) return NULL;
+        !memchr(desc->version, 0, sizeof(desc->version)) || !charm_image(info.flags, desc->version)) return NULL;
     return slot;
 }
 
-bool charm_select_previous(void)
+bool charm_select_other(void)
 {
     esp_app_desc_t desc;
-    const esp_partition_t *slot = previous(&desc);
-    if (!slot || charm_trial() || strcmp(s_status.previous, desc.version) ||
+    const esp_partition_t *slot = other_version(&desc);
+    if (!slot || charm_trial() || strcmp(s_status.other, desc.version) ||
         !ota_charm_select(slot, desc.app_elf_sha256)) return false;
     muse_restart(MUSE_RESTART_OTA);
     return true;
@@ -138,15 +140,16 @@ void charm_boot(void)
         vTaskDelay(pdMS_TO_TICKS(3000));
     }
     esp_app_desc_t desc;
-    if (previous(&desc)) {
-        strlcpy(s_status.previous, desc.version, sizeof(s_status.previous));
-        s_status.previous_bench = strchr(desc.version, '+') != NULL;
+    const esp_partition_t *slot = other_version(&desc);
+    esp_image_metadata_t image;
+    if (slot && esp_image_verify(ESP_IMAGE_VERIFY_SILENT, &(esp_partition_pos_t){slot->address, slot->size}, &image) == ESP_OK) {
+        strlcpy(s_status.other, desc.version, sizeof(s_status.other));   /* whole and signed: an install can stop halfway */
     } else {
         esp_ota_img_states_t state;
         const esp_partition_t *other = esp_ota_get_next_update_partition(NULL);
         if (other && esp_ota_get_state_partition(other, &state) == ESP_OK &&
             (state == ESP_OTA_IMG_ABORTED || state == ESP_OTA_IMG_INVALID)) {
-            charm_result(false, "Update failed. Previous version restored.");
+            charm_result(false, "The new version didn't start. This one is back.");
         }
     }
     if (!charm_trial()) charm_recovery();
@@ -178,7 +181,7 @@ bool charm_offer(bool install, const char *version, const uint8_t *sha, int64_t 
         s_status.bench = bench;
         s_status.phase = CHARM_AVAILABLE;
     } else {
-        s_status.previous[0] = 0;
+        s_status.other[0] = 0;
     }
     portEXIT_CRITICAL(&s_lock);
     return install && newer;
@@ -208,8 +211,8 @@ static void worker(void *arg)
         muse_power_t power = muse_state_power();
         if (charm_trial()) {
             charm_result(false, "The charm is still starting.");
-        } else if (action == CHARM_PREVIOUS) {
-            if (!charm_select_previous()) charm_result(false, "Previous version unavailable.");
+        } else if (action == CHARM_SWITCH) {
+            if (!charm_select_other()) charm_result(false, "That version can't start.");
         } else if (action == CHARM_ERASE || action == CHARM_RESET_PREFS) {
             if (!charm_request_reset(action)) charm_result(false, "Couldn't start the reset.");
         } else if (!wifi_mgr_is_connected()) {

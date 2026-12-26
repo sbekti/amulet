@@ -2,9 +2,10 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include <string.h>
 
 typedef enum {
-    CHARM_CHECK, CHARM_INSTALL, CHARM_PREVIOUS, CHARM_RESET_PREFS, CHARM_ERASE
+    CHARM_CHECK, CHARM_INSTALL, CHARM_SWITCH, CHARM_RESET_PREFS, CHARM_ERASE
 } charm_action_t;
 
 typedef enum {
@@ -17,10 +18,19 @@ typedef struct {
     charm_phase_t phase;
     int percent;
     uint32_t bytes;
-    bool bench, previous_bench;
-    char version[33], previous[33];
+    bool bench;
+    char version[33], other[33];   /* offered; in the other slot, "" if none can start */
     char message[96];
 } charm_status_t;
+
+/* What VERSION is called: a development build has a + in it. */
+static inline const char *charm_kind(const char *version) { return strchr(version, '+') ? "Dev" : "Stable"; }
+
+/* A button's word for VERSION beside OTHER: its kind, or its number if both are of one kind. */
+static inline const char *charm_name(const char *version, const char *other)
+{
+    return strcmp(charm_kind(version), charm_kind(other)) ? charm_kind(version) : version;
+}
 
 void charm_status(charm_status_t *out);
 bool charm_start(charm_action_t action);

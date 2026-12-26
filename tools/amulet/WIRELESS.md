@@ -3,7 +3,7 @@
 Use a trusted computer and network. The paired computer can read the screen and logs and operate the UI.
 Every build contains this service, off until its owner turns on Developer and pairs a computer. A locked charm refuses debugging.
 
-1. Use the [custom server update procedure](OTA.md) for the first bench install. Enable Developer
+1. Use the [custom server update procedure](OTA.md) for the first development build. Enable Developer
    and connect the charm to Wi-Fi. The computer connects to the charm on TCP 4556. No update server
    is needed for debugging. On Linux the background bridge uses a transient systemd user service.
 2. Tap **Wireless Debugging** on the charm, run `tools/amulet/amulet pair HOST` with the address it shows and enter the
@@ -91,7 +91,7 @@ to remove the computer's copy. Changing the update URL leaves pairing intact.
 
 Never attach USB to the charm while the PPK2 lead is connected. Follow the [fixture procedure](../../esp32/docs/power/ppk2.md).
 
-## Signed bench updates
+## Development builds over Wi-Fi
 
 After pairing, enter the computer's reachable base URL (`http://HOST:8080`) once under Developer → Custom Update Server, stop the
 initial HTTP server and leave the bridge running. With approval to install,

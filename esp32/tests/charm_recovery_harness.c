@@ -17,8 +17,8 @@ static int64_t ms, key_down_ms;
 static int held_reads, previous, prefs, erase, off;
 static const esp_app_desc_t app = {.version = "1.0.0"};
 const esp_app_desc_t *esp_app_get_description(void) { return &app; }
-void charm_status(charm_status_t *out) { *out = (charm_status_t){.previous = "0.9.0"}; }
-bool charm_select_previous(void) { previous++; return true; }
+void charm_status(charm_status_t *out) { *out = (charm_status_t){.other = "0.9.0"}; }
+bool charm_select_other(void) { previous++; return true; }
 bool charm_request_reset(charm_action_t action) {
     assert(action == CHARM_ERASE || action == CHARM_RESET_PREFS);
     if (action == CHARM_ERASE) {

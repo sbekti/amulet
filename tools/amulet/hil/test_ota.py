@@ -5,13 +5,14 @@ def test_check_installed_version_and_keep_it(board):
     system.tap()
     board.ui(text="Software Update").scroll_into_view().tap()
     board.ui(text="Check for Update").wait()
-    board.ui(text=installed).wait()
+    version = board.ui(text=f"{'Dev' if '+' in installed else 'Stable'} {installed}")
+    version.wait()
 
-    if board.ui(text="Previous Version").exists():
-        board.ui(text="Previous Version").tap()
+    if any(item["text"].startswith("Switch to ") for item in board.query()):
+        board.tap("set.update.switch")
         board.ui(text="Switch Version?").wait()
         board.ui(text="Cancel").tap()
-        board.ui(text=installed).wait()
+        version.wait()
         assert board.status()["device"]["fw"] == installed
 
     board.swipe("back")

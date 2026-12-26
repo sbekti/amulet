@@ -4,13 +4,14 @@ This flow targets the Waveshare S3 AMOLED 2.16 with the 16 MiB Muse partition ta
 
 Checks read the image description and close the connection. Installation checks the version, size, board and ELF identity again. ESP-IDF verifies the signature in the inactive slot before activation. A failed download can erase the previous version, but the running version stays bootable.
 
-A new version starts as a trial. It confirms itself once settings load, input starts and the first frame reaches the display, with no network needed. If the charm resets before that, the bootloader returns to the previous version. A confirmed version stays selected across restarts.
+A new version starts as a trial. It confirms itself once settings load, input starts and the first frame reaches the display, with no network needed. If the charm resets before that, the bootloader returns to the version before it. A confirmed version stays selected across restarts.
 
 ## A stable slot and a development slot
 
 `tools/amulet/amulet protect ota_1` (or `ota_0`) names the slot with the version to keep, for every worktree. `amulet flash` and
 `amulet --wifi ota` install only into the other slot. That version boots as a trial: if the charm restarts before it has
-confirmed itself, the bootloader goes back to the stable one. `amulet stable` goes back over USB at any time.
+confirmed itself, the bootloader goes back to the stable one. `amulet stable` goes back over USB at any time, and so
+does Switch to Stable in Software Update.
 
 Both slots share settings, pairing and apps. Only these tools know the name: Software Update and a Bluetooth update write the slot
 that isn't running. From a development version they replace the stable one. From the stable version they write the other slot: name
@@ -308,9 +309,9 @@ If the charm cannot connect, check that its Wi-Fi network can reach the computer
 
 Back up flash privately. Check the board, partition table and active slot. An older image with an embedded SDK token needs its token provisioned once through the existing USB SDK token console. Keep credentials out of shell arguments and logs.
 
-On a compatible dual-slot charm with rollback enabled, `amulet flash` writes the **signed** application to the inactive slot over USB. After verification it selects the new version as confirmed, skipping the OTA trial. NVS and data partitions stay intact. Never flash the unsigned intermediate listed in `flash_args`.
+On a compatible dual-slot charm with rollback enabled, `amulet flash` writes the **signed** application over USB to the slot that isn't the stable one, and starts it as a trial. NVS and data partitions stay intact. Never flash the unsigned intermediate listed in `flash_args`.
 
-**Previous Version** is available only when the other slot matches the image recorded during an OTA switch and passes verification. USB installation skips that recording step. Switching versions keeps current user data, so keep data formats backward compatible.
+Screens and tools call a version **Stable** if it is a release (`x.y.z`), and **Dev** if it is a development build (`x.y.z+gCOMMIT`). Software Update and the Recovery Menu can switch to the version in the other slot (`ota_0` or `ota_1`) if it is whole, signed for this charm, and didn't fail to start before. It starts as a trial. Switching keeps current user data, so keep data formats backward compatible.
 
 To enter recovery, hold the right button while powering on, then release it. Left moves up, middle selects and right moves down. The charm powers off after 2 minutes without a press. USB Recovery needs a computer. If the app cannot reach recovery, use the board's ROM download strap.
 
@@ -319,7 +320,7 @@ To enter recovery, hold the right button while powering on, then release it. Lef
 1. On a confirmed build, open **Settings → System → Restart**. Confirm **Restart** and immediately hold the right button through startup.
 2. Release it when **Recovery Menu** appears. Use the buttons here. Touch is disabled.
 3. Press right twice to highlight **Device Info**, then press middle. Check the running slot and battery. Press middle again for **Back**.
-4. With **Boot Current Version** highlighted, press middle. The charm should restart into the same version.
+4. With the first line highlighted (**Boot Stable** or **Boot Dev**), press middle. The charm should restart into the same version.
 
 ### Reset options
 
