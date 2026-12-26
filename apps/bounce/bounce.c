@@ -165,12 +165,12 @@ static void draw_glyph(const unsigned char *run, int x, int y, int height, int c
     }
 }
 
-/* All edges first, so that none is over the letter beside it. */
+/* All edges first, so that none is over the letter beside it. Dark letters need none. */
 static void draw_text(const font_t *font, int x, int baseline, int align, const char *text, int color)
 {
     int left = x - FONT_MARGIN - text_width(font, text) * align / 2, top = baseline - font->baseline;
     int at = left;
-    for (const char *c = text; *c; at += glyph_of(font, *c++)->advance) draw_glyph(glyph_of(font, *c)->edge, at, top, font->height, MENU_EDGE);
+    if (color != MENU_EDGE) for (const char *c = text; *c; at += glyph_of(font, *c++)->advance) draw_glyph(glyph_of(font, *c)->edge, at, top, font->height, MENU_EDGE);
     at = left;
     for (const char *c = text; *c; at += glyph_of(font, *c++)->advance) draw_glyph(glyph_of(font, *c)->body, at, top, font->height, color);
 }
@@ -477,7 +477,7 @@ static int level, in_game;                          /* in_game: a level is behin
 static int cheats_known;                            /* until the app closes */
 
 /* What an item does. */
-enum { GO_BACK, CONTINUE, RESUME, END_GAME, ASK_NEW_GAME, ASK_END_GAME, OPEN_TITLE, OPEN_LEVELS, OPEN_SCORES, OPEN_OPTIONS, OPEN_HELP,
+enum { GO_BACK, CONTINUE, RESUME, END_GAME, ASK_END_GAME, OPEN_TITLE, OPEN_LEVELS, OPEN_SCORES, OPEN_OPTIONS, OPEN_HELP,
        OPEN_CHEATS, SWITCH_SOUND, SWITCH_VIEW, FIRST_CHEAT = 100, FIRST_LEVEL = 200 };
 enum { CHEAT_UNHURT, CHEAT_BIGGER, CHEAT_SMALLER, CHEAT_INVERSE, CHEAT_SPEED, CHEAT_JUMP, CHEAT_END, CHEAT_COUNT };
 
@@ -508,7 +508,10 @@ static int add_item(int x, int y, int w, int h, int does)
     return item_count++ == selected;
 }
 
-enum { HEADING_Y = 34, LIST_Y = 46, ROW_H = 38, LETTER_H = 15, SMALL_LETTER_H = 10, ROW_X = 48, CURSOR_X = 24, ROW_END = SCREEN_W - 16 };
+/* The lists' grid: four rows of panels, clear of the screen's round corners. The dialogs use the last two. */
+enum { MARGIN = 14, GAP = 4, PANEL_W = SCREEN_W - 2 * MARGIN, HALF_W = (PANEL_W - GAP) / 2, PANEL_H = 38, ROW_STEP = PANEL_H + GAP };
+enum { HEADING_Y = 34, LIST_Y = 62, LAST_ROWS_Y = LIST_Y + 2 * ROW_STEP, LETTER_H = 12 };
+static int help_from;                               /* the screen that opened Help: from the title, a first game follows it */
 static int next_y;                                  /* where the next row or line goes */
 
 static void add_heading(const char *text)
@@ -517,99 +520,109 @@ static void add_heading(const char *text)
     next_y = LIST_Y;
 }
 
-/* `value` is at the row's end, if there is one. */
-static void add_row(const char *text, const char *value, int does)
+static void fill_rounded(int x, int y, int w, int h, int radius, int color)
 {
-    int is_selected = add_item(0, next_y, SCREEN_W, ROW_H, does), color = is_selected ? MENU_YELLOW : MENU_WHITE;
-    int baseline = next_y + (ROW_H + LETTER_H) / 2;
-    const picture_t *cursor = &pictures[PIC_CURSOR];
-    if (is_selected) draw(cursor, CURSOR_X, next_y + (ROW_H - cursor->h) / 2);
-    draw_text(&large_font, ROW_X, baseline, TEXT_LEFT, text, color);
-    if (value) draw_text(&large_font, ROW_END, baseline, TEXT_RIGHT, value, color);
-    next_y += ROW_H;
-}
-
-/* A piece of wall to tap, or one of rubber that can't be. */
-static void add_tile(int x, int y, int w, int h, const char *text, int can_tap, int does)
-{
-    enum { GAP = 2 };                               /* at each side; it can be tapped too */
-    int is_selected = can_tap && add_item(x, y, w, h, does);
-    int color = is_selected ? MENU_YELLOW : can_tap ? MENU_WHITE : MENU_GRAY;
-    fill(x + GAP, y + GAP, w - 2 * GAP, h - 2 * GAP, is_selected ? MENU_YELLOW : MENU_EDGE);
-    draw_pattern(&pictures[can_tap ? PIC_BRICK : PIC_RUBBER], x + GAP + 1, y + GAP + 1, w - 2 * GAP - 2, h - 2 * GAP - 2, x, y);
-    draw_text(&large_font, x + w / 2, y + (h + LETTER_H) / 2, TEXT_MIDDLE, text, color);
-}
-
-/* Lines in the middle; an empty one takes half the room. */
-static void add_lines(const char *const *lines, int count)
-{
-    enum { LINE_STEP = 20 };
-    for (int i = 0; i < count; i++) {
-        next_y += lines[i][0] ? LINE_STEP : LINE_STEP / 2;
-        draw_text(&small_font, SCREEN_W / 2, next_y, TEXT_MIDDLE, lines[i], MENU_WHITE);
+    for (int i = 0; i < h; i++) {
+        double from_middle = radius - 0.5 - minimum(i, h - 1 - i);
+        int inset = from_middle > 0.0 ? (int)(radius - sqrt(radius * radius - from_middle * from_middle) + 0.5) : 0;
+        fill_run(x + inset, y + i, w - 2 * inset, color);
     }
 }
-#define ADD_LINES(...) add_lines((const char *const[]){__VA_ARGS__}, sizeof(const char *[]){__VA_ARGS__} / sizeof(char *))
+
+/* A pill, or a circle if it is as wide as high. A finger can also hit half of the gap around it. Returns the color for what is in it. */
+static int add_pill(int x, int y, int w, int h, int does)
+{
+    int is_selected = add_item(x - GAP / 2, y - GAP / 2, w + GAP, h + GAP, does);
+    fill_rounded(x, y, w, h, h / 2, is_selected ? MENU_LIT : MENU_PANEL);
+    return is_selected ? MENU_EDGE : MENU_WHITE;
+}
+
+/* `value`, if there is one, is at the right end, and then the text at the left. */
+static void add_panel(int x, int y, int w, int h, const char *text, const char *value, int does)
+{
+    enum { INSET = 18 };
+    int color = add_pill(x, y, w, h, does), baseline = y + (h + LETTER_H) / 2;
+    if (!value) {
+        draw_text(&medium_font, x + w / 2, baseline, TEXT_MIDDLE, text, color);
+        return;
+    }
+    draw_text(&medium_font, x + INSET, baseline, TEXT_LEFT, text, color);
+    draw_text(&medium_font, x + w - INSET, baseline, TEXT_RIGHT, value, color);
+}
+
+static void add_row(const char *text, const char *value, int does)
+{
+    add_panel(MARGIN, next_y, PANEL_W, PANEL_H, text, value, does);
+    next_y += ROW_STEP;
+}
+
+static void add_pair(const char *left, int left_does, const char *right, int right_does)
+{
+    add_panel(MARGIN, next_y, HALF_W, PANEL_H, left, 0, left_does);
+    add_panel(MARGIN + HALF_W + GAP, next_y, HALF_W, PANEL_H, right, 0, right_does);
+    next_y += ROW_STEP;
+}
+
+static void add_line(const font_t *font, const char *text)
+{
+    enum { LINE_STEP = 20 };
+    draw_text(font, SCREEN_W / 2, next_y, TEXT_MIDDLE, text, MENU_WHITE);
+    next_y += LINE_STEP;
+}
 
 static char *add_level(char *to, int i) { return charm_add_number(charm_add_text(to, "Level "), i + 1); }
 
-static void fill_panel(int x, int y, int w, int h, int color)       /* without its corners */
-{
-    fill(x + 1, y, w - 2, h, color);
-    fill(x, y + 1, w, h - 2, color);
-}
-
-/* The choices lie two beside each other from `top` on. place counts them; a wide one takes the room of two. */
-static void add_choice(int top, int place, int is_wide, const char *text, int does)
-{
-    enum { W = 116, H = 46, LEFT = (SCREEN_W - 2 * W) / 2, GAP = 2 };
-    int x = LEFT + place % 2 * W, y = top + place / 2 * H, w = is_wide ? 2 * W : W;
-    int is_selected = add_item(x, y, w, H, does);
-    if (is_selected) fill_panel(x + GAP, y + GAP, w - 2 * GAP, H - 2 * GAP, MENU_YELLOW);
-    fill_panel(x + GAP + 1, y + GAP + 1, w - 2 * GAP - 2, H - 2 * GAP - 2, MENU_PANEL);
-    draw_text(&small_font, x + w / 2, y + (H + SMALL_LETTER_H) / 2, TEXT_MIDDLE, text, is_selected ? MENU_YELLOW : MENU_WHITE);
-}
-
+/* The game goes on with one large button. The rest are icons below it. */
 static void draw_title(void)
 {
-    enum { TOP = 146 };
+    enum { PLAY_W = 132, PLAY_H = 36, PLAY_Y = 152, ICONS_Y = 194, CIRCLE = 36, ICON_STEP = 48 };
+    static const struct { const unsigned char *icon; int does; } icons[] = {
+        {icon_levels, OPEN_LEVELS}, {icon_scores, OPEN_SCORES}, {icon_options, OPEN_OPTIONS}};
     const picture_t *logo = &pictures[PIC_LOGO];
-    const int can_choose = saved.playing || saved.reached;
     draw(logo, (SCREEN_W - logo->w) / 2, 0);
     if (load_op) return;                            /* nothing can be played before what is kept is read */
-    add_choice(TOP, 0, !can_choose, saved.playing ? "Continue" : "Play", CONTINUE);
-    if (saved.reached) add_choice(TOP, 1, 0, "Select Level", OPEN_LEVELS);
-    else if (can_choose) add_choice(TOP, 1, 0, "New Game", ASK_NEW_GAME);
-    add_choice(TOP, 2, 0, "High Scores", OPEN_SCORES);
-    add_choice(TOP, 3, 0, "Options", OPEN_OPTIONS);
+    add_panel((SCREEN_W - PLAY_W) / 2, PLAY_Y, PLAY_W, PLAY_H, saved.playing ? "Continue" : "Play", 0, CONTINUE);
+    enum { ICONS = sizeof icons / sizeof *icons };
+    for (int i = 0; i < ICONS; i++) {
+        int x = (SCREEN_W - CIRCLE - (ICONS - 1) * ICON_STEP) / 2 + i * ICON_STEP;
+        int color = add_pill(x, ICONS_Y, CIRCLE, CIRCLE, icons[i].does);
+        draw_glyph(icons[i].icon, x + (CIRCLE - ICON) / 2, ICONS_Y + (CIRCLE - ICON) / 2, ICON, color);
+    }
 }
 
 static void draw_levels(void)
 {
-    enum { COLUMNS = 5, W = 46, H = 38, LEFT = (SCREEN_W - COLUMNS * W) / 2 };
-    add_heading("Select Level");
+    enum { COLUMNS = 5, W = 32, H = 32, X_STEP = 42, Y_STEP = H + GAP, LEFT = (SCREEN_W - (COLUMNS - 1) * X_STEP - W) / 2, TOP = 48 };
+    enum { LAST_ROW = LEVELS / COLUMNS * COLUMNS, LAST_LEFT = (SCREEN_W - (LEVELS % COLUMNS - 1) * X_STEP - W) / 2 };
+    add_heading("Levels");
     for (int i = 0; i < LEVELS; i++) {
         char text[4];
+        int x = (i < LAST_ROW ? LEFT : LAST_LEFT) + i % COLUMNS * X_STEP, y = TOP + i / COLUMNS * Y_STEP;
         charm_add_number(text, i + 1);
-        add_tile(LEFT + i % COLUMNS * W, LIST_Y + i / COLUMNS * H, W, H, text, i <= saved.reached, FIRST_LEVEL + i);
+        if (i <= saved.reached) add_panel(x, y, W, H, text, 0, FIRST_LEVEL + i);
+        else draw_text(&medium_font, x + W / 2, y + (H + LETTER_H) / 2, TEXT_MIDDLE, text, MENU_GRAY);
     }
 }
 
 static void draw_scores(void)
 {
-    enum { PLACE_X = 48, POINTS_X = 132, LEVEL_X = 152, LINE_STEP = 18 };
+    enum { PLACE_X = 45, POINTS_X = 128, LEVEL_X = 150, FIRST_Y = 58, LINE_STEP = 18 };
     add_heading("High Scores");
-    if (!saved.scores[0]) ADD_LINES("", "Finish a game to see", "its points here.");
+    next_y = FIRST_Y;
+    if (!saved.scores[0]) {
+        next_y = SCREEN_H / 2;
+        add_line(&medium_font, "Finish a game to see");
+        add_line(&medium_font, "its points here.");
+    }
     for (int i = 0; i < SCORES && saved.scores[i]; i++) {
         char place[4], points[12], in_level[16];
-        int color = i ? MENU_WHITE : MENU_YELLOW;
         charm_add_number(place, i + 1);
         charm_add_number(points, saved.scores[i] / SCORE_LEVELS);
         add_level(in_level, saved.scores[i] % SCORE_LEVELS);
+        draw_text(&small_font, PLACE_X, next_y, TEXT_RIGHT, place, MENU_WHITE);
+        draw_text(&small_font, POINTS_X, next_y, TEXT_RIGHT, points, MENU_WHITE);
+        draw_text(&small_font, LEVEL_X, next_y, TEXT_LEFT, in_level, MENU_WHITE);
         next_y += LINE_STEP;
-        draw_text(&small_font, PLACE_X, next_y, TEXT_RIGHT, place, color);
-        draw_text(&small_font, POINTS_X, next_y, TEXT_RIGHT, points, color);
-        draw_text(&small_font, LEVEL_X, next_y, TEXT_LEFT, in_level, color);
     }
 }
 
@@ -620,14 +633,53 @@ static void draw_options(void)
     add_heading("Options");
     add_row("Sound", on_or_off(!saved.quiet), SWITCH_SOUND);
     add_row("Wide View", on_or_off(!saved.narrow), SWITCH_VIEW);
-    add_row("Help", 0, OPEN_HELP);
+    add_row("Help", "", OPEN_HELP);
 }
 
+enum { ARROW_LEFT, ARROW_UP, ARROW_RIGHT, ARROW_DOWN };
+
+/* (x, y) is its tip, and its shaft as long as its head. */
+static void draw_arrow(int x, int y, int way, int head)
+{
+    const int half = head / 3, back = way == ARROW_LEFT || way == ARROW_UP ? 1 : -1;
+    for (int i = 0; i < 2 * head; i++) {
+        int wide = i < head ? i : half;
+        if (way == ARROW_LEFT || way == ARROW_RIGHT) fill(x + back * i, y - wide, 1, 2 * wide + 1, MENU_WHITE);
+        else fill(x - wide, y + back * i, 2 * wide + 1, 1, MENU_WHITE);
+    }
+}
+
+/* The charm from the front: its three buttons on the top edge, and its screen as touch_keys() divides it. */
 static void draw_help(void)
 {
+    enum { BODY_X = 30, BODY_Y = 78, BODY_W = 180, BODY_H = 102, BODY_R = 22, FRAME = 5, THIRD = (BODY_W - 2 * FRAME) / 3 };
+    enum { BUTTON_W = 22, BUTTON_H = 8, BUTTON_STEP = 48, MIDDLE_Y = BODY_Y + BODY_H / 2, DASH = 3 };
+    static const char *const buttons[] = {"Menu", 0, "Jump"}, *const zones[] = {"hold", "tap", "hold"};
     add_heading("Help");
-    ADD_LINES("Roll through every ring,", "then find the open exit.", "", "Hold a side to roll. To jump,", "tap the middle or slide up.", "",
-              "The right button jumps too.", "The left button pauses.");
+    for (int i = 0; i < 3; i++) {
+        int x = SCREEN_W / 2 + (i - 1) * BUTTON_STEP;
+        fill_rounded(x - BUTTON_W / 2, BODY_Y - BUTTON_H / 2 - 1, BUTTON_W, BUTTON_H, 3, buttons[i] ? MENU_WHITE : MENU_GRAY);
+        if (!buttons[i]) continue;
+        draw_text(&small_font, x, BODY_Y - 22, TEXT_MIDDLE, buttons[i], MENU_WHITE);
+        draw_arrow(x, BODY_Y - 7, ARROW_DOWN, 5);
+    }
+    fill_rounded(BODY_X, BODY_Y, BODY_W, BODY_H, BODY_R, MENU_EDGE);
+    fill_rounded(BODY_X + FRAME, BODY_Y + FRAME, BODY_W - 2 * FRAME, BODY_H - 2 * FRAME, BODY_R - FRAME, MENU_PANEL);
+    for (int i = 0; i < 3; i++) {
+        enum { HEAD = 9 };
+        int x = SCREEN_W / 2 + (i - 1) * THIRD;
+        if (i) for (int y = BODY_Y + FRAME + DASH; y < BODY_Y + BODY_H - FRAME - DASH; y += 2 * DASH) fill(x - THIRD / 2, y, 1, DASH, MENU_GRAY);
+        draw_arrow(x + (i - 1) * HEAD, MIDDLE_Y - (i == 1 ? 2 * HEAD : HEAD), i, HEAD);
+        draw_text(&small_font, x, MIDDLE_Y + 22, TEXT_MIDDLE, zones[i], MENU_WHITE);
+    }
+    next_y = LAST_ROWS_Y + ROW_STEP;
+    if (help_from == TITLE) {
+        add_row("Start", 0, CONTINUE);
+        return;
+    }
+    next_y = BODY_Y + BODY_H + 22;
+    add_line(&small_font, "Roll and slide up to jump.");
+    add_line(&small_font, "All rings open the exit.");
 }
 
 static void draw_pause(void)
@@ -636,8 +688,8 @@ static void draw_pause(void)
     add_level(text, level);
     add_heading(text);
     add_row("Resume", 0, RESUME);
-    add_row("Options", 0, OPEN_OPTIONS);
-    if (cheats_known || unhurt) add_row("Cheats", 0, OPEN_CHEATS);
+    if (cheats_known || unhurt) add_pair("Options", OPEN_OPTIONS, "Cheats", OPEN_CHEATS);
+    else add_row("Options", 0, OPEN_OPTIONS);
     add_row("Main Menu", 0, OPEN_TITLE);
     add_row("End Game", 0, ASK_END_GAME);
 }
@@ -645,11 +697,11 @@ static void draw_pause(void)
 /* The hidden key codes of the original (resource 23, 0x9748). */
 static void draw_cheats(void)
 {
-    const char *const names[CHEAT_COUNT] = {[CHEAT_UNHURT] = unhurt ? "Unhurt: On" : "Unhurt: Off", [CHEAT_BIGGER] = "Bigger Ball",
-                                            [CHEAT_SMALLER] = "Smaller Ball", [CHEAT_INVERSE] = "Fall Up", [CHEAT_SPEED] = "Speed",
-                                            [CHEAT_JUMP] = "High Jump", [CHEAT_END] = "Finish Level"};
     add_heading("Cheats");
-    for (int i = 0; i < CHEAT_COUNT; i++) add_choice(LIST_Y, i, 0, names[i], FIRST_CHEAT + i);
+    add_row("Unhurt", on_or_off(unhurt), FIRST_CHEAT + CHEAT_UNHURT);
+    add_pair("Bigger", FIRST_CHEAT + CHEAT_BIGGER, "Smaller", FIRST_CHEAT + CHEAT_SMALLER);
+    add_pair("Fall Up", FIRST_CHEAT + CHEAT_INVERSE, "Jump", FIRST_CHEAT + CHEAT_JUMP);
+    add_pair("Speed", FIRST_CHEAT + CHEAT_SPEED, "Finish", FIRST_CHEAT + CHEAT_END);
 }
 
 /* A question can be canceled. After a message there is only what comes next, or the main menu. */
@@ -662,10 +714,11 @@ static struct {
 
 static void draw_dialog(void)
 {
-    enum { ROWS_Y = 132 };
+    enum { DETAIL_Y = 88 };
     add_heading(dialog.heading);
-    ADD_LINES("", dialog.detail[0], dialog.detail[1]);
-    next_y = ROWS_Y;
+    next_y = DETAIL_Y;
+    for (int i = 0; i < 2; i++) add_line(&medium_font, dialog.detail[i]);
+    next_y = LAST_ROWS_Y;
     add_row(dialog.action, 0, dialog.does);
     if (screen == QUESTION) add_row("Cancel", 0, GO_BACK);
     else add_row("Main Menu", 0, OPEN_TITLE);
@@ -719,8 +772,8 @@ static void open_dialog(int which, const char *action, int does)
 static void ask_new_game(int at_level)
 {
     charm_add_text(add_level(charm_add_text(dialog.heading, "Start "), at_level), "?");
-    charm_add_text(dialog.detail[0], "The game you play now");
-    charm_add_text(dialog.detail[1], "will end.");
+    charm_add_text(dialog.detail[0], "This ends the game");
+    charm_add_text(dialog.detail[1], "you play now.");
     open_dialog(QUESTION, "Start", FIRST_LEVEL + at_level);
 }
 
@@ -730,14 +783,6 @@ static void ask_end_game(void)
     charm_add_text(dialog.detail[0], "Your score will count.");
     dialog.detail[1][0] = 0;
     open_dialog(QUESTION, "End Game", END_GAME);
-}
-
-static void show_first_help(void)
-{
-    charm_add_text(dialog.heading, "How to Play");
-    charm_add_text(dialog.detail[0], "Hold a side to roll.");
-    charm_add_text(dialog.detail[1], "Tap the middle to jump.");
-    open_dialog(MESSAGE, "Start", CONTINUE);
 }
 
 /* The points under what happened. */
@@ -891,7 +936,7 @@ static void end_level(void)
     save();
     play(SOUND_END);
     add_level(dialog.heading, level);
-    show_result(last ? "You completed all levels!" : "Completed!", last ? "High Scores" : "Next Level", last ? OPEN_SCORES : CONTINUE);
+    show_result(last ? "All levels complete!" : "Completed!", last ? "High Scores" : "Next Level", last ? OPEN_SCORES : CONTINUE);
 }
 
 /* The points count, and the level can be played again without them. */
@@ -908,12 +953,18 @@ static void game_over(void)
     end_game();
     play(SOUND_END);
     charm_add_text(dialog.heading, "Game Over");
-    show_result("You have no lives left.", "Play Again", FIRST_LEVEL + level);
+    show_result("No lives left.", "Play Again", FIRST_LEVEL + level);
 }
 
 /* ---- Input ---- */
 
 static int is_first_game(void) { return !saved.playing && !saved.reached && !saved.scores[0]; }
+
+static void open_help(void)
+{
+    help_from = screen;
+    open_menu(HELP);
+}
 
 static void go_back(void);
 
@@ -928,7 +979,7 @@ static void act(int does)
     switch (does) {
     case GO_BACK: go_back(); break;
     case CONTINUE:
-        if (screen == TITLE && is_first_game()) show_first_help();
+        if (screen == TITLE && is_first_game()) open_help();
         else continue_game();
         break;
     case RESUME: show_game(); break;
@@ -936,13 +987,12 @@ static void act(int does)
         end_game();
         open_menu(SCORE_LIST);
         break;
-    case ASK_NEW_GAME: ask_new_game(0); break;
     case ASK_END_GAME: ask_end_game(); break;
     case OPEN_TITLE: open_menu(TITLE); break;
     case OPEN_LEVELS: open_menu(LEVEL_LIST); break;
     case OPEN_SCORES: open_menu(SCORE_LIST); break;
     case OPEN_OPTIONS: open_menu(OPTIONS); break;
-    case OPEN_HELP: open_menu(HELP); break;
+    case OPEN_HELP: open_help(); break;
     case OPEN_CHEATS: open_menu(CHEATS); break;
     case SWITCH_SOUND:
         saved.quiet = !saved.quiet;
@@ -963,9 +1013,9 @@ static void go_back(void)
 {
     if (screen == TITLE) sys_exit();
     else if (screen == PAUSED) show_game();
-    else if (screen == HELP) open_menu(OPTIONS);
+    else if (screen == HELP) open_menu(help_from);
     else if (in_game && screen != MESSAGE) open_menu(PAUSED);
-    else if (screen == QUESTION && saved.reached) open_menu(LEVEL_LIST);
+    else if (screen == QUESTION) open_menu(LEVEL_LIST);
     else open_menu(TITLE);
 }
 

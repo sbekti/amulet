@@ -49,4 +49,4 @@ An app is interpreted, at about 5 to 7 million steps a second, but `memcpy()` is
 stands still is drawn once for each page, and a page to the side of the last one is drawn only where it is new. `W_PLOT` shows the picture
 doubled without LVGL's scaling, which took three times as long. It runs at 26 to 29 frames a second in the fullest levels. The charm gives an app 30 at most.
 
-The app is 309 KB and needs 715 KB of memory, more than the 512 that an app is sure of. It usually gets over 1 MB.
+The app is 323 KB and needs 720 KB of memory, more than the 512 that an app is sure of. It usually gets over 1 MB.

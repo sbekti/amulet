@@ -133,7 +133,7 @@ static void finish_level(void)
 static void first_game(void)
 {
     open_app();
-    assert(plays == 1 && has(CONTINUE) && !has(OPEN_LEVELS) && !has(ASK_NEW_GAME));
+    assert(plays == 1 && has(CONTINUE) && has(OPEN_LEVELS));
     picture_of("menu-first");
     choose(OPEN_SCORES);
     picture_of("menu-no-scores");
@@ -141,6 +141,7 @@ static void first_game(void)
     choose(OPEN_OPTIONS);
     choose(OPEN_HELP);
     picture_of("menu-help");
+    assert(!has(CONTINUE));
     on_event(EV_GESTURE, GESTURE_RIGHT, 0);
     assert(screen == OPTIONS);
     button(BUTTON_SECONDARY);
@@ -153,7 +154,7 @@ static void first_game(void)
     assert(screen == TITLE);
     choose(CONTINUE);
     picture_of("menu-how-to");
-    assert(screen == MESSAGE);
+    assert(screen == HELP);
     button(BUTTON_PRIMARY);
     assert(screen == PLAYING && level == 0 && lives == FIRST_LIVES && frame_rate);
 }
@@ -220,6 +221,7 @@ static void pausing(void)
     choose(SWITCH_SOUND);
     choose(SWITCH_VIEW);
     choose(OPEN_HELP);
+    picture_of("menu-help-playing");
     button(BUTTON_SECONDARY);
     button(BUTTON_SECONDARY);
     assert(screen == PAUSED && !flash.quiet);

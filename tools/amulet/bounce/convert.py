@@ -60,11 +60,11 @@ TITLE_BALL = (87.2, 71.2, 68.4)     # its middle and radius, with the outline
 COLORS = 256
 
 FONT = ROOT / "esp32/components/muse/eink/fonts/montserrat.ttf"     # round, as the letters of the title are
-FONT_SIZES = {"small_font": 14, "large_font": 21}
+FONT_SIZES = {"small_font": 14, "medium_font": 17, "large_font": 21}
 FONT_MARGIN = 3                 # room at each side of a letter, for its edge and what reaches out of its width
 LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 .,:!?-"
-MENU_COLORS = {"MENU_WHITE": 0xFFF, "MENU_YELLOW": 0xFD0, "MENU_GRAY": 0x79C, "MENU_EDGE": 0x004, "MENU_PANEL": 0x24A, "MENU_BLUE": 0x69F}
-CURSOR_COLORS = 8
+MENU_COLORS = {"MENU_WHITE": 0xFFF, "MENU_LIT": 0xD92, "MENU_GRAY": 0x79C, "MENU_EDGE": 0x004, "MENU_PANEL": 0x24A, "MENU_BLUE": 0x69F}
+ICON = 21                       # the size of the menu's icons
 DIMMED = 0.3                    # how bright the game stays under a menu
 
 
@@ -232,6 +232,34 @@ def font(name, size):
     return "".join(out) + f"static const font_t {name} = {{{height}, {baseline}, {{" + ", ".join(glyphs) + "}};\n"
 
 
+def icons():
+    """The title's icons as runs, as letters are: a grid, a cup and sliders."""
+    def grid(draw):
+        for x in (1, 8, 15):
+            for y in (1, 8, 15):
+                draw.rectangle((x, y, x + 4, y + 4), 1)
+
+    def cup(draw):
+        draw.rectangle((4, 0, 16, 9), 1)
+        draw.polygon([(4, 9), (16, 9), (12, 14), (8, 14)], 1)
+        draw.rectangle((9, 14, 11, 17), 1)
+        draw.rectangle((4, 18, 16, 20), 1)
+        draw.arc((0, 1, 8, 9), 90, 270, 1, 2)
+        draw.arc((12, 1, 20, 9), 270, 90, 1, 2)
+
+    def sliders(draw):
+        for y, knob in ((3, 14), (10, 5), (17, 12)):
+            draw.rectangle((0, y - 1, 20, y + 1), 1)
+            draw.ellipse((knob - 3, y - 3, knob + 3, y + 3), 1)
+
+    out = f"enum {{ ICON = {ICON} }};\n"
+    for name, shape in (("levels", grid), ("scores", cup), ("options", sliders)):
+        image = Image.new("1", (ICON, ICON))
+        shape(ImageDraw.Draw(image))
+        out += array("char", f"icon_{name}", runs((ICON, ICON, [1 if shown else None for shown in np.array(image).ravel()])))
+    return out
+
+
 def opus(wav):
     with tempfile.TemporaryDirectory() as tmp:
         source, clip = Path(tmp) / "sound.wav", Path(tmp) / "sound.opus"
@@ -278,14 +306,11 @@ def main():
     images.append(("BAR_INVERTED", (width, height, [p ^ WHITE for p in pixels])))
     images.append(("LOGO", cut_out(picture(files, *TITLE))))
     # Over a dimmed game the menu's own colors stay bright, so no picture shares them.
-    cursor = dict(images)["LIFE_ICON"]
-    cursor_colors, cursor_places = palette([("CURSOR", cursor)], CURSOR_COLORS)
-    bright = [*MENU_COLORS.values(), *cursor_colors]
+    bright = list(MENU_COLORS.values())
     colors, places = palette(images, COLORS - len(bright), (BLACK, SKY))
     places = {c: place + len(bright) for c, place in places.items()}
     colors = bright + colors
     dimmed = bright + [sum(int((c >> shift & 15) * DIMMED) << shift for shift in (8, 4, 0)) for c in colors[len(bright):]]
-    images.append(("CURSOR", cursor))
     levels = [files[f"level.{i + 1:03}"] for i in range(LEVELS)]
 
     out = [f"/* Made by {Path(__file__).relative_to(ROOT)} from the owner's copy. Not to be published. */\n",
@@ -298,12 +323,11 @@ def main():
            "typedef struct { unsigned char advance; const unsigned char *body, *edge; } glyph_t;\n",
            f"typedef struct {{ short height, baseline; glyph_t glyphs[{ord('z') - ord(' ') + 1}]; }} font_t;\n",
            array("short", "colors", [rgb565(c) for c in colors], COLORS), array("short", "dimmed_colors", [rgb565(c) for c in dimmed], COLORS)]
-    out += [font(name, size) for name, size in FONT_SIZES.items()]
+    out += [font(name, size) for name, size in FONT_SIZES.items()] + [icons()]
     rows = []
-    for i, (name, image) in enumerate(images):
+    for i, (_, image) in enumerate(images):
         clear = None in image[2]
-        places_of = {c: len(MENU_COLORS) + p for c, p in cursor_places.items()} if name == "CURSOR" else places
-        out.append(array("char", f"pixels_{i}", [places_of[p] for p in image[2] if p is not None]))
+        out.append(array("char", f"pixels_{i}", [places[p] for p in image[2] if p is not None]))
         if clear:
             out.append(array("char", f"runs_{i}", runs(image)))
         rows.append(f"{{{image[0]}, {image[1]}, pixels_{i}, {f'runs_{i}' if clear else 0}}}")
