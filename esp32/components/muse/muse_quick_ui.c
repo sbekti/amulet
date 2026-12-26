@@ -43,10 +43,14 @@ static void on_button(lv_event_t *e)
     case WIFI:
         muse_settings_set_wifi_on(!muse_settings_wifi_on());
         break;
-    case BLUETOOTH:   /* the phone's link: its page, as Wear's connectivity button opens it */
-        muse_ui_open_settings();
-        muse_settings_ui_open("bluetooth");
-        return;
+    case BLUETOOTH: {
+        muse_ble_status_t link;
+        muse_ble_status(&link);
+        bool on = !muse_settings_bluetooth_on();
+        muse_settings_set_bluetooth_on(on);
+        if (!on && link.state == MUSE_BLE_CONNECTED) hint("Phone disconnected");
+        break;
+    }
     case SPEAKER:
         muse_vol_mute(!muse_vol_is_muted());
         break;
@@ -98,6 +102,10 @@ static void on_hold(lv_event_t *e)
         muse_ui_open_settings();
         muse_settings_ui_open("wifi");
         break;
+    case BLUETOOTH:
+        muse_ui_open_settings();
+        muse_settings_ui_open("bluetooth");
+        break;
     case SPEAKER:
         muse_home_volume_by(NULL);
         break;
@@ -120,7 +128,7 @@ void muse_quick_ui_refresh(void)
     if (!s_title) {
         return;
     }
-    bool wifi = muse_settings_wifi_on(), ble = muse_settings_ble_on(), speaker = !muse_vol_is_muted();
+    bool wifi = muse_settings_wifi_on(), ble = muse_settings_bluetooth_on(), speaker = !muse_vol_is_muted();
     muse_charm_icon_toggle_set(s_buttons[WIFI], wifi ? MUSE_CHARM_ICON_WIFI : MUSE_CHARM_ICON_WIFI_OFF, wifi);
     muse_charm_icon_toggle_set(s_buttons[BLUETOOTH], ble ? MUSE_CHARM_ICON_BLUETOOTH : MUSE_CHARM_ICON_BLUETOOTH_DISABLED,
                                ble);
@@ -171,7 +179,7 @@ void muse_quick_ui_build(lv_obj_t *panel)
         }
         s_buttons[i] = muse_charm_icon_toggle(grid, ICONS[i]);
         lv_obj_set_name_static(s_buttons[i], NAMES[i]);
-        bool holds = i == WIFI || i == SPEAKER || i == BRIGHTNESS || i == LOCK;   /* no tap after a hold */
+        bool holds = i <= BRIGHTNESS || i == LOCK;   /* no tap after a hold */
         lv_obj_add_event_cb(s_buttons[i], on_button, holds ? LV_EVENT_SHORT_CLICKED : LV_EVENT_CLICKED, (void *)(intptr_t)i);
         if (holds) lv_obj_add_event_cb(s_buttons[i], on_hold, LV_EVENT_LONG_PRESSED, (void *)(intptr_t)i);
     }

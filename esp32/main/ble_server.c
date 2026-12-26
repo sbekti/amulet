@@ -1746,7 +1746,11 @@ void ble_server_set_quiet(bool quiet) {
 #if CONFIG_BT_CTRL_MAIN_XTAL_PU_DURING_LIGHT_SLEEP
 bool ble_server_set_radio(bool on) {
     static bool stopped;   // the controller
-    if (!s_started || s_shutting_down) return true;
+    if (s_shutting_down) return true;
+    if (!s_started) {
+        s_radio_off = !on;   // silent from the start
+        return on;
+    }
     if (on) {
         if (!s_radio_off) return true;
         if (stopped) {
@@ -1768,14 +1772,16 @@ bool ble_server_set_radio(bool on) {
         return true;
     }
     if (stopped) return true;
-    if (!s_synced) return false;
     if (!s_radio_off) {
         s_radio_off = true;
-        ble_gap_adv_stop();
-        s_advertising_active = false;
-        ble_server_disconnect_client();
+        if (s_synced) {
+            ble_gap_adv_stop();
+            s_advertising_active = false;
+            ble_server_disconnect_client();
+        }
         return false;   // a phone may be connecting right now: the next call looks
     }
+    if (!s_synced) return false;
     if (s_conn_handle != BLE_HS_CONN_HANDLE_NONE) {
         ble_server_disconnect_client();
         return false;

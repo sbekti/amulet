@@ -100,11 +100,14 @@ static void xEventGroupWaitBits(int a, int b, int c, int d, int e) {
 }
 static void muse_clock_start_ntp(void) {}
 static bool load_creds(void);
-static bool setup_complete, saver, ble_kept, ble_update, radio = true;
+static bool setup_complete, saver, ble_kept, ble_update, ble_wanted = true, away, radio = true;
 static int radio_waits, last_wait;   // calls until the phone's link has closed
 static bool config_setup_complete(void) { return setup_complete; }
 static bool muse_battery_saver(void) { return saver; }
-static void muse_voice_phone_away(bool away) { (void)away; }
+static void muse_voice_phone_away(bool gone) { away = gone; }
+static bool muse_settings_bluetooth_on(void) { return ble_wanted; }
+static bool muse_ble_setup_window_open(void) { return false; }
+static bool muse_ble_setup_window_over(void) { return false; }
 static bool muse_settings_nap_keeps_ble(void) { return ble_kept; }
 enum { OTA_OWNER_NONE, OTA_OWNER_WIFI, OTA_OWNER_BLE };
 static int ota_owner(void) { return ble_update ? OTA_OWNER_BLE : OTA_OWNER_NONE; }
@@ -163,7 +166,7 @@ static app_wifi_join_t app_wifi_join_saved(int timeout, bool first) {
     if (during_join && !strcmp(s_ssid, "Gone")) return during_join(), join_failure = "not_found", APP_WIFI_FAILED;
     if (step && (join_failure = failure_of(s_ssid))) return joins++, APP_WIFI_FAILED;
     if (step) strcpy(on_network, s_ssid);
-    assert(radio);   // Bluetooth is back before Wi-Fi
+    assert(radio || !ble_wanted);   // Bluetooth is back before Wi-Fi
     joins++;
     // join_saved_networks cancels wifi_mgr's reconnects before scanning.
     wifi_mgr_disconnect();
@@ -424,6 +427,12 @@ int main(int argc, char **argv) {
         at = 0; saver = true; run(); assert(!radio);
         at = 0; ble_update = true; run(); assert(radio && last_wait != portMAX_DELAY);   // looks again: off once it ends
         at = 0; setup_complete = ble_update = false; run(); assert(radio);
+        // Switched off, it's off with the screen on too, and Talk doesn't wait for the phone. A charm that isn't set up needs it.
+        ticks[0] = (tick_t){ .on = true, .saved = true };
+        saver = false; setup_complete = true;
+        at = 0; ble_wanted = false; run(); assert(!radio && !away);
+        at = 0; setup_complete = false; run(); assert(radio);
+        at = 0; setup_complete = ble_wanted = true; run(); assert(radio);
         break;
     case 20: // A pick switches at once, and nothing rejoins after it.
         step = pick_steps; picks[1] = "Office"; nticks = 5; run();

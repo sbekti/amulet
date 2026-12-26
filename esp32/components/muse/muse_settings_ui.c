@@ -360,7 +360,7 @@ static int64_t s_token_bad_us;       /* when a device token the store refused wa
 /* Bluetooth page. */
 static lv_obj_t *s_ble_sw, *s_ble_status;
 #if CONFIG_MUSE_CHARM_UI
-static lv_obj_t *s_ble_name;
+static lv_obj_t *s_ble_name, *s_ble_used, *s_ble_pair;
 #endif
 
 /* Sound page. */
@@ -3023,10 +3023,20 @@ static void tick_muse(void)
 
 static void on_ble_sw(lv_event_t *e)
 {
-    muse_ble_phone_setup(lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED));
+    bool on = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED);
+    CHARM_OR(muse_settings_set_bluetooth_on(on), muse_ble_phone_setup(on));
 }
 
 #if CONFIG_MUSE_CHARM_UI
+static void on_pair_phone(lv_event_t *e)
+{
+    (void)e;
+    if (muse_passcode_guest_blocks()) return;
+    bool pair = !muse_ble_setup_window_open();
+    if (pair && !muse_settings_bluetooth_on()) muse_settings_set_bluetooth_on(true);
+    muse_ble_phone_setup(pair);
+}
+
 static void show_device_name(void)
 {
     char name[MUSE_DEVICE_NAME_MAX + 1];
@@ -3074,20 +3084,26 @@ static void build_ble_page(lv_obj_t *tile)
 {
     lv_obj_t *list;
     s_ble = page(tile, "Bluetooth", true, &list);
-    s_ble_sw = switch_row(list, "Phone Setup", muse_settings_ble_on(), on_ble_sw);
 #if CONFIG_MUSE_CHARM_UI
-    s_ble_status = info_row(list, "Phone");
+    s_ble_sw = switch_row(list, "Bluetooth", muse_settings_bluetooth_on(), on_ble_sw);
+    s_ble_used = column(list);
+    s_ble_status = info_row(s_ble_used, "Phone");
+    switch_row(s_ble_used, "Stay On While Asleep", muse_settings_ble_asleep(), on_ble_asleep_sw);
+    note(s_ble_used, "The Muse app can reach the charm while its screen is off. Uses more battery. Battery Saver turns it off anyway.");
     group(row(list, NULL, "Name", &s_ble_name, on_device_name, NULL));   /* a phone shows it once it connects again */
     show_device_name();
-    switch_row(list, "Stay On While Asleep", muse_settings_ble_asleep(), on_ble_asleep_sw);
-    note(list, "The Muse app can reach the charm while its screen is off. Uses more battery. Battery Saver turns it off anyway.");
 #else
+    s_ble_sw = switch_row(list, "Phone Setup", muse_settings_ble_on(), on_ble_sw);
     s_ble_status = note(list, "");
 #endif
     section(list, "Pairing");
+#if CONFIG_MUSE_CHARM_UI
+    button(list, "Pair Phone", COLOR_TEXT, on_pair_phone, &s_ble_pair);
+#endif
     button(list, "Reset Pairing", COLOR_DANGER, on_link_reset, &s_link_reset_lbl);
     button(list, "Forget Paired Phones", COLOR_DANGER, ask_forget_phones, NULL);
-    note(list, "Open the Muse app to pair. After pairing, turn on Phone Setup to change Wi-Fi or account settings within 10 minutes.");
+    note(list, CHARM_OR("Open the Muse app to pair. Pair Phone also lets a paired phone change Wi-Fi and account settings. It ends after 10 minutes.",
+                        "Open the Muse app to pair. After pairing, turn on Phone Setup to change Wi-Fi or account settings within 10 minutes."));
 }
 
 static void tick_ble(void)
@@ -3117,7 +3133,11 @@ static void tick_ble(void)
     }
     set_text(s_ble_status, buf);
     muse_theme_set_style_text_color(s_ble_status, lv_color_hex(b.state == MUSE_BLE_CONNECTED && b.secure ? COLOR_OK : COLOR_DIM), 0);
-    bool on = muse_settings_ble_on();
+    bool on = CHARM_OR(muse_settings_bluetooth_on(), muse_settings_ble_on());
+#if CONFIG_MUSE_CHARM_UI
+    lv_obj_set_hidden(s_ble_used, !on);
+    set_text(s_ble_pair, muse_ble_setup_window_open() ? "Stop Pairing" : "Pair Phone");
+#endif
     if (on != lv_obj_has_state(s_ble_sw, LV_STATE_CHECKED)) {
         lv_obj_set_state(s_ble_sw, LV_STATE_CHECKED, on);
     }
@@ -4622,7 +4642,7 @@ static void build_pass_page(lv_obj_t *tile)
         muse_settings_ui_card_fit(s_pass_change, s_list_w, 0);
     }
     group(lv_obj_get_parent(switch_row(list, "Keep Unlocked Near iPhone", muse_settings_keep_unlocked(), on_keep_unlocked_sw)));
-    note(list, "Keep the Muse app open. After you unlock the charm, it stays unlocked for up to 4 hours. It locks 1 minute after your iPhone disconnects. Bluetooth stays on while asleep, which uses more battery.");
+    note(list, "Keep the Muse app open. After you unlock the charm, it stays unlocked for up to 4 hours. It locks 1 minute after your iPhone disconnects. Needs Bluetooth, which then stays on while asleep and uses more battery.");
 #if CONFIG_MUSE_CHARM_UI
     lv_obj_t *start = icon_row(list, MUSE_ICON_LOCK, "Guest Mode", NULL, on_guest, NULL);
     set_charm_icon(start, MUSE_CHARM_ICON_PERSON);
@@ -6802,7 +6822,7 @@ static void tick_home(void)
 
     muse_ble_status_t b;
     muse_ble_status(&b);
-    set_text(s_home_ble, b.state == MUSE_BLE_OFF ? "Off"
+    set_text(s_home_ble, CHARM_OR(!muse_settings_bluetooth_on(), b.state == MUSE_BLE_OFF) ? "Off"
                          : (b.state == MUSE_BLE_CONNECTED && !s_bt_onoff ? "Connected" : "On"));
 
     if (!s_home_sound) {

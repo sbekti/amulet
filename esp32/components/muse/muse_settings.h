@@ -168,6 +168,8 @@ bool muse_settings_battery_percent(void);   /* the number inside the top bar's b
 void muse_settings_set_battery_percent(bool on);
 bool muse_settings_battery_protect(void);   /* Battery Protection (muse_board_t.protect_battery); off by default */
 void muse_settings_set_battery_protect(bool on);
+bool muse_settings_bluetooth_on(void);   /* Bluetooth itself, on by default. muse_settings_ble_on() is only phone setup */
+void muse_settings_set_bluetooth_on(bool on);
 bool muse_settings_ble_asleep(void);   /* Stay On While Asleep; off by default */
 void muse_settings_set_ble_asleep(bool on);
 int muse_settings_nap_s(void);   /* Deep Sleep After (muse_timing.h): 30, 60 or 120 s; 60 by default, and again with Developer off */

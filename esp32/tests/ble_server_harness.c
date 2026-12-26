@@ -1449,6 +1449,16 @@ static void scenario_radio(void) {
     CHECK(ble_server_set_radio(true) && h_host_resets == 1 && h_nadvs == advs + 2, "not advertising once called off");
 }
 
+/* Off before the stack starts, as when the owner switched Bluetooth off: a boot never advertises. */
+static void scenario_radio_off_at_boot(void) {
+    h_setup = CONFIG_SETUP_DONE;
+    ble_server_set_radio(false);
+    h_boot(false);
+    ble_server_set_companion_advertising(true);
+    CHECK(!h_nadvs, "advertised at boot with the radio off");
+    CHECK(ble_server_set_radio(false) && !h_controller_on, "the radio is still on");
+}
+
 int main(int argc, char **argv) {
     static const struct {
         const char *name;
@@ -1468,6 +1478,7 @@ int main(int argc, char **argv) {
         { "provision_auth", scenario_provision_auth },
         { "unknown_marker", scenario_unknown_marker },
         { "radio", scenario_radio },
+        { "radio_off_at_boot", scenario_radio_off_at_boot },
     };
     h_verbose = getenv("BLE_SERVER_HARNESS_LOG") != NULL;
     for (size_t i = 0; argc == 2 && i < sizeof(scenarios) / sizeof(scenarios[0]); i++) {

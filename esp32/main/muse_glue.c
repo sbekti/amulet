@@ -852,6 +852,10 @@ static void save_proxy(int64_t *next_try) {
 
 static void keeper_task(void *arg) {
     (void)arg;
+#if CONFIG_MUSE_CHARM_UI && CONFIG_BT_CTRL_MAIN_XTAL_PU_DURING_LIGHT_SLEEP
+    xEventGroupWaitBits(s_ready, BIT_MUSE, pdFALSE, pdTRUE, portMAX_DELAY);
+    if (!muse_settings_bluetooth_on() && config_setup_complete()) ble_server_set_radio(false);   // before Wi-Fi, which can take a while
+#endif
     xEventGroupWaitBits(s_ready, BIT_LINK | BIT_MUSE, pdFALSE, pdTRUE, portMAX_DELAY);
 #if CONFIG_MUSE_CHARM_UI && !CONFIG_HOMEHUB_DEVICE_KEY_AUTH   // device-key auth runs SNTP itself
     muse_clock_start_ntp();
@@ -867,7 +871,7 @@ static void keeper_task(void *arg) {
     bool kept_password = false;   // a new one for the network in use was wrong: s_failed says so while it works
     uint32_t retry = 0;   // changes the setup operation gate kept from being written
     bool setup_done = config_setup_complete();
-    if (setup_done && muse_settings_ble_on()) {
+    if (setup_done && muse_settings_ble_on() && !muse_ble_setup_window_open()) {
         // Registered devices boot with the phone companion off; the settings
         // switch turns it on until the next restart.
         ESP_LOGI(TAG, "registered; phone setup BLE off at boot");
@@ -900,17 +904,23 @@ static void keeper_task(void *arg) {
             }
             setup_done = done;
         }
+#if CONFIG_MUSE_CHARM_UI
+        if (setup_done && muse_ble_setup_window_over()) muse_settings_set_ble_on(false);   /* Pair Phone ends by itself */
+#endif
         if (pending & KEEP_BLE) {
             app_ble_companion_set(muse_settings_ble_on());
         }
         bool ble_settled = true;
 #if CONFIG_MUSE_CHARM_UI && CONFIG_BT_CTRL_MAIN_XTAL_PU_DURING_LIGHT_SLEEP
         // A nap turns Bluetooth off too: it's most of what a nap draws. On again
-        // before Wi-Fi joins. A Bluetooth update ends first.
-        bool ble_nap = s_nap && (muse_battery_saver() || !muse_settings_nap_keeps_ble()) && config_setup_complete();
-        bool ble_update = ble_nap && ota_owner() == OTA_OWNER_BLE;
-        muse_voice_phone_away(ble_nap && !ble_update);
-        ble_settled = ble_server_set_radio(!ble_nap || ble_update) && !ble_update;
+        // before Wi-Fi joins. A Bluetooth update ends first. A charm that isn't
+        // set up needs it, whatever its switch says.
+        bool ble_wanted = muse_settings_bluetooth_on();
+        bool ble_nap = s_nap && (muse_battery_saver() || !muse_settings_nap_keeps_ble());
+        bool ble_off = (ble_nap || !ble_wanted) && config_setup_complete();
+        bool ble_update = ble_off && ota_owner() == OTA_OWNER_BLE;
+        muse_voice_phone_away(ble_off && ble_wanted && !ble_update);   // Talk waits for a phone that comes back
+        ble_settled = ble_server_set_radio(!ble_off || ble_update) && !ble_update;
 #endif
         if (pending & KEEP_WIFI) {
             backoff = RETRY_MIN_US;

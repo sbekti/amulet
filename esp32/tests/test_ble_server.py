@@ -110,6 +110,7 @@ class BleServerTest(unittest.TestCase):
 
     def test_radio_off_closes_the_link_and_comes_back(self) -> None:
         self.scenario("radio")
+        self.scenario("radio_off_at_boot")
 
 
 if __name__ == "__main__":

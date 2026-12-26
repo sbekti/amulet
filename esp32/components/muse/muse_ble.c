@@ -176,6 +176,12 @@ bool muse_ble_setup_window_open(void)
     return until > 0 && esp_timer_get_time() < until;
 }
 
+bool muse_ble_setup_window_over(void)
+{
+    int64_t until = s_window_until_us;
+    return until > 0 && esp_timer_get_time() >= until && s_conn == BLE_HS_CONN_HANDLE_NONE;
+}
+
 /* In the setup window, a connected phone that hasn't paired is asked to: iOS and Android then show their own
  * pairing prompt for the code on the screen, with no app touching the Muse service. */
 static void ask_to_pair(uint16_t conn)

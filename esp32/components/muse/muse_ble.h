@@ -89,6 +89,7 @@ void muse_ble_command(char *cmd, muse_line_origin_t origin);
 void muse_ble_open_setup_window(void);
 /* Whether that window is open now. */
 bool muse_ble_setup_window_open(void);
+bool muse_ble_setup_window_over(void);   /* its 10 minutes are up, and no phone is connected that closing it would drop */
 /* The paired phone is connected on its authenticated Secure Connections bond (what Keep Unlocked Near iPhone needs).
  * Any task. */
 bool muse_ble_trusted_link(void);

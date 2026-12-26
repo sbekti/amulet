@@ -57,7 +57,7 @@ other two buttons don't change.
 | Muse | Talk, Call, a call from the phone (declined after 60 s, as on a locked charm), Muse's choices, reply text and drawings | The face |
 | Settings pages, whole | Passcode, Developer, Reset Options, Charging, Muse > Advanced, Tailscale's sign-in, a network's own page | The other pages |
 | Single actions | Joining or adding a network, turning Developer on (five taps on Firmware), Forget Paired Phones, Reset Pairing, Tailscale's Sign Out, installing an update, Previous Version | Their pages |
-| A new phone | Pairing, a new setup from the Muse app (it replaces the owner), a firmware update over Bluetooth | Phone Setup's switch |
+| A new phone | Pair Phone, pairing, a new setup from the Muse app (it replaces the owner), a firmware update over Bluetooth | Bluetooth's switch |
 | Apps | Move, Remove, Install, Update, Update All, Clawdmeter's computer address, and Spectrum's start: it restarts the charm, which would end Guest Mode | Opening the apps, browsing the App Store |
 
 Wi-Fi, Bluetooth and Tailscale on and off, sound, display, time, Battery Saver, Restart and Power Off stay open: they are easy to undo.

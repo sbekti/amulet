@@ -100,7 +100,7 @@ static atomic_uchar s_standby_brightness = 10;
 static atomic_bool s_standby_red = true;
 #endif
 #if CONFIG_MUSE_CHARM_UI
-static atomic_bool s_battery_percent = true, s_battery_protect, s_ble_asleep;
+static atomic_bool s_battery_percent = true, s_battery_protect, s_ble_asleep, s_bluetooth = true;
 #define NAP_DEFAULT_S 60
 static atomic_uchar s_nap_s = NAP_DEFAULT_S;
 static atomic_int s_history_kb = 64;
@@ -260,6 +260,7 @@ esp_err_t muse_settings_init(void)
     if (nvs_get_u8(s_nvs, "batt_pct", &b) == ESP_OK) atomic_store(&s_battery_percent, b != 0);
     if (nvs_get_u8(s_nvs, "batt_prot", &b) == ESP_OK) atomic_store(&s_battery_protect, b != 0);
     if (nvs_get_u8(s_nvs, "ble_asleep", &b) == ESP_OK) atomic_store(&s_ble_asleep, b != 0);
+    if (nvs_get_u8(s_nvs, "bluetooth", &b) == ESP_OK) atomic_store(&s_bluetooth, b != 0);
     if (nvs_get_u8(s_nvs, "nap_s", &b) == ESP_OK && (b == 30 || b == 120)) atomic_store(&s_nap_s, b);
     if (nvs_get_u8(s_nvs, "history_card", &b) == ESP_OK) atomic_store(&s_history_card, b != 0);
     if (nvs_get_u8(s_nvs, "fast_screen", &b) == ESP_OK) atomic_store(&s_fast_screen, b != 0);
@@ -616,6 +617,14 @@ void muse_settings_set_battery_protect(bool on)
 {
     atomic_store(&s_battery_protect, on);
     save_u8("batt_prot", on);
+}
+bool muse_settings_bluetooth_on(void) { return atomic_load(&s_bluetooth); }
+void muse_settings_set_bluetooth_on(bool on)
+{
+    atomic_store(&s_bluetooth, on);
+    save_u8("bluetooth", on);
+    if (!on) s.ble_on = false;   /* pairing ends with it */
+    notify(MUSE_SETTING_BLE);
 }
 bool muse_settings_ble_asleep(void) { return atomic_load(&s_ble_asleep); }
 void muse_settings_set_ble_asleep(bool on)

@@ -64,6 +64,10 @@ bool muse_settings_set_usage_server(const char *address) { strcpy(computer, addr
 static bool battery_percent = true, battery_protect, saver;
 bool muse_settings_battery_protect(void) { return battery_protect; }
 void muse_settings_set_battery_protect(bool on) { battery_protect = on; }
+static bool bluetooth = true;
+bool muse_settings_bluetooth_on(void) { return bluetooth; }
+void muse_settings_set_bluetooth_on(bool on) { bluetooth = on; }
+bool muse_ble_setup_window_open(void) { return false; }
 bool muse_settings_ble_asleep(void) { return false; }
 void muse_settings_set_ble_asleep(bool on) { (void)on; }
 int muse_settings_nap_s(void) { return 60; }
@@ -758,7 +762,7 @@ static lv_obj_t *slider_card(const char *note)
 }
 
 /* A hold in Quick Settings: its buttons in their order (muse_quick_ui.c). */
-enum { QUICK_WIFI, QUICK_SPEAKER = 2, QUICK_BRIGHTNESS, QUICK_LOCK = 5 };
+enum { QUICK_WIFI, QUICK_BLUETOOTH, QUICK_SPEAKER, QUICK_BRIGHTNESS, QUICK_LOCK = 5 };
 static void hold_quick(int button)
 {
     lv_obj_send_event(lv_obj_get_child(lv_obj_get_child(s_tile, -1), button), LV_EVENT_LONG_PRESSED, NULL);
@@ -815,6 +819,28 @@ static void check_volume(void)
     lv_obj_send_event(speaker, LV_EVENT_SHORT_CLICKED, NULL);
     assert(speaker_setting && volume_setting == 10);
     volume_setting = 70;
+    sliding = false;
+}
+
+static void check_bluetooth_button(void)
+{
+    lv_obj_t *button = lv_obj_get_child(lv_obj_get_child(s_tile, -1), QUICK_BLUETOOTH);
+    lv_obj_send_event(button, LV_EVENT_SHORT_CLICKED, NULL);
+    assert(!bluetooth);
+    lv_obj_send_event(button, LV_EVENT_SHORT_CLICKED, NULL);
+    assert(bluetooth);
+}
+
+/* Off, the page keeps only what needs no Bluetooth. */
+static void check_bluetooth_page(void)
+{
+    sliding = true;
+    for (int on = 0; on < 2; on++) {
+        lv_obj_set_state(s_ble_sw, LV_STATE_CHECKED, on);
+        lv_obj_send_event(s_ble_sw, LV_EVENT_VALUE_CHANGED, NULL);
+        muse_settings_ui_tick(true);
+        assert(bluetooth == on && lv_obj_is_hidden(s_ble_used) == !on);
+    }
     sliding = false;
 }
 
@@ -1077,6 +1103,7 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
             lv_obj_set_style_bg_color(s_tile, lv_color_black(), 0);
             check_sliders();
             check_volume();
+            check_bluetooth_button();
             hold_quick(!strcmp(scenario, "quick-volume") ? QUICK_SPEAKER : QUICK_BRIGHTNESS);
         }
     } else if (!strcmp(scenario, "charging")) {
@@ -1103,6 +1130,7 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
         pass_on = !strcmp(scenario, "page-passcode");
         open_named_page(pass_on ? "passcode+" : scenario + 5);   /* its foot has Guest Mode */
         if (!strcmp(scenario, "page-sound")) check_volume_page();
+        if (!strcmp(scenario, "page-bluetooth")) check_bluetooth_page();
     } else if (!strncmp(scenario, "passcode", 8)) {
         show_passcode(scenario);
     } else if (!strcmp(scenario, "reset")) {
