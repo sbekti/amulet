@@ -82,9 +82,9 @@ const char *muse_apps_catalog_read(const char *id, uint8_t **out, size_t *len, c
 bool muse_apps_catalog_wipe(void);
 
 #define MUSE_CHECKPOINT_MAX 256
-/* Store task only. Loading returns an owned buffer, or NULL when absent. */
+/* Store task only. Loading gives the caller *data, NULL if nothing is saved; false if what is saved can't be read. */
 bool muse_apps_checkpoint_save(const char *id, const uint8_t *data, size_t len);
-uint8_t *muse_apps_checkpoint_load(const char *id, size_t *len);
+bool muse_apps_checkpoint_load(const char *id, uint8_t **data, size_t *len);
 
 /* [{"id", "name", "sha256", "bytes", "icon", "color"}, ...] (icon and color if set), in the owner's order;
  * NULL when memory runs out. */

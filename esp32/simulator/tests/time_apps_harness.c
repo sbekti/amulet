@@ -349,6 +349,16 @@ static void timer_over(void)
     int s = sys_kept() / 1000;
     assert(s / 60 < 10 && s / 60 >= 5 && s % 60 > 0);
 }
+/* Pause, just as it's over but before the app has seen it: that's what it says. */
+static void timer_pause_late(void)
+{
+    s_charm->at = s_now;
+    key(GADGET_BUTTON_PRIMARY);
+    see("Time's Up");
+    key(GADGET_BUTTON_PRIMARY);   /* the first press is only for the ringing */
+    see("Time's Up");
+    assert(!s_awake);
+}
 static void timer_unused(void)
 {
     int saves = s_charm->saves;
@@ -754,7 +764,7 @@ static void worldclock_map(void)
     press(20, 200, 260, 200);   /* only from the edge */
     assert(s_exited);
 }
-static void add_tokyo(void) { add_city("Asia", "Tokyo"); screen(0); }
+static void add_tokyo(void) { add_city("Asia", "Tokyo"); }
 static void tokyo_unsaved(void) { unsaved(add_tokyo); }
 static void tokyo_kept(void) { to_list(); reach("Tokyo"); }
 static void worldclock_city(void)
@@ -786,9 +796,9 @@ static void worldclock_city(void)
     see("World Clock");
     see("Los Angeles");
     assert(!shows("Kathmandu"));
-    int saves = s_charm->saves;
+    int saves = s_charm->saves;   /* the removal is kept at once */
     screen(0);
-    assert(s_charm->saves == saves + 1);
+    assert(s_charm->saves == saves);
     screen(1);
 }
 static void worldclock_full(void)
@@ -840,6 +850,7 @@ static void flow(void)
     visit(&TIMER, timer_paused, 60);
     visit(&TIMER, timer_running, 3600);
     visit(&TIMER, timer_over, 0);
+    visit(&TIMER, timer_pause_late, 0);
     charm_new();
     visit(&TIMER, timer_unused, 0);
     charm_new();

@@ -117,16 +117,6 @@ static inline void charm_page_dots(int parent, int pages, int page)
     }
 }
 
-static inline int charm_progress(int y, int width)
-{
-    int bar = ui_create(W_BAR, UI_ROOT);
-    ui_set(bar, P_WIDTH, charm_px(width));
-    ui_set(bar, P_HEIGHT, charm_px(5));
-    ui_set(bar, P_MAX_VALUE, charm_px(width));
-    ui_align(bar, ALIGN_CENTER, 0, charm_px(y));
-    return bar;
-}
-
 /* A full ring around the screen's edge (Wear's CircularProgressIndicator) holding what's left of 0 to max: it empties
  * clockwise from the top, as a timer's does. */
 static inline int charm_ring(int max)

@@ -672,12 +672,13 @@ static void store_task(void *arg) {
                 muse_apps_op_finish(r.op, ok ? 0 : GADGET_ERR_FAILED, NULL, 0);
             } else {
                 size_t len = 0;
-                uint8_t *data = muse_apps_checkpoint_load(r.id, &len);
+                uint8_t *data;
+                bool ok = muse_apps_checkpoint_load(r.id, &data, &len);
                 if (len > r.len) {
                     free(data);
                     muse_apps_op_finish(r.op, GADGET_ERR_TOO_LARGE, NULL, 0);
                 } else {
-                    muse_apps_op_finish(r.op, data ? (int32_t)len : GADGET_ERR_NOT_FOUND, data, len);
+                    muse_apps_op_finish(r.op, data ? (int32_t)len : ok ? GADGET_ERR_NOT_FOUND : GADGET_ERR_FAILED, data, len);
                 }
             }
             break;

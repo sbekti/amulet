@@ -1082,15 +1082,6 @@ static void count_taps(int type, int y)
 
 /* ---- The app ---- */
 
-GADGET_EXPORT(on_start) void on_start(void)
-{
-    load_op = maximum(state_local_load(&in_flash, sizeof in_flash), 0);
-    open_menu(TITLE);
-    if (load_op) return;                            /* the sound waits to know whether it may */
-    play(SOUND_START);
-    play_sound();
-}
-
 static void take_saved(int size)
 {
     load_op = 0;
@@ -1099,6 +1090,13 @@ static void take_saved(int size)
     open_menu(TITLE);
     play(SOUND_START);
     play_sound();
+}
+
+GADGET_EXPORT(on_start) void on_start(void)
+{
+    load_op = state_local_load(&in_flash, sizeof in_flash);
+    if (load_op < 0) take_saved(load_op);
+    else open_menu(TITLE);                          /* the sound waits to know whether it may */
 }
 
 GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)

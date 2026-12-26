@@ -75,7 +75,7 @@ The same on every gadget that runs apps.
 | `EV_MUSE` | MUSE_ |  | Muse's mode changed. |
 | `EV_DEV_DATA` | device | readings waiting | Readings to take with dev_take, after dev_open. At most one per frame per device. |
 | `EV_DEV_EVENT` | device | event index | A device's event (dev_event gives the index), after dev_open. |
-| `EV_SCREEN` | 1 on, 0 off, 2 dim |  | The screen went off (on_frame stops), came back, or went dim (on_frame stops; only after sys_ambient(1)). |
+| `EV_SCREEN` | 1 on, 0 off, 2 dim |  | The screen went off or Muse's face came over the app (on_frame stops), it came back, or went dim (on_frame stops; only after sys_ambient(1)). |
 | `EV_CONNECTION` | 1 up, 0 down |  | The link to the VM came up or went down. |
 
 ## Functions
@@ -1043,7 +1043,7 @@ Atomically replace this installed app’s local checkpoint (1–256 bytes). EV_D
 int32_t state_local_load(void *buf, int32_t buf_size);
 ```
 
-Read this installed app’s local checkpoint offline. EV_DONE reports bytes read or ERR_NOT_FOUND. Uninstalling removes it.
+Read this installed app’s local checkpoint offline. EV_DONE reports the bytes read, ERR_NOT_FOUND if nothing is saved, or ERR_FAILED if it can't be read. Uninstalling removes it.
 
 - `buf`: Reserve until EV_DONE.
 - Errors: `ERR_ARG`, `ERR_UNSUPPORTED`, `ERR_LIMIT`, `ERR_BUSY`

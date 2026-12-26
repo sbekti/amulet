@@ -208,9 +208,14 @@ int main(int argc, char **argv) {
     CHECK(install("timer", "Timer", "v2", NULL, ROOM, &changed) == NULL && changed);
     CHECK(muse_apps_catalog_count() == 2 && files() == 3);
     size_t saved_len = 0;
-    CHECK(!muse_apps_checkpoint_load("timer", &saved_len));
-    uint8_t *saved = muse_apps_checkpoint_load("hello", &saved_len);
-    CHECK(saved && saved_len == sizeof(sample) && !memcmp(saved, sample, saved_len));
+    uint8_t *saved;
+    CHECK(muse_apps_checkpoint_load("timer", &saved, &saved_len) && !saved);
+    CHECK(muse_apps_checkpoint_load("hello", &saved, &saved_len) && saved && saved_len == sizeof(sample) && !memcmp(saved, sample, saved_len));
+    free(saved);
+    char damaged[MUSE_CHECKPOINT_MAX + 2] = "";
+    memset(damaged, 'x', sizeof(damaged) - 1);
+    put("resume-hello", damaged);
+    CHECK(!muse_apps_checkpoint_load("hello", &saved, &saved_len) && !saved);   /* there, but it can't be read */
     free(saved);
     CHECK(muse_apps_catalog_remove("hello", &removed, err, sizeof(err)) == NULL && removed);
     CHECK(muse_apps_catalog_count() == 1 && has_module("v2"));

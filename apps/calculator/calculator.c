@@ -27,7 +27,7 @@ typedef struct {
 } calc_t;
 
 typedef struct {
-    int32_t version;
+    int32_t version, unused;   /* no gap, for charm_save() */
     double value;
 } state_t;
 
@@ -35,7 +35,7 @@ static calc_t now, before;   /* before: as it was when the lit operator was pres
 static char typed[DIGITS + 3] = "0";   /* the number shown, as its digits: "-1234.5" */
 static int typing;          /* the next digit goes on with it */
 static char lit;            /* the operator just pressed */
-static state_t saved;
+static state_t saved = {.version = 1};
 static int load_op, save_op, number;
 static charm_action_t keys[KEY_COUNT];
 static int colon;           /* over a minus, it makes the divide sign no app font has */
@@ -384,9 +384,8 @@ GADGET_EXPORT(on_start) void on_start(void)
 
 static void save(void)
 {
-    if (load_op || (save_op >= 0 && now.value == saved.value)) return;
-    saved = (state_t){1, now.value};
-    save_op = state_local_save(&saved, sizeof(saved));
+    state_t state = {.version = 1, .value = now.value};
+    if (!load_op) charm_save(&save_op, &saved, &state, sizeof state);
 }
 
 GADGET_EXPORT(on_stop) void on_stop(int32_t reason)
@@ -401,7 +400,7 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
     int button = charm_button_up(type, a, b), tapped = charm_tap(type, a, b);
     if (type == EV_DONE && a == load_op) {
         load_op = 0;
-        if (b != sizeof(saved) || saved.version != 1) saved = (state_t){0};
+        if (b != sizeof(saved) || saved.version != 1) saved = (state_t){.version = 1};
         now.value = saved.value;
         show_value();
     } else if (charm_back(type, a, button)) {

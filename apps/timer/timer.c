@@ -123,7 +123,10 @@ static void press(int button)
     } else if (screen == PRESETS && button == right.button) {
         if (state.total_ms) start(state.total_ms);   /* the last one again */
     } else if (button == right.button) {
-        tick();   /* it may be over by now */
+        if (running) {
+            tick();
+            if (!running) return;   /* it was over by now, and says so */
+        }
         if (screen == OVER) show(PRESETS);
         else if (running) halt(sys_kept(), COUNTING);
         else run(state.left_ms);

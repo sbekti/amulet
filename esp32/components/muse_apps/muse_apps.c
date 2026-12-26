@@ -1779,7 +1779,7 @@ static bool deliver_changes(void)
             return false;
         }
     }
-    int screen = muse_ui_screen();
+    int screen = muse_app_view_tick() ? muse_ui_screen() : MUSE_UI_SCREEN_DARK;   /* under Muse's face it draws for nobody */
     if (screen == MUSE_UI_SCREEN_DIM && !s_app.ambient) {
         screen = MUSE_UI_SCREEN_DARK;   /* dim only for an app that asked: the rest are covered */
     }

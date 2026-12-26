@@ -138,6 +138,13 @@ static int sun_height(sun_t sun, int place)
     return 90 - (int)(acosf(sinf(latitude) * sun.sine + cosf(latitude) * sun.cosine * cosf(hour)) / DEGREE);
 }
 
+/* The same over a zone's city, or by its clock where it has no place. */
+static int sun_over(sun_t sun, int of, int there)
+{
+    int place = place_of(of), h = there % DAY / 60;
+    return place >= 0 ? sun_height(sun, place) : h >= 6 && h < 18 ? 45 : -45;
+}
+
 /* ---- Text ---- */
 
 /* "23:41", or "11:41" with AM or PM after the sign; without one, neither. */
@@ -436,7 +443,7 @@ static void show_times(void)
     int at = minute(), from = local(at, HERE), h24 = sys_info(INFO_CLOCK_24H) == 1;
     sun_t sun = sun_at(at);
     for (int i = 0; i <= count; i++) {
-        int there = local(at, shown[i].zone), apart = there - from, h = there % DAY / 60, place = place_of(shown[i].zone);
+        int there = local(at, shown[i].zone), apart = there - from, h = there % DAY / 60;
         add_clock(text, there, 0);
         ui_set_text(shown[i].time, P_TEXT, text);
         ui_set_text(shown[i].half, P_TEXT, h24 ? "" : h < 12 ? "AM" : "PM");
@@ -448,7 +455,7 @@ static void show_times(void)
             add_date(charm_add_text(text, "Here, "), there);
         }
         ui_set_text(shown[i].detail, P_TEXT, text);
-        show_sky(i, place >= 0 ? sun_height(sun, place) : h >= 6 && h < 18 ? 45 : -45);
+        show_sky(i, sun_over(sun, shown[i].zone, there));
     }
 }
 
@@ -544,7 +551,7 @@ static void show_city_time(void)
     add_clock(text, there, 0);
     ui_set_text(face.time, P_TEXT, text);
     ui_set_text(half, P_TEXT, sys_info(INFO_CLOCK_24H) == 1 ? "" : h < 12 ? "AM" : "PM");
-    ui_set_text(sky, P_TEXT, h >= 6 && h < 18 ? MUSE_CHARM_ICON_WB_SUNNY : MUSE_CHARM_ICON_BEDTIME);
+    ui_set_text(sky, P_TEXT, sun_over(sun_at(at), zone, there) >= 0 ? MUSE_CHARM_ICON_WB_SUNNY : MUSE_CHARM_ICON_BEDTIME);
     add_date(text, there);
     ui_set_text(date, P_TEXT, text);
     if (apart) {
@@ -642,11 +649,20 @@ static void show_regions(void)
     }
 }
 
+static void save(void)
+{
+    if (load_op) return;   /* nothing known to save */
+    state.count = count;
+    for (int i = 0; i < MAX_CITIES; i++) state.cities[i] = i < count ? hash_of(zones[i]) : 0;
+    charm_save(&save_op, &saved, &state, sizeof state);
+}
+
 /* Back to where Add City was: the map shows where the city is. */
 static void add_city(int of)
 {
     int place = place_of(of);
     zones[count++] = of;
+    save();
     if (add_from == CITIES || place < 0) {
         show_cities();
     } else {
@@ -681,6 +697,7 @@ static void remove_shown(void)
         if (zones[i] != zone) zones[kept++] = zones[i];
     }
     count = kept;
+    save();
     if (count && city_from == MAP) show_map();
     else show_cities();
 }
@@ -744,14 +761,6 @@ static void back(void)
     else if (screen == CITY || screen == REGIONS) show_cities();
     else if (screen == ADD) show_regions();
     else sys_exit();
-}
-
-static void save(void)
-{
-    if (load_op) return;   /* nothing known to save */
-    state.count = count;
-    for (int i = 0; i < MAX_CITIES; i++) state.cities[i] = i < count ? hash_of(zones[i]) : 0;
-    charm_save(&save_op, &saved, &state, sizeof state);
 }
 
 static void restore(int size)

@@ -784,7 +784,7 @@ As C defines, for an app:
 #define EV_MUSE 11  /* a: MUSE_. Muse's mode changed. */
 #define EV_DEV_DATA 12  /* a: device, b: readings waiting. Readings to take with dev_take, after dev_open. At most one per frame per device. */
 #define EV_DEV_EVENT 13  /* a: device, b: event index. A device's event (dev_event gives the index), after dev_open. */
-#define EV_SCREEN 14  /* a: 1 on, 0 off, 2 dim. The screen went off (on_frame stops), came back, or went dim (on_frame stops; only after sys_ambient(1)). */
+#define EV_SCREEN 14  /* a: 1 on, 0 off, 2 dim. The screen went off or Muse's face came over the app (on_frame stops), it came back, or went dim (on_frame stops; only after sys_ambient(1)). */
 #define EV_CONNECTION 15  /* a: 1 up, 0 down. The link to the VM came up or went down. */
 
 /* ---- Constants ---- */
@@ -2004,8 +2004,9 @@ GADGET_IMPORT(state_load) int32_t state_load(const char *name, void *buf, int32_
 GADGET_IMPORT(state_local_save) int32_t state_local_save(const void *data, int32_t data_len);
 
 /*
- * Read this installed app’s local checkpoint offline. EV_DONE reports bytes
- * read or ERR_NOT_FOUND. Uninstalling removes it. buf: Reserve until EV_DONE.
+ * Read this installed app’s local checkpoint offline. EV_DONE reports the
+ * bytes read, ERR_NOT_FOUND if nothing is saved, or ERR_FAILED if it can't be
+ * read. Uninstalling removes it. buf: Reserve until EV_DONE.
  */
 GADGET_IMPORT(state_local_load) int32_t state_local_load(void *buf, int32_t buf_size);
 

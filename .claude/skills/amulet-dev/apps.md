@@ -30,7 +30,7 @@ Start from the app nearest to yours:
 | A list | `charm_list()` with `charm_row()`, `charm_row_icon()`, `charm_compact_row_style()`, `charm_group()` before a new group |
 | A message, with what to do about it | `charm_message()` |
 | Pages | `charm_page_dots()` |
-| Time and progress | `charm_clock()`, `charm_ring()`, `charm_progress()`, `charm_seek_bar()` |
+| Time and progress | `charm_clock()`, `charm_ring()`, `charm_seek_bar()` |
 | Dots, bars and cards | `charm_shape()`, `charm_box()` to place or hide several things together |
 | Saving | `charm_save()`, which writes only what changed, and `charm_saved()` first in `on_event`: it notes a failed write, so that the next save tries again |
 | Text from pieces | `charm_add_text()`, `charm_add_number()`, `charm_two_digits()`, `charm_time()`, `charm_time_of_day()` |

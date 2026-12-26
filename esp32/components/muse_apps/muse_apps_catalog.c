@@ -177,11 +177,14 @@ bool muse_apps_checkpoint_save(const char *id, const uint8_t *data, size_t len) 
     return write_all(path, data, len);
 }
 
-uint8_t *muse_apps_checkpoint_load(const char *id, size_t *len) {
-    if (!s_persistent || find(id) < 0) return NULL;
+bool muse_apps_checkpoint_load(const char *id, uint8_t **data, size_t *len) {
+    *data = NULL;
+    if (!s_persistent || find(id) < 0) return true;
     char path[224];
+    struct stat st;
     checkpoint_path(path, sizeof(path), id);
-    return read_all(path, MUSE_CHECKPOINT_MAX, len);
+    *data = read_all(path, MUSE_CHECKPOINT_MAX, len);
+    return *data || (stat(path, &st) != 0 && errno == ENOENT);
 }
 
 static bool save(void) {

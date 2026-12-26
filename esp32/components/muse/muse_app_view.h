@@ -142,7 +142,7 @@ void muse_app_view_preempt(int reason);
  * app's task or LVGL's. */
 void muse_app_view_finish(void);
 
-/* Muse UI hooks. tick: LVGL's task, each frame; true while the view covers
+/* Muse UI hooks. tick: any task; true while the view covers
  * the face. buttons: the input task; returns the edges it didn't take.
  * power: true if it took the power key to close the app. */
 bool muse_app_view_tick(void);
