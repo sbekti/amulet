@@ -1,14 +1,14 @@
-"""Installs firmware on the board over USB, or reads all of its flash (amulet flash, amulet backup).
+"""Installs firmware on the board over USB, goes back to its stable version, or reads all of its flash (amulet flash,
+stable, backup).
 
-  flash.py install IMAGE   into the slot the charm isn't running
+  flash.py install IMAGE STABLE   into the slot that isn't STABLE (ota_0 or ota_1), as a trial
+  flash.py stable STABLE
   flash.py backup OUT
 
 It runs on the bench host in a temporary folder, with pipe.py and Espressif's standalone esptool beside it: standard
-library only. The new app is written and verified before it is selected, as VALID, in the other otadata sector. Only
-Wi-Fi updates run a trial and record the previous image in NVS.
+library only.
 """
 import binascii
-import contextlib
 import os
 import re
 import select
@@ -21,38 +21,16 @@ from pathlib import Path
 from pipe import find_board, open_board
 
 OTADATA, SECTOR = 0x1D000, 0x1000                  # partitions_muse.csv
-SLOTS = {0: 0x20000, 1: 0x420000}                   # ota_0, ota_1
-STATE_VALID, STATE_INVALID, STATE_ABORTED = 2, 3, 4
-BOOT_S = 30
+SLOTS = {"ota_0": 0x20000, "ota_1": 0x420000}
+NEW, VALID = 0, 2   # esp_ota_img_states_t
+BOOT_S = 75   # a trial confirms itself after 30 s
 
 
-def crc(seq):
-    return binascii.crc32(struct.pack("<I", seq), 0xFFFFFFFF)
-
-
-def entries(otadata):
-    """(seq, sector, state) of each otadata entry with a valid CRC: esp_ota_select_entry_t is seq, label[20], state,
-    crc."""
-    for sector in (0, 1):
-        seq, _, state, stored = struct.unpack_from("<I20sII", otadata, sector * SECTOR)
-        if seq != 0xFFFFFFFF and stored == crc(seq):
-            yield seq, sector, state
-
-
-def next_otadata(otadata):
-    """The otadata that boots the slot not running now, and that slot. The bootloader runs the newest entry that
-    wasn't rolled back (INVALID or ABORTED), or ota_0 when there is none."""
-    valid = sorted(entries(otadata))
-    usable = [entry for entry in valid if entry[2] not in (STATE_INVALID, STATE_ABORTED)]
-    if usable and usable[-1][2] in (0, 1):
-        raise ValueError("Finish the pending firmware trial before flashing")
-    active, sector, _ = usable[-1] if usable else (1, 1, STATE_VALID)
-    running = (active - 1) % 2
-    target = 1 - running
-    newest = valid[-1][0] if valid else 0
-    seq = newest + 1 if newest % 2 == target else newest + 2   # slot = (seq - 1) % 2
-    entry = struct.pack("<I20sII", seq, b"\xff" * 20, STATE_VALID, crc(seq))
-    return OTADATA + (1 - sector) * SECTOR, entry.ljust(SECTOR, b"\xff"), target
+def entry(seq, state):
+    """A sector of otadata: esp_ota_select_entry_t is seq, label[20], state, crc. The bootloader runs the highest seq,
+    in slot (seq - 1) % 2."""
+    crc = binascii.crc32(struct.pack("<I", seq), 0xFFFFFFFF)
+    return struct.pack("<I20sII", seq, b"\xff" * 20, state, crc).ljust(SECTOR, b"\xff")
 
 
 def esptool(*args, **env):
@@ -60,20 +38,43 @@ def esptool(*args, **env):
                    env=os.environ | env)
 
 
-def install(image):
+def boot_from(stable):
+    """Both sectors of otadata name STABLE, one after the other: the power can go at any moment. A trial replaces the
+    second, so the first is STABLE's from the first time on."""
+    Path("stable.bin").write_bytes(entry(list(SLOTS).index(stable) + 1, VALID))
+    esptool("--after", "no-reset", "write-flash", hex(OTADATA + SECTOR), "stable.bin")
+    esptool("--after", "no-reset", "write-flash", hex(OTADATA), "stable.bin")
+
+
+def leave_loader():
+    esptool("--after", "watchdog-reset", "read-mac")
+
+
+def install(image, stable):
+    """STABLE is selected while the other slot is written. That one then boots as a trial: unless its firmware confirms
+    itself, the bootloader goes back to STABLE at the next restart."""
+    dev = next(slot for slot in SLOTS if slot != stable)
+    Path("trial.bin").write_bytes(entry(list(SLOTS).index(stable) + 2, NEW))
     try:
-        esptool("--after", "no-reset", "read-flash", hex(OTADATA), hex(2 * SECTOR), "otadata.bin")
-        address, otadata, slot = next_otadata(Path("otadata.bin").read_bytes())
-        Path("next.bin").write_bytes(otadata)
-        esptool("--after", "no-reset", "write-flash", hex(SLOTS[slot]), image)
-        esptool("--after", "watchdog-reset", "write-flash", hex(address), "next.bin")
-    except (OSError, ValueError, subprocess.CalledProcessError):
-        with contextlib.suppress(OSError, subprocess.CalledProcessError):
-            esptool("--after", "watchdog-reset", "read-mac")   # out of the loader, to the version that ran
-        raise
+        boot_from(stable)
+        esptool("--after", "no-reset", "write-flash", hex(SLOTS[dev]), image)
+        esptool("--after", "no-reset", "write-flash", hex(OTADATA + SECTOR), "trial.bin")
+    finally:
+        leave_loader()
     version = Path(image).read_bytes()[48:80].rstrip(b"\0").decode()   # esp_app_desc_t after the image header
-    print(f"Installed {version} to ota_{slot}", flush=True)
-    return booted(version)
+    print(f"Installed {version} to {dev}", flush=True)
+    running = booted(version)
+    if running and running != version:
+        print(f"{version} failed its trial. The charm went back to {stable}.", file=sys.stderr)
+    return running == version
+
+
+def back_to_stable(stable):
+    try:
+        boot_from(stable)
+    finally:
+        leave_loader()
+    return booted() is not None
 
 
 def backup(out):
@@ -84,8 +85,9 @@ def backup(out):
     return True
 
 
-def booted(version):
-    """Reads the log through the reset until ESP-IDF's app_init names the running version."""
+def booted(trial=None):
+    """The version that runs after the reset, as ESP-IDF's app_init names it in the log. If that's TRIAL, only once it
+    has confirmed itself."""
     end, log, board = time.monotonic() + BOOT_S, b"", None
     while (left := end - time.monotonic()) > 0:
         board = open_board() if board is None else board
@@ -99,16 +101,17 @@ def booted(version):
         if not data:   # the reset takes it off USB
             os.close(board)
             board = None
-        log = (log + data)[-8192:]
-        if running := re.search(rb"App version: +(\S+)\s", log):
-            print("Running", running.group(1).decode())
-            return running.group(1).decode() == version
-    print(f"The board didn't report a version within {BOOT_S} s", file=sys.stderr)
-    return False
+        log += data
+        versions = re.findall(rb"App version: +(\S+)\s", log)
+        if versions and ((version := versions[-1].decode()) != trial or b"confirmed: this image stays" in log):
+            print("Running", version, flush=True)
+            return version
+    print(f"The board didn't {'confirm' if trial else 'report'} a version within {BOOT_S} s", file=sys.stderr)
+    return None
 
 
 if __name__ == "__main__":
     try:
-        sys.exit(not {"install": install, "backup": backup}[sys.argv[1]](sys.argv[2]))
-    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        sys.exit(not {"install": install, "stable": back_to_stable, "backup": backup}[sys.argv[1]](*sys.argv[2:]))
+    except (OSError, subprocess.CalledProcessError) as error:
         sys.exit(str(error))

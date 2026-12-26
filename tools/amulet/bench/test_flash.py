@@ -1,87 +1,62 @@
 import contextlib
-import struct
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 import flash
-from flash import OTADATA, SECTOR, STATE_ABORTED, STATE_INVALID, STATE_VALID, crc, entries, next_otadata
+from flash import NEW, OTADATA, SECTOR, SLOTS, VALID, entry
+
+EMPTY = b"\xff" * SECTOR
 
 
-def otadata(*slots):
-    """Otadata with (seq, state) in sector 0 and then sector 1; None leaves a sector erased."""
-    out = bytearray(b"\xff" * 2 * SECTOR)
-    for sector, entry in enumerate(slots):
-        if entry:
-            seq, state = entry
-            struct.pack_into("<I20sII", out, sector * SECTOR, seq, b"\xff" * 20, state, crc(seq))
-    return bytes(out)
+class SlotsTest(unittest.TestCase):
+    def run_flash(self, command, *args, otadata, fails_at=None):
+        """Runs COMMAND on a board with OTADATA, whose write number FAILS_AT fails. Returns the slots written, and
+        otadata after each erase and each write."""
+        states, slots, resets = [otadata], [], []
 
-
-def selected(data):
-    seq, sector, state = max(entries(data))
-    return (seq - 1) % 2, sector, state
-
-
-def install(data):
-    address, block, target = next_otadata(data)
-    assert len(block) == SECTOR
-    offset = address - OTADATA
-    return data[:offset] + block + data[offset + SECTOR:], target
-
-
-class NextOtadataTest(unittest.TestCase):
-    def test_failed_app_write_leaves_boot_selection_alone(self):
-        writes, resets = [], []
-
-        def run(after, reset, command, address=None, *args):
-            resets.append((reset, command))
-            if command == "read-mac":
+        def esptool(after, reset, tool, address=None, name=None):
+            if tool == "read-mac":
+                resets.append(reset)
                 return
-            if command == "read-flash":
-                Path(args[-1]).write_bytes(otadata((1, STATE_VALID), (2, STATE_ABORTED)))
+            if len(states) // 2 + len(slots) == fails_at:
+                raise OSError("USB disconnected")
+            address = int(address, 16)
+            if address in SLOTS.values():
+                slots.append(address)
                 return
-            writes.append(int(address, 16))
-            raise OSError("USB disconnected")
+            at = address - OTADATA
+            for sector in (EMPTY, Path(name).read_bytes()):
+                states.append(states[-1][:at] + sector + states[-1][at + SECTOR:])
 
-        with tempfile.TemporaryDirectory() as tmp, contextlib.chdir(tmp), patch.object(flash, "esptool", run):
-            with self.assertRaisesRegex(OSError, "USB disconnected"):
-                flash.install("app.bin")
-        self.assertEqual(writes, [flash.SLOTS[1]])
-        self.assertEqual(resets[-1], ("watchdog-reset", "read-mac"))   # not left in the loader
+        with tempfile.TemporaryDirectory() as tmp, contextlib.chdir(tmp), patch.object(flash, "esptool", esptool), \
+                patch.object(flash, "booted", return_value="1.0.0"):
+            Path("app.bin").write_bytes(bytes(48) + b"1.0.0".ljust(32, b"\0"))
+            if fails_at is None:
+                self.assertTrue(command(*args))
+            else:
+                self.assertRaises(OSError, command, *args)
+        self.assertEqual(resets, ["watchdog-reset"])   # never left in the loader
+        return slots, states
 
-    def test_erased_otadata_installs_to_ota_1(self):
-        data, slot = install(otadata())
-        self.assertEqual(slot, 1)
-        self.assertEqual(selected(data), (1, 0, STATE_VALID))
+    def test_installs_into_the_other_slot_as_a_trial(self):
+        for stable, dev, seq in (("ota_0", "ota_1", 1), ("ota_1", "ota_0", 2)):
+            for before in (2 * EMPTY, entry(7, VALID) + entry(8, VALID), entry(8, VALID) + entry(7, VALID)):
+                slots, states = self.run_flash(flash.install, "app.bin", stable, otadata=before)
+                self.assertEqual(slots, [SLOTS[dev]])
+                self.assertEqual(states[-1], entry(seq, VALID) + entry(seq + 1, NEW))
 
-    def test_running_ota_1_installs_to_ota_0_in_the_other_sector(self):
-        data, slot = install(otadata((3, 2), (4, 2)))
-        self.assertEqual(slot, 0)
-        self.assertEqual(selected(data), (0, 0, STATE_VALID))
-        self.assertEqual(data[SECTOR:], otadata((3, 2), (4, 2))[SECTOR:])
+    def test_a_failed_write_leaves_the_stable_version_selected(self):
+        _, states = self.run_flash(flash.install, "app.bin", "ota_1", otadata=entry(7, VALID) + entry(8, VALID), fails_at=2)
+        self.assertEqual(states[-1], 2 * entry(2, VALID))
 
-    def test_rolled_back_entry_counts_as_not_running(self):
-        for state in (STATE_ABORTED, STATE_INVALID):
-            old = otadata((1, STATE_VALID), (2, state))
-            data, slot = install(old)
-            self.assertEqual(slot, 1)
-            self.assertEqual(selected(data), (1, 1, STATE_VALID))
-            self.assertEqual(data[:SECTOR], old[:SECTOR])
-            self.assertGreater(max(entries(data))[0], 2)
-
-    def test_pending_trial_is_left_alone(self):
-        for state in (0, 1):
-            with self.assertRaises(ValueError):
-                next_otadata(otadata((1, STATE_VALID), (2, state)))
-
-    def test_corrupt_entry_is_ignored(self):
-        broken = bytearray(otadata((5, 2), (6, 2)))
-        broken[SECTOR + 28] ^= 1
-        data, slot = install(bytes(broken))
-        self.assertEqual(slot, 1)
-        self.assertEqual(selected(data), (1, 1, STATE_VALID))
+    def test_the_stable_entry_is_there_whenever_the_power_goes(self):
+        stable = entry(2, VALID)
+        for before in (2 * stable, stable + entry(3, VALID)):
+            for command, args in ((flash.back_to_stable, ("ota_1",)), (flash.install, ("app.bin", "ota_1"))):
+                _, states = self.run_flash(command, *args, otadata=before)
+                self.assertTrue(all(stable in (state[:SECTOR], state[SECTOR:]) for state in states))
 
 
 if __name__ == "__main__":

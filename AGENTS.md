@@ -46,7 +46,8 @@ There is one build (`esp32/build-amulet`), with the debugging tools in it. The v
 unlocked, over USB as over Wi-Fi. `>status` and `>version` always work over USB. It is signed with `~/.config/amulet/signing.pem`.
 Install only the signed `amulet-s3-216.bin`, never the unsigned app that `flash_args` lists.
 
-`amulet flash` keeps the running version in its slot, and pairing, settings and apps. Previous Version works only after an `ota`.
+`amulet flash` and `amulet --wifi ota` never write the stable slot (`amulet protect`), and keep pairing, settings and apps. `amulet stable`
+goes back to it. Previous Version works only after an `ota`.
 
 ## Console words
 

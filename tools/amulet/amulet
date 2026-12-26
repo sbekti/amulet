@@ -7,10 +7,10 @@
 # Build and install
 #   amulet build                       the signed app, without device credentials (firmware.py)
 #   amulet size                        image, XIP and ELF sizes of the last build
-#   amulet flash                       build, then install over USB into the slot it isn't running, and wait for the boot
-#   amulet [--wifi] ota                build, then serve it on port 8080 for the charm's Software Update (OTA.md).
-#                                      Over Wi-Fi it also installs it and waits for the boot
-#   amulet protect [ota_0|ota_1|off]   report or set a worktree lock on flash and ota
+#   amulet protect [ota_0|ota_1]       show or name the stable slot, which flash and ota never write
+#   amulet flash                       build, then install over USB into the other slot, and wait until it confirms itself
+#   amulet --wifi ota                  the same over Wi-Fi, through the charm's Software Update (OTA.md)
+#   amulet stable                      go back to the version in the stable slot, over USB
 #   amulet backup                      the board's whole flash, kept privately here. It holds credentials
 #
 # Apps
@@ -111,6 +111,11 @@ run() {
 key=${AMULET_SIGNING_KEY_FILE:-$HOME/.config/amulet/signing.pem}
 
 need_key() { [[ -f $key && -r $key ]] || { echo "Missing $key" >&2; exit 1; }; }   # else Docker makes a folder of that name
+
+# The file that names the slot to keep, for every worktree.
+stable_slot() { echo "$(git -C "$root" rev-parse --path-format=absolute --git-common-dir)/amulet-protected-slot"; }
+
+need_stable() { cat "$(stable_slot)" 2> /dev/null || { echo "Name the slot to keep first: amulet protect ota_0|ota_1" >&2; exit 1; }; }
 
 # One at a time in a checkout: builds share build-amulet, and the host tests' setup rewrites esp32/managed_components too.
 take_build() {
@@ -224,34 +229,10 @@ transport=usb
 if [[ ${1:-} == --wifi ]]; then
     shift
     transport=wifi
-    [[ " $(help | sed -n 's/^  amulet \[--wifi\] \([a-z]*\).*/\1/p' | tr '\n' ' ')" == *" ${1:-} "* ]] || usage
+    [[ " $(help | sed -n 's/^  amulet \[*--wifi\]* \([a-z]*\).*/\1/p' | tr '\n' ' ')" == *" ${1:-} "* ]] || usage
 fi
 cmd=${1:-}
 [ $# -gt 0 ] && shift
-case $cmd in
-protect | flash | ota)
-    reservation=$(git -C "$root" rev-parse --path-format=absolute --git-path amulet-protected-slot)
-    if [[ $cmd == protect ]]; then
-        (( $# <= 1 )) || usage
-        case ${1:-} in
-            ota_0 | ota_1) printf '%s\n' "$1" > "$reservation" ;;
-            off) rm -f "$reservation" ;;
-            "") ;;
-            *) usage ;;
-        esac
-        if [[ -f $reservation ]]; then
-            echo "Flash and OTA locked in this worktree to preserve $(cat "$reservation")."
-        else
-            echo "Flash and OTA unlocked in this worktree."
-        fi
-        exit 0
-    fi
-    if [[ -e $reservation ]]; then
-        echo "Refusing $cmd to preserve $(cat "$reservation"). Verify both slots before using amulet protect off." >&2
-        exit 1
-    fi
-    ;;
-esac
 case $cmd in
 pair | connect | devices | disconnect | forget | tailnet)
     [[ $cmd != disconnect ]] || systemctl --user stop amulet-usb 2> /dev/null || true
@@ -266,17 +247,30 @@ power)
 usage) exec python3 "$root/tools/amulet/usage/usage.py" "$@" ;;
 build) [ $# -eq 0 ] || usage; build ;;
 size) [ $# -eq 0 ] || usage; exec python3 "$root/tools/amulet/firmware.py" size ;;
+protect)
+    [ $# -eq 0 ] || { [ $# -eq 1 ] && [[ $1 =~ ^ota_[01]$ ]]; } || usage
+    [ $# -eq 0 ] || echo "$1" > "$(stable_slot)"
+    echo "Stable slot: $(need_stable)"
+    ;;
 flash)
     [ $# -eq 0 ] || usage
+    stable=$(need_stable)
     image_path=$(build)
     get_esptool
-    on_board "python3 flash.py install ${image_path##*/}" "$bench"/{flash,pipe}.py "$esptool" "$image_path"
+    on_board "python3 flash.py install ${image_path##*/} $stable" "$bench"/{flash,pipe}.py "$esptool" "$image_path"
+    ;;
+stable)
+    [ $# -eq 0 ] || usage
+    stable=$(need_stable)
+    get_esptool
+    on_board "python3 flash.py stable $stable" "$bench"/{flash,pipe}.py "$esptool"
     ;;
 ota)
-    [ $# -eq 0 ] || usage
+    [[ $# -eq 0 && $transport == wifi ]] || usage
+    stable=$(need_stable)
     image_path=$(build)
     take_charm
-    exec python3 "$root/tools/amulet/serve.py" "$image_path" "$transport"
+    exec python3 "$root/tools/amulet/serve.py" "$image_path" "$stable"
     ;;
 test)
     [ $# -eq 1 ] || usage

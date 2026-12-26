@@ -6,17 +6,15 @@ Checks read the image description and close the connection. Installation checks 
 
 A new version starts as a trial. It confirms itself once settings load, input starts and the first frame reaches the display, with no network needed. If the charm resets before that, the bootloader returns to the previous version. A confirmed version stays selected across restarts.
 
-## Preserving a known firmware slot
+## A stable slot and a development slot
 
-When a fallback image must survive experiments, run `tools/amulet/amulet protect ota_1`
-(or `ota_0` for the other slot). Use `amulet protect` to inspect the lock. The slot name
-records which image to preserve. The lock blocks `amulet flash`, `amulet ota` and
-`amulet --wifi ota` before building or contacting hardware, even on firmware without
-slot reporting. It applies only to this Git worktree. Other checkouts, direct scripts,
-Bluetooth and the charm's Software Update remain independent.
+`tools/amulet/amulet protect ota_1` (or `ota_0`) names the slot with the version to keep, for every worktree. `amulet flash` and
+`amulet --wifi ota` install only into the other slot. That version boots as a trial: if the charm restarts before it has
+confirmed itself, the bootloader goes back to the stable one. `amulet stable` goes back over USB at any time.
 
-Check the running image and both slots before `amulet protect off`. An ordinary update
-overwrites the inactive slot. Keep the lock set while the fallback is inactive.
+Both slots share settings, pairing and apps. Only these tools know the name: Software Update and a Bluetooth update write the slot
+that isn't running. From a development version they replace the stable one. From the stable version they write the other slot: name
+that one afterwards.
 
 ## Amulet 1.14.0
 
@@ -298,7 +296,7 @@ Here `amulet apps` takes Doom and its data from the last `amulet doom`, and leav
 
 ## Local development
 
-Run `tools/amulet/amulet ota` with Docker and the matching key at `~/.config/amulet/signing.pem`. `amulet build` only builds and signs; `amulet flash` also installs over USB into the slot the charm isn't running. The image is `esp32/build-amulet/amulet-s3-216.bin`, and `amulet ota` serves only that file on port 8080. Use a trusted LAN. The build is the released one but for its version, `x.y.z+gCOMMIT`.
+Run `tools/amulet/amulet --wifi ota` with Docker and the matching key at `~/.config/amulet/signing.pem`. `amulet build` only builds and signs; `amulet flash` also installs over USB, and `amulet --wifi ota` over Wi-Fi. The image is `esp32/build-amulet/amulet-s3-216.bin`, which `ota` serves on port 8080 while it installs it. Use a trusted LAN. The build is the released one but for its version, `x.y.z+gCOMMIT`.
 
 Tap the firmware version five times in **System → About** to reveal **Settings → Developer**. Turn on **Custom Update Server** and enter the printed base URL, including the scheme and port. The charm adds the filename. Other servers can use HTTP or trusted HTTPS and must return the binary with a Content-Length. Use HTTP only for development. The signature check still applies.
 

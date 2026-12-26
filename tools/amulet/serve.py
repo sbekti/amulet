@@ -1,4 +1,4 @@
-"""Serve one snapshot, of the firmware or of the App Store's files, until Ctrl-C."""
+"""Serves the App Store's files until Ctrl-C, or installs firmware over Wi-Fi: serve.py FOLDER | IMAGE STABLE."""
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -58,6 +58,41 @@ def custom_server(on):
         link.close()
 
 
+def confirmed(query, done, timeout=180):
+    """The charm's state once DONE says that it runs what it should and that version has confirmed itself."""
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        time.sleep(1)
+        try:
+            status = query(">bench?", "bench")
+            if done(status) and not status["trial"]:
+                return status
+        except (ConnectionError, TimeoutError):
+            continue
+    raise TimeoutError("Boot unconfirmed. Check amulet --wifi doctor before another update.")
+
+
+def run_stable(stable, query):
+    """The charm can't write the slot it runs from, so an update starts from STABLE."""
+    if query(">bench?", "bench")["slot"] == stable:
+        return
+    link = Link("wifi")
+    try:
+        charm = Charm(link.send, link.expect)
+        charm.ask(">wake", "@wake")
+        charm.idle()
+        charm.go("settings/system")
+        charm.ui(text="Software Update").scroll_into_view().tap()
+        try:
+            charm.ui(text="Previous Version").scroll_into_view().tap()
+        except AssertionError:
+            raise RuntimeError("The charm can't go back to stable over Wi-Fi now. Use amulet flash, over USB.") from None
+        charm.send(">ui.tap=text=Restart")
+    finally:
+        link.close()
+    confirmed(query, lambda status: status["slot"] == stable)
+
+
 def install(image, query):
     # Image and first segment headers, then esp_app_desc_t.app_elf_sha256 (see main/ota.c).
     sha = image[176:208].hex()
@@ -83,19 +118,13 @@ def install(image, query):
             raise RuntimeError("Install refused. Check the offered image and the charm's power.")
     except (ConnectionError, TimeoutError):
         pass
-    deadline = time.monotonic() + 180
-    while time.monotonic() < deadline:
-        time.sleep(1)
-        try:
-            status = query(">bench?", "bench")
-            if status["sha"] == sha:
-                if not status["trial"]:
-                    return status
-            elif status["uptime_us"] < current["uptime_us"] or query(">update?", "update")["failed"]:
-                raise RuntimeError("Install failed or rolled back. Inspect Software Update.")
-        except (ConnectionError, TimeoutError):
-            continue
-    raise TimeoutError("Boot unconfirmed. Check amulet --wifi doctor before another update.")
+
+    def done(status):
+        if status["sha"] != sha and (status["uptime_us"] < current["uptime_us"] or query(">update?", "update")["failed"]):
+            raise RuntimeError("Install failed or rolled back. Inspect Software Update.")
+        return status["sha"] == sha
+
+    return confirmed(query, done)
 
 
 if __name__ == "__main__":
@@ -105,12 +134,12 @@ if __name__ == "__main__":
             server.files = {"/" + f.name: f.read_bytes() for f in source.iterdir()}
         else:
             server.files = {"/" + ASSET: source.read_bytes()}
-        print(f"{'Apps' if source.is_dir() else 'Bench firmware'} on all interfaces. "
-              f"Set Server Address to http://{address()}:8080", flush=True)
-        if sys.argv[2:] == ["wifi"]:
+        print(f"On all interfaces. Set Server Address to http://{address()}:8080", flush=True)
+        if not source.is_dir():
             thread = threading.Thread(target=server.serve_forever)
             thread.start()
             try:
+                run_stable(sys.argv[2], wireless_query)
                 was = custom_server(True)
                 try:
                     status = install(server.files["/" + ASSET], wireless_query)
