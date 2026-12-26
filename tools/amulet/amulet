@@ -30,7 +30,7 @@
 #   amulet test-tools                  these tools' own tests, about 20 s
 #   amulet test-ui SCREEN...|--release   compare named 480 px screens, or all and run the simulator's own tests.
 #                                      --update-goldens with reviewed names
-#   amulet [--wifi] hil FEATURE...|--release   device tests of the named features (hil lists them), or every one
+#   amulet [--wifi] hil NAME...|--release   device tests with that in their file's or own name (hil lists them), or every one
 #   amulet [--wifi] fps [--daily|--full]   frame rates with the installed apps. Only --full installs others for a while
 #
 # Drive and read the charm
@@ -400,23 +400,16 @@ fps | history | mem)
     python3 "$bench/$cmd.py" "$transport" "$@"
     ;;
 hil)
-    dir=$root/tools/amulet/hil
+    tests=("$root"/tools/amulet/hil/test_{smoke,navigation,apps,sound,sleep,restart}.py)   # one walk through the charm
     if [ "$#" -eq 0 ]; then
-        echo 'Usage: amulet hil FEATURE... | --release'
-        for file in "$dir"/test_*.py; do
-            name=${file##*/test_}
-            echo "  ${name%.py}"
-        done
+        echo 'Usage: amulet hil NAME... | --release   NAME: any part of a file or test name'
+        sed -n 's/^def \(test_[a-z_]*\).*/  \1/p; s/^"""\(.*\)/\n\1/p' "${tests[@]}" | sed 's/"""$//'
         exit 0
     fi
-    tests=()
-    if [ "$1" = --release ] && [ "$#" -eq 1 ]; then
-        tests=("$dir"/test_*.py)
-    else
-        for feature in "$@"; do
-            [[ $feature =~ ^[a-z_]+$ && -f $dir/test_$feature.py ]] || usage
-            tests+=("$dir/test_$feature.py")
-        done
+    if [ "$1" != --release ]; then
+        [[ "$*" =~ ^[a-z_\ ]+$ ]] || usage
+        names=$*
+        tests+=(-k "${names// / or }")
     fi
     take_charm
     [[ $transport == wifi ]] || link

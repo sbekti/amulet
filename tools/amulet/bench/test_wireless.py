@@ -209,41 +209,6 @@ while True:
             self.assertIn(b"@error unsupported", out)
             board.close()
 
-    async def test_sound_journey_over_wireless_cli(self):
-        device = dict(volume=50, speaker=True, mic_gain=0, brightness=40, sleep=30)
-        async with asyncio.timeout(15), self.connected() as (reader, board):
-            proc = await self.cli("hil", "sound")
-            done = asyncio.create_task(proc.communicate())
-            while not done.done():
-                line = asyncio.create_task(reader.readline())
-                await asyncio.wait([done, line], return_when=asyncio.FIRST_COMPLETED)
-                if done.done():
-                    line.cancel()
-                    break
-                word = line.result().decode().strip()
-                if word == ">status":
-                    reply = "@status " + json.dumps(dict(device=device))
-                elif word == ">wake":
-                    reply = "@wake"
-                elif word == ">page=face":
-                    reply = "mg.bench: page face"
-                elif word.startswith(">ui.idle="):
-                    reply = '@ui.idle {"ms":1}'
-                elif word.startswith(">press="):
-                    reply = "mg.bench: press 300 ms: pressed"
-                elif word.startswith(">ui?"):
-                    icon = "\ue050" if device["speaker"] else "\ue04f"
-                    reply = "@ui " + json.dumps(dict(w=480, h=480, items=[dict(text=icon)]))
-                elif word == ">ui.tap=name=quick.speaker":
-                    device["speaker"] = not device["speaker"]
-                    reply = '@ui.tap {"ok":true}'
-                else:
-                    self.fail(word)
-                board.write((reply + "\n").encode())
-            self.assertEqual(proc.returncode, 0, done.result()[0].decode())
-            self.assertTrue(device["speaker"])
-            board.close()
-
     async def test_forward_only_complete_lines_and_disconnect_on_link_loss(self):
         async with asyncio.timeout(5), self.connected() as (reader, board):
             output, client = await asyncio.open_unix_connection(self.path)

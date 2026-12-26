@@ -6,9 +6,10 @@ from pathlib import Path
 
 BUILD = Path(__file__).resolve().parents[1] / "hil" / "build"
 
-ADD, MULTIPLY = "\ue145", "\ue5cd"
-PLAY, PAUSE, NEXT, RESET, CLOSE, VOLUME, FOLDER = "\ue037", "\ue034", "\ue044", "\uf053", "\ue5cd", "\ue050", "\ue2c7"
-CHECK, DELETE, FORWARD_10 = "\ue5ca", "\ue872", "\ue056"   # the first is the keyboard's too, done
+# The icons that apps' buttons show, and the keyboard's Done key
+PLAY, PAUSE, NEXT, VOLUME, FOLDER = "\ue037", "\ue034", "\ue044", "\ue050", "\ue2c7"
+CHECK, DELETE, FORWARD_10 = "\ue5ca", "\ue872", "\ue056"
+DONE = "\uf00c"
 
 
 def inventory(command):

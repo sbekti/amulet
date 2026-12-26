@@ -878,11 +878,8 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_simulator.py
     # charm_settings.inc shows it on the battery and Tailscale pages only.
     set_source_files_properties("${MUSE_COMPONENT_DIR}/muse_status_bar.c" PROPERTIES
         COMPILE_DEFINITIONS "$<$<STREQUAL:$<TARGET_PROPERTY:NAME>,amulet_settings>:muse_status_bar_create=real_status_bar_create>")
-    foreach(scene tailnet tailnet-sign-in tailnet-login tailnet-connecting tailnet-connected tailnet-refused
-            tailnet-failed tailnet-crowded tailnet-more tailnet-full tailnet-devices tailnet-networks tailnet-dns)
-        add_test(NAME amulet_settings_${scene}
-                 COMMAND amulet_settings 480 480 0 2.16 ${scene} ${scene}.ppm)
-    endforeach()
+    # The other scenes have pictures (tools/amulet/test_ui.py). This one hides itself.
+    add_test(NAME amulet_settings_tailnet-login COMMAND amulet_settings 480 480 0 2.16 tailnet-login tailnet-login.ppm)
     add_test(NAME muse_settings_avatar_466 COMMAND muse_settings_avatar_test 466 466 1 1.75 avatar)
     add_test(NAME muse_settings_avatar_240 COMMAND muse_settings_avatar_test 240 240 1 1.28 avatar)
     set_tests_properties(muse_settings_avatar_466 muse_settings_avatar_240 PROPERTIES

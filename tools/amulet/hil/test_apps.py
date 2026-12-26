@@ -1,77 +1,93 @@
-"""The apps' order is the owner's: hold an app, choose Move, tap the app whose place it takes."""
+"""Apps on the charm itself: as WebAssembly, in the memory it has, with its buttons. Their screens are the simulator's."""
 import time
 
 import pytest
 
 from charm import until
+from fixtures import PAUSE, PLAY
 
-REST_S = 0.5   # REST_MS in muse_apps_grid.c: sooner than that, a drag down is another flick through the grid
-SAVED_S = 5   # the grid shows a move at once, and the store writes it after
-
-
-def names(board):
-    return [app["name"] for app in board.reply(">app.list", "app")["payload"]["apps"]]
-
-
-def start_moving(board, name):
-    board.ui(text=name).scroll_into_view().hold()
-    board.ui(text="Move").tap()
-    board.ui(text=f"Move {name}").wait()
+DOWNLOAD_S = 35   # muse_apps_online.c gives a download 30 s
+APART = {"spectrum": "restarts the charm", "doom": "draws without LVGL"}   # each has a test of its own
+HELD_MS = 1000    # past the 0.5 s after which the right button is Muse's
+WATCH_S = 1
+DOOM_S = 6
+SLACK = 4096      # Wi-Fi's and Bluetooth's buffers come and go
 
 
-def test_move_an_app_and_back(board):
-    before = names(board)
-    if len(before) < 2:
-        pytest.skip("needs two apps")
-    first, second = before[:2]
+def test_every_app_starts_and_closes(board):
+    """The simulator runs the apps' C code. Only here a missing call or too little memory shows."""
+    for app in board.apps():
+        if app["id"] in APART:
+            continue
+        board.open_app(app["name"])
+        assert board.app()["state"] == "running", app["name"]
+        board.close_app()
+        last = board.app()["last_exit"]
+        assert last["reason"] == "user", (app["name"], last)
+
+
+def test_a_timer_goes_on_at_home(board):
+    board.open_app("Pomodoro")
+    board.key("right")
+    board.ui(text=PAUSE).wait()
+    board.key("left")
+    board.ui(name="home.timer").tap()
+    board.key("right")
+    board.ui(text=PLAY).wait()
+    board.key("left")
+    board.ui(name="home.timer").wait_gone()
+
+
+def test_the_app_store_has_the_published_apps(board):
     board.swipe("up")
-    board.ui(text=first).hold()
-    board.ui(text="Remove").scroll_into_view()
-    board.swipe("back")
-
-    title = board.ui(text=f"Move {first}")
-    start_moving(board, first)
-    board.swipe("back")
-    title.wait_gone()
-    start_moving(board, first)
-    board.ask(">key=aux", "key aux pressed")
-    title.wait_gone()
-    assert names(board) == before
-
-    start_moving(board, first)
-    board.ui(text=second).tap()
-    title.wait_gone()
-    try:
-        until(lambda: names(board) == [second, first, *before[2:]], SAVED_S, "the new order saved")
-        assert board.ui(text=second).wait()["x"] < board.ui(text=first).wait()["x"]
-    finally:
-        start_moving(board, first)
-        board.ui(text=second).tap()
-        title.wait_gone()
-    until(lambda: names(board) == before, SAVED_S, "the old order saved")
-    board.swipe("home")
+    board.ui(text="App Store").tap()
+    board.ui(text="Pomodoro").scroll_into_view(DOWNLOAD_S).tap()
+    board.ui(text="Open").scroll_into_view()   # installed, whether or not it has an update
 
 
-def test_a_pull_down_closes_the_apps_only_from_their_top(board):
-    first = board.ui(text=names(board)[0])
-    w, h = board.size
-    board.swipe("up")
-    top = first.wait()["y"]
-    board.press(w // 2, h // 3, w // 2, h // 3 + 60, 300)   # too short
-    assert first.wait()["y"] == top
+def test_bounce_keeps_its_controls_and_pauses_under_the_rest(board):
+    """It draws its own menus, so frames tell what stops a level: they are drawn only while one plays. It goes on with the
+    game that is saved, so the ball only jumps: a roll could cost the player's last life."""
+    def plays():
+        before = board.app()["frames"]
+        time.sleep(WATCH_S)
+        return board.app()["frames"] > before + 5   # a pause draws one more
 
-    board.scroll("up")
-    if first.exists() and first.wait()["y"] == top:
-        pytest.skip("needs more apps than a screen holds")
-    time.sleep(REST_S)
-    board.swipe("pull")   # it began lower: this only scrolls
-    assert first.wait()["y"] == top
+    def press(key):   # a game that plays is never idle
+        board.ask(f">key={key}", f"key {key} (pressed|released)")
 
-    board.swipe("down")   # from the edge: Quick Settings
-    board.ui(name="quick.settings").wait()
-    board.swipe("up")
-    assert first.wait()["y"] == top
+    board.open_app("Bounce")
+    press("talk")
+    assert plays()
+    board.ask(f">key=talk,{HELD_MS}", "key talk released")   # the level's, not Muse's
+    board.swipe("home", settle=False)                        # and this
+    assert plays()
+    press("aux")
+    assert not plays()
+    press("talk")
+    assert plays()
+    board.swipe("down")                                      # Quick Settings, over the pause
+    assert board.page() == "quick" and not plays()
 
-    time.sleep(REST_S)
-    board.swipe("pull")
-    first.wait_gone()
+
+def test_doom_gives_its_memory_back(board):
+    """LVGL is paused while it runs, so the console's words for the screen don't answer. Needs Doom opened once before."""
+    def free():
+        internal = board.ask(">tasks", r"@heap internal (\d+) ")
+        return int(internal.group(1)), int(board.expect(r"@heap psram (\d+) ", 5).group(1))
+
+    def play():
+        board.reply(">app.run=doom", "app")
+        time.sleep(DOOM_S)
+        for _ in range(4):
+            board.ask(">key=talk,120", "key talk released")   # the menu and its first choices, or shots
+        board.ask(">key=power,hold", "key power,hold pressed")
+        board.expect(r"native: \d+ flash writes while it ran", 5)
+        until(lambda: board.page() == "face", 5, "Home")
+
+    if "doom" not in {app["id"] for app in board.apps()}:
+        pytest.skip("Doom isn't installed")
+    play()
+    before = free()
+    play()
+    until(lambda: all(now > was - SLACK for now, was in zip(free(), before)), 5, "the memory Doom had")

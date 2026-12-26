@@ -119,7 +119,7 @@ slow, profile before you change anything.
 2. A walk through every state (`flow`) in a harness, `esp32/simulator/tests/NAME_app_harness.c` on `charm_app_sim.h`, and in the list of harnesses in
    `esp32/simulator/CMakeLists.txt`.
 3. Its screens in `HARNESSES` in `tools/amulet/test_ui.py`, one for each state, with reviewed pictures.
-4. A device test, `tools/amulet/hil/test_NAME.py`, and its row in `tools/amulet/hil/README.md`. Icon buttons are found by their icon (`fixtures.py`).
+4. Nothing for the device tests: they start every installed app. Add one only for what needs the real charm (`tools/amulet/hil/README.md`).
 5. Its name in the app list in `AGENTS.md`.
 
 ## Bar pass for an app

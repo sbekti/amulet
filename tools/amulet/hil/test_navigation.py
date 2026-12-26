@@ -1,145 +1,140 @@
-"""Quick Settings comes from the top edge of any screen, and going back returns to what a screen was opened from."""
+"""Ways around the charm that only a real finger, button or sensor shows. What each page has on it is the simulator's."""
+import json
+import time
+
 import pytest
 
+from charm import until
 from fixtures import PAUSE, PLAY
 
-from charm import until
-
-START_S = 5   # a large app takes most of a second
-
-
-def page(board):
-    return board.page()
+RADIO_S = 10
+REST_S = 0.5   # REST_MS in muse_apps_grid.c: sooner than that, a drag down is another flick through the grid
+EDGE_DOWN = {0: (0, 1000, 0), 1: (-1000, 0, 0), 2: (0, -1000, 0), 3: (1000, 0, 0)}
+TILT_S = 0.6   # past MUSE_ORIENT_HOLD_MS, at the input task's 100 ms polls
 
 
-def app(board):
-    return board.reply(">app.status", "app")["payload"].get("app")
+def test_the_side_buttons(board):
+    board.open_settings()
+    board.ui(text="Sound").tap()
+    assert board.page() == "settings/sound"
+    board.key("left")
+    until(lambda: board.page() == "settings", 3, "Settings")
+    board.key("middle")
+    until(lambda: board.page() == "face", 3, "Home")
+    board.swipe("down")
+    board.ui(name="quick.power").tap()
+    board.ui(text="Power Off").wait()
+    board.key("left")   # only the menu goes
+    board.ui(text="Power Off").wait_gone()
+    assert board.page() == "quick"
+    board.key("left")
+    until(lambda: board.page() == "face", 3, "Home")
+    board.sleep()
+    board.ask(">key=power", "key power pressed")
+    until(lambda: board.screen() == "awake", 3, "the screen on")
 
 
-def started(board, name):
-    """Loaded too: a swipe before that is on the screen the app replaces."""
-    lines = board.reply(">app.logs", "app")["payload"]["lines"]
-    return app(board) == name and bool(lines) and " running: " in lines[-1]
-
-
-def test_quick_settings_over_an_app(board):
-    board.swipe("up")
-    board.ui(text="Pomodoro").scroll_into_view().tap()
+def test_quick_settings_and_settings_over_an_app(board):
+    board.open_app("Pomodoro")
     board.ui(text=PLAY).tap()
     board.ui(text=PAUSE).wait()
-    board.swipe("down")
-    assert page(board) == "quick" and app(board) == "pomodoro"
-    board.ui(name="quick.settings").tap()
-    assert page(board) == "settings"
+    board.open_settings()
     board.swipe("back")
-    assert page(board) == "face" and app(board) == "pomodoro"
+    assert board.page() == "face" and board.app()["app"] == "pomodoro"
+    board.swipe("down")
+    board.swipe("home")          # up closes Quick Settings, not the app
+    assert board.page() == "face" and board.app()["app"] == "pomodoro"
     board.ui(text=PAUSE).tap()   # the app has the touch again
     board.ui(text=PLAY).wait()
-    board.swipe("down")
-    board.swipe("home")          # up closes Quick Settings
-    assert page(board) == "face" and app(board) == "pomodoro"
-    board.swipe("home")
-    assert app(board) is None
+    board.close_app()
 
 
-def test_the_apps_list_keeps_its_place(board):
-    board.swipe("up")
-    store = board.ui(text="App Store").scroll_into_view()
-    place = store.wait()["y"]
-    board.ui(text="Activity").tap()
-    assert page(board) == "settings/activity"
+def test_a_tap_and_a_hold_in_quick_settings(board):
+    speaker, bluetooth = board.ui(name="quick.speaker"), board.ui(name="quick.bluetooth")
+    before = board.user_settings()["speaker"]
     board.swipe("down")
-    assert page(board) == "quick"
+    speaker.tap()
+    assert board.user_settings()["speaker"] != before
+    speaker.tap()
+    speaker.hold()                             # not a tap: the slider's card, which closes by itself
+    board.ui(name="home.volume").wait()
+    board.ui(name="home.volume").wait_gone()
+    assert board.page() == "quick" and board.user_settings()["speaker"] == before
+    for radio in ("off", "on"):                # the radio itself, not only the button
+        board.ask(">ui.tap=name=quick.bluetooth", f"link.ble: radio {radio}", RADIO_S)
+        board.idle()
+    bluetooth.hold()
+    assert board.page() == "settings/bluetooth"
+
+
+def test_the_apps_list(board):
+    first = board.ui(text=board.apps()[0]["name"])
     board.swipe("up")
-    assert page(board) == "settings/activity"
+    top = first.wait()["y"]
+    board.ui(text="Activity").drag_into_view().tap()   # with a finger all the way
+    board.ui(text="CPU 1").wait()
+    board.ui(text="-").wait_gone()                     # each core's share, from the second reading on
+    place = board.ui(text="App Store")
     board.swipe("back")
-    assert page(board) == "face" and store.wait()["y"] == place
-    store.tap()
-    board.swipe("back")
-    assert store.wait()["y"] == place
+    at = place.wait()["y"]
     board.swipe("down")
-    assert page(board) == "quick"
     board.swipe("back")
-    assert page(board) == "face" and store.wait()["y"] == place
-    # Near Activity, so on the same screen. Spectrum restarts the charm to open.
-    last = [a for a in board.reply(">app.list", "app")["payload"]["apps"] if a["id"] != "spectrum"][-1]
-    board.ui(text=last["name"]).tap()
-    until(lambda: started(board, last["id"]), START_S, "the app starting")
-    board.swipe("back")
-    assert app(board) is None and store.wait()["y"] == place
+    assert place.wait()["y"] == at                     # where it was
+    first.scroll_into_view()
+    if first.wait()["y"] != top:                       # scrolled by a finger, it's a flick through the list for a moment
+        board.scroll("down")
+    time.sleep(REST_S)
+    board.swipe("pull")
+    first.wait_gone()
+
+
+def test_a_swipe_on_home_opens_what_was_chosen(board):
+    board.reply(">swipe.left=", "swipes")
+    board.swipe("up")
+    board.ui(text="Pomodoro").hold()
+    board.ui(text="Home Swipe Left").tap()
     board.swipe("home")
-    store.wait_gone()
+    board.swipe("next")
+    board.await_app("pomodoro")
+    board.swipe("back")
+    assert board.page() == "face" and board.app()["state"] == "idle"
 
 
 @pytest.fixture
-def swipes(board):
-    """What the sides of Home open, put back after the test."""
-    before = board.reply(">swipes?", "swipes")
-    try:
-        yield lambda: board.reply(">swipes?", "swipes")
-    finally:
-        for side, opens in before.items():
-            board.reply(f">swipe.{side}={opens}", "swipes")
+def rotation(board):
+    """How the screen is turned, put back afterwards."""
+    def now() -> dict:
+        return json.loads(board.ask(">motion", r"@motion\.rotate (\{.*\})\r?\n").group(1))
+
+    def choose(row: str):
+        board.go("settings/display")
+        board.tap("set.rotation")
+        board.tap(f"set.rot.{row}")
+
+    before = now()
+    now.choose = choose
+    yield now
+    tilt(board, 0, 0, 1000)   # face up: a face-down tilt muted the sound (Flip to Mute) until the charm turns over
+    until(lambda: '"quiet":false' in board.ask(">motion", r"@motion \{.*\}\r?\n").group(0), 5, "the sound back")
+    choose(str(before["turn"]))
+    if before["auto"]:
+        tilt(board, *EDGE_DOWN[before["turn"]])  # replace the last injected tilt before enabling Auto
+        board.tap("set.rot.auto")
+    assert now() == before
 
 
-def choose(board, cell, side):
-    board.swipe("up")
-    board.ui(text=cell).scroll_into_view().hold()
-    board.ui(text=f"Home Swipe {side}").scroll_into_view().tap()
-    board.swipe("home")
+def tilt(board, x: int, y: int, z: int):
+    """`motion.accel=X,Y,Z` (muse_input.c) stands in for the sensor for 3 s, in the screen's upright frame."""
+    board.ask(f">motion.accel={x},{y},{z}", r"@motion\.accel ")
+    time.sleep(TILT_S)
 
 
-def test_a_side_of_home_opens_what_was_chosen(board, swipes):
-    board.reply(">swipe.left=", "swipes")
-    board.reply(">swipe.right=", "swipes")
-    board.swipe("next")
-    board.swipe("back")
-    assert page(board) == "face" and app(board) is None
-
-    choose(board, "Pomodoro", "Left")
-    choose(board, "Settings", "Right")
-    assert swipes() == {"left": "pomodoro", "right": "@settings"}
-    board.swipe("next")
-    until(lambda: started(board, "pomodoro"), START_S, "Pomodoro starting")
-    board.swipe("back")
-    assert page(board) == "face" and app(board) is None
-    board.swipe("back")
-    assert page(board) == "settings"
-    board.swipe("back")
-    assert page(board) == "face"
-
-    choose(board, "Settings", "Left")    # it takes the side
-    assert swipes() == {"left": "@settings", "right": "@settings"}
-    choose(board, "Settings", "Left")
-    assert swipes() == {"left": "", "right": "@settings"}
-
-
-def test_the_app_store_goes_back_to_home(board, swipes):
-    board.reply(">swipe.left=@store", "swipes")
-    board.swipe("next")
-    board.ui(text="App Store").wait()
-    board.swipe("back")
-    board.ui(text="App Store").wait_gone()
-    assert page(board) == "face"
-    board.swipe("up")   # the grid, not the store it was opened as
-    board.ui(text="Activity").scroll_into_view()
-    board.swipe("home")
-
-
-@pytest.mark.parametrize("button, card", [("quick.speaker", "home.volume"), ("quick.brightness", "home.brightness")])
-def test_a_hold_in_quick_settings_opens_the_slider(board, button, card):
-    before = board.user_settings()
-    board.swipe("down")
-    board.ui(name=button).hold()
-    board.ui(name=card).wait()
-    board.ui(name=card).wait_gone()   # by itself
-    assert board.page() == "quick"
-    assert board.user_settings() == before   # a hold isn't a tap: not muted
-    board.swipe("up")
-
-
-def test_a_hold_on_wifi_opens_its_page(board):
-    board.swipe("down")
-    board.ui(name="quick.wifi").hold()
-    assert board.page() == "settings/wifi"
-    assert board.status()["device"]["wifi"]["state"] == "connected"   # still on
+def test_the_screen_turns_with_the_charm(board, rotation):
+    rotation.choose("auto")
+    tilt(board, *EDGE_DOWN[1])
+    assert rotation() == {"auto": True, "turn": 1}
+    tilt(board, 0, 0, 1000)     # flat on a table, it stays
+    assert rotation() == {"auto": True, "turn": 1}
+    board.tap("set.rot.2")      # and a tap lands on a turned screen
+    tilt(board, *EDGE_DOWN[0])
+    assert rotation() == {"auto": False, "turn": 2}

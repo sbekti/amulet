@@ -1,6 +1,8 @@
 """The board under test, for amulet hil: the charm's console, with Developer on, as muse_input.c reads it."""
+import json
 import re
 import sys
+from contextlib import suppress
 from pathlib import Path
 
 import pytest
@@ -8,6 +10,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tools/amulet/bench"))
 
+import passcode  # noqa: E402
 from charm import Charm, until  # noqa: E402
 from link import CACHE, CONSOLE, Link  # noqa: E402
 
@@ -15,6 +18,8 @@ LOGS = CACHE / "hil/logs"
 HEARTBEAT = (r"hb t=\d+s .*?wifi=(\w+) ws=(\w+) raw=(\w+) .*?"
              r"int=(\d+)K/(\d+)K min=(\d+)K .*?dma=(\d+)K/(\d+)K")
 USER_SETTINGS = ("volume", "speaker", "mic_gain", "brightness", "sleep")
+KEYS = {"left": "aux", "middle": "power", "right": "talk,100"}
+APP_START_S = 5   # a large app takes most of a second
 
 
 class Board(Charm):
@@ -51,6 +56,74 @@ class Board(Charm):
     def screen(self) -> str:
         return self.ask(">wake?", r"screen (awake|asleep|dark)").group(1)
 
+    def wake(self):
+        self.ask(">wake", "@wake")
+        self.idle()
+
+    def key(self, button: str):
+        """A press of a side button: left (Back), middle (Home) or right (the screen's main action)."""
+        self.ask(f">key={KEYS[button]}", f"key {KEYS[button]} pressed")
+        self.idle()
+
+    def sleep(self):
+        """The screen off, with the middle button."""
+        self.ask(">key=power", "key power pressed")   # a dark screen on battery never says it's idle
+        until(lambda: self.screen() != "awake", 5, "the screen off")
+
+    def online(self) -> bool:
+        device = self.status()["device"]
+        return device["wifi"]["state"] == "connected" and device["link"]["state"] == "Online"
+
+    def app(self) -> dict:
+        """The app that runs, as {"state","app","frames","peak_kb"...}."""
+        return self.reply(">app.status", "app")["payload"]
+
+    def apps(self) -> list[dict]:
+        return self.reply(">app.list", "app")["payload"]["apps"]
+
+    def open_app(self, name: str):
+        """Starts the app shown as NAME, and returns once it has loaded. test_the_apps_list opens one with a finger."""
+        app = next((app["id"] for app in self.apps() if app["name"] == name), None)
+        if not app:
+            pytest.skip(f"{name} isn't installed")
+        self.reply(f">app.run={app}", "app")
+        self.await_app(app)
+
+    def await_app(self, app: str):
+        def loaded():
+            lines = self.reply(">app.logs", "app")["payload"]["lines"]
+            return self.app().get("app") == app and lines and " running: " in lines[-1]
+        until(loaded, APP_START_S, f"{app} starting")
+        self.idle()
+
+    def close_app(self):
+        """Home, with the middle button, once the app has gone."""
+        self.key("middle")
+        until(lambda: self.app()["state"] == "idle", APP_START_S, "the app closing")
+        self.idle()
+
+    def owners(self) -> dict:
+        """What is the owner's, as the console's words set it."""
+        return (self.user_settings() | {"standby": self.reply(">ambient", "ambient")["standby"],
+                                        "alarms": ",".join(map(str, self.reply(">alarms?", "alarms")["alarms"]))}
+                | {f"swipe.{side}": opens for side, opens in self.reply(">swipes?", "swipes").items()})
+
+    def restore(self, before: dict):
+        now = self.owners()
+        for word, value in before.items():
+            if now[word] != value:
+                self.send(f">{word}={int(value) if isinstance(value, bool) else value}")
+                self.idle()
+        after = self.owners()
+        assert after == before, {word: (before[word], after[word]) for word in before if before[word] != after[word]}
+
+    def keep_failure(self, path: Path):
+        """The screen and what is on it, beside the test's log."""
+        with suppress(Exception):   # the charm may not answer: the test's own error counts
+            state = {"page": self.page(), "app": self.app(), "ui": self.query()}
+            path.with_suffix(".json").write_text(json.dumps(state, indent=1, ensure_ascii=False))
+            self.link.shot(path.with_suffix(".png"))
+
     def restart(self):
         self.send(">restart")
         self.await_restart()
@@ -84,6 +157,14 @@ def pytest_collection_modifyitems(config, items):
                 item.add_marker(pytest.mark.skip(reason="needs the USB cable"))
 
 
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_makereport(item, call):
+    report = yield
+    if report.failed and call.when == "call" and "board" in item.funcargs:
+        item.funcargs["board"].keep_failure(LOGS / item.name)
+    return report
+
+
 @pytest.fixture
 def link(request):
     """The console, and what the charm said during the test in LOGS."""
@@ -96,26 +177,33 @@ def link(request):
 
 @pytest.fixture
 def board(link):
+    """The charm on its face, awake, with no app open. Afterwards everything of the owner's is as it was."""
     board = Board(link)
-    before = board.user_settings()
-    board.ask(">wake", "@wake")
-    board.idle()   # a screen that was asleep refuses pages for a moment
+    board.wake()   # a screen that was asleep refuses pages for a moment
+    board.reply(">app.stop", "app")
     board.go("face")
+    before = board.owners()
     try:
         yield board
     finally:
-        board.ask(">wake", "@wake")
-        board.idle()
+        board.wake()
+        board.reply(">app.stop", "app")
         board.go("face")
-        assert board.user_settings() == before, "the test changed the user's settings"
+        board.restore(before)
 
 
 @pytest.fixture
 def no_standby(board):
     """The screen turns off at its timeout, also on the charger."""
-    before = board.reply(">ambient", "ambient")["standby"]
+    if not board.user_settings()["sleep"]:
+        pytest.skip("Automatic sleep is off")
     board.reply(">standby=0", "ambient")
-    try:
-        yield
-    finally:
-        board.reply(f">standby={before}", "ambient")
+
+
+@pytest.fixture
+def no_passcode(board):
+    """A charm without a passcode, and without one again afterwards. Never erases the owner's."""
+    if not passcode.state(board).startswith("off"):
+        pytest.skip("the charm has a passcode")
+    yield
+    passcode.turn_off(board)

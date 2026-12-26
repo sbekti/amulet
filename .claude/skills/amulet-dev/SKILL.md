@@ -79,7 +79,7 @@ Uncommitted files in the main checkout are someone's work. Leave them there, and
 
    Both write only the development slot, and `amulet stable` goes back to the version in the other (`amulet protect` names it).
    `amulet --wifi ota` switches Custom Update Server by itself, once the owner has entered this computer's address there.
-3. Run `hil FEATURE`, take a `shot` of each changed screen, and compare `mem`, and `size` for firmware, with the design's
+3. Run `hil NAME`, take a `shot` of each changed screen, and compare `mem`, and `size` for firmware, with the design's
    limits. Install an app before running its device test. An app that the owner asked for stays on the charm.
 
 ## 5. Review
