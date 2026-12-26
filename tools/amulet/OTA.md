@@ -30,7 +30,7 @@ can't ring while the charm is off, so the power menu says so before you turn it 
 **Recorder**, a new app: record notes and meetings on a FAT32 microSD card. Press the right button to start, and again to stop and save.
 
 - It goes on after you leave the app and with the screen off. A red microphone shows while it does.
-- An hour takes about 15 MB in the card's `Recordings` folder, as `.opus` files that VLC and most browsers play. Nothing is uploaded.
+- An hour takes about 30 MB in the card's `Recordings` folder, as `.opus` files that VLC and most browsers play. Nothing is uploaded.
 - Meanwhile Talk, calls and music wait. Alarms and timers still ring.
 
 Install both from the App Store after this update. Update Timer and Spectrum there too.

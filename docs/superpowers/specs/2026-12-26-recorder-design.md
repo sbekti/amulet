@@ -52,21 +52,25 @@ After Voice Memos on Apple Watch ([its guide](https://support.apple.com/guide/wa
 | The battery runs out | It is saved as the charm turns itself off |
 | The card is full | An alert says so. What was written before stays |
 | The card is pulled out | An alert says so. What was written before stays playable |
-| A crash | At most the last 16 s are lost |
+| A crash | At most the last 8 s are lost |
 
 ## Sound and files
 
 `Recordings/Recording_20261226-140503.opus`, beside `Screenshots`, named by the same function.
 
-Opus, 16 kHz mono, 32 kbit/s at a constant rate: 80 bytes for 20 ms, 50 of them on a page of 4,077 bytes. A page is one second, so its place in the file is
-its time: a seek and the length need no reading. About 14.7 MB an hour, 87 % less than raw sound.
+Opus, 16 kHz mono, 64 kbit/s at a constant rate: 160 bytes for 20 ms, 50 of them on a page of 8,077 bytes. A page is one second, so its place in the file is
+its time: a seek and the length need no reading. About 29 MB an hour, 75 % less than raw sound.
+Measured with a voice at 30 cm: at 32 kbit/s this encoder's noise is only 6 dB under the voice from 4 to 8 kHz, which sounds watery. At 64 it is 15 dB.
+
+The microphones hear that voice at -48 dBFS, 25 to 30 dB above their noise. The recorder makes it -18 with the firmware's compressor and limiter
+(`muse_spk_dsp.c`), so that a file is as loud as others on any player. It lifts a room's noise as much: an air conditioner stays audible.
 
 ## How it works
 
 `muse_recorder.c` has the `recorder` device for apps and one task, which exists only while something is recorded, played or listed.
 
 - **Recording:** the voice task is the only one that reads the microphones. It hands each 20 ms to the recorder, which never makes it wait: a ring in PSRAM of 4 s.
-  The recorder's task encodes them into pages and writes 16 pages at a time, with a sync, so the card rests in between.
+  The recorder's task encodes them into pages and writes 8 pages at a time, with a sync, so the card rests in between.
 - **Playing:** its task decodes ahead into the same ring, and the voice task plays it through the source that native apps have (`muse_clip_set_source()`).
 - **Home** asks the recorder for its time before it asks for an app's.
 - **Refusing** Talk and calls: one check beside Guest Mode's, and an alert.
@@ -79,7 +83,7 @@ its time: a seek and the length need no reading. About 14.7 MB an hour, 87 % les
 | The speaker's chip is off while it records and nothing sounds | 21 mA less, from an earlier measurement |
 | Screen off: Wi-Fi and Bluetooth rest as in normal sleep | Most of 34 to 42 mA less |
 | The processor sleeps between the 20 ms pieces, and slows down | It can't sleep deeply: the microphones' clock needs it |
-| The card is written every 16 s | It rests otherwise |
+| The card is written every 8 s | It rests otherwise |
 
 Expected: 35 to 45 mA, so 8 to 11 hours of 400 mAh. **An estimate**, to be measured with the PPK2.
 
@@ -89,7 +93,7 @@ Expected: 35 to 45 mA, so 8 to 11 hours of 400 mAh. **An estimate**, to be measu
 |---|---|
 | **Firmware records, the app shows and controls (chosen)** | Goes on without the app. Costs flash on every charm, mostly the encoder |
 | The app records through the microphone device | No firmware change, but it stops when the app closes and keeps the whole charm awake |
-| WAV files | No encoder, but 115 MB an hour, and eight times the card's work |
+| WAV files | No encoder, but 115 MB an hour, and four times the card's work |
 | 16 kbit/s, as Muse's own voice | Half the size, but it is made for a voice near the microphone. The trial compares both |
 
 ## Limits

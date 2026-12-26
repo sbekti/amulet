@@ -931,7 +931,7 @@ menu "Muse"
         depends on MUSE_MUSIC && MUSE_CLIP
         default n
         help
-            Registers the apps API's recorder device: Opus files at 32 kbit/s,
+            Registers the apps API's recorder device: Opus files at 64 kbit/s,
             also with the screen off and after the app closed. Talk and calls
             wait meanwhile. Takes about 80 KB of flash, and 230 KB of PSRAM
             while its app is open or it records.

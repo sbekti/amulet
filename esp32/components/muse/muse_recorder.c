@@ -18,6 +18,7 @@
 #include "muse_clip.h"
 #include "muse_music.h"
 #include "muse_passcode.h"
+#include "muse_spk_dsp.h"
 #include "muse_state.h"
 #include "ogg_opus.h"
 
@@ -26,15 +27,16 @@ static const char *TAG = "muse_recorder";
 #define FOLDER "Recordings"
 #define NAME_BYTES 40
 #define LISTED 50               /* with a list's rows on the screen, well under an app's 256 objects */
-#define PACKET 80               /* bytes for 20 ms: 32 kbit/s */
+#define PACKET 160              /* bytes for 20 ms: 64 kbit/s. At 32, high sounds are watery */
 #define SECOND OGG_OPUS_PAGE_BYTES(OGG_OPUS_PAGE_PACKETS, PACKET)   /* a page */
-#define WRITTEN 16              /* pages at once: what a crash can cost, in seconds */
+#define WRITTEN 8               /* pages at once: what a crash can cost, in seconds */
 #define RATE 16000
 #define RING (4 * RATE)         /* samples: a card may take that long */
 #define AT_ONCE (RATE / 2)      /* the processor sleeps longer between larger pieces */
 #define STACK (MG_OPUS_ENCODE_STACK + 2048)
 #define PRIORITY 2              /* as an app's, which draws meanwhile: the ring can wait */
-#define QUIET_DB 48             /* under full scale: level 0 */
+#define QUIET_DB -54            /* the microphones' peaks: level 0, a quiet room */
+#define LOUD_DB -20             /* level 100, a voice close by */
 #define PSRAM (MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)
 
 typedef enum { READY, RECORDING, PAUSED, PLAYING, HELD } mode_t_;   /* HELD: playing, paused */
@@ -54,6 +56,7 @@ typedef struct {
         mg_opus_enc_t enc;
         mg_opus_dec_t dec;
     };
+    muse_spk_dsp_t loudness;
     int16_t pcm[MG_OPUS_MAX_SAMPLES];
     size_t ring_at, ring_len;   /* under s_lock, as the ring is */
     int16_t ring[RING];
@@ -135,6 +138,11 @@ static bool list(job_t *j)
 
 /* ---- Recording ---- */
 
+/* The microphones hear a voice close by at -48 dBFS. This makes it -18, and evens out near and far. */
+static const muse_spk_dsp_cfg_t LOUDNESS = {
+    .thr_db = -45, .ratio = 4, .makeup_db = 34, .attack_ms = 3, .release_ms = 300, .ceil_db = -1, .lim_release_ms = 50,
+};
+
 /* The next 20 ms. False: there aren't as many yet. */
 static bool take(job_t *j)
 {
@@ -146,6 +154,7 @@ static bool take(job_t *j)
         j->ring_len -= MG_OPUS_FRAME_SAMPLES;
     }
     unlock();
+    if (enough) muse_spk_dsp_process(&j->loudness, j->pcm, MG_OPUS_FRAME_SAMPLES);
     return enough;
 }
 
@@ -167,6 +176,7 @@ static bool record(job_t *j)
 {
     char path[MUSE_CARD_PATH];
     if (!mg_opus_enc_init(&j->enc) || !muse_card_new_file(&j->file, path, FOLDER, "Recording", "opus")) return false;
+    muse_spk_dsp_init(&j->loudness, &LOUDNESS, RATE);
     uint32_t packets = 0, number = 0;
     unsigned in_page = 0;
     size_t len = ogg_opus_write_head(j->pages);
@@ -442,8 +452,7 @@ static int device_read(const capability_t *dev, float *values)
     values[1] = (float)s.samples / RATE;
     values[2] = s.length;
     values[3] = (float)(muse_passcode_guest() && s.count > 0 ? 0 : s.count);
-    /* From a quiet room to a voice close by. */
-    float level = s.peak ? (20 * log10f((float)s.peak / 32768) + QUIET_DB) * 100 / (QUIET_DB - 3) : 0;
+    float level = s.peak ? (20 * log10f((float)s.peak / 32768) - QUIET_DB) * 100 / (LOUD_DB - QUIET_DB) : 0;
     values[4] = level < 0 ? 0 : level > 100 ? 100 : level;
     s.peak = 0;
     unlock();

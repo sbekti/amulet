@@ -141,7 +141,7 @@ int main(int argc, char **argv)
 {
     CHECK(argc == 2);
     double phase = 0;
-    for (int i = 0; i < (int)(sizeof(s_sound) / 2); i++) s_sound[i] = (int16_t)(8000 * sin(phase += 2 * M_PI * (300 + 10 * (i / RATE)) / RATE));
+    for (int i = 0; i < (int)(sizeof(s_sound) / 2); i++) s_sound[i] = (int16_t)(800 * sin(phase += 2 * M_PI * (300 + 10 * (i / RATE)) / RATE));
     s_disk = calloc(SECTORS, 512);
     muse_card_init();
     muse_recorder_init();

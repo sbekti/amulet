@@ -1,4 +1,5 @@
 """The recorder (components/muse/muse_recorder.c) on the host, with ESP-IDF's own FatFs and a FAT32 card in memory."""
+import array
 import os
 from pathlib import Path
 import shlex
@@ -30,7 +31,7 @@ class RecorderTest(unittest.TestCase):
             subprocess.run([*cc, *flags, *(f"-D{d}" for d in defines), *(f"-I{i}" for i in includes), "-w", "-c", *sources, OPUS / "mg_opus.c",
                             OPUS / "ogg_opus.c", fatfs / "src/ff.c", fatfs / "src/ffunicode.c", fatfs / "diskio/diskio.c"], cwd=tmp, check=True)
             subprocess.run([*cc, *flags, "-Wall", "-Wextra", "-Werror", "-Wno-unused-parameter", "-Wno-missing-field-initializers",
-                            ROOT / "tests/recorder_harness.c", COMPONENTS / "muse/muse_card.c", *Path(tmp).glob("*.o"), "-o", f"{tmp}/recorder",
+                            ROOT / "tests/recorder_harness.c", COMPONENTS / "muse/muse_card.c", COMPONENTS / "muse/muse_spk_dsp.c", *Path(tmp).glob("*.o"), "-o", f"{tmp}/recorder",
                             "-lm", "-lpthread"], check=True)
             run = subprocess.run([f"{tmp}/recorder", f"{tmp}/out.opus"], capture_output=True, text=True, timeout=120)
             self.assertEqual((run.returncode, run.stdout), (0, "ok\n"), run.stderr)
@@ -38,6 +39,8 @@ class RecorderTest(unittest.TestCase):
                                    check=True, capture_output=True)
             self.assertEqual(heard.stderr, b"")
             self.assertAlmostEqual(len(heard.stdout) / 32000, 40.5, delta=0.03)
+            peak = max(array.array("h", heard.stdout[-32000 * 5:-32000]))   # from 800: louder, and never too loud
+            self.assertTrue(10000 < peak < 30000, peak)
 
 
 if __name__ == "__main__":
