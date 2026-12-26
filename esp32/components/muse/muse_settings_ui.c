@@ -1484,8 +1484,11 @@ static void show(lv_obj_t *p)
     show_from(p, back ? MUSE_CHARM_BACK : MUSE_CHARM_OPEN);
 }
 
+static bool owners_page(const page_t *page);
+
 static void open_page(const page_t *page)
 {
+    if (owners_page(page) && muse_passcode_guest_blocks()) return;
     if (!*page->obj) {
         page->build(s_tile);
     }
@@ -2105,6 +2108,7 @@ static void on_other_ssid(const char *ssid)
 static void on_wifi_other(lv_event_t *e)
 {
     (void)e;
+    if (muse_passcode_guest_blocks()) return;
     open_text(CHARM_OR("Add Network", "Other Network"), "", false, MUSE_SSID_MAX, "Network name", on_other_ssid, PICKED_ON);
 }
 
@@ -2112,6 +2116,7 @@ static void build_network(lv_obj_t *tile);
 
 static void open_network(const char *ssid)
 {
+    if (muse_passcode_guest_blocks()) return;
     strlcpy(s_network_ssid, ssid, sizeof(s_network_ssid));
     s_network_page = (page_t){ &s_network, build_network, s_page };
     open_page(&s_network_page);
@@ -2415,6 +2420,7 @@ static const char *net_name(int net)
 /* A known network with its stored password, unless that was just refused; another with one to type, if it asks for one. */
 static void pick_network(const char *ssid)
 {
+    if (muse_passcode_guest_blocks()) return;
     muse_wifi_status_t w;
     muse_wifi_status(&w);
     bool failed = !strcmp(w.failed, ssid), known = is_saved(ssid);
@@ -2869,6 +2875,7 @@ static void reset_pairing(void)
 static void on_link_reset(lv_event_t *e)
 {
     (void)e;
+    if (muse_passcode_guest_blocks()) return;
     confirm_erase("Reset Pairing?", "Erases pairing, networks, passcode, settings, apps and files.", reset_pairing);
 }
 #else
@@ -3020,6 +3027,7 @@ static void on_ble_forget(lv_event_t *e)
 static void ask_forget_phones(lv_event_t *e)
 {
     (void)e;
+    if (muse_passcode_guest_blocks()) return;
     confirm_action("Forget Phones?", "You will need to pair again.", "Forget", on_ble_forget);
 }
 
@@ -6149,6 +6157,7 @@ static void on_about_fw(lv_event_t *e)
         return;
     }
     if (s_fw_taps >= DEV_TAPS) {
+        if (muse_passcode_guest_blocks()) return;
         muse_settings_set_developer(true);
         sync_dev_row();
         s_fw_taps = 0;
@@ -6241,6 +6250,7 @@ static void install_update(lv_event_t *e)
 static void confirm_update(lv_event_t *e)
 {
     (void)e;
+    if (muse_passcode_guest_blocks()) return;
     charm_status_t status;
     charm_status(&status);
     if (status.phase != CHARM_AVAILABLE || charm_busy()) return;
@@ -6260,6 +6270,7 @@ static void boot_previous(lv_event_t *e)
 static void confirm_previous(lv_event_t *e)
 {
     (void)e;
+    if (muse_passcode_guest_blocks()) return;
     charm_status_t status;
     charm_status(&status);
     if (!*status.previous || charm_busy()) return;
@@ -6551,6 +6562,7 @@ static void sign_out(lv_event_t *e)
 static void confirm_sign_out(lv_event_t *e)
 {
     (void)e;
+    if (muse_passcode_guest_blocks()) return;
     confirm_action("Sign Out?", "You will need to sign in again to reconnect.", "Sign Out", sign_out);
 }
 
@@ -6580,6 +6592,24 @@ static void build_tailnet(lv_obj_t *tile)
 #if CONFIG_MUSE_CHARM_TAILNET
 bool muse_settings_private_screen(void) { return s_login; }
 #endif
+
+/* What a guest may not open (Guest Mode): it could harm the charm or change whose it is. */
+static bool owners_page(const page_t *page)
+{
+    static const page_t *const PAGES[] = {
+        &PASS, &DEV, &CHARGING, &ACCOUNT,
+#if CONFIG_MUSE_CHARM_OTA
+        &RESET_OPTIONS,
+#endif
+#if CONFIG_MUSE_CHARM_TAILNET
+        &LOGIN,
+#endif
+    };
+    for (size_t i = 0; i < sizeof(PAGES) / sizeof(PAGES[0]); i++) {
+        if (PAGES[i] == page) return true;
+    }
+    return false;
+}
 
 /* Wear OS's order: connections, the charm, security and battery, then System; each row left out when the board
  * lacks it. */

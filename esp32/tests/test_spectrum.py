@@ -27,6 +27,8 @@ DEVICE = r"""
 static atomic_bool s_leaving;
 static bool call, timer, music, update, radio;
 static int notes, restarts, captures, looks;
+static bool guest;
+static bool muse_passcode_guest_blocks(void) { return guest; }
 static jmp_buf ended;
 static uint32_t samples[1];
 #define TAG "spectrum"
@@ -95,6 +97,9 @@ int main(void) {
     notes = 1;
     assert(now() == 6 && start() == CAPABILITY_BUSY && !restarts);
     notes = 0;
+    guest = true;                                   /* the restart would end Guest Mode */
+    assert(now() == 0 && start() == CAPABILITY_BUSY && !restarts);
+    guest = false;
     const muse_spectrum_ssid_t *list;
     aps = 40;
     s_ssids.count = 0x5a5a5a;                       /* as RTC memory is at power-on */

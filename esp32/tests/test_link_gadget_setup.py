@@ -1805,6 +1805,31 @@ class LinkGadgetSetupTest(unittest.TestCase):
                   .replace("@DISMISSES@", dismisses))
         self.assertIn("PASS press", self.build_and_run(source, []))
 
+    def test_a_guest_cannot_set_the_gadget_up_for_a_new_owner(self) -> None:
+        app = (ROOT / "main/app.c").read_text()
+        source = """
+#include <assert.h>
+#include <stdbool.h>
+#define CONFIG_MUSE_ENABLED 1
+#define SETUP_MODE_EXEMPT false
+enum { MUSE_BOOT_NORMAL, MUSE_BOOT_SAFE };
+static bool guest;
+static int muse_bootguard_mode(void) { return MUSE_BOOT_NORMAL; }
+static bool muse_passcode_guest(void) { return guest; }
+static bool talk_key_only(void) { return false; }   /* the charm has a touch screen */
+static bool app_setup_mode(void) { return false; }
+static bool app_resetup_open(void) {
+%s
+}
+int main(void) {
+    assert(app_resetup_open());
+    guest = true;
+    assert(!app_resetup_open());
+    return 0;
+}
+""" % _function_body(app, "bool app_resetup_open(void)")
+        self.build_and_run(source, [])
+
     def test_a_takeover_hello_that_fails_leaves_no_ghost_prompt(self) -> None:
         # The portable core's #524 finding, on the ESP32 (proof_gates: a takeover hello that fails validation ends
         # the prompt): a takeover hello that fails, before or after the wipe, is answered, and ends the session and

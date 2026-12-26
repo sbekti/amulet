@@ -452,6 +452,52 @@ static void check_every_list(void)
     wifi_place = false;
 }
 
+/* A guest sees Settings, but opens nothing that could harm the charm and does nothing that lasts. */
+static void check_guest(void)
+{
+    static const page_t *const CLOSED[] = { &PASS, &DEV, &CHARGING, &ACCOUNT, &RESET_OPTIONS, &LOGIN };
+    static void (*const ACTIONS[])(lv_event_t *e) = {
+        on_wifi_other, ask_forget_phones, on_link_reset, confirm_sign_out, confirm_update, confirm_previous,
+    };
+    charm_status_t before = update;
+    update.phase = CHARM_AVAILABLE;
+    strcpy(update.previous, "1.0.0");
+    wifi_place = guest = true;
+    blocked = 0;
+    int refused = 0;
+    for (size_t i = 0; i < sizeof(CLOSED) / sizeof(CLOSED[0]); i++) {
+        open_page(CLOSED[i]);
+        assert(s_current == s_home && blocked == ++refused);
+    }
+    open_page(&WIFI);
+    lv_obj_t *wifi = s_current;
+    open_network("Home");
+    assert(s_current == wifi && blocked == ++refused);
+    pick_network("Home");
+    assert(s_current == wifi && blocked == ++refused);
+    for (size_t i = 0; i < sizeof(ACTIONS) / sizeof(ACTIONS[0]); i++) {
+        ACTIONS[i](NULL);
+        assert(s_current == wifi && blocked == ++refused);
+    }
+    muse_settings_ui_go_home();
+    open_page(&ABOUT);
+    for (int tap = 0; tap < DEV_TAPS; tap++) on_about_fw(NULL);
+    assert(blocked == ++refused);   /* and Developer's setting, whose fake aborts, wasn't touched */
+    muse_settings_ui_go_home();
+    for (size_t i = 0; i < sizeof(PAGES) / sizeof(PAGES[0]); i++) {
+        bool closed = false;
+        for (const page_t *p = PAGES[i].page; p; p = p->parent) {
+            for (size_t j = 0; j < sizeof(CLOSED) / sizeof(CLOSED[0]); j++) closed |= p == CLOSED[j];
+        }
+        if (closed) continue;
+        open_named_page(PAGES[i].name);
+        assert(s_current == *PAGES[i].page->obj && blocked == refused);
+        muse_settings_ui_go_home();
+    }
+    wifi_place = guest = false;
+    update = before;
+}
+
 /* A day on the charger, as an OLED sees it: few pixels lit at a time, and none for long. */
 static void check_standby_day(lv_display_t *display)
 {
@@ -870,7 +916,10 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
         tailnet = (muse_tailnet_status_t){ .enabled = true, .identity = true, .status = "Can't connect",
                                           .help = "Turn Tailscale off and on to try again." };
     muse_settings_ui_build(s_tile);
-    if (!strcmp(scenario, "settings")) check_every_list();
+    if (!strcmp(scenario, "settings")) {
+        check_every_list();
+        check_guest();
+    }
     if (!strncmp(scenario, "settings", 8) || crowded_bar) {
         muse_settings_ui_tick(true);
         if (!strcmp(scenario, "settings-charm")) lv_obj_scroll_to_view(s_home_face, LV_ANIM_OFF);

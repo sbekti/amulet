@@ -100,9 +100,8 @@ Only for Guest Mode: `screen_talks()` is false, a tap on Call asks for the alert
 
 **What is blocked elsewhere** asks one function, `muse_passcode_guest_blocks()`: in Guest Mode it requests the alert and returns true.
 
-- `page_t` in `muse_settings_ui.c` gets a last field, `owner`. `open_page()`, the one way into every page, refuses those pages. That
-  covers seven pages with one check.
-- One line each in `pick_network()`, `on_wifi_other()`, `ask_forget_phones()`, `on_link_reset()`, `confirm_sign_out()`, `confirm_update()`,
+- `open_page()` in `muse_settings_ui.c`, the one way into every page, refuses the pages in one short list, `owners_page()`.
+- One line each in `open_network()`, `pick_network()`, `on_wifi_other()`, `ask_forget_phones()`, `on_link_reset()`, `confirm_sign_out()`, `confirm_update()`,
   `confirm_previous()` and `on_about_fw()`.
 - One line in `on_answer()` (`muse_apps_grid.c`), except for Cancel. The apps grid and the App Store share it, so it covers Move and both
   Removes, also on a page left open from before.
@@ -139,7 +138,7 @@ Left to the builder: names inside a file, and the order of the status bar's icon
   by the right code, Lock Now, a restart and a cleared passcode. A wrong code doesn't end it.
 - **Screens:** Quick Settings in Guest Mode, both alerts, the keypad, "Too Many Tries", the Passcode page, and Home with the icon. In the Settings
   harness, every page and action under "What is blocked" shows the alert, and the other pages open.
-- **On the charm:** one test in `test_passcode.py`: hold Lock, press Talk on Home and hold it in an app, press Call, open Reset Options, let the
+- **On the charm:** one test in `test_guest.py`: hold Lock, press Talk on Home and hold it in an app, press Call, open Reset Options, let the
   screen sleep and wake, then end it with the code and check that the passcode is still on. Then
-  `hil passcode navigation buttons`, and `size` and `mem` against the limits.
+  `hil guest navigation buttons`, and `size` and `mem` against the limits.
 - **By hand:** a call started from the phone, and a new setup from another phone's Muse app, which must be refused.

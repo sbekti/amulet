@@ -25,6 +25,7 @@
 #include "muse_apps_priv.h"
 #include "muse_charm_ui.h"
 #include "muse_nav_core.h"
+#include "muse_passcode.h"
 #include "muse_settings_ui.h"
 #include "muse_state.h"
 #include "muse_text.h"
@@ -454,6 +455,7 @@ void muse_apps_launcher_open_failed(const char *text)
 
 static void on_answer(lv_event_t *e)
 {
+    if ((intptr_t)lv_event_get_user_data(e) != ANSWER_CANCEL && muse_passcode_guest_blocks()) return;
     muse_apps_post(MUSE_APPS_EV_ANSWER, (int)(intptr_t)lv_event_get_user_data(e), 0);
 }
 

@@ -10,6 +10,7 @@
 #include "muse_app_view.h"
 #include "muse_apps_online.h"
 #include "muse_apps_priv.h"
+#include "muse_passcode.h"
 #include "muse_state.h"
 
 #define OLD "1111"
@@ -176,6 +177,12 @@ const muse_apps_online_t *muse_apps_online_list(int *count)
     return s_loaded ? LISTED : NULL;
 }
 void muse_apps_online_close(void) { s_closes++; if (!s_asked) s_loaded = false; }
+
+static bool s_guest;
+static int s_blocked;   /* "Not Available", asked for */
+bool muse_passcode_locked(void) { return false; }
+bool muse_passcode_guest(void) { return s_guest; }
+void muse_passcode_request_keypad(muse_pass_why_t why) { assert(why == MUSE_PASS_WHY_BLOCKED); s_blocked++; }
 
 /* ---- Working it ---- */
 
@@ -723,6 +730,52 @@ static void flow(void)
     assert(s_closed && !strcmp(s_went, "settings for clawdmeter"));
 }
 
+/* A guest opens apps and looks around the App Store, and changes nothing. */
+static void guest(void)
+{
+    s_installed_count = 0;
+    nine_apps();
+    lv_obj_clean(muse_app_view_root());
+    muse_apps_launcher_show(false);
+    run(600);
+    char before[256] = "timer stopwatch music clawdmeter calculator sampler";
+    assert(order_is(before));
+    hold("Calculator");
+    tap("Remove");
+    see("Remove App?");   /* left open before it's handed over */
+    s_guest = true;
+    tap("Remove");
+    assert(s_blocked == 1 && order_is(before));
+    tap("Cancel");
+    see("Move");
+    assert(s_blocked == 1);
+    tap("Move");
+    tap("Remove");
+    assert(s_blocked == 3 && order_is(before) && !shows("Move Calculator") && !shows("Remove App?"));
+    swipe_back();
+    tap("Sampler");
+    assert(!strcmp(s_opened, "sampler") && s_blocked == 3);
+    app_closes(true);
+    s_guest = false;
+    open_outdated_store();
+    s_guest = true;
+    s_wanted[0] = '\0';
+    tap("Update All");
+    assert(s_blocked == 4 && !s_asked);
+    tap("Pomodoro");
+    tap("Update");
+    assert(s_blocked == 5 && !s_asked && !s_wanted[0]);
+    if (!shows("Remove")) scroll_down();
+    tap("Remove");
+    int count = s_installed_count;
+    tap("Remove");
+    assert(s_blocked == 6 && s_installed_count == count);
+    s_went[0] = '\0';
+    s_usage->call(s_usage, 0, NULL, 0, NULL);
+    assert(s_blocked == 7 && !s_went[0]);
+    s_guest = false;
+}
+
 static void scene(const char *name)
 {
     if (!strncmp(name, "apps", 4)) {
@@ -786,6 +839,7 @@ int main(int argc, char **argv)
     run(600);
     if (!strcmp(argv[1], "flow")) {
         flow();
+        guest();
         printf("ok\n");
     } else {
         assert(argc == 3);

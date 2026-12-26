@@ -89,7 +89,9 @@ static bool s_talk_down;
 static int64_t s_talk_released_us;
 #define MUSE_PASS_WHY_TALK 2
 static bool muse_passcode_locked_at_press(void) { return false; }   /* test_muse_passcode covers the lock */
+static bool muse_passcode_guest(void) { return false; }
 static void muse_passcode_request_keypad(int why) { (void)why; }
+static void muse_app_view_talk_end(void) {}
 
 /* Link on a gadget build: a pairing waiting for its press (confirm_required), its prompt armed: one press
  * confirms, whenever it began (app_confirm_pairing_press(), link_pairing_confirm_active_session()). On a set-up

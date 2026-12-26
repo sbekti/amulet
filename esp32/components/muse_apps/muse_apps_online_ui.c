@@ -20,6 +20,7 @@
 #include "muse_apps.h"
 #include "muse_apps_priv.h"
 #include "muse_charm_ui.h"
+#include "muse_passcode.h"
 #include "muse_settings_ui.h"
 #include "muse_state.h"
 #include "muse_text.h"
@@ -433,6 +434,7 @@ static void tapped(int what)
     if (s_busy && s_installing == NO_APP) {
         return;   /* the list isn't there */
     }
+    if ((what == INSTALL || what == UPDATE_ALL) && muse_passcode_guest_blocks()) return;
     int count;
     const muse_apps_online_t *apps = muse_apps_online_list(&count);
     if (what >= 0) {
@@ -543,6 +545,7 @@ void muse_apps_online_ui_frame(void)
 static int ask_server(const capability_t *dev, int action, const float *params, int n, const char *text)
 {
     (void)dev, (void)action, (void)params, (void)n, (void)text;
+    if (muse_passcode_guest_blocks()) return 0;
     char app[MUSE_APPS_ID_MAX];
     muse_apps_running_id(app, sizeof(app));
     muse_app_view_lock();

@@ -5390,6 +5390,9 @@ bool app_setup_mode(void) {
 bool app_resetup_open(void) {
     if (SETUP_MODE_EXEMPT) return true;
     if (muse_bootguard_mode() == MUSE_BOOT_SAFE) return false;   // SAFE never completes a re-setup
+#if CONFIG_MUSE_ENABLED
+    if (muse_passcode_guest()) return false;
+#endif
     return !talk_key_only() || app_setup_mode();
 }
 

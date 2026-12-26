@@ -19,6 +19,7 @@
 #include "muse_keep.h"
 #include "muse_mem.h"
 #include "muse_music.h"
+#include "muse_passcode.h"
 #include "muse_restart.h"
 #include "muse_spectrum_radio.h"
 #include "muse_voice.h"
@@ -97,6 +98,7 @@ static int device_call(const capability_t *dev, int action, const float *params,
     (void)dev, (void)params, (void)n, (void)text;
     if (action != 0) return -1;
     if (!can_start()) return CAPABILITY_BUSY;
+    if (muse_passcode_guest_blocks()) return CAPABILITY_BUSY;   /* the restart would end Guest Mode */
     if (atomic_exchange(&s_leaving, true)) return 0;
     if (xTaskCreate(leave, TAG, SCAN_STACK, NULL, 1, NULL) == pdPASS) return 0;
     atomic_store(&s_leaving, false);
