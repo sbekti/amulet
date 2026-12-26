@@ -48,6 +48,7 @@ typedef enum {
     MUSE_PASS_WHY_UPDATE,      /* "Unlock to Update": an update over Bluetooth asks for its confirm press */
     MUSE_PASS_WHY_CALL,        /* "Unlock to Call" */
     MUSE_PASS_WHY_PHONE_CALL,  /* "Call from Phone": the phone started a call */
+    MUSE_PASS_WHY_BLOCKED,     /* Guest Mode: something a guest may not do was tapped */
 } muse_pass_why_t;
 
 #if MUSE_HOME_UI
@@ -63,13 +64,16 @@ bool muse_passcode_supported(void);
 /* Any task, cheap. */
 bool muse_passcode_on(void);
 bool muse_passcode_locked(void);
+/* Guest Mode: unlocked and staying so, without Muse and without what could harm the charm, until the passcode. */
+bool muse_passcode_guest(void);
 /* A talk press (the input task): "After 5 Min" applied first if it lapsed
  * while the screen was dark (the UI's tick or screen-on may not have run
  * yet), then whether it's locked. */
 bool muse_passcode_locked_at_press(void);
 
 /* Any task: a talk or call press found the gadget locked. The press itself
- * is dropped (never replayed); the keypad opens with its reason. */
+ * is dropped (never replayed); the keypad opens with its reason. In Guest
+ * Mode an alert says it's off instead (muse_ui.c). */
 void muse_passcode_request_keypad(muse_pass_why_t why);
 /* The UI takes the request (0: none). */
 int muse_passcode_take_keypad_request(void);
@@ -89,6 +93,8 @@ void muse_passcode_set_lock_mode(muse_pass_lock_t mode);
 
 /* Any task: `pass lock` (bench). Nothing without a passcode. */
 void muse_passcode_lock_now(void);
+/* Any task. False without a passcode or while locked. */
+bool muse_passcode_guest_start(void);
 /* Keep Unlocked Near iPhone (muse_passcode_core.h). LVGL task, each tick before muse_passcode_tick: the setting and
  * whether the paired phone's authenticated link is up. */
 void muse_passcode_trust(bool on, bool phone);
@@ -134,6 +140,8 @@ static inline void muse_passcode_set_supported(bool supported) { (void)supported
 static inline bool muse_passcode_supported(void) { return false; }
 static inline bool muse_passcode_on(void) { return false; }
 static inline bool muse_passcode_locked(void) { return false; }
+static inline bool muse_passcode_guest(void) { return false; }
+static inline bool muse_passcode_guest_start(void) { return false; }
 static inline bool muse_passcode_locked_at_press(void) { return false; }
 static inline void muse_passcode_request_keypad(muse_pass_why_t why) { (void)why; }
 static inline void muse_passcode_screen_off(bool busy) { (void)busy; }
@@ -165,6 +173,22 @@ static inline void muse_passcode_status(char *out, size_t n)
     }
 }
 #endif
+
+/* Any task: nobody here may talk to Muse now, locked or in Guest Mode. */
+static inline bool muse_passcode_muse_off(void)
+{
+    return muse_passcode_locked() || muse_passcode_guest();
+}
+
+/* Any task, before what could harm the charm: true in Guest Mode, which says so. */
+static inline bool muse_passcode_guest_blocks(void)
+{
+    if (!muse_passcode_guest()) {
+        return false;
+    }
+    muse_passcode_request_keypad(MUSE_PASS_WHY_BLOCKED);
+    return true;
+}
 
 #ifdef __cplusplus
 }

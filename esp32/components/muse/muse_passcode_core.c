@@ -88,9 +88,13 @@ bool muse_pass_trusted(const muse_pass_t *p, int64_t now_ms)
            (p->phone || now_ms - p->phone_lost_ms < MUSE_PASS_TRUST_GRACE_MS);
 }
 
-/* A lock that's due: applied, or held while the phone keeps the charm unlocked. True if this locked it. */
+/* A lock that's due: applied, or held while the phone keeps the charm unlocked, or never in Guest Mode. True if this
+ * locked it. */
 static bool lock_due(muse_pass_t *p, int64_t now_ms)
 {
+    if (p->guest) {
+        return false;
+    }
     p->held = muse_pass_trusted(p, now_ms);
     if (p->held) {
         return false;
@@ -170,11 +174,20 @@ bool muse_pass_press(muse_pass_t *p, int64_t now_ms)
     return p->dark && after_lapsed(p, now_ms);
 }
 
+bool muse_pass_guest_start(muse_pass_t *p)
+{
+    if (!p->rec.on || p->locked) {
+        return false;
+    }
+    p->guest = true;
+    return true;
+}
+
 void muse_pass_lock_now(muse_pass_t *p)
 {
     if (p->rec.on) {
         p->locked = true;
-        p->held = false;
+        p->guest = p->held = false;
         p->entered = false;
     }
 }
@@ -228,7 +241,7 @@ muse_pass_result_t muse_pass_check(muse_pass_t *p, const char digits[MUSE_PASS_D
             p->rec.tries = p->rec.wait_level = 0;
             p->dirty = true;
         }
-        p->locked = false;
+        p->locked = p->guest = false;
         p->entered = true;   /* Keep Unlocked Near iPhone counts its 4 hours from here */
         p->entered_ms = now_ms;
         return MUSE_PASS_RIGHT;
@@ -272,7 +285,7 @@ void muse_pass_turn_off(muse_pass_t *p)
     uint8_t lock = p->rec.lock;
     rec_default(&p->rec);
     p->rec.lock = lock;   /* the Lock choice stays for the next time it's turned on */
-    p->locked = p->after_due = p->held = false;
+    p->locked = p->guest = p->after_due = p->held = false;
     p->wait_until_ms = 0;
     p->unreadable = false;   /* `pass clear`: the stored record is erased */
     p->dirty = true;
@@ -288,7 +301,7 @@ void muse_pass_set_lock(muse_pass_t *p, muse_pass_lock_t lock)
 void muse_pass_forget(muse_pass_t *p)
 {
     rec_default(&p->rec);
-    p->locked = p->after_due = false;
+    p->locked = p->guest = p->after_due = false;
     p->wait_until_ms = 0;
     p->unreadable = false;   /* the pairing's erase: the stored record, readable or not, goes */
     p->dirty = true;

@@ -88,6 +88,7 @@ typedef bool (*muse_pass_sha256_t)(const uint8_t *data, size_t len, uint8_t out[
 typedef struct {
     muse_pass_rec_t rec;
     bool locked;
+    bool guest;              /* Guest Mode (RAM only): nothing locks it by itself, and the right code ends it */
     bool dark;               /* the screen is off */
     bool after_due;          /* "After 5 Min": a screen-off that will lock at dark_since + 5 min */
     int64_t dark_since_ms;
@@ -140,6 +141,8 @@ bool muse_pass_press(muse_pass_t *p, int64_t now_ms);
 /* Lock Now (Quick Settings, the console's `pass lock`): locks, and the phone keeps nothing unlocked until the next
  * entry. No-op without a passcode. */
 void muse_pass_lock_now(muse_pass_t *p);
+/* Guest Mode: false without a passcode or while locked. A right code, Lock Now, a restart or erasing the passcode ends it. */
+bool muse_pass_guest_start(muse_pass_t *p);
 /* Each tick, before muse_pass_tick: the setting and whether the paired phone's authenticated link is up. */
 void muse_pass_trust(muse_pass_t *p, bool on, bool phone, int64_t now_ms);
 /* The phone was forgotten: it keeps nothing unlocked until the next entry. */

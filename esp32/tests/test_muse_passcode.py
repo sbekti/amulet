@@ -237,6 +237,46 @@ class WhenItLocks(Base):
         self.assertEqual(self.h.kv("tick 0 %d 1 0" % (10 * MIN))["locked"], "0")
 
 
+class Guest(Base):
+    def start(self):
+        self.h("set 1234 0")
+        self.assertEqual(self.h.kv("guest")["guest"], "1")
+
+    def test_needs_a_passcode_that_is_unlocked(self):
+        self.assertEqual(self.h.kv("guest")["started"], "0")
+        self.h("set 1234 0")
+        self.h("locknow")
+        state = self.h.kv("guest")
+        self.assertEqual((state["started"], state["guest"], state["locked"]), ("0", "0", "1"))
+
+    def test_no_lock_comes_by_itself(self):
+        self.start()
+        self.assertEqual(self.h.kv("off 1000 0")["locked"], "0")
+        self.h("on 2000")
+        self.assertEqual(self.h.kv("tick 3000 %d 1 0" % (5 * MIN))["locked"], "0")
+        self.h("setlock 1")
+        self.h("off 4000 0")
+        self.assertEqual(self.h.kv("press %d" % (20 * MIN))["locked"], "0")
+        self.assertEqual(self.h.kv("on %d" % (21 * MIN))["guest"], "1")
+
+    def test_only_the_right_code_ends_it_and_the_passcode_stays(self):
+        self.start()
+        self.h("check 9999 1000")
+        self.assertEqual(self.h.kv("tick 1000 0 0 0")["guest"], "1")
+        self.h("check 1234 2000")
+        self.assertEqual(self.h.kv("tick 2000 0 0 0")["guest"], "0")
+        self.assertEqual(self.h.kv("off 3000 0")["locked"], "1")   # still on, and locking again
+
+    def test_locking_a_restart_and_clearing_end_it(self):
+        for word, locked in (("locknow", "1"), ("reboot 0", "1"), ("turnoff", "0"), ("forget", "0")):
+            with self.subTest(word):
+                self.h("fresh 0")
+                self.start()
+                self.h(word)
+                state = self.h.kv("tick 0 0 0 0")
+                self.assertEqual((state["guest"], state["locked"]), ("0", locked))
+
+
 class WrongCodes(Base):
     def test_five_free_then_30s_doubling_to_5_min(self):
         self.h("set 1234 0")

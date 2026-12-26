@@ -43,7 +43,7 @@ static const char *RESULT[] = { "right", "wrong", "wait", "waiting" };
 
 static void state(const muse_pass_t *p, long long now)
 {
-    printf("on=%d locked=%d tries=%u level=%u lock=%u left=%lld\n", p->rec.on, p->locked, (unsigned)p->rec.tries,
+    printf("on=%d locked=%d guest=%d tries=%u level=%u lock=%u left=%lld\n", p->rec.on, p->locked, p->guest, (unsigned)p->rec.tries,
            (unsigned)p->rec.wait_level, (unsigned)p->rec.lock, (long long)muse_pass_wait_left_ms(p, now));
 }
 
@@ -101,6 +101,9 @@ int main(void)
             state(&p, now);
         } else if (!strcmp(cmd, "locknow")) {
             muse_pass_lock_now(&p);
+            state(&p, 0);
+        } else if (!strcmp(cmd, "guest")) {
+            printf("started=%d ", muse_pass_guest_start(&p));
             state(&p, 0);
         } else if (!strcmp(cmd, "trust")) {   /* trust NOW ON PHONE: the setting and the phone's link */
             sscanf(line, "%*s %lld %d %d", &now, &n1, &n2);

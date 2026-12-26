@@ -30,7 +30,7 @@ static const char *TAG = "muse_pass";
 
 static muse_pass_t s_p;
 static SemaphoreHandle_t s_mu;
-static atomic_bool s_on, s_locked, s_supported;
+static atomic_bool s_on, s_locked, s_guest, s_supported;
 static atomic_int s_keypad_req;
 static bool s_inited;
 
@@ -69,6 +69,7 @@ static void give(void)
     bool was = atomic_load(&s_locked);
     atomic_store(&s_on, s_p.rec.on != 0);
     atomic_store(&s_locked, s_p.locked && atomic_load(&s_supported));
+    atomic_store(&s_guest, s_p.guest);   /* after the lock: Lock Now in Guest Mode never shows neither */
     if (was != atomic_load(&s_locked)) {
         ESP_LOGI(TAG, "%s", s_p.locked ? "locked" : "unlocked");
         muse_passcode_platform_locked(atomic_load(&s_locked));   /* video and UI streams held while locked */
@@ -108,6 +109,7 @@ void muse_passcode_set_supported(bool supported)
 bool muse_passcode_supported(void) { return atomic_load(&s_supported); }
 bool muse_passcode_on(void) { return atomic_load(&s_on); }
 bool muse_passcode_locked(void) { return atomic_load(&s_locked); }
+bool muse_passcode_guest(void) { return atomic_load(&s_guest); }
 
 bool muse_passcode_locked_at_press(void)
 {
@@ -225,6 +227,15 @@ void muse_passcode_lock_now(void)
     take();
     muse_pass_lock_now(&s_p);
     give();
+}
+
+bool muse_passcode_guest_start(void)
+{
+    take();
+    bool started = muse_pass_guest_start(&s_p);
+    ESP_LOGI(TAG, "Guest Mode %s", started ? "on" : "not started");
+    give();
+    return started;
 }
 
 void muse_passcode_trust(bool on, bool phone)
