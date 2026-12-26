@@ -1,64 +1,79 @@
 """Bounce draws its own menus, so the console's words for the screen don't see them. The right button does what is lit: Continue or
-Play, then Start, then Resume. Frames are drawn only while a level plays."""
+Play, and then Resume. Frames are drawn only while a level plays."""
 import time
 
 from charm import until
 
-ROLL_S = 2
+ROLL_MS = 1500
 HELD_MS = 1000    # past the 0.5 s after which the right button is Muse's
 QUIET_DB = 40     # a held turn that never gets this much louder isn't sent to Muse
 WATCH_S = 1
 
 
-def frames(board):
-    return board.reply(">app.status", "app")["payload"]["frames"]
+def app(board):
+    return board.reply(">app.status", "app")["payload"]
 
 
 def plays(board):
-    before = frames(board)
+    before = app(board)["frames"]
     time.sleep(WATCH_S)
-    return frames(board) > before
+    return app(board)["frames"] > before
 
 
 def press(board, key):
     board.ask(f">key={key}", f"key {key} pressed")
 
 
+def hold_right(board):
+    board.ask(f">key=talk,{HELD_MS}", "key talk released")
+
+
 def play(board, bounce):
     board.swipe("up")
     bounce.scroll_into_view().tap()
-    until(lambda: board.reply(">app.status", "app")["payload"]["state"] == "running", 5, "Bounce")
+    until(lambda: app(board)["state"] == "running", 5, "Bounce")
     press(board, "talk")
-    if not plays(board):     # the first game starts with how to play
-        press(board, "talk")
     assert plays(board)
 
 
-def test_a_game_waits(board):
+def go_home(board):
+    press(board, "power")
+    until(lambda: app(board)["state"] == "idle", 5, "Home")
+
+
+def test_a_level_plays(board):
     """Needs Bounce installed. It is left in the middle of a level."""
     bounce = board.ui(text="Bounce")
-    play(board, bounce)
+    muse = board.ui(name="home.volume")                              # on Muse's face
     width, height = board.size
-    side, low = width - 20, height * 2 // 3
-    board.press(side, low, side, low, ROLL_S * 1000, settle=False)   # rolls right
-    press(board, "talk")                                             # jumps
-    assert plays(board)
-    press(board, "aux")
-    until(lambda: not plays(board), 5, "the pause")
+    play(board, bounce)
+    board.press(width * 3 // 4, height // 2, width // 4, height // 2, ROLL_MS, settle=False)
     press(board, "talk")
     assert plays(board)
     board.ask(f">ptt.minrise={QUIET_DB}", "@ptt.minrise")
     try:
-        board.ask(f">key=talk,{HELD_MS}", "key talk released")       # Muse's face covers it
-        until(lambda: not plays(board), 5, "the pause under Muse")
-        press(board, "aux")                                          # and gives it back, paused
+        hold_right(board)                                            # jumps on
+        assert plays(board) and not muse.exists()
+        board.swipe("home", settle=False)                            # jumps too
+        assert plays(board)
+        board.ask(f">key=talk,{HELD_MS}", "key talk pressed")        # and a pause while it is held
+        press(board, "aux")
+        time.sleep(HELD_MS / 1000)
+        assert not plays(board) and not muse.exists()
+        hold_right(board)                                            # paused, it is Muse's as everywhere
+        muse.wait()
+        press(board, "aux")
+        muse.wait_gone()
+        assert not plays(board)
     finally:
         board.ask(">ptt.minrise=0", "@ptt.minrise")
-    assert not plays(board)
     press(board, "talk")
     assert plays(board)
-    press(board, "power")                                            # Home, and back
-    until(lambda: board.page() == "face", 5, "Home")
+    board.swipe("down")                                              # Quick Settings, over the pause
+    assert board.page() == "quick" and not plays(board)
+    press(board, "aux")
+    until(lambda: board.page() != "quick", 5, "the pause")
+    board.swipe("home")
+    until(lambda: app(board)["state"] == "idle", 5, "Home")
     play(board, bounce)
-    press(board, "power")
-    until(lambda: board.page() == "face", 5, "Home")
+    go_home(board)

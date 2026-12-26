@@ -159,9 +159,6 @@ static void first_game(void)
     on_event(EV_TOUCH_UP, 240, 400);
     assert(screen == TITLE);
     choose(CONTINUE);
-    picture_of("menu-how-to");
-    assert(screen == HELP);
-    button(BUTTON_PRIMARY);
     assert(screen == PLAYING && level == 0 && lives == FIRST_LIVES && frame_rate);
 }
 
@@ -188,6 +185,41 @@ static void rest(void)
     run(3000);
     assert(!speed_x && !controls.roll && !keys_tapped);
     jumps = 0;
+}
+
+/* Level 1 says how to play when it starts, until the player has done it, in both views. */
+static void hinting(void)
+{
+    static const char *const names[2][2] = {{"hint-roll", "hint-jump"}, {"hint-roll-narrow", "hint-jump-narrow"}};
+    for (int narrow = 0; narrow < 2; narrow++) {
+        saved.narrow = (int8_t)narrow;
+        new_game(0);
+        for (int i = 0; i < HINTS; i++)
+            for (int line = 0; line < 2 && hints[i].lines[line]; line++) assert(text_width(&small_font, hints[i].lines[line]) <= camera_w - 2 * EDGE);
+        run(500);
+        assert(hint == 0);
+        picture_of(names[narrow][0]);
+        lands(120, 150), slides(20, 0, 66), lifts();
+        assert(hint == 1);
+        button(BUTTON_SECONDARY);
+        choose(RESUME);                             /* it is still there after a pause */
+        run(33);
+        assert(hint == 1);
+        picture_of(names[narrow][1]);
+        if (narrow) button(BUTTON_PRIMARY);
+        else lands(120, 150), slides(0, 25, 66), lifts();
+        run(33);
+        assert(hint == HINTS);
+        on_stop(0);                                 /* who goes on in the middle of a level knows */
+        open_app();
+        choose(CONTINUE);
+        assert(!level && hint == HINTS);
+    }
+    saved.narrow = 0;
+    new_game(1);
+    assert(hint == HINTS);
+    new_game(0);
+    assert(hint == 0);
 }
 
 static void steering(void)
@@ -630,6 +662,7 @@ int main(int argc, char **argv)
 {
     folder = argc > 1 ? argv[1] : 0;
     first_game();
+    hinting();
     steering();
     flicking();
     jumping();

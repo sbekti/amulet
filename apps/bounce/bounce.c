@@ -511,7 +511,6 @@ static int add_item(int x, int y, int w, int h, int does)
 /* The lists' grid: four rows of panels, clear of the screen's round corners. The dialogs use the last two. */
 enum { MARGIN = 14, GAP = 4, PANEL_W = SCREEN_W - 2 * MARGIN, HALF_W = (PANEL_W - GAP) / 2, PANEL_H = 38, ROW_STEP = PANEL_H + GAP };
 enum { HEADING_Y = 34, LIST_Y = 62, LAST_ROWS_Y = LIST_Y + 2 * ROW_STEP, LETTER_H = 12 };
-static int help_from;                               /* the screen that opened Help: from the title, a first game follows it */
 static int next_y;                                  /* where the next row or line goes */
 
 static void add_heading(const char *text)
@@ -649,12 +648,13 @@ static void draw_arrow(int x, int y, int way, int head)
     }
 }
 
-/* The charm from the front: its three buttons on the top edge, and its screen as touch_keys() divides it. */
+/* The charm from the front: its three buttons on the top edge, and a thumb on its screen with the ways it can go. */
 static void draw_help(void)
 {
-    enum { BODY_X = 30, BODY_Y = 78, BODY_W = 180, BODY_H = 102, BODY_R = 22, FRAME = 5, THIRD = (BODY_W - 2 * FRAME) / 3 };
-    enum { BUTTON_W = 22, BUTTON_H = 8, BUTTON_STEP = 48, MIDDLE_Y = BODY_Y + BODY_H / 2, DASH = 3 };
-    static const char *const buttons[] = {"Menu", 0, "Jump"}, *const zones[] = {"hold", "tap", "hold"};
+    enum { BODY_X = 30, BODY_Y = 78, BODY_W = 180, BODY_H = 102, BODY_R = 22, FRAME = 5 };
+    enum { BUTTON_W = 22, BUTTON_H = 8, BUTTON_STEP = 48 };
+    enum { THUMB = 26, THUMB_Y = BODY_Y + 64, HEAD = 9, FROM_THUMB = THUMB / 2 + 6 + 2 * HEAD };
+    static const char *const buttons[] = {"Menu", 0, "Jump"};
     add_heading("Help");
     for (int i = 0; i < 3; i++) {
         int x = SCREEN_W / 2 + (i - 1) * BUTTON_STEP;
@@ -665,20 +665,14 @@ static void draw_help(void)
     }
     fill_rounded(BODY_X, BODY_Y, BODY_W, BODY_H, BODY_R, MENU_EDGE);
     fill_rounded(BODY_X + FRAME, BODY_Y + FRAME, BODY_W - 2 * FRAME, BODY_H - 2 * FRAME, BODY_R - FRAME, MENU_PANEL);
-    for (int i = 0; i < 3; i++) {
-        enum { HEAD = 9 };
-        int x = SCREEN_W / 2 + (i - 1) * THIRD;
-        if (i) for (int y = BODY_Y + FRAME + DASH; y < BODY_Y + BODY_H - FRAME - DASH; y += 2 * DASH) fill(x - THIRD / 2, y, 1, DASH, MENU_GRAY);
-        draw_arrow(x + (i - 1) * HEAD, MIDDLE_Y - (i == 1 ? 2 * HEAD : HEAD), i, HEAD);
-        draw_text(&small_font, x, MIDDLE_Y + 22, TEXT_MIDDLE, zones[i], MENU_WHITE);
-    }
-    next_y = LAST_ROWS_Y + ROW_STEP;
-    if (help_from == TITLE) {
-        add_row("Start", 0, CONTINUE);
-        return;
-    }
+    fill_rounded((SCREEN_W - THUMB) / 2, THUMB_Y - THUMB / 2, THUMB, THUMB, THUMB / 2, MENU_WHITE);
+    draw_arrow(SCREEN_W / 2 - FROM_THUMB, THUMB_Y, ARROW_LEFT, HEAD);
+    draw_arrow(SCREEN_W / 2, THUMB_Y - FROM_THUMB, ARROW_UP, HEAD);
+    draw_arrow(SCREEN_W / 2 + FROM_THUMB, THUMB_Y, ARROW_RIGHT, HEAD);
+    for (int side = -1; side <= 1; side += 2) draw_text(&small_font, SCREEN_W / 2 + side * FROM_THUMB, THUMB_Y + 26, TEXT_MIDDLE, "roll", MENU_WHITE);
+    draw_text(&small_font, SCREEN_W / 2 + 2 * HEAD, THUMB_Y - FROM_THUMB + 15, TEXT_LEFT, "jump", MENU_WHITE);
     next_y = BODY_Y + BODY_H + 22;
-    add_line(&small_font, "Roll and slide up to jump.");
+    add_line(&small_font, "A tap jumps too.");
     add_line(&small_font, "All rings open the exit.");
 }
 
@@ -867,6 +861,30 @@ static int keys_now(void)
     return controls.roll | controls.button;
 }
 
+/* ---- Hints ----
+ * How to play, over level 1 when it starts, each until the player does what it says. The next person may be new to it, so they come again. */
+
+static const struct {
+    const char *lines[2];
+    int keys;
+} hints[] = {{{"Slide to roll"}, KEY_LEFT | KEY_RIGHT}, {{"Swipe up to jump", "or right button"}, KEY_JUMP}};
+enum { HINTS = sizeof hints / sizeof *hints };
+static int hint = HINTS;                            /* the one that shows, or none */
+
+static void follow_hints(void)
+{
+    if (hint < HINTS && (controls.roll | controls.button | keys_tapped) & hints[hint].keys) hint++;
+}
+
+static void draw_hint(void)
+{
+    enum { FIRST_Y = 22, LINE_STEP = 18 };
+    if (hint == HINTS) return;
+    draw_to(frame_pixels, camera_w, camera_w, camera_h);
+    for (int i = 0; i < 2 && hints[hint].lines[i]; i++)
+        draw_text(&small_font, camera_w / 2, FIRST_Y + i * LINE_STEP, TEXT_MIDDLE, hints[hint].lines[i], MENU_WHITE);
+}
+
 /* ---- Playing ---- */
 
 /* What the bar shows. */
@@ -918,6 +936,7 @@ static void draw_game(void)
 {
     draw_bar();
     draw_camera(frame_pixels, camera_w);
+    draw_hint();
     MEASURE(PERF_SHOW, show_pixels(camera_plot, camera_w, camera_h, colors));
 }
 
@@ -963,6 +982,7 @@ static void continue_game(void)
     lives = saved.game.lives;
     score = saved.game.score;
     if (saved.unfinished) restore_game(&saved.game);
+    hint = level || saved.unfinished ? HINTS : 0;
     show_game();
 }
 
@@ -1034,14 +1054,6 @@ static void game_over(void)
 
 /* ---- Input ---- */
 
-static int is_first_game(void) { return !saved.playing && !saved.reached && !saved.scores[0]; }
-
-static void open_help(void)
-{
-    help_from = screen;
-    open_menu(HELP);
-}
-
 static void go_back(void);
 
 static void act(int does)
@@ -1054,10 +1066,7 @@ static void act(int does)
     if (does >= FIRST_CHEAT) { cheat(does - FIRST_CHEAT); return; }
     switch (does) {
     case GO_BACK: go_back(); break;
-    case CONTINUE:
-        if (screen == TITLE && is_first_game()) open_help();
-        else continue_game();
-        break;
+    case CONTINUE: continue_game(); break;
     case RESUME: show_game(); break;
     case END_GAME:
         end_game();
@@ -1068,7 +1077,7 @@ static void act(int does)
     case OPEN_LEVELS: open_menu(LEVEL_LIST); break;
     case OPEN_SCORES: open_menu(SCORE_LIST); break;
     case OPEN_OPTIONS: open_menu(OPTIONS); break;
-    case OPEN_HELP: open_help(); break;
+    case OPEN_HELP: open_menu(HELP); break;
     case OPEN_CHEATS: open_menu(CHEATS); break;
     case SWITCH_SOUND:
         saved.quiet = !saved.quiet;
@@ -1089,7 +1098,7 @@ static void go_back(void)
 {
     if (screen == TITLE) sys_exit();
     else if (screen == PAUSED) show_game();
-    else if (screen == HELP) open_menu(help_from);
+    else if (screen == HELP) open_menu(OPTIONS);
     else if (in_game && screen != MESSAGE) open_menu(PAUSED);
     else if (screen == QUESTION) open_menu(LEVEL_LIST);
     else open_menu(TITLE);
@@ -1178,6 +1187,7 @@ GADGET_EXPORT(on_frame) void on_frame(int32_t now)
     if (passed < 0 || passed > MOST_MS) passed = MOST_MS;
     ms_left += passed * TICK_HZ;
     last_ms = now;
+    follow_hints();
     MEASURE(PERF_TICKS, for (; ms_left >= SECOND_MS && lives >= 0 && !level_done; ms_left -= SECOND_MS) {
         keys_held = keys_now();
         tick();
