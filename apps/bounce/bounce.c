@@ -1,0 +1,1100 @@
+/* Bounce, Nokia's game for Series 60 phones, for the owner's charm only: `amulet bounce` builds it from the owner's copy of the
+ * game, whose levels, pictures and sounds never belong in this repository or the App Store. game.h has the rules. This file draws,
+ * plays the sounds, reads the keys and saves. */
+#include <math.h>
+#include <string.h>
+#include "../../esp32/components/muse_apps/sdk/charm.h"
+
+GADGET_MANIFEST("{\"api\":\"1.14\",\"name\":\"bounce\",\"title\":\"Bounce\",\"icon\":\"game\",\"color\":\"red\","
+                "\"description\":\"Roll and bounce through 21 levels.\"}");
+
+#include BOUNCE_DATA
+#include "game.h"
+
+/* ---- How long things take ---- */
+
+/* `amulet bounce --perf` logs it every 100 frames, in tenths of a ms a frame. >app.logs shows it. */
+enum { PERF_TICKS, PERF_SCENE, PERF_COPY, PERF_LIVE, PERF_SHOW, PERF_PARTS };
+#ifdef BOUNCE_PERF
+static struct {
+    int ms[PERF_PARTS], frames, since, slowest;
+} perf;
+#define MEASURE(part, work) do { int32_t began = sys_millis(); work; perf.ms[part] += sys_millis() - began; } while (0)
+
+static void log_perf(int frame_ms)
+{
+    enum { FRAMES = 100 };
+    static const char *const names[PERF_PARTS] = {" ticks ", " scene ", " copy ", " live ", " show "};
+    if (frame_ms > perf.slowest) perf.slowest = frame_ms;
+    if (++perf.frames < FRAMES) return;
+    char text[160], *end = charm_add_text(text, "fps ");
+    end = charm_add_number(end, FRAMES * 1000 / (sys_millis() - perf.since));
+    for (int i = 0; i < PERF_PARTS; i++) end = charm_add_number(charm_add_text(end, names[i]), perf.ms[i] * 10 / FRAMES);
+    end = charm_add_number(charm_add_text(end, " slowest "), perf.slowest);
+    charm_add_number(charm_add_text(end, " objects "), page_count);
+    sys_log(text);
+    memset(&perf, 0, sizeof perf);
+    perf.since = sys_millis();
+}
+#else
+#define MEASURE(part, work) work
+#define log_perf(frame_ms) ((void)(frame_ms))
+#endif
+
+/* ---- Pictures ----
+ *
+ * Everything is drawn at the original's size, a byte a pixel, and a W_PLOT shows it doubled: that goes straight into LVGL's buffer, in a
+ * third of the time that a scaled canvas takes. The interpreter is slow and memcpy() is not, so pictures are copied in runs of
+ * pixels, and what stands still is drawn once for each page, as in the original. */
+
+enum { BAR_H = 40 };                                /* the bar over the camera's picture */
+
+/* The camera shows the whole screen under the bar, or only the original's view. The rules don't know. */
+enum { WIDE_W = 240, WIDE_H = 200, MOST_MARGIN = (WIDE_W - VIEW_W) / 2, MOST_SCENE_W = PAGE_W + 2 * MOST_MARGIN };
+static int camera_w, camera_h, margin_x;            /* margin_x: how much more than the view it shows at each side */
+enum { SCREEN_W = WIDE_W, SCREEN_H = BAR_H + WIDE_H };
+static unsigned char frame_pixels[SCREEN_H * SCREEN_W], scene_pixels[WIDE_H * MOST_SCENE_W];
+
+/* Where drawing goes: the first `width` pixels of rows that are `stride` apart. The first one is at (left, top) on the level. */
+static struct {
+    unsigned char *pixels;
+    int stride, width, height, left, top;
+} target;
+
+static void draw_to(unsigned char *pixels, int stride, int width, int height)
+{
+    target.pixels = pixels;
+    target.stride = stride;
+    target.width = width;
+    target.height = height;
+}
+
+static unsigned char *pixel_at(int x, int y) { return target.pixels + y * target.stride + x; }
+
+static int minimum(int a, int b) { return a < b ? a : b; }
+static int maximum(int a, int b) { return a > b ? a : b; }
+
+static int remainder_of(int a, int b)               /* 0 to b - 1 */
+{
+    int r = a % b;
+    return r < 0 ? r + b : r;
+}
+
+static void draw_run(int x, int y, int count, const unsigned char *from)
+{
+    int first = maximum(-x, 0), end = minimum(count, target.width - x);
+    if (first < end) memcpy(pixel_at(x + first, y), from + first, (unsigned)(end - first));
+}
+
+static void draw(const picture_t *p, int x, int y)
+{
+    const unsigned char *from = p->pixels;
+    const unsigned char *run = p->runs;
+    for (int row = y; row < minimum(y + p->h, target.height); row++) {
+        int count = run ? *run++ : 1;
+        for (int at = x; count--; ) {
+            if (run) at += *run++;
+            int length = run ? *run++ : p->w;
+            if (row >= 0) draw_run(at, row, length, from);
+            from += length;
+            at += length;
+        }
+    }
+}
+
+/* A row of a pattern that starts at (left, top) and repeats: once as it is, then what is there already, twice as much each time. */
+static void draw_pattern_row(const picture_t *p, int x, int y, int end, int left, int top)
+{
+    const unsigned char *row = p->pixels + remainder_of(y - top, p->h) * p->w;
+    unsigned char *to = pixel_at(x, y);
+    int from = remainder_of(x - left, p->w), count = end - x, first = minimum(p->w - from, count);
+    memcpy(to, row + from, (unsigned)first);
+    memcpy(to + first, row, (unsigned)minimum(from, count - first));
+    for (int done = p->w; done < count; done *= 2) memcpy(to + done, to, (unsigned)minimum(done, count - done));
+}
+
+/* Row `y` copied to those below it until `end`: each as the one `height` rows above. */
+static void repeat_rows(int x, int y, int end_x, int end, int height)
+{
+    for (y += height; y < end; y++) memcpy(pixel_at(x, y), pixel_at(x, y - height), (unsigned)(end_x - x));
+}
+
+static void draw_pattern(const picture_t *p, int x, int y, int w, int h, int left, int top)
+{
+    int end_x = minimum(x + w, target.width), end_y = minimum(y + h, target.height);
+    x = maximum(x, 0);
+    y = maximum(y, 0);
+    if (x >= end_x) return;
+    for (int row = y; row < minimum(y + p->h, end_y); row++) draw_pattern_row(p, x, row, end_x, left, top);
+    repeat_rows(x, y, end_x, end_y, p->h);
+}
+
+static void fill_run(int x, int y, int count, int color)
+{
+    int from = maximum(x, 0), end = minimum(x + count, target.width);
+    if (from < end && y >= 0 && y < target.height) memset(pixel_at(from, y), color, (unsigned)(end - from));
+}
+
+static void fill(int x, int y, int w, int h, int color)
+{
+    for (int row = maximum(y, 0); row < minimum(y + h, target.height); row++) fill_run(x, row, w, color);
+}
+
+/* ---- Text ---- */
+
+enum { TEXT_LEFT, TEXT_MIDDLE, TEXT_RIGHT };        /* what of the text is at x */
+
+static const glyph_t *glyph_of(const font_t *font, char letter) { return &font->glyphs[letter - ' ']; }
+
+static int text_width(const font_t *font, const char *text)
+{
+    int width = 0;
+    while (*text) width += glyph_of(font, *text++)->advance;
+    return width;
+}
+
+static void draw_glyph(const unsigned char *run, int x, int y, int height, int color)
+{
+    for (int end = y + height; y < end; y++) {
+        int at = x;
+        for (int count = *run++; count--; run += 2) {
+            at += run[0];
+            fill_run(at, y, run[1], color);
+            at += run[1];
+        }
+    }
+}
+
+/* All edges first, so that none is over the letter beside it. */
+static void draw_text(const font_t *font, int x, int baseline, int align, const char *text, int color)
+{
+    int left = x - FONT_MARGIN - text_width(font, text) * align / 2, top = baseline - font->baseline;
+    int at = left;
+    for (const char *c = text; *c; at += glyph_of(font, *c++)->advance) draw_glyph(glyph_of(font, *c)->edge, at, top, font->height, MENU_EDGE);
+    at = left;
+    for (const char *c = text; *c; at += glyph_of(font, *c++)->advance) draw_glyph(glyph_of(font, *c)->body, at, top, font->height, color);
+}
+
+/* ---- Objects ---- */
+
+static int is_fan(const object_t *o) { return o->type == SUCKER || o->type == BLOWER; }
+
+/* 0x46c4: the machine is at one end. The sky where its air moves goes a little further. */
+enum { FAN_END = 5 };
+
+static void draw_fan(const object_t *o, int x, int y)
+{
+    const picture_t *machine = &pictures[(o->type == SUCKER ? PIC_SUCKER : PIC_BLOWER) + o->variant];
+    int end = o->type == SUCKER ? FAN_END : 0, sideways = o->variant % 2, back = o->variant == 1 || o->variant == 2;
+    fill(x - (sideways && back ? end : 0), y - (!sideways && back ? end : 0), o->w + (sideways ? end : 0), o->h + (sideways ? 0 : end), SKY);
+    draw(machine, o->variant == 1 ? x + o->w - machine->w : x, o->variant == 2 ? y + o->h - machine->h : y);
+}
+
+static void draw_air(const object_t *o, int x, int y)
+{
+    enum { AIR_PICTURES = 3, WAYS = 4 };
+    int first = (o->type == SUCKER ? PIC_SUCKER_AIR : PIC_BLOWER_AIR) + o->variant;
+    const picture_t *air = &pictures[first + clock / FRAME_TICKS % AIR_PICTURES * WAYS];
+    draw(air, o->variant == 3 ? x + o->w - air->w : x, o->variant == 0 ? y + o->h - air->h : y);
+}
+
+/* 0x10a34: now and then a star goes a quarter of the way around a bonus, and once all around when it is taken. */
+static void draw_star(const object_t *o, int x, int y)
+{
+    enum { STEPS = 12, PAUSE = 75, RADIUS = 4 };    /* the original's pauses are random, 50 to 100 */
+    const picture_t *star = &pictures[PIC_STAR];
+    int step = o->gone ? (clock - o->gone_at) / FRAME_TICKS : (clock / FRAME_TICKS + o->x) % (STEPS + PAUSE);
+    if (step >= STEPS) return;
+    float angle = (float)(STEPS - step) * (float)M_PI / STEPS * (o->gone ? 2.0f : 0.5f);
+    draw(star, x + (o->w - star->w) / 2 + (int)(cosf(angle) * RADIUS), y + (o->h - star->h) / 2 - (int)(sinf(angle) * RADIUS));
+}
+
+static void draw_bonus(const object_t *o, int x, int y)
+{
+    enum { GEM_PICTURES = 4 };
+    if (!o->gone) draw(&pictures[o->variant ? PIC_LIFE : PIC_GEM + clock / FRAME_TICKS % GEM_PICTURES], x, y);
+    else if (o == checkpoint) draw(&pictures[PIC_CHECKPOINT], x, y);
+    else fill(x, y, o->w, o->h, SKY);
+    draw_star(o, x, y);
+}
+
+/* 0x5e48 */
+static void draw_slope(const object_t *o, const picture_t *p, int x, int y)
+{
+    int right = o->variant == 1 || o->variant == 2;   /* the side of its right angle */
+    for (int row = maximum(-y, 0); row < minimum(o->h, target.height - y); row++) {
+        int count = o->variant >= 2 ? row + 1 : o->h - row, from = right ? x + o->w - count : x;
+        int edge = right ? from : from + count - 1;
+        if (from >= target.width || from + count <= 0) continue;
+        draw_pattern_row(p, maximum(from, 0), y + row, minimum(from + count, target.width), -target.left, -target.top);
+        if (edge >= 0 && edge < target.width) *pixel_at(edge, y + row) = BLACK;
+    }
+}
+
+/* What never changes. */
+static void draw_still(const object_t *o)
+{
+    int x = o->x - target.left, y = o->y - target.top;
+    switch (o->type) {
+    case BRICK: draw_pattern(&pictures[PIC_BRICK], x, y, o->w, o->h, -target.left, -target.top); break;
+    case RUBBER: draw_pattern(&pictures[PIC_RUBBER], x, y, o->w, o->h, -target.left, -target.top); break;
+    case WATER: draw_pattern(&pictures[PIC_WATER], x, y, o->w, o->h, -target.left, -target.top); break;
+    case BRICK_SLOPE: draw_slope(o, &pictures[PIC_BRICK], x, y); break;
+    case RUBBER_SLOPE: draw_slope(o, &pictures[PIC_RUBBER], x, y); break;
+    case SPIKE: draw(&pictures[PIC_SPIKE + o->variant], x, y); break;
+    case BIGGER: draw(&pictures[PIC_BIGGER + o->variant], x, y); break;
+    case SMALLER: draw(&pictures[PIC_SMALLER + o->variant], x, y); break;
+    case INVERSE: draw(&pictures[PIC_INVERSE + o->variant], x, y); break;
+    case HACCEL: draw(&pictures[PIC_HACCEL + o->variant], x, y); break;
+    case VACCEL: draw(&pictures[PIC_VACCEL + o->variant], x, y); break;
+    default: break;
+    }
+}
+
+/* What moves or changes, over it. */
+static void draw_live(const object_t *o)
+{
+    int x = o->x - target.left, y = o->y - target.top;
+    switch (o->type) {
+    case RING: draw(&pictures[(o->gone ? PIC_RING_DONE : PIC_RING) + o->variant], x, y); break;
+    case BIG_RING: draw(&pictures[(o->gone ? PIC_BIG_RING_DONE : PIC_BIG_RING) + o->variant], x, y); break;
+    case BONUS: draw_bonus(o, x, y); break;
+    case SUCKER: case BLOWER: draw_air(o, x, y); break;
+    case CONVEYOR: {                                /* 0x5bb8 */
+        enum { BELT_PICTURES = 3, BELT_TICKS = 50 };
+        int step = clock * BELT_PICTURES / BELT_TICKS % BELT_PICTURES;
+        draw_pattern(&pictures[(o->variant ? PIC_CONVEYOR : PIC_CONVEYOR_BACK) + step], x, y, o->w, o->h, x, y);
+        break;
+    }
+    case EXIT: {                                    /* 0x6994: the door slides up in its frame */
+        picture_t door = pictures[PIC_EXIT];
+        door.pixels += (int)exit_open * door.w;
+        door.h = EXIT_H;
+        draw(&door, x, y);
+        break;
+    }
+    case MOVING_SPIKE: draw(&pictures[PIC_MOVING_SPIKE], x, y); break;
+    case PLATFORM: draw(&pictures[PIC_PLATFORM], x, y); break;
+    default: break;
+    }
+}
+
+/* 0x13150: every other pixel of the ball shows the water. */
+static void draw_water_over_ball(const object_t *o)
+{
+    const picture_t *p = &pictures[PIC_WATER];
+    int x1 = maximum(maximum(pixel_x, o->x), target.left), x2 = minimum(minimum(pixel_x + ball_size, o->x + o->w), target.left + target.width);
+    int y1 = maximum(maximum(pixel_y, o->y), target.top), y2 = minimum(minimum(pixel_y + ball_size, o->y + o->h), target.top + target.height);
+    for (int y = y1; y < y2; y++) {
+        const unsigned char *row = p->pixels + remainder_of(y, p->h) * p->w;
+        for (int x = x1 + ((x1 + y) & 1); x < x2; x += 2) *pixel_at(x - target.left, y - target.top) = row[remainder_of(x, p->w)];
+    }
+}
+
+/* What the ball goes through, over it (0x8588). */
+static void draw_over_ball(const object_t *o)
+{
+    int x = o->x - target.left, y = o->y - target.top;
+    if (o->type == WATER) draw_water_over_ball(o);
+    if (o->type == RING) draw(&pictures[(o->gone ? PIC_RING_DONE_FRONT : PIC_RING_FRONT) + o->variant], x, y);
+    if (o->type == BIG_RING) draw(&pictures[(o->gone ? PIC_BIG_RING_DONE_FRONT : PIC_BIG_RING_FRONT) + o->variant], x, y);
+}
+
+static int meets(const box_t *b, int x, int y, int w, int h) { return b->x1 < x + w && b->x2 > x && b->y1 < y + h && b->y2 > y; }
+
+static int is_live(const object_t *o) { return o->type == EXIT || o->type == CONVEYOR || can_take(o) || is_fan(o) || moves(o); }
+
+/* What the camera can see of this page, by their places in objects. */
+static struct {
+    int drawn, page_x, page_y, top;
+    int live_count, over_count;
+    short live[MAX_OBJECTS], over[MAX_OBJECTS];     /* what changes, what moves last; and what can be over the ball */
+} scene;
+
+static void set_camera(int width, int height)
+{
+    camera_w = width;
+    camera_h = height;
+    margin_x = (width - VIEW_W) / 2;
+    scene.drawn = 0;
+}
+
+/* The camera's top: the page in its middle, but nothing over or under the level as long as it is high enough. */
+static int camera_top(void)
+{
+    if (level_bottom - level_top <= camera_h) return (level_top + level_bottom - camera_h) / 2;
+    return maximum(level_top, minimum(level_bottom - camera_h, page_y + (VIEW_H - camera_h) / 2));
+}
+
+static int is_seen(int i) { return meets(&boxes[i], target.left, target.top, target.width, target.height); }
+
+static void draw_still_objects(void)
+{
+    fill(0, 0, target.width, target.height, SKY);
+    for (int i = 0; i < object_count; i++) if (is_seen(i)) draw_still(&objects[i]);
+    for (int i = 0; i < object_count; i++) {
+        const object_t *o = &objects[i];
+        if (is_fan(o) && meets(&boxes[i], target.left - FAN_END, target.top - FAN_END, target.width + 2 * FAN_END, target.height + 2 * FAN_END)) {
+            draw_fan(o, o->x - target.left, o->y - target.top);
+        }
+    }
+}
+
+/* 0x84cc. A page to the side of the last one shares most of its picture, so only the rest is drawn. */
+static void draw_scene(void)
+{
+    const int width = PAGE_W + 2 * margin_x, kept = width - VIEW_W, moved = page_x - scene.page_x;
+    if (scene.drawn && !moved && scene.page_y == page_y) return;
+    int from = 0, drawn_w = width;
+    if (scene.drawn && scene.page_y == page_y && (moved == VIEW_W || moved == -VIEW_W)) {
+        for (unsigned char *row = scene_pixels, *end = row + camera_h * width; row < end; row += width) {
+            if (moved > 0) memmove(row, row + VIEW_W, (unsigned)kept);
+            else memmove(row + VIEW_W, row, (unsigned)kept);
+        }
+        from = moved > 0 ? kept : 0;
+        drawn_w = VIEW_W;
+    }
+    scene.drawn = 1;
+    scene.page_x = page_x;
+    scene.page_y = page_y;
+    scene.top = target.top = camera_top();
+    target.left = page_x - margin_x + from;
+    draw_to(scene_pixels + from, width, drawn_w, camera_h);
+    draw_still_objects();
+
+    target.left = page_x - margin_x;
+    target.width = width;
+    scene.live_count = scene.over_count = 0;
+    for (int moving = 0; moving < 2; moving++) {
+        for (int i = 0; i < object_count; i++) {
+            const object_t *o = &objects[i];
+            if (moves(o) != moving || !is_seen(i)) continue;
+            if (is_live(o)) scene.live[scene.live_count++] = (short)i;
+            if (o->type == WATER || is_ring(o)) scene.over[scene.over_count++] = (short)i;
+        }
+    }
+}
+
+/* The rules move only what is on the page. Beyond it, what moves is where it will be once its page opens. */
+static const object_t *where_it_is(const object_t *o)
+{
+    static object_t moved;
+    if (!moves(o) || meets(&(box_t){(short)page_x, (short)page_y, (short)(page_x + PAGE_W), (short)(page_y + VIEW_H)}, o->x, o->y, o->w, o->h)) return o;
+    moved = *o;
+    move_object(&moved);
+    return &moved;
+}
+
+static void copy_view(void)
+{
+    const unsigned char *from = scene_pixels + view_x;
+    for (int y = 0; y < camera_h; y++, from += PAGE_W + 2 * margin_x) memcpy(pixel_at(0, y), from, (unsigned)camera_w);
+}
+
+static void draw_over_view(void)
+{
+    for (int i = 0; i < scene.live_count; i++) if (is_seen(scene.live[i])) draw_live(where_it_is(&objects[scene.live[i]]));
+    draw(&pictures[(dying ? PIC_BURST_16 : PIC_BALL_16) + ball_size - SMALL], pixel_x - target.left, pixel_y - target.top);
+    for (int i = 0; i < scene.over_count; i++) {
+        if (meets(&boxes[scene.over[i]], pixel_x, pixel_y, ball_size, ball_size)) draw_over_ball(&objects[scene.over[i]]);
+    }
+}
+
+/* 0x8448 */
+static void draw_camera(unsigned char *pixels, int stride)
+{
+    MEASURE(PERF_SCENE, draw_scene());
+    draw_to(pixels, stride, camera_w, camera_h);
+    target.left = page_x + view_x - margin_x;
+    target.top = scene.top;
+    MEASURE(PERF_COPY, copy_view());
+    MEASURE(PERF_LIVE, draw_over_view());
+}
+
+/* ---- What is kept ---- */
+
+enum { SAVED_VERSION = 1, SCORES = 10, SCORE_LEVELS = 32, FIRST_LIVES = 3, SAVED_MOST = 256 };
+
+/* `game` is the unfinished level, or only its lives and score at the start of one. */
+typedef struct {
+    int32_t version, scores[SCORES];                /* each its points * SCORE_LEVELS + the level, the best first */
+    int8_t quiet, narrow, reached;                  /* the sounds are off; the camera shows the original's view; the furthest level */
+    int8_t playing, level, unfinished, unused[2];   /* there is a game to continue, in this level; it is in the middle of it */
+    game_t game;
+} saved_t;
+_Static_assert(sizeof(saved_t) <= SAVED_MOST, "state_local_save() takes no more");
+static saved_t saved = {.version = SAVED_VERSION}, in_flash;
+static int load_op, save_op;                        /* load_op: until it is read, nothing is played or saved */
+static int load_failed;                             /* what is there may be good, so nothing is written over it */
+
+static void save(void) { if (!load_op && !load_failed) charm_save(&save_op, &in_flash, &saved, sizeof saved); }
+
+static int is_valid(const saved_t *s, int size)
+{
+    if (size != sizeof *s || s->version != SAVED_VERSION) return 0;
+    for (int i = 0; i < SCORES; i++) {
+        int entry = s->scores[i];
+        if (entry < 0 || entry / SCORE_LEVELS >= MAX_SCORE || entry % SCORE_LEVELS >= LEVELS || (i && entry > s->scores[i - 1])) return 0;
+    }
+    return within(s->reached, 0, LEVELS - 1) && within(s->level, 0, s->reached) && within(s->game.lives, 0, MAX_LIVES) &&
+           within(s->game.score, 0, MAX_SCORE - 1) && (!s->unfinished || is_game(&s->game));
+}
+
+/* 0x9ec0 */
+static void add_high_score(int points, int in_level)
+{
+    int entry = points * SCORE_LEVELS + in_level;
+    if (!points) return;
+    for (int i = 0; i < SCORES; i++) {
+        if (entry <= saved.scores[i]) continue;
+        int next = saved.scores[i];
+        saved.scores[i] = entry;
+        entry = next;
+    }
+}
+
+/* ---- Sound ---- */
+
+static int sound_op, sound_playing;
+
+/* 0x12184: a sound stops only for one that matters as much. */
+static void play_sound(void)
+{
+    if (sound != NO_SOUND && !saved.quiet && (!sound_op || sound_priority(sound) >= sound_priority(sound_playing))) {
+        sound_playing = sound;
+        sound_op = maximum(sound_play(sounds[sound].data, sounds[sound].size), 0);
+    }
+    sound = NO_SOUND;
+}
+
+/* ---- Menus ----
+ *
+ * They have the look of the game: its letters on the blue of its title, or on the level that waits, darker. A draw_...() of each screen
+ * draws it and says what can be tapped, so what is drawn and what is tapped can't differ. */
+
+static enum { TITLE, LEVEL_LIST, SCORE_LIST, OPTIONS, HELP, QUESTION, MESSAGE, PAUSED, CHEATS, PLAYING } screen;
+static int level, in_game;                          /* in_game: a level is behind the screen, or plays */
+static int cheats_known;                            /* until the app closes */
+
+/* What an item does. */
+enum { GO_BACK, CONTINUE, RESUME, END_GAME, ASK_NEW_GAME, ASK_END_GAME, OPEN_TITLE, OPEN_LEVELS, OPEN_SCORES, OPEN_OPTIONS, OPEN_HELP,
+       OPEN_CHEATS, SWITCH_SOUND, SWITCH_VIEW, FIRST_CHEAT = 100, FIRST_LEVEL = 200 };
+enum { CHEAT_UNHURT, CHEAT_BIGGER, CHEAT_SMALLER, CHEAT_INVERSE, CHEAT_SPEED, CHEAT_JUMP, CHEAT_END, CHEAT_COUNT };
+
+enum { MOST_ITEMS = LEVELS, NO_ITEM = -1 };
+static struct { box_t box; int does; } items[MOST_ITEMS];
+static int item_count, selected, pressed;           /* selected: what the right button does; pressed: what the finger is on */
+static int menu_plot;                               /* 0 while a level plays */
+
+/* Shows pixels at twice their size. Everything here is in the original's pixels, which are the charm's dp. */
+static int doubled_plot(int width, int height, int y)
+{
+    int plot = ui_create(W_PLOT, UI_ROOT);
+    ui_set(plot, P_WIDTH, charm_px(width));
+    ui_set(plot, P_HEIGHT, charm_px(height));
+    ui_align(plot, ALIGN_CENTER, 0, charm_px(y));
+    return plot;
+}
+
+static void show_pixels(int plot, int width, int height, const unsigned short *with_colors)
+{
+    ui_plot_levels(plot, width, frame_pixels, width * height, with_colors, sizeof colors);
+}
+
+static int add_item(int x, int y, int w, int h, int does)
+{
+    items[item_count].box = (box_t){(short)x, (short)y, (short)(x + w), (short)(y + h)};
+    items[item_count].does = does;
+    return item_count++ == selected;
+}
+
+enum { HEADING_Y = 34, LIST_Y = 46, ROW_H = 38, LETTER_H = 15, SMALL_LETTER_H = 10, ROW_X = 48, CURSOR_X = 24, ROW_END = SCREEN_W - 16 };
+static int next_y;                                  /* where the next row or line goes */
+
+static void add_heading(const char *text)
+{
+    draw_text(&large_font, SCREEN_W / 2, HEADING_Y, TEXT_MIDDLE, text, MENU_WHITE);
+    next_y = LIST_Y;
+}
+
+/* `value` is at the row's end, if there is one. */
+static void add_row(const char *text, const char *value, int does)
+{
+    int is_selected = add_item(0, next_y, SCREEN_W, ROW_H, does), color = is_selected ? MENU_YELLOW : MENU_WHITE;
+    int baseline = next_y + (ROW_H + LETTER_H) / 2;
+    const picture_t *cursor = &pictures[PIC_CURSOR];
+    if (is_selected) draw(cursor, CURSOR_X, next_y + (ROW_H - cursor->h) / 2);
+    draw_text(&large_font, ROW_X, baseline, TEXT_LEFT, text, color);
+    if (value) draw_text(&large_font, ROW_END, baseline, TEXT_RIGHT, value, color);
+    next_y += ROW_H;
+}
+
+/* A piece of wall to tap, or one of rubber that can't be. */
+static void add_tile(int x, int y, int w, int h, const char *text, int can_tap, int does)
+{
+    enum { GAP = 2 };                               /* at each side; it can be tapped too */
+    int is_selected = can_tap && add_item(x, y, w, h, does);
+    int color = is_selected ? MENU_YELLOW : can_tap ? MENU_WHITE : MENU_GRAY;
+    fill(x + GAP, y + GAP, w - 2 * GAP, h - 2 * GAP, is_selected ? MENU_YELLOW : MENU_EDGE);
+    draw_pattern(&pictures[can_tap ? PIC_BRICK : PIC_RUBBER], x + GAP + 1, y + GAP + 1, w - 2 * GAP - 2, h - 2 * GAP - 2, x, y);
+    draw_text(&large_font, x + w / 2, y + (h + LETTER_H) / 2, TEXT_MIDDLE, text, color);
+}
+
+/* Lines in the middle; an empty one takes half the room. */
+static void add_lines(const char *const *lines, int count)
+{
+    enum { LINE_STEP = 20 };
+    for (int i = 0; i < count; i++) {
+        next_y += lines[i][0] ? LINE_STEP : LINE_STEP / 2;
+        draw_text(&small_font, SCREEN_W / 2, next_y, TEXT_MIDDLE, lines[i], MENU_WHITE);
+    }
+}
+#define ADD_LINES(...) add_lines((const char *const[]){__VA_ARGS__}, sizeof(const char *[]){__VA_ARGS__} / sizeof(char *))
+
+static char *add_level(char *to, int i) { return charm_add_number(charm_add_text(to, "Level "), i + 1); }
+
+static void fill_panel(int x, int y, int w, int h, int color)       /* without its corners */
+{
+    fill(x + 1, y, w - 2, h, color);
+    fill(x, y + 1, w, h - 2, color);
+}
+
+/* The choices lie two beside each other from `top` on. place counts them; a wide one takes the room of two. */
+static void add_choice(int top, int place, int is_wide, const char *text, int does)
+{
+    enum { W = 116, H = 46, LEFT = (SCREEN_W - 2 * W) / 2, GAP = 2 };
+    int x = LEFT + place % 2 * W, y = top + place / 2 * H, w = is_wide ? 2 * W : W;
+    int is_selected = add_item(x, y, w, H, does);
+    if (is_selected) fill_panel(x + GAP, y + GAP, w - 2 * GAP, H - 2 * GAP, MENU_YELLOW);
+    fill_panel(x + GAP + 1, y + GAP + 1, w - 2 * GAP - 2, H - 2 * GAP - 2, MENU_PANEL);
+    draw_text(&small_font, x + w / 2, y + (H + SMALL_LETTER_H) / 2, TEXT_MIDDLE, text, is_selected ? MENU_YELLOW : MENU_WHITE);
+}
+
+static void draw_title(void)
+{
+    enum { TOP = 146 };
+    const picture_t *logo = &pictures[PIC_LOGO];
+    const int can_choose = saved.playing || saved.reached;
+    draw(logo, (SCREEN_W - logo->w) / 2, 0);
+    if (load_op) return;                            /* nothing can be played before what is kept is read */
+    add_choice(TOP, 0, !can_choose, saved.playing ? "Continue" : "Play", CONTINUE);
+    if (saved.reached) add_choice(TOP, 1, 0, "Select Level", OPEN_LEVELS);
+    else if (can_choose) add_choice(TOP, 1, 0, "New Game", ASK_NEW_GAME);
+    add_choice(TOP, 2, 0, "High Scores", OPEN_SCORES);
+    add_choice(TOP, 3, 0, "Options", OPEN_OPTIONS);
+}
+
+static void draw_levels(void)
+{
+    enum { COLUMNS = 5, W = 46, H = 38, LEFT = (SCREEN_W - COLUMNS * W) / 2 };
+    add_heading("Select Level");
+    for (int i = 0; i < LEVELS; i++) {
+        char text[4];
+        charm_add_number(text, i + 1);
+        add_tile(LEFT + i % COLUMNS * W, LIST_Y + i / COLUMNS * H, W, H, text, i <= saved.reached, FIRST_LEVEL + i);
+    }
+}
+
+static void draw_scores(void)
+{
+    enum { PLACE_X = 48, POINTS_X = 132, LEVEL_X = 152, LINE_STEP = 18 };
+    add_heading("High Scores");
+    if (!saved.scores[0]) ADD_LINES("", "Finish a game to see", "its points here.");
+    for (int i = 0; i < SCORES && saved.scores[i]; i++) {
+        char place[4], points[12], in_level[16];
+        int color = i ? MENU_WHITE : MENU_YELLOW;
+        charm_add_number(place, i + 1);
+        charm_add_number(points, saved.scores[i] / SCORE_LEVELS);
+        add_level(in_level, saved.scores[i] % SCORE_LEVELS);
+        next_y += LINE_STEP;
+        draw_text(&small_font, PLACE_X, next_y, TEXT_RIGHT, place, color);
+        draw_text(&small_font, POINTS_X, next_y, TEXT_RIGHT, points, color);
+        draw_text(&small_font, LEVEL_X, next_y, TEXT_LEFT, in_level, color);
+    }
+}
+
+static const char *on_or_off(int on) { return on ? "On" : "Off"; }
+
+static void draw_options(void)
+{
+    add_heading("Options");
+    add_row("Sound", on_or_off(!saved.quiet), SWITCH_SOUND);
+    add_row("Wide View", on_or_off(!saved.narrow), SWITCH_VIEW);
+    add_row("Help", 0, OPEN_HELP);
+}
+
+static void draw_help(void)
+{
+    add_heading("Help");
+    ADD_LINES("Roll through every ring,", "then find the open exit.", "", "Hold a side to roll. To jump,", "tap the middle or slide up.", "",
+              "The right button jumps too.", "The left button pauses.");
+}
+
+static void draw_pause(void)
+{
+    char text[16];
+    add_level(text, level);
+    add_heading(text);
+    add_row("Resume", 0, RESUME);
+    add_row("Options", 0, OPEN_OPTIONS);
+    if (cheats_known || unhurt) add_row("Cheats", 0, OPEN_CHEATS);
+    add_row("Main Menu", 0, OPEN_TITLE);
+    add_row("End Game", 0, ASK_END_GAME);
+}
+
+/* The hidden key codes of the original (resource 23, 0x9748). */
+static void draw_cheats(void)
+{
+    const char *const names[CHEAT_COUNT] = {[CHEAT_UNHURT] = unhurt ? "Unhurt: On" : "Unhurt: Off", [CHEAT_BIGGER] = "Bigger Ball",
+                                            [CHEAT_SMALLER] = "Smaller Ball", [CHEAT_INVERSE] = "Fall Up", [CHEAT_SPEED] = "Speed",
+                                            [CHEAT_JUMP] = "High Jump", [CHEAT_END] = "Finish Level"};
+    add_heading("Cheats");
+    for (int i = 0; i < CHEAT_COUNT; i++) add_choice(LIST_Y, i, 0, names[i], FIRST_CHEAT + i);
+}
+
+/* A question can be canceled. After a message there is only what comes next, or the main menu. */
+enum { CANCEL = 1 };                                /* its place among the items of a question */
+static struct {
+    char heading[24], detail[2][32];
+    const char *action;
+    int does;
+} dialog;
+
+static void draw_dialog(void)
+{
+    enum { ROWS_Y = 132 };
+    add_heading(dialog.heading);
+    ADD_LINES("", dialog.detail[0], dialog.detail[1]);
+    next_y = ROWS_Y;
+    add_row(dialog.action, 0, dialog.does);
+    if (screen == QUESTION) add_row("Cancel", 0, GO_BACK);
+    else add_row("Main Menu", 0, OPEN_TITLE);
+}
+
+static void draw_behind_menu(void)
+{
+    draw_to(frame_pixels, SCREEN_W, SCREEN_W, SCREEN_H);
+    if (!in_game) {
+        fill(0, 0, SCREEN_W, SCREEN_H, MENU_BLUE);
+        return;
+    }
+    draw_pattern(&pictures[PIC_BAR], 0, 0, SCREEN_W, BAR_H, 0, 0);
+    if (camera_w != WIDE_W) set_camera(WIDE_W, WIDE_H);
+    draw_camera(frame_pixels + BAR_H * SCREEN_W, SCREEN_W);
+    draw_to(frame_pixels, SCREEN_W, SCREEN_W, SCREEN_H);
+}
+
+static void draw_menu(void)
+{
+    static void (*const draw_screen[PLAYING])(void) = {
+        [TITLE] = draw_title, [LEVEL_LIST] = draw_levels, [SCORE_LIST] = draw_scores, [OPTIONS] = draw_options, [HELP] = draw_help,
+        [QUESTION] = draw_dialog, [MESSAGE] = draw_dialog, [PAUSED] = draw_pause, [CHEATS] = draw_cheats};
+    item_count = 0;
+    draw_behind_menu();
+    draw_screen[screen]();
+    show_pixels(menu_plot, SCREEN_W, SCREEN_H, in_game ? dimmed_colors : colors);
+}
+
+static void open_menu(int which)
+{
+    screen = which;
+    selected = which == LEVEL_LIST ? saved.reached : which == QUESTION ? CANCEL : 0;   /* two quick presses lose no game */
+    pressed = NO_ITEM;
+    if (which == TITLE || which == SCORE_LIST) in_game = 0;
+    if (!menu_plot) {
+        sys_frame_rate(0);
+        ui_clean(UI_ROOT);
+        menu_plot = doubled_plot(SCREEN_W, SCREEN_H, 0);
+    }
+    draw_menu();
+}
+
+static void open_dialog(int which, const char *action, int does)
+{
+    dialog.action = action;
+    dialog.does = does;
+    open_menu(which);
+}
+
+static void ask_new_game(int at_level)
+{
+    charm_add_text(add_level(charm_add_text(dialog.heading, "Start "), at_level), "?");
+    charm_add_text(dialog.detail[0], "The game you play now");
+    charm_add_text(dialog.detail[1], "will end.");
+    open_dialog(QUESTION, "Start", FIRST_LEVEL + at_level);
+}
+
+static void ask_end_game(void)
+{
+    charm_add_text(dialog.heading, "End Game?");
+    charm_add_text(dialog.detail[0], "Your score will count.");
+    dialog.detail[1][0] = 0;
+    open_dialog(QUESTION, "End Game", END_GAME);
+}
+
+static void show_first_help(void)
+{
+    charm_add_text(dialog.heading, "How to Play");
+    charm_add_text(dialog.detail[0], "Hold a side to roll.");
+    charm_add_text(dialog.detail[1], "Tap the middle to jump.");
+    open_dialog(MESSAGE, "Start", CONTINUE);
+}
+
+/* The points under what happened. */
+static void show_result(const char *what, const char *action, int does)
+{
+    charm_add_text(dialog.detail[0], what);
+    charm_add_text(charm_add_number(dialog.detail[1], score), " points");
+    open_dialog(MESSAGE, action, does);
+}
+
+/* ---- Playing ---- */
+
+/* What the bar shows. */
+typedef struct {
+    int lives, rings, score, gauge, flash;
+} bar_t;
+static bar_t bar_shown;
+static int camera_plot, bar_plot, bar_top;          /* bar_top: from the screen's middle, in dp */
+
+/* The bar has the level above, and below it the lives and the rings left, each after its icon, and at the right end the score. */
+enum { LINE_H = BAR_H / 2, LINE_2 = LINE_H + LINE_H / 2, BASELINE_1 = 15, BASELINE_2 = 35 };
+enum { COUNTER_W = VIEW_W / 4, EDGE = 8, ICON_GAP = 4 };
+enum { GAUGE_FULL = 10 };
+
+/* 0xc0e4: how much is left, in the bar's colors turned around. */
+static void draw_counter(int counter, const picture_t *icon, int count, int left)
+{
+    int x = counter * COUNTER_W, h = LINE_H * left / GAUGE_FULL;
+    char text[12];
+    charm_add_number(text, count);
+    draw_pattern(&pictures[PIC_BAR_INVERTED], x, BAR_H - h, COUNTER_W, h, 0, 0);
+    draw(icon, x + EDGE, LINE_2 - icon->h / 2);
+    draw_text(&small_font, x + EDGE + icon->w + ICON_GAP, BASELINE_2, TEXT_LEFT, text, MENU_WHITE);
+}
+
+static void draw_bar(void)
+{
+    enum { FLASH_TICKS = TICK_HZ / 5, FLASHES = 3 };
+    static int last_life_since;                     /* clock, from when the bar flashes for the last life (0xc56c) */
+    if (lives || clock < last_life_since) last_life_since = clock;
+    int flash = (clock - last_life_since) / FLASH_TICKS;
+    bar_t now = {maximum(lives, 0), rings_left, score, (power_left * GAUGE_FULL + POWER_TICKS - 1) / POWER_TICKS,
+                 !lives && flash < 2 * FLASHES && flash % 2 == 0};
+    if (!memcmp(&now, &bar_shown, sizeof now)) return;
+    bar_shown = now;
+    draw_to(frame_pixels, camera_w, camera_w, BAR_H);
+    draw_pattern(&pictures[PIC_BAR], 0, 0, camera_w, BAR_H, 0, 0);
+    draw_counter(0, &pictures[PIC_LIFE_ICON], now.lives, now.flash ? GAUGE_FULL : 0);
+    draw_counter(1, &pictures[PIC_RING_ICON], now.rings, now.gauge);
+    char text[16];
+    add_level(text, level);
+    draw_text(&small_font, camera_w / 2, BASELINE_1, TEXT_MIDDLE, text, MENU_WHITE);
+    charm_add_number(text, now.score);
+    draw_text(&small_font, camera_w - EDGE, BASELINE_2, TEXT_RIGHT, text, MENU_WHITE);
+    show_pixels(bar_plot, camera_w, BAR_H, colors);
+}
+
+static void draw_game(void)
+{
+    draw_bar();
+    draw_camera(frame_pixels, camera_w);
+    MEASURE(PERF_SHOW, show_pixels(camera_plot, camera_w, camera_h, colors));
+}
+
+enum { MOST_FPS = 30 };                             /* the charm's most; the original drew 21 times a second */
+static int32_t last_ms;
+static int ms_left;                                 /* time not played yet, in ms * TICK_HZ */
+
+static void show_game(void)
+{
+    screen = PLAYING;
+    in_game = 1;
+    menu_plot = 0;
+    ui_clean(UI_ROOT);
+    if (saved.narrow) set_camera(VIEW_W, VIEW_H);
+    else set_camera(WIDE_W, WIDE_H);
+    bar_top = -(BAR_H + camera_h) / 2;
+    bar_plot = doubled_plot(camera_w, BAR_H, bar_top + BAR_H / 2);
+    camera_plot = doubled_plot(camera_w, camera_h, bar_top + BAR_H + camera_h / 2);
+    bar_shown.lives = -1;
+    keys_held = keys_tapped = ms_left = 0;
+    last_ms = sys_millis();
+    draw_game();
+    sys_frame_rate(MOST_FPS);
+}
+
+/* What Continue comes back to from here: the start of a level. */
+static void keep_start(int at_level, int with_score, int with_lives)
+{
+    saved.playing = 1;
+    saved.unfinished = 0;
+    saved.level = (int8_t)at_level;
+    saved.reached = (int8_t)maximum(saved.reached, at_level);
+    saved.game = (game_t){.score = with_score, .lives = (int8_t)with_lives, .ball_size = SMALL};
+}
+
+static void continue_game(void)
+{
+    if (!saved.playing) keep_start(0, 0, FIRST_LIVES);
+    level = saved.level;
+    load_level(levels[level]);
+    lives = saved.game.lives;
+    score = saved.game.score;
+    if (saved.unfinished) restore_game(&saved.game);
+    show_game();
+}
+
+/* 3 lives and no points (0xb84c, 0xb874) */
+static void new_game(int at_level)
+{
+    if (saved.playing) add_high_score(saved.game.score, saved.level);
+    keep_start(at_level, 0, FIRST_LIVES);
+    save();
+    continue_game();
+}
+
+static void keep_game(void)
+{
+    saved.unfinished = 1;
+    saved.game = store_game();
+    save();
+}
+
+static void pause_game(void)
+{
+    keep_game();
+    open_menu(PAUSED);
+}
+
+static void cheat(int which)
+{
+    static const unsigned char events[CHEAT_COUNT] = {[CHEAT_BIGGER] = BIGGER, [CHEAT_SMALLER] = SMALLER, [CHEAT_INVERSE] = INVERSE,
+                                                      [CHEAT_SPEED] = HACCEL, [CHEAT_JUMP] = VACCEL};
+    if (which == CHEAT_UNHURT) unhurt = !unhurt;
+    if (which == CHEAT_END) level_done = 1;
+    if (events[which] && !dying) {
+        event = events[which];
+        handle_event();
+    }
+    show_game();
+}
+
+/* 0xe330, and after the last level 0xda94 */
+static void end_level(void)
+{
+    int last = level == LEVELS - 1;
+    if (last) {
+        add_high_score(score, level);
+        saved.playing = 0;
+    } else keep_start(level + 1, score, lives);
+    save();
+    play(SOUND_END);
+    add_level(dialog.heading, level);
+    show_result(last ? "You completed all levels!" : "Completed!", last ? "High Scores" : "Next Level", last ? OPEN_SCORES : CONTINUE);
+}
+
+/* The points count, and the level can be played again without them. */
+static void end_game(void)
+{
+    add_high_score(score, level);
+    saved.playing = 0;
+    save();
+}
+
+/* 0xe318 */
+static void game_over(void)
+{
+    end_game();
+    play(SOUND_END);
+    charm_add_text(dialog.heading, "Game Over");
+    show_result("You have no lives left.", "Play Again", FIRST_LEVEL + level);
+}
+
+/* ---- Input ---- */
+
+static int is_first_game(void) { return !saved.playing && !saved.reached && !saved.scores[0]; }
+
+static void go_back(void);
+
+static void act(int does)
+{
+    if (does >= FIRST_LEVEL) {
+        if (screen == LEVEL_LIST && saved.playing) ask_new_game(does - FIRST_LEVEL);
+        else new_game(does - FIRST_LEVEL);
+        return;
+    }
+    if (does >= FIRST_CHEAT) { cheat(does - FIRST_CHEAT); return; }
+    switch (does) {
+    case GO_BACK: go_back(); break;
+    case CONTINUE:
+        if (screen == TITLE && is_first_game()) show_first_help();
+        else continue_game();
+        break;
+    case RESUME: show_game(); break;
+    case END_GAME:
+        end_game();
+        open_menu(SCORE_LIST);
+        break;
+    case ASK_NEW_GAME: ask_new_game(0); break;
+    case ASK_END_GAME: ask_end_game(); break;
+    case OPEN_TITLE: open_menu(TITLE); break;
+    case OPEN_LEVELS: open_menu(LEVEL_LIST); break;
+    case OPEN_SCORES: open_menu(SCORE_LIST); break;
+    case OPEN_OPTIONS: open_menu(OPTIONS); break;
+    case OPEN_HELP: open_menu(HELP); break;
+    case OPEN_CHEATS: open_menu(CHEATS); break;
+    case SWITCH_SOUND:
+        saved.quiet = !saved.quiet;
+        if (saved.quiet) sound_stop();
+        save();
+        draw_menu();
+        break;
+    case SWITCH_VIEW:
+        saved.narrow = !saved.narrow;
+        save();
+        draw_menu();
+        break;
+    default: break;
+    }
+}
+
+static void go_back(void)
+{
+    if (screen == TITLE) sys_exit();
+    else if (screen == PAUSED) show_game();
+    else if (screen == HELP) open_menu(OPTIONS);
+    else if (in_game && screen != MESSAGE) open_menu(PAUSED);
+    else if (screen == QUESTION && saved.reached) open_menu(LEVEL_LIST);
+    else open_menu(TITLE);
+}
+
+/* An item is chosen when the finger lifts from it. One that slides off it, or swipes, chooses nothing. */
+static void touch_menu(int type, int x, int y)
+{
+    int on = NO_ITEM;
+    x = x * SCREEN_W / sys_info(INFO_SCREEN_WIDTH);
+    y = y * SCREEN_H / sys_info(INFO_SCREEN_HEIGHT);
+    for (int i = 0; i < item_count; i++) if (meets(&items[i].box, x, y, 1, 1)) on = i;
+    if (type == EV_TOUCH_DOWN) pressed = on;
+    else if (type == EV_GESTURE || on != pressed) pressed = NO_ITEM;
+    if (type == EV_TOUCH_DOWN && on != NO_ITEM && on != selected) {
+        selected = on;
+        draw_menu();
+    }
+    if (type == EV_TOUCH_UP && pressed != NO_ITEM) act(items[pressed].does);
+}
+
+/* A side rolls the ball. The middle makes it jump, as long as the finger that came down there stays. Each slide up jumps once, also at a
+ * side, so a thumb that only drifts there doesn't jump on and on. */
+static int touch_keys(int type, int x, int y)
+{
+    enum { SLIDE = 20 };                            /* dp up */
+    static int lowest_y, in_middle;
+    int width = sys_info(INFO_SCREEN_WIDTH);
+    int roll = x < width / 3 ? KEY_LEFT : x >= width * 2 / 3 ? KEY_RIGHT : 0;
+    if (type == EV_TOUCH_UP) return 0;
+    if (type == EV_TOUCH_DOWN) {
+        lowest_y = y;
+        in_middle = 1;
+    }
+    if (roll) in_middle = 0;
+    lowest_y = maximum(lowest_y, y);
+    if (lowest_y - y > charm_px(SLIDE)) {
+        lowest_y = y;
+        keys_tapped |= KEY_JUMP;
+    }
+    return in_middle ? KEY_JUMP : roll;
+}
+
+static void read_keys(int type, int a, int b)
+{
+    static int touch, button;                       /* each keeps its own keys when the other lets go */
+    if (!keys_held) touch = button = 0;
+    if (type == EV_TOUCH_DOWN || type == EV_TOUCH_MOVE || type == EV_TOUCH_UP) touch = touch_keys(type, a, b);
+    if (type == EV_BUTTON && a == BUTTON_PRIMARY && b != BTN_LONG) button = b == BTN_DOWN ? KEY_JUMP : 0;
+    keys_tapped |= (touch | button) & ~keys_held;
+    keys_held = touch | button;
+}
+
+/* Five taps on the logo. */
+static void count_taps(int type, int y)
+{
+    enum { TAPS = 5 };
+    static int taps;
+    if (type != EV_TOUCH_DOWN || y > charm_px(pictures[PIC_LOGO].h)) return;
+    if (++taps == TAPS) {
+        cheats_known = 1;
+        play(SOUND_POWER);
+        play_sound();
+    }
+}
+
+/* ---- The app ---- */
+
+GADGET_EXPORT(on_start) void on_start(void)
+{
+    load_op = maximum(state_local_load(&in_flash, sizeof in_flash), 0);
+    open_menu(TITLE);
+    if (load_op) return;                            /* the sound waits to know whether it may */
+    play(SOUND_START);
+    play_sound();
+}
+
+static void take_saved(int size)
+{
+    load_op = 0;
+    load_failed = size < 0 && size != ERR_NOT_FOUND;
+    if (is_valid(&in_flash, size)) saved = in_flash;
+    open_menu(TITLE);
+    play(SOUND_START);
+    play_sound();
+}
+
+GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
+{
+    static int pressed_on;                          /* a button pressed on one screen does nothing on the next */
+    int up = charm_button_up(type, a, b);
+    if (type == EV_BUTTON && b == BTN_DOWN) pressed_on = screen;
+    if (pressed_on != (int)screen) up = 0;
+    charm_saved(&save_op, type, a, b);
+    if (type == EV_DONE && load_op && a == load_op) take_saved(b);
+    if (type == EV_DONE && a == sound_op) sound_op = 0;
+    if (screen == PLAYING) {
+        /* A finger that rolls the ball swipes all the time, so a swipe doesn't go back. */
+        int on_bar = type == EV_TOUCH_DOWN && b < sys_info(INFO_SCREEN_HEIGHT) / 2 + charm_px(bar_top + BAR_H);
+        if (up == BUTTON_SECONDARY || on_bar || (type == EV_SCREEN && !a)) pause_game();
+        else read_keys(type, a, b);
+        return;
+    }
+    if (charm_back(type, a, up)) {
+        go_back();
+        return;
+    }
+    if (screen == TITLE) count_taps(type, b);
+    if (type == EV_TOUCH_DOWN || type == EV_TOUCH_MOVE || type == EV_TOUCH_UP || type == EV_GESTURE) touch_menu(type, a, b);
+    else if (up == BUTTON_PRIMARY && selected < item_count) act(items[selected].does);
+}
+
+GADGET_EXPORT(on_frame) void on_frame(int32_t now)
+{
+    enum { SECOND_MS = 1000, MOST_MS = 200 };       /* after a hitch the game goes on, and doesn't catch up */
+    if (screen != PLAYING) return;
+    int passed = (int)((uint32_t)now - (uint32_t)last_ms);
+    if (passed < 0 || passed > MOST_MS) passed = MOST_MS;
+    ms_left += passed * TICK_HZ;
+    last_ms = now;
+    MEASURE(PERF_TICKS, for (; ms_left >= SECOND_MS && lives >= 0 && !level_done; ms_left -= SECOND_MS) tick());
+    if (level_done) end_level();
+    else if (lives < 0) game_over();
+    else draw_game();
+    play_sound();
+    log_perf(passed);
+}
+
+GADGET_EXPORT(on_stop) void on_stop(int32_t reason)
+{
+    (void)reason;
+    if (screen == PLAYING) keep_game();
+    else save();                                    /* once more if it failed */
+}

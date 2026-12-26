@@ -29,6 +29,7 @@ skipped: they read the boot, lock the charm, which ends the Wi-Fi session, or ta
 | `display` | Let the screen dim and sleep, then show the standby clock. Wake it with a button at the original brightness. Restores the Standby Clock setting. |
 | `rotation` | Turn sideways, lay the charm flat, then lock orientation and turn again. The bench supplies sensor readings. |
 | `pomodoro` | Open the installed, paused Pomodoro, cancel a reset and keep the remaining time. Start it, leave, and come back to it from Home. Uses a few seconds of its time. |
+| `bounce` | Open Bounce, let the ball roll and jump, pause, and find the game where it was after leaving in the middle of it. Needs Bounce installed. Goes on with the game it was left in, or starts one. |
 | `calculator` | Work out a sum, leave with a swipe that starts on a key, and find the result on coming back. See its tips, split between two, and go back to the keys. Needs Calculator installed. Leaves it at 0. |
 | `doom` | Open Doom, press its buttons, hold the middle one to leave and find the memory it used free again. Needs Doom installed and opened once before. Starts a game, or fires a few shots in the one it was left in. |
 | `worldclock` | From the map: add Reykjavik, travel in time, move the map both ways, and remove Reykjavik from the list. Needs World Clock installed, without Reykjavik and with fewer than 8 cities. |

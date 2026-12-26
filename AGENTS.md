@@ -39,7 +39,7 @@ and `power run` refuse while another runs, and name it.
 - `hil FEATURE...`: only the changed features. Reserve `hil --release` for a release candidate.
 - `test-ui --update-goldens`: only for screens you have looked at.
 - `test-tools`: before committing a change in `tools/amulet`.
-- `clawd` and `sampler` build private art and recordings: never commit or publish them.
+- `clawd`, `sampler` and `bounce` build private art, recordings and a game: never commit or publish them.
 
 There is one build (`esp32/build-amulet`), with the debugging tools in it. The version is `x.y.z` on the commit tagged `vx.y.z` and
 `x.y.z+gCOMMIT` anywhere else; nothing else differs. The charm takes commands only with **Developer** on (Settings) and its passcode
@@ -134,4 +134,4 @@ Never run host tests during a firmware build: both rewrite `esp32/managed_compon
   `esp32/devices/waveshare-s3-216.md`.
 - Updates, recovery and releases: `tools/amulet/OTA.md`.
 - Design decisions: `docs/superpowers/specs/`.
-- Apps: `apps/` (Pomodoro, Timer, Stopwatch, Music, Clawdmeter, Calculator, Sampler, Spectrum, World Clock), and Doom, a native app (`muse_apps/include/muse_native_api.h`); SDK in `esp32/components/muse_apps/sdk`.
+- Apps: `apps/` (Pomodoro, Timer, Stopwatch, Music, Clawdmeter, Calculator, Sampler, Spectrum, World Clock), Bounce, for the owner's charm only (`tools/amulet/bounce/README.md`), and Doom, a native app (`muse_apps/include/muse_native_api.h`); SDK in `esp32/components/muse_apps/sdk`.

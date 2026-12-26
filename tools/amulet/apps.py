@@ -18,6 +18,7 @@ SDK = ROOT / "esp32/components/muse_apps/sdk"
 ICONS = SDK.parent / "muse_apps_icons.c"
 CATALOG = "apps.json"
 NATIVE = {"doom"}   # built and signed by `amulet NAME` or a firmware release, into their build-charm
+PRIVATE = {"bounce"}   # for the owner's charm only: they need files that can't be published
 SIGNATURE = 4096    # the end of a native app's file, another one each time it is signed
 # What the charm takes: muse_apps_catalog.h and muse_apps_online.h.
 MAX_APPS, MAX_CATALOG = 24, 8192
@@ -89,7 +90,7 @@ def build(sources, out, published=None):
     for old in [*out.glob("*.wasm"), *out.glob("*.data"), out / CATALOG]:
         old.unlink(missing_ok=True)
     apps = []
-    for folder in sorted(p for p in sources.iterdir() if p.is_dir()):
+    for folder in sorted(p for p in sources.iterdir() if p.is_dir() and p.name not in PRIVATE):
         if folder.name in NATIVE:
             built = folder / "build-charm"
             if not (built / f"{folder.name}.wasm").exists():
