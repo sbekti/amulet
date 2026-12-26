@@ -363,6 +363,7 @@ bool muse_ui_panel_shown(void) { return !s_face_active; }
 #else
 void muse_ui_uncovered(muse_charm_move_t move) { (void)move; }
 void muse_ui_close_panels(muse_charm_move_t move) { (void)move; }
+bool muse_ui_panel_shown(void) { return false; }
 #endif
 
 /* Settings, Quick Settings (the charm UI's: over whatever shows, an app too), or NULL: neither. */

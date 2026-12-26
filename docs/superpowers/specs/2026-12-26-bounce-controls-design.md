@@ -28,7 +28,7 @@ So a slide means left or right at full strength, and its length means nothing.
 | Slide left or right 8 dp, from anywhere | Rolls that way until the finger lifts |
 | Slide back, without lifting | Rolls the other way at once |
 | Flick left or right | Rolls for 21 ticks (164 ms), then the ball slows by itself: a block or two |
-| Swipe up 20 dp, within 300 ms | Jumps once, however long the swipe. A roll goes on. The next one needs the finger to come down first |
+| Swipe up 20 dp, the last 12 within 300 ms | Jumps once, however long the swipe. A roll goes on. The next one needs the finger to come down first |
 | Swipe up at an angle | Rolls and jumps |
 | Tap | Jumps, as the finger lifts |
 | Right button | Jumps, and goes on jumping while it is held |
@@ -36,6 +36,7 @@ So a slide means left or right at full strength, and its length means nothing.
 | Middle button, or a swipe down from the top edge | As in every app |
 
 - 8 dp is Android's [touch slop](https://developer.android.com/develop/ui/views/touch-and-input/gestures/viewgroup): less is a finger that rests.
+- A direction counts if the finger goes more than half as far that way as the other. So a swipe up may drift, and a thumb's arc doesn't jump.
 - A tap can't jump sooner: a finger that lands may be about to slide.
 - A finger or button that was down before a pause, or before a level ended, does nothing on the next screen.
 
@@ -52,8 +53,9 @@ So a slide means left or right at full strength, and its length means nothing.
 While it is on and the app is in front, the right button is the app's however long it is held, and so is a swipe up from the bottom edge.
 In Bounce it is on only while a level plays: in its menus, a hold talks to Muse as everywhere.
 
-- It is one flag in `muse_app_view.c`, off when an app opens and when it stops, and read in two places: where a hold becomes Muse's
-  (`muse_input.c`) and where a swipe goes Home (`muse_ui.c`).
+- It is one flag in `muse_app_view.c`, off when an app opens and when it stops, and read in three places: where a hold becomes Muse's
+  (`muse_input.c`), where a swipe goes Home (`muse_ui.c`), and where an app hears that it is covered (`muse_apps.c`). Quick Settings then
+  sends `EV_SCREEN` 0, because a fast swipe may first be read below Bounce's bar, which pauses it otherwise.
 - It isn't Doom's `muse_app_view_take_buttons()`, which also takes the middle button and screenshots.
 - Not a new kind of screen for the button and swipe rules: Bounce pauses as a finger lands on its bar, so the kind would change in the middle
   of a swipe for Quick Settings, which would then be dropped.

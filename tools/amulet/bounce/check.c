@@ -98,16 +98,20 @@ static void choose(int does)
 }
 static void button(int which) { on_event(EV_BUTTON, which, BTN_DOWN); on_event(EV_BUTTON, which, BTN_UP); }
 static int jumps;                                   /* since rest() */
+static void next_frame(void)
+{
+    double before = speed_y;
+    on_frame(now_ms);
+    jumps += speed_y < -0.9 && before > speed_y + 0.5;   /* faster than it bounces by itself */
+}
 static void run(int ms)
 {
     assert(game_controls == (screen == PLAYING));
     while (ms > 0 && frame_rate) {
         int frame_ms = 1000 / frame_rate;
-        double before = speed_y;
         ms -= frame_ms;
         now_ms += frame_ms;
-        on_frame(now_ms);
-        jumps += speed_y < -0.9 && before > speed_y + 0.5;   /* faster than it bounces by itself */
+        next_frame();
     }
 }
 static void open_app(void)
@@ -162,16 +166,23 @@ static void first_game(void)
     assert(screen == PLAYING && level == 0 && lives == FIRST_LIVES && frame_rate);
 }
 
-/* A finger's way from one place to another, in dp, in as many readings as the charm would take in so many ms, with the game going on. */
+/* A finger's way from one place to another, in dp and in so many ms, with the game going on. The charm reads its panel each 15 ms, and
+ * later while it draws. */
+static int reading_ms = 15;
 static double finger_x, finger_y;
+static int charm_px_of(double dp) { return (int)(dp * SCREEN / 240); }
 static void lands(double x, double y) { on_event(EV_TOUCH_DOWN, charm_px(finger_x = x), charm_px(finger_y = y)); }
 static void lifts(void) { on_event(EV_TOUCH_UP, charm_px(finger_x), charm_px(finger_y)); }
 static void slides(double across, double up, int ms)
 {
-    int steps = maximum(ms / FRAME_MS, 1);
+    static int drawn_ms;
+    int steps = maximum(ms / reading_ms, 1);
     for (int i = 0; i < steps; i++) {
-        on_event(EV_TOUCH_MOVE, charm_px(finger_x += across / steps), charm_px(finger_y -= up / steps));
-        run(FRAME_MS);
+        now_ms += reading_ms;
+        on_event(EV_TOUCH_MOVE, charm_px_of(finger_x += across / steps), charm_px_of(finger_y -= up / steps));
+        if (now_ms - drawn_ms < FRAME_MS) continue;
+        drawn_ms = now_ms;
+        next_frame();
     }
 }
 static int rolls(void) { return controls.roll; }
@@ -220,6 +231,9 @@ static void hinting(void)
     assert(hint == HINTS);
     new_game(0);
     assert(hint == 0);
+    lands(120, 200), slides(30, 40, 15), lifts();   /* both at once */
+    run(33);
+    assert(hint == HINTS);
 }
 
 static void steering(void)
@@ -233,7 +247,7 @@ static void steering(void)
     assert(!rolls());
     slides(-5, 0, 33);
     assert(rolls() == KEY_LEFT);
-    slides(15, 0, 66);                              /* and back, without lifting */
+    slides(-6, 0, 33), slides(9, 0, 66);            /* and back, without lifting, from the farthest it went */
     assert(rolls() == KEY_RIGHT);
     run(1000);
     assert(rolls() == KEY_RIGHT && ball_x > x + 5); /* until it lifts */
@@ -242,6 +256,12 @@ static void steering(void)
     lifts();
     run(500);
     assert(!rolls() && !jumps);
+
+    for (int up = -40; up <= 19; up += 59) {        /* what it did before a slide doesn't matter */
+        rest();
+        lands(120, 150), slides(0, up, 100), slides(12, 0, 100);
+        assert(rolls() == KEY_RIGHT && !jumps);
+    }
 
     rest();                                         /* right and left between two frames: left */
     lands(120, 150);
@@ -270,6 +290,10 @@ static void flicking(void)
         }
     }
     printf("a flick rolls the ball %.1f pixels\n", first);
+    rest();                                         /* one that only the lift shows */
+    lands(120, 150);
+    on_event(EV_TOUCH_UP, charm_px(150), charm_px(150));
+    assert(controls.roll == KEY_RIGHT && !keys_tapped);
     rest();                                         /* a second one the same way pushes again */
     lands(120, 150), slides(20, 0, 66), lifts();
     lands(120, 150), slides(20, 0, 66), lifts();
@@ -315,6 +339,18 @@ static void jumping(void)
     finger_y -= 60;
     on_event(EV_TOUCH_MOVE, charm_px(finger_x), charm_px(finger_y));
     assert(!keys_tapped);                           /* also under a ceiling, where the ball is back at once */
+    for (int steers = 0; steers < 2; steers++) {    /* a short one, however long the finger was there before */
+        for (int waits = 0; waits <= 660; waits += 15) {
+            rest();
+            lands(120, 200);
+            if (steers) slides(20, 0, 66);
+            slides(0, 0, waits), slides(0, 23, 100);
+            assert(controls.jumped);
+        }
+    }
+    rest();
+    on_event(EV_TOUCH_DOWN, 240, 400), on_event(EV_TOUCH_UP, 240, 350);   /* one that only the lift shows */
+    assert(jumps_after(300) == 1);
     rest();
     lands(120, 200), slides(0, 40, 3000), lifts();  /* a thumb that creeps up */
     assert(!jumps_after(500));
@@ -335,6 +371,9 @@ static void jumping_while_rolling(void)
     assert(rolls() == KEY_RIGHT && jumps == 1);
     slides(-12, 0, 66);                             /* a slide back right after it turns the ball */
     assert(rolls() == KEY_LEFT);
+    rest();
+    lands(100, 200), slides(0, 30, 100), slides(50, 15, 200);   /* up and over */
+    assert(rolls() == KEY_RIGHT && jumps == 1);
     rest();
     lands(60, 200), slides(100, 0, 133), slides(0, 25, 66);   /* up, at the end of a long slide */
     assert(rolls() == KEY_RIGHT && jumps_after(100) == 1);
@@ -663,10 +702,12 @@ int main(int argc, char **argv)
     folder = argc > 1 ? argv[1] : 0;
     first_game();
     hinting();
-    steering();
-    flicking();
-    jumping();
-    jumping_while_rolling();
+    for (int i = 0; i < 2; i++, reading_ms = FRAME_MS) {
+        steering();
+        flicking();
+        jumping();
+        jumping_while_rolling();
+    }
     letting_go();
     pausing();
     coming_back();

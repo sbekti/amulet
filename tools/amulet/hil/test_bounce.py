@@ -1,5 +1,6 @@
 """Bounce draws its own menus, so the console's words for the screen don't see them. The right button does what is lit: Continue or
-Play, and then Resume. Frames are drawn only while a level plays."""
+Play, and then Resume. Frames are drawn only while a level plays: that shows what
+stops a level, not how the ball moves, which tools/amulet/bounce/check.c does."""
 import time
 
 from charm import until
@@ -52,9 +53,9 @@ def test_a_level_plays(board):
     assert plays(board)
     board.ask(f">ptt.minrise={QUIET_DB}", "@ptt.minrise")
     try:
-        hold_right(board)                                            # jumps on
+        hold_right(board)                                            # the level's
         assert plays(board) and not muse.exists()
-        board.swipe("home", settle=False)                            # jumps too
+        board.swipe("home", settle=False)                            # this too
         assert plays(board)
         board.ask(f">key=talk,{HELD_MS}", "key talk pressed")        # and a pause while it is held
         press(board, "aux")
@@ -73,6 +74,12 @@ def test_a_level_plays(board):
     assert board.page() == "quick" and not plays(board)
     press(board, "aux")
     until(lambda: board.page() != "quick", 5, "the pause")
+    press(board, "talk")
+    assert plays(board)
+    board.go("settings")                                             # no finger touched the bar this time
+    assert not plays(board)
+    press(board, "aux")
+    until(lambda: board.page() != "settings", 5, "the pause")
     board.swipe("home")
     until(lambda: app(board)["state"] == "idle", 5, "Home")
     play(board, bounce)

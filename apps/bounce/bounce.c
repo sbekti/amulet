@@ -795,43 +795,42 @@ typedef struct {
     int x, y;
 } spot_t;
 enum { SLIDE = 8, RISE = 20 };                      /* dp until a slide rolls the ball, and until a swipe up makes it jump */
-enum { TAP_MS = 250, RISE_MS = 300 };               /* the longest tap, and the longest a finger takes to rise: a thumb creeps up slower */
+enum { TAP_MS = 250, RISE_MS = 300 };               /* the longest tap, and the longest from 8 dp up to 20: a thumb that creeps is slower */
 enum { PUSH_TICKS = 21 };                           /* a slide rolls at least so long, so a flick rolls the ball a block or two */
 static struct {
     enum { AWAY, RESTS, MOVED, STEERS } finger;     /* since it landed. One that landed before the level went on is AWAY */
     spot_t slide, rise;                             /* where its next slide and its next rise count from */
-    int32_t landed_ms, rise_ms;
+    uint32_t landed_ms, rise_ms;                    /* rise_ms: when it began to rise */
     int jumped;                                     /* by this rise: the next one needs the finger to come down first */
     int roll, push;                                 /* the key that rolls the ball, and for how many ticks even without the finger */
     int button;
 } controls;
 
-/* Whether a finger went so far one way, and more than half as far as it went the other. */
-static int goes(int along, int across, int least) { return along >= charm_px(least) && 2 * along > across; }
+/* Whether a finger that went this far across went steeply enough along to mean it: a swipe up at an angle means both ways. */
+static int means(int along, int across) { return 2 * along > across; }
 
-/* Judges both ways before either spot moves, so a swipe up at an angle rolls the ball and makes it jump. */
+/* Each spot follows a finger that goes the other way, so what it did before never counts. */
 static void follow_finger(spot_t at)
 {
-    int32_t now = sys_millis();
+    const int step = charm_px(SLIDE);
     int sideways = __builtin_abs(at.x - controls.slide.x), upright = __builtin_abs(at.y - controls.slide.y);
-    int slides = goes(sideways, upright, SLIDE), flat = slides && !goes(upright, sideways, 0);
-    int below = at.y - controls.rise.y;
-    if (!controls.jumped && goes(-below, __builtin_abs(at.x - controls.rise.x), RISE)) {
-        keys_tapped |= KEY_JUMP;
-        controls.jumped = 1;
-    } else if (below >= charm_px(SLIDE)) controls.jumped = 0;
+    int way = at.x < controls.slide.x ? KEY_LEFT : KEY_RIGHT, slides = sideways >= step && means(sideways, upright);
     if (slides) {
-        int way = at.x < controls.slide.x ? KEY_LEFT : KEY_RIGHT;
         if (way != controls.roll || controls.finger != STEERS) controls.push = PUSH_TICKS;
         controls.roll = way;
         controls.finger = STEERS;
-        controls.slide = at;
-    } else if (controls.finger == RESTS && maximum(sideways, upright) >= charm_px(SLIDE)) controls.finger = MOVED;
-    if (controls.jumped ? below < 0 : below > 0 || flat || now - controls.rise_ms > RISE_MS) {
-        controls.rise = at;
-        controls.rise_ms = now;
-        if (controls.jumped) controls.slide = at;   /* what a swipe up drifts sideways turns nothing */
-    }
+    } else if (controls.finger == RESTS && upright >= step) controls.finger = MOVED;
+    int goes_on = controls.finger == STEERS && way == controls.roll;   /* so a slide back counts from the farthest it went */
+    if (goes_on || (upright >= step && !means(sideways, upright))) controls.slide = at;
+
+    int up = controls.rise.y - at.y, beside = __builtin_abs(at.x - controls.rise.x);
+    uint32_t now = (uint32_t)sys_millis();
+    if (up < step) controls.rise_ms = now;          /* it hasn't left its place */
+    if (!controls.jumped && up >= charm_px(RISE) && means(up, beside)) {
+        keys_tapped |= KEY_JUMP;
+        controls.jumped = 1;
+    } else if (up <= -step) controls.jumped = 0;
+    if (controls.jumped ? up > 0 : up < 0 || now - controls.rise_ms > RISE_MS || (beside >= step && !means(up, beside))) controls.rise = at;
 }
 
 static void read_controls(int type, int a, int b)
@@ -843,12 +842,12 @@ static void read_controls(int type, int a, int b)
     } else if (type == EV_TOUCH_DOWN) {
         controls.finger = RESTS;
         controls.slide = controls.rise = at;
-        controls.landed_ms = controls.rise_ms = sys_millis();
+        controls.landed_ms = controls.rise_ms = (uint32_t)sys_millis();
         controls.jumped = 0;
     } else if ((type == EV_TOUCH_MOVE || type == EV_TOUCH_UP) && controls.finger != AWAY) {
         follow_finger(at);
         if (type == EV_TOUCH_MOVE) return;
-        if (controls.finger == RESTS && sys_millis() - controls.landed_ms < TAP_MS) keys_tapped |= KEY_JUMP;
+        if (controls.finger == RESTS && (uint32_t)sys_millis() - controls.landed_ms < TAP_MS) keys_tapped |= KEY_JUMP;
         controls.finger = AWAY;
     }
 }
@@ -873,7 +872,7 @@ static int hint = HINTS;                            /* the one that shows, or no
 
 static void follow_hints(void)
 {
-    if (hint < HINTS && (controls.roll | controls.button | keys_tapped) & hints[hint].keys) hint++;
+    while (hint < HINTS && (controls.roll | controls.button | keys_tapped) & hints[hint].keys) hint++;
 }
 
 static void draw_hint(void)
@@ -956,7 +955,7 @@ static void show_game(void)
     bar_plot = doubled_plot(camera_w, BAR_H, bar_top + BAR_H / 2);
     camera_plot = doubled_plot(camera_w, camera_h, bar_top + BAR_H + camera_h / 2);
     bar_shown.lives = -1;
-    keys_held = keys_tapped = ms_left = 0;
+    keys_tapped = ms_left = 0;
     memset(&controls, 0, sizeof controls);
     last_ms = sys_millis();
     draw_game();

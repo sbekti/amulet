@@ -216,7 +216,7 @@ Keeps the screen on while on is 1. Use it only while showing something the perso
 void sys_game_controls(int32_t on);
 ```
 
-While on is 1, the talk button is the app's however long it is held, and so is a swipe up from the bottom edge, which goes home otherwise. For a game while it plays: turn it off in its menus and when it is paused, so that they work as in every app. After muse_talk_key(1) the button is still Muse's. Off when the app starts. API 1.17.
+While on is 1, the talk button is the app's however long it is held, and so is a swipe up from the bottom edge, which goes home otherwise. Quick Settings or Settings over the app then sends EV_SCREEN 0, so that the game can pause. For a game while it plays: turn it off in its menus and when it is paused, so that they work as in every app. After muse_talk_key(1) the button is still Muse's. Off when the app starts. On gadgets built with CONFIG_MUSE_CHARM_UI; elsewhere it does nothing. API 1.17.
 - WAMR signature: `(i)`
 
 #### `sys_ambient`

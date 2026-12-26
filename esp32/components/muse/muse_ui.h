@@ -125,12 +125,12 @@ void muse_ui_show_face(void);
 void muse_ui_uncovered(muse_charm_move_t move);
 /* Settings and Quick Settings go. */
 void muse_ui_close_panels(muse_charm_move_t move);
+/* Settings or Quick Settings shows, over an app too. Any task. */
+bool muse_ui_panel_shown(void);
 #if CONFIG_MUSE_CHARM_UI
 /* Settings, over what shows (from Quick Settings' gear, or the apps for Activity). LVGL task.
  * muse_ui_show_face() closes it. */
 void muse_ui_open_settings(void);
-/* Settings or Quick Settings shows, over an app too. Any task. */
-bool muse_ui_panel_shown(void);
 #endif
 /* The passcode keypad came up or went (its own module, LVGL's task): a touch already down then presses nothing on
  * what's shown now, and one that goes down after does (the frame's own check would come a frame late). */

@@ -1788,7 +1788,9 @@ static bool deliver_changes(void)
             return false;
         }
     }
-    int screen = muse_app_view_tick() ? muse_ui_screen() : MUSE_UI_SCREEN_DARK;   /* under Muse's face it draws for nobody */
+    /* Under Muse's face it draws for nobody, and a game doesn't play on behind Quick Settings. */
+    bool seen = muse_app_view_tick() && !(muse_app_view_game_controls() && muse_ui_panel_shown());
+    int screen = seen ? muse_ui_screen() : MUSE_UI_SCREEN_DARK;
     if (screen == MUSE_UI_SCREEN_DIM && !s_app.ambient) {
         screen = MUSE_UI_SCREEN_DARK;   /* dim only for an app that asked: the rest are covered */
     }
