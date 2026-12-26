@@ -51,8 +51,8 @@ def test_a_level_plays(board):
     board.press(width * 3 // 4, height // 2, width // 4, height // 2, ROLL_MS, settle=False)
     press(board, "talk")
     assert plays(board)
-    board.ask(f">ptt.minrise={QUIET_DB}", "@ptt.minrise")
     try:
+        board.ask(f">ptt.minrise={QUIET_DB}", "@ptt.minrise")
         hold_right(board)                                            # the level's
         assert plays(board) and not muse.exists()
         board.swipe("home", settle=False)                            # this too

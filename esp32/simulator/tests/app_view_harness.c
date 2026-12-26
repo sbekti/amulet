@@ -113,9 +113,8 @@ int main(void)
         assert(!muse_app_view_game_controls());
         muse_app_view_set_app(true, false, false);   /* the next one, in the same view */
         assert(!muse_app_view_game_controls());
-        muse_app_view_set_game_controls(true);
+        muse_app_view_set_game_controls(true);   /* and on from here, for what covers it */
     }
-    muse_app_view_set_game_controls(false);
     printf("ok  a game keeps the button and the edge until it stops\n");
 
     assert(!muse_app_view_buttons(MUSE_BTN_TALK_PRESS) && s_presses == 2);   /* held as it locks */

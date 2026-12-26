@@ -830,7 +830,10 @@ static void follow_finger(spot_t at)
         keys_tapped |= KEY_JUMP;
         controls.jumped = 1;
     } else if (up <= -step) controls.jumped = 0;
-    if (controls.jumped ? up > 0 : up < 0 || now - controls.rise_ms > RISE_MS || (beside >= step && !means(up, beside))) controls.rise = at;
+    if (controls.jumped ? up > 0 : up < 0 || now - controls.rise_ms > RISE_MS || (beside >= step && !means(up, beside))) {
+        controls.rise = at;
+        controls.rise_ms = now;
+    }
 }
 
 static void read_controls(int type, int a, int b)

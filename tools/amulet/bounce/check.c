@@ -294,6 +294,10 @@ static void flicking(void)
     lands(120, 150);
     on_event(EV_TOUCH_UP, charm_px(150), charm_px(150));
     assert(controls.roll == KEY_RIGHT && !keys_tapped);
+    rest();                                         /* and a turn */
+    lands(120, 150), slides(20, 0, 66);
+    on_event(EV_TOUCH_UP, charm_px(130), charm_px(150));
+    assert(controls.roll == KEY_LEFT && controls.push == PUSH_TICKS);
     rest();                                         /* a second one the same way pushes again */
     lands(120, 150), slides(20, 0, 66), lifts();
     lands(120, 150), slides(20, 0, 66), lifts();
@@ -347,6 +351,11 @@ static void jumping(void)
             slides(0, 0, waits), slides(0, 23, 100);
             assert(controls.jumped);
         }
+    }
+    for (int waits = 200; waits <= 600; waits += 15) {   /* also after it had begun to rise, and stopped */
+        rest();
+        lands(120, 200), slides(0, 19, 60), slides(0, 0, waits), slides(0, 10, 15), slides(0, 11, 15);
+        assert(controls.jumped);
     }
     rest();
     on_event(EV_TOUCH_DOWN, 240, 400), on_event(EV_TOUCH_UP, 240, 350);   /* one that only the lift shows */
