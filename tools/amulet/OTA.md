@@ -18,6 +18,32 @@ Bluetooth and the charm's Software Update remain independent.
 Check the running image and both slots before `amulet protect off`. An ordinary update
 overwrites the inactive slot. Keep the lock set while the fallback is inactive.
 
+## Amulet 1.11.0
+
+**Switch Wi-Fi with one tap.** The Wi-Fi page lists the networks around you, and a tap joins one. If that fails, the charm goes back to the
+network it had and says why. In Quick Settings, hold Wi-Fi, Speaker or Brightness to open its page or slider.
+
+**Tailscale reaches devices without a direct path**, through Tailscale's relays. The charm picks the nearest relay, and picks again after
+an outage.
+
+**Apps keep their state** through a restart, Power Off and an empty battery: a stopped stopwatch, a paused timer, a calculation. If a save
+fails, they try again.
+
+**Erasing the charm takes a 3 s hold**: Factory Reset, Reset Pairing and the last step of Forgot Passcode.
+
+Also:
+
+- Settings, the App Store and the apps share one layout, with larger touch targets and better contrast.
+- A volume of 0 mutes and keeps your level. The charging ring is green only once the battery charges.
+- Settings stays open for 5 minutes with text typed on its keyboard.
+- Back and Home close Muse's choices and the volume or brightness card first. A timer that rings is no longer silenced by the charging screen.
+- Apps with built-in sounds or pictures take less memory. Tailscale takes less too.
+
+Update the apps in the App Store. In Sampler you can now rearrange the pads: hold one, then tap the pad whose place it takes. All its icons
+show when memory is short.
+
+Pairing, settings and installed apps stay.
+
 ## Amulet 1.10.0
 
 With Tailscale on, the charm reaches what your network reaches:
