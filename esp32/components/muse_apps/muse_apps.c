@@ -207,6 +207,7 @@ static int32_t s_next_op = 1;
 static struct {
     bool counting;
     size_t wamr, fw, charged, peak;
+    size_t loading;   /* past the budget, out of the reserve: for the loader's copy of the app's data, until it's freed */
     bool over_logged;
 } s_mem;
 /* The running app's budget, set when it starts (budget_now()). Under s_mux. */
@@ -415,8 +416,8 @@ typedef struct {
  * around for a size near SIZE_MAX. Under s_mux. */
 static bool fits_locked(size_t bytes)
 {
-    size_t used = used_locked();
-    return used <= s_budget && bytes <= s_budget - used;
+    size_t used = used_locked(), most = s_budget + s_mem.loading;
+    return used <= most && bytes <= most - used;
 }
 
 static void *mem_alloc(unsigned size)
@@ -1503,7 +1504,7 @@ static void run(req_t *r)
 
     memset(s_app.timers, 0, sizeof(s_app.timers));
     taskENTER_CRITICAL(&s_mux);
-    s_mem = (typeof(s_mem)){.counting = true};
+    s_mem = (typeof(s_mem)){.counting = true, .loading = len};
     s_budget = budget;
     taskEXIT_CRITICAL(&s_mux);
     LoadArgs args = {0};
@@ -1542,8 +1543,22 @@ static void run(req_t *r)
         s_app.env = wasm_runtime_create_exec_env(s_app.inst, WASM_STACK_BYTES);
     }
     if (!s_app.inst || !s_app.env) {
+        if (s_app.inst) {
+            snprintf(err, sizeof(err), "no memory for the app's stack");
+        }
         unload();
-        run_failed(r, covered, "out_of_memory", s_app.inst ? "no memory for the app's stack" : err);
+        run_failed(r, covered, "out_of_memory", err);
+        return;
+    }
+    muse_apps_wamr_free_data(s_app.module);
+    taskENTER_CRITICAL(&s_mux);
+    s_mem.loading = 0;
+    s_mem.peak = used_locked();
+    bool fits = fits_locked(0);
+    taskEXIT_CRITICAL(&s_mux);
+    if (!fits) {
+        unload();
+        run_failed(r, covered, "out_of_memory", "the app's memory is past its budget");
         return;
     }
     muse_apps_lvgl_start(s_app.inst);

@@ -25,6 +25,8 @@
  */
 
 #include "platform_api_vmcore.h"
+#include "wasm.h"
+#include "wasm_export.h"
 
 #include "muse_apps_wamr_mem.h"
 
@@ -69,3 +71,21 @@ void *os_get_dbus_mirror(void *ibus)
     return ibus;   /* no code is mapped: nothing has a mirror */
 }
 #endif
+
+void muse_apps_wamr_free_data(void *module)
+{
+    WASMModule *m = module;
+    for (uint32 i = 0; i < m->data_seg_count; i++) {
+        WASMDataSeg *seg = m->data_segments[i];
+#if WASM_ENABLE_BULK_MEMORY != 0
+        if (seg->is_passive) {
+            continue;   /* memory.init reads it later; an active one counts as dropped */
+        }
+#endif
+        if (seg->is_data_cloned) {
+            wasm_runtime_free(seg->data);
+            seg->data = NULL;
+            seg->is_data_cloned = false;
+        }
+    }
+}

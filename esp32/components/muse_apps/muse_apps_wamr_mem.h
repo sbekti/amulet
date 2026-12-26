@@ -16,8 +16,8 @@
 
 /*
  * WAMR's linear memory, from muse_apps.c to muse_apps_wamr_mem.c (built into
- * WAMR's library in place of its ESP-IDF memory-map layer). Plain C types only:
- * both sides include it.
+ * WAMR's library in place of its ESP-IDF memory-map layer), and what WAMR
+ * keeps of a module past its use. Plain C types only: both sides include it.
  */
 
 #pragma once
@@ -30,3 +30,8 @@ void *muse_apps_linear_map(size_t size);
  * the old block freed; NULL (old kept) if not. */
 void *muse_apps_linear_remap(void *old, size_t old_size, size_t new_size);
 void muse_apps_linear_unmap(void *p);
+
+/* Frees the loader's copies of the data that a wasm_module_t's instance now has
+ * in its memory: the app's pictures and sounds, once more. The module can't be
+ * instantiated again. */
+void muse_apps_wamr_free_data(void *module);

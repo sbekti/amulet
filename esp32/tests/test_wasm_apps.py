@@ -139,7 +139,7 @@ class WasmAppsTest(unittest.TestCase):
             self.assertIn("fits_locked(", function(apps, alloc))
         # Checked without wrapping around: a size near SIZE_MAX never passes.
         fits = function(apps, "static bool fits_locked(")
-        self.assertIn("used <= s_budget && bytes <= s_budget - used", fits)
+        self.assertIn("used <= most && bytes <= most - used", fits)
         self.assertNotRegex(apps, r"used_locked\(\) \+ \w+ (<=|>) s_budget")
         self.assertIn("size > UINT32_MAX - sizeof(block_t)", function(apps, "static void *mem_alloc("))
         self.assertIn("bytes > SIZE_MAX - sizeof(block_t)", function(apps, "void *muse_apps_alloc("))
