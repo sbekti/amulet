@@ -18,6 +18,18 @@ Bluetooth and the charm's Software Update remain independent.
 Check the running image and both slots before `amulet protect off`. An ordinary update
 overwrites the inactive slot. Keep the lock set while the fallback is inactive.
 
+## Amulet 1.13.0
+
+**Take a screenshot on the charm.** Hold the middle button, then press left. The picture is saved as a PNG in the `Screenshots` folder of the microSD
+card, in about half a second. It needs a FAT32 card. Without one, or with a full one, the charm says so.
+
+It works on every screen but Tailscale's sign-in page, which shows a private code. Doom and a call's video can't be captured. The locked
+screen and Guest Mode can take screenshots too, and whoever has the card can see them.
+
+The middle button now closes an alert when you let it go, not when you press it, so that you can capture alerts.
+
+Pairing, settings and installed apps stay.
+
 ## Amulet 1.12.0
 
 **Guest Mode lets you hand over the charm.** Hold Lock in Quick Settings: a friend can look around and open apps, but can't talk to Muse, call,
