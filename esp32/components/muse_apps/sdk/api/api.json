@@ -2,7 +2,7 @@
   "schema": 1,
   "title": "Muse gadget apps API",
   "module": "gadget",
-  "version": [1, 16],
+  "version": [1, 17],
   "status": "draft",
   "lvgl": "9.6",
   "doc": "What a WebAssembly app on a Muse gadget can call, the events it gets and the constants it uses. The firmware embeds its machine-readable projection and serves it in parts with app.api; gen_api.py makes the C header apps include, the reference, and the firmware's import table from it.",
@@ -422,6 +422,13 @@
       "args": [["on", "bool", ""]],
       "ret": null,
       "doc": "Keeps the screen on while on is 1. Use it only while showing something the person is watching."
+    },
+    {
+      "name": "sys_game_controls",
+      "group": "sys",
+      "args": [["on", "bool", ""]],
+      "ret": null,
+      "doc": "While on is 1, the talk button is the app's however long it is held, and so is a swipe up from the bottom edge, which goes home otherwise. For a game while it plays: turn it off in its menus and when it is paused, so that they work as in every app. After muse_talk_key(1) the button is still Muse's. Off when the app starts. API 1.17."
     },
     {
       "name": "sys_ambient",

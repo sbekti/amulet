@@ -1,4 +1,4 @@
-# Muse gadget apps API 1.16 (draft)
+# Muse gadget apps API 1.17 (draft)
 
 <!-- Generated from api.json by gen_api.py. Don't edit: change api.json. -->
 
@@ -208,6 +208,15 @@ void sys_keep_awake(int32_t on);
 ```
 
 Keeps the screen on while on is 1. Use it only while showing something the person is watching.
+- WAMR signature: `(i)`
+
+#### `sys_game_controls`
+
+```c
+void sys_game_controls(int32_t on);
+```
+
+While on is 1, the talk button is the app's however long it is held, and so is a swipe up from the bottom edge, which goes home otherwise. For a game while it plays: turn it off in its menus and when it is paused, so that they work as in every app. After muse_talk_key(1) the button is still Muse's. Off when the app starts. API 1.17.
 - WAMR signature: `(i)`
 
 #### `sys_ambient`

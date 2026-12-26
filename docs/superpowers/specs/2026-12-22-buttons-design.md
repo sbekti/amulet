@@ -42,6 +42,7 @@ Back, Home and a third key from left to right is also the order of Android's nav
 
 - **Holding right for 0.5 s talks to Muse** in apps, Apps, Settings and Quick Settings. Muse's face covers the app for that turn. The app comes
   back 5 s after the turn ends, or at once with Back. An app never hears that the press ended, as with the SDK's exit hold.
+  A game can keep the hold while it plays (`sys_game_controls`, [Bounce](2026-12-26-bounce-controls-design.md)).
 - **Holding middle** opens the power menu. So does Quick Settings' power icon.
 - **Left while middle is down** takes a [screenshot](2026-12-26-screenshot-design.md), and nothing else.
 - **An alert takes the first press**, whichever button it is, and the press does nothing else. Middle's counts when it is let go.

@@ -90,6 +90,10 @@ void muse_app_view_set_app(bool running, bool ambient, bool keep_awake);
 bool muse_app_view_app_running(void);
 bool muse_app_view_ambient(void);
 bool muse_app_view_keep_awake(void);
+/* While a game plays (sys_game_controls): a hold of the talk button and a swipe up from the bottom edge are the app's.
+ * Off once the app stops. Any task. */
+void muse_app_view_set_game_controls(bool on);
+bool muse_app_view_game_controls(void);
 
 /* The app that stopped last, for the Activity Monitor: its title and the most memory it took, from the app's task
  * without LVGL's lock. The title is NULL until one has; read it with the lock held. */

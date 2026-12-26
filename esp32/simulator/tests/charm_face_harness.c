@@ -72,10 +72,13 @@ void muse_quick_ui_refresh(void) {}
 
 static char s_opened_app[32];
 bool muse_app_view_is_open(void) { return false; }
-bool muse_app_view_tick(void) { return false; }
+static bool s_in_app, s_game_plays;
+static int s_homes;
+bool muse_app_view_tick(void) { return s_in_app; }
+bool muse_app_view_game_controls(void) { return s_game_plays; }
 void muse_app_view_cover_tick(void) {}
 bool muse_app_view_enter(muse_charm_move_t move) { (void)move; return false; }
-static void go_home(void) {}   /* muse_ui.c has it for the charm's own board */
+static void go_home(void) { s_homes++; }   /* muse_ui.c has it for the charm's own board */
 bool muse_app_view_pulls(bool landing) { (void)landing; return false; }
 bool muse_app_view_leave(muse_charm_move_t move) { (void)move; return false; }
 static bool s_apps_off;
@@ -262,6 +265,23 @@ static void check_swipes(void)
     s_apps_off = false;
 }
 
+/* Up from the bottom edge goes home from an app, but not from a game that plays. Quick Settings comes down over both. */
+static void check_app_swipes(void)
+{
+    s_in_app = true;
+    for (int game = 0; game < 2; game++) {
+        s_game_plays = game;
+        s_homes = 0;
+        press(240, 470, 240, 300);
+        assert(s_homes == !game);
+        press(240, 10, 240, 200);
+        assert(quick_shown());
+        close_quick(MUSE_CHARM_UP);
+        run(500);
+    }
+    s_in_app = s_game_plays = false;
+}
+
 static void plug_in(void)
 {
     muse_state_set_power(&(muse_power_t){ .battery_pct = 80, .usb = true, .charging = true });
@@ -441,6 +461,7 @@ int main(int argc, char **argv)
         check_pairing();
         check_question();
         check_swipes();
+        check_app_swipes();
         check_alerts();
         check_alarm();
         check_recording();

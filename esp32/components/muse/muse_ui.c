@@ -3296,6 +3296,7 @@ static void system_swipe_sample(void)
         return;
     }
     if (swipe == MUSE_NAV_PULL && !muse_app_view_pulls(false)) return;
+    if (swipe == MUSE_NAV_HOME && !settings_shown() && muse_app_view_game_controls()) return;   /* the game's own */
     if (muse_spectrum_mode() && swipe != MUSE_NAV_HOME) return;   /* only that app, with nothing to connect */
     drop_held_touch();   /* the screen it started on lets go of it, with no click */
     switch (swipe) {

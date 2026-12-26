@@ -287,6 +287,12 @@ void gadget_muse_talk_key(wasm_exec_env_t env, int32_t on)
     muse_app_view_talk_to_muse(on != 0);
 }
 
+void gadget_sys_game_controls(wasm_exec_env_t env, int32_t on)
+{
+    (void)env;
+    muse_app_view_set_game_controls(on != 0);
+}
+
 void muse_apps_sys_stop(void)
 {
     muse_app_view_talk_to_muse(false);

@@ -349,18 +349,22 @@ void muse_app_view_set_nav(muse_app_view_nav_fn fn)
     atomic_store(&s_nav, fn);
 }
 
-static atomic_bool s_app_running, s_wish_ambient, s_wish_keep_awake;
+static atomic_bool s_app_running, s_wish_ambient, s_wish_keep_awake, s_game_controls;
 
 void muse_app_view_set_app(bool running, bool ambient, bool keep_awake)
 {
     atomic_store(&s_app_running, running);
     atomic_store(&s_wish_ambient, ambient);
     atomic_store(&s_wish_keep_awake, keep_awake);
+    if (!running) atomic_store(&s_game_controls, false);
 }
 
 bool muse_app_view_app_running(void) { return atomic_load(&s_open) && atomic_load(&s_app_running); }
 bool muse_app_view_ambient(void) { return muse_app_view_app_running() && atomic_load(&s_wish_ambient); }
 bool muse_app_view_keep_awake(void) { return muse_app_view_app_running() && atomic_load(&s_wish_keep_awake); }
+
+void muse_app_view_set_game_controls(bool on) { atomic_store(&s_game_controls, on && atomic_load(&s_app_running)); }
+bool muse_app_view_game_controls(void) { return muse_app_view_app_running() && atomic_load(&s_game_controls); }
 
 void muse_app_view_talk_to_muse(bool on)
 {

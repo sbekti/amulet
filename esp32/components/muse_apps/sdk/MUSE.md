@@ -694,7 +694,7 @@ As C defines, for an app:
 <!-- BEGIN gadget.h -->
 ```c
 /*
- * gadget.h: the Muse gadget apps API, version 1.16 (draft).
+ * gadget.h: the Muse gadget apps API, version 1.17 (draft).
  *
  * Generated from components/muse_apps/sdk/api/api.json by components/muse_apps/sdk/api/gen_api.py. Don't edit it:
  * change api.json and run gen_api.py.
@@ -720,7 +720,7 @@ As C defines, for an app:
 #include <stdint.h>
 
 #define GADGET_API_MAJOR 1
-#define GADGET_API_MINOR 16
+#define GADGET_API_MINOR 17
 
 #ifdef __wasm__
 #define GADGET_IMPORT(name) __attribute__((import_module("gadget"), import_name(#name)))
@@ -1503,6 +1503,15 @@ GADGET_IMPORT(sys_frame_rate) int32_t sys_frame_rate(int32_t fps);
  * person is watching.
  */
 GADGET_IMPORT(sys_keep_awake) void sys_keep_awake(int32_t on);
+
+/*
+ * While on is 1, the talk button is the app's however long it is held, and so
+ * is a swipe up from the bottom edge, which goes home otherwise. For a game
+ * while it plays: turn it off in its menus and when it is paused, so that they
+ * work as in every app. After muse_talk_key(1) the button is still Muse's. Off
+ * when the app starts. API 1.17.
+ */
+GADGET_IMPORT(sys_game_controls) void sys_game_controls(int32_t on);
 
 /*
  * While on is 1, the screen dims at its timeout instead of going dark, and

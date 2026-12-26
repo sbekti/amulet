@@ -5,7 +5,7 @@
 #include <string.h>
 #include "../../esp32/components/muse_apps/sdk/charm.h"
 
-GADGET_MANIFEST("{\"api\":\"1.14\",\"name\":\"bounce\",\"title\":\"Bounce\",\"icon\":\"planet\",\"color\":\"red\","
+GADGET_MANIFEST("{\"api\":\"1.17\",\"name\":\"bounce\",\"title\":\"Bounce\",\"icon\":\"planet\",\"color\":\"red\","
                 "\"description\":\"Roll and bounce through 21 levels.\"}");
 
 #include BOUNCE_DATA
@@ -756,6 +756,7 @@ static void open_menu(int which)
     if (which == TITLE || which == SCORE_LIST) in_game = 0;
     if (!menu_plot) {
         sys_frame_rate(0);
+        sys_game_controls(0);
         ui_clean(UI_ROOT);
         menu_plot = doubled_plot(SCREEN_W, SCREEN_H, 0);
     }
@@ -941,6 +942,7 @@ static void show_game(void)
     last_ms = sys_millis();
     draw_game();
     sys_frame_rate(MOST_FPS);
+    sys_game_controls(1);
 }
 
 /* What Continue comes back to from here: the start of a level. */

@@ -1479,7 +1479,9 @@ static unsigned charm_buttons(unsigned own, unsigned *typed)
     int64_t now = esp_timer_get_time();
     muse_charm_on_t on = charm_showing();
     ev = muse_charm_buttons(&s, on, ev, (uint32_t)(now / 1000), &does);
-    if (muse_spectrum_mode()) s.talk_waits = false;   /* a hold has no Muse to talk to */
+    if (muse_spectrum_mode() || (on == MUSE_CHARM_ON_APP && muse_app_view_game_controls())) {
+        s.talk_waits = false;   /* a hold has no Muse to talk to, or is the game's */
+    }
     if (does) muse_state_poke();
     if (muse_app_view_buttons_taken()) {
         s.talk_waits = false;

@@ -58,6 +58,7 @@ Design every state: first run, loading, empty, failed, can't be used now, muted,
 | Tap | | `charm_tap()` |
 
 - Middle is Home and right held is Muse. The charm keeps both, and swipes that start within 20 dp of the top or bottom edge.
+  Only a game, and only while it plays, may keep the hold and the bottom edge: `sys_game_controls()` (`bounce`).
 - Swipes up and down belong to scrolling. Don't give them another job.
 - **Call `charm_button_up()` and `charm_tap()` first, for every event.** A swipe that starts on a button still ends in `UI_CLICKED`, so an app
   that acts on `UI_CLICKED` presses it by mistake. Other objects to tap need `ui_on(object, CHARM_TAP)`.

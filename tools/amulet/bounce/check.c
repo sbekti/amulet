@@ -15,7 +15,7 @@
 
 enum { MOST_WIDGETS = 8, LOAD_OP = 7, SCREEN = 480, FRAME_MS = 33 };
 static struct { int type, width, height; } widgets[MOST_WIDGETS];
-static int widget_count, frame_rate, exited, plays, stops, now_ms;
+static int widget_count, frame_rate, game_controls, exited, plays, stops, now_ms;
 static saved_t flash;
 static int flash_size = -1, saves;
 static unsigned char shown[SCREEN_H][SCREEN_W];
@@ -46,9 +46,10 @@ int32_t ui_plot_levels(int32_t o, int32_t columns, const void *levels, int32_t l
     shown_colors = palette;
     return 0;
 }
-int32_t sys_info(int32_t k) { return k == INFO_SCREEN_WIDTH || k == INFO_SCREEN_HEIGHT ? SCREEN : 115; }
+int32_t sys_info(int32_t k) { return k == INFO_SCREEN_WIDTH || k == INFO_SCREEN_HEIGHT ? SCREEN : 117; }
 int32_t sys_millis(void) { return now_ms; }
 int32_t sys_frame_rate(int32_t fps) { frame_rate = fps; return 0; }
+void sys_game_controls(int32_t on) { game_controls = on; }
 void sys_exit(void) { exited = 1; }
 int32_t state_local_load(void *buf, int32_t size)
 {
@@ -99,6 +100,7 @@ static void button(int which) { on_event(EV_BUTTON, which, BTN_DOWN); on_event(E
 static int jumps;                                   /* since rest() */
 static void run(int ms)
 {
+    assert(game_controls == (screen == PLAYING));
     while (ms > 0 && frame_rate) {
         int frame_ms = 1000 / frame_rate;
         double before = speed_y;
@@ -349,7 +351,7 @@ static void pausing(void)
 {
     double x = ball_x;
     button(BUTTON_SECONDARY);
-    assert(screen == PAUSED && !frame_rate && flash.unfinished);
+    assert(screen == PAUSED && !frame_rate && !game_controls && flash.unfinished);
     now_ms += 60000;
     picture_of("menu-pause");
     choose(RESUME);
@@ -404,7 +406,7 @@ static void coming_back(void)
 
     finish_level();
     picture_of("menu-completed");
-    assert(screen == MESSAGE && !flash.unfinished && flash.level == 1 && flash.game.score == score);
+    assert(screen == MESSAGE && !game_controls && !flash.unfinished && flash.level == 1 && flash.game.score == score);
     open_app();
     choose(CONTINUE);
     assert(screen == PLAYING && level == 1 && score > 0);
