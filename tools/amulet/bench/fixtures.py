@@ -10,6 +10,7 @@ BUILD = Path(__file__).resolve().parents[1] / "hil" / "build"
 PLAY, PAUSE, NEXT, VOLUME, FOLDER = "\ue037", "\ue034", "\ue044", "\ue050", "\ue2c7"
 CHECK, DELETE, FORWARD_10 = "\ue5ca", "\ue872", "\ue056"
 DONE = "\uf00c"
+BLUETOOTH_ON = "\ue1a7"   # in Quick Settings
 
 
 def inventory(command):

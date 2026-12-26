@@ -33,6 +33,22 @@ def unlock(board):
     until(lambda: state(board).startswith("on unlocked"), KEYPAD_S, "unlocking")
 
 
+def choose_lock(board, when: str):
+    board.go("settings/passcode")
+    board.ui(text="Lock").tap()
+    board.ui(text=when).tap()
+    board.go("face")
+
+
+def end_guest_mode(board):
+    board.go("face")
+    board.swipe("down")
+    board.ui(name="quick.lock").tap()
+    board.ui(text="End Guest Mode").wait()
+    enter(board)
+    board.ui(text="End Guest Mode").wait_gone()
+
+
 def turn_off(board):
     if state(board).startswith("on locked"):
         unlock(board)

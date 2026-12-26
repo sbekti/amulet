@@ -39,16 +39,27 @@ def test_an_alarm_rings_on_a_sleeping_muted_charm(board):
 @pytest.mark.usb   # a lock ends the Wi-Fi session, and with it the way to clear the code
 def test_sleep_locks_and_the_code_returns_to_the_app(board, no_standby, no_passcode):
     passcode.set_code(board)
-    board.open_app("Pomodoro")
-    until(lambda: board.screen() == "asleep", board.user_settings()["sleep"] + SLEEP_MARGIN_S, "it turning off", every=2)
-    if passcode.state(board).startswith("on unlocked"):   # the owner's Lock choice is After 5 Minutes
-        board.ask(">pass lock", "@pass on locked")
-    passcode.unlock(board)
-    board.ui(text=PLAY).wait()   # back, as it was
+    board.go("settings/passcode")
+    later = board.ui(text="After 5 Minutes").exists()   # the owner's choice
+    try:
+        if later:
+            passcode.choose_lock(board, "Screen Off")
+        board.go("face")
+        board.open_app("Pomodoro")
+        until(lambda: board.screen() == "asleep", board.user_settings()["sleep"] + SLEEP_MARGIN_S, "it turning off", every=2)
+        assert passcode.state(board).startswith("on locked")
+        passcode.unlock(board)
+        board.ui(text=PLAY).wait()   # back, as it was
+    finally:
+        if later:
+            if passcode.state(board).startswith("on locked"):
+                passcode.unlock(board)
+            board.wake()
+            passcode.choose_lock(board, "After 5 Minutes")
 
 
+@pytest.mark.usb   # if Guest Mode let the charm lock, only the cable could still clear the code
 def test_a_guest_cannot_talk_or_erase(board, no_passcode):
-    """It never locks the charm, so it runs over Wi-Fi too."""
     def refused(title: str):
         board.ui(text=title).wait()
         board.ui(text="OK").tap()
@@ -58,22 +69,21 @@ def test_a_guest_cannot_talk_or_erase(board, no_passcode):
     board.swipe("down")
     board.ui(name="quick.lock").hold()
     board.ui(text="Guest Mode on. Tap to end").wait()
-    board.open_app("Pomodoro")
-    board.ask(f">key=talk,{HELD_MS}", "key talk released")
-    refused("Muse Is Off")
-    board.ui(text=PLAY).wait()   # it never heard the press
-    board.go("settings/system")
-    board.ui(text="Reset Options").tap()
-    refused("Not Available")
-    board.reply(">app.stop", "app")
-    board.go("face")
-    board.sleep()
-    board.wake()
-    assert passcode.state(board).startswith("on unlocked")
-    board.swipe("down")
-    board.ui(name="quick.lock").tap()
-    board.ui(text="End Guest Mode").wait()
-    passcode.enter(board)
-    board.ui(text="End Guest Mode").wait_gone()
+    try:
+        board.open_app("Pomodoro")
+        board.ask(f">key=talk,{HELD_MS}", "key talk released")
+        refused("Muse Is Off")
+        board.ui(text=PLAY).wait()   # it never heard the press
+        board.go("settings/system")
+        board.ui(text="Reset Options").tap()
+        refused("Not Available")
+        board.reply(">app.stop", "app")
+        board.go("face")
+        board.sleep()
+        board.wake()
+        assert passcode.state(board).startswith("on unlocked")
+    finally:
+        board.wake()
+        passcode.end_guest_mode(board)
     board.go("settings/passcode")
     assert board.page() == "settings/passcode"

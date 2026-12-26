@@ -5,7 +5,7 @@ import time
 import pytest
 
 from charm import until
-from fixtures import PAUSE, PLAY
+from fixtures import BLUETOOTH_ON, PAUSE, PLAY
 
 RADIO_S = 10
 REST_S = 0.5   # REST_MS in muse_apps_grid.c: sooner than that, a drag down is another flick through the grid
@@ -60,9 +60,14 @@ def test_a_tap_and_a_hold_in_quick_settings(board):
     board.ui(name="home.volume").wait()
     board.ui(name="home.volume").wait_gone()
     assert board.page() == "quick" and board.user_settings()["speaker"] == before
-    for radio in ("off", "on"):                # the radio itself, not only the button
-        board.ask(">ui.tap=name=quick.bluetooth", f"link.ble: radio {radio}", RADIO_S)
-        board.idle()
+    icon = bluetooth.wait()["text"]
+    try:
+        for radio in ("off", "on") if icon == BLUETOOTH_ON else ("on", "off"):   # the radio itself, not only the button
+            board.ask(">ui.tap=name=quick.bluetooth", f"link.ble: radio {radio}", RADIO_S)
+            board.idle()
+    finally:
+        if bluetooth.wait()["text"] != icon:
+            bluetooth.tap()
     bluetooth.hold()
     assert board.page() == "settings/bluetooth"
 

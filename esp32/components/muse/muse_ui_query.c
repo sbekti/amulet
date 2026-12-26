@@ -217,7 +217,7 @@ const char *muse_ui_query_tap(const char *selector, int *x, int *y)
     lv_obj_t *hit = lv_indev_search_obj(lv_display_get_layer_sys(d), &at);
     if (!hit) hit = lv_indev_search_obj(lv_display_get_layer_top(d), &at);
     if (!hit) hit = lv_indev_search_obj(lv_display_get_screen_active(d), &at);
-    if (hit && !within(hit, q.found) && !within(q.found, hit)) {
+    if (!within(hit, q.found)) {
         return "covered";
     }
     *x = at.x;

@@ -15,11 +15,16 @@ ICON_KB = 8      # more than any icon takes: with that much left, none was refus
 
 
 @pytest.fixture
-def recorder(board):
+def card(board):
+    """A card that works, as Recorder finds it. Recorder stays open."""
     board.open_app("Recorder")
     board.ui(text="Reading your card...").wait_gone(CARD_S)
     if board.ui(text="Try Again").exists():
         pytest.skip("no FAT32 card")
+
+
+@pytest.fixture
+def recorder(board, card):
     yield
     board.wake()
     board.reply(">app.stop", "app")
@@ -134,20 +139,19 @@ def test_sampler_plays_with_little_memory(board):
     assert board.app()["peak_kb"] + ICON_KB <= LEAST_KB, "with little memory free, pads would open without their icons"
     title = board.ui(text="Sampler").wait()
     pads = sorted((i for i in board.query() if i["text"] and i["y"] > title["y"] + title["h"]), key=lambda i: (i["y"], i["x"]))
+    assert len(pads) >= 2
     for pad in pads[:2]:   # the second cuts in
         board.ui(text=pad["text"]).tap()
         assert not board.ui(text="Muted").exists()
     board.key("right")     # stops it
 
 
-def test_a_screenshot_of_an_app(board):
-    """Leaves a picture on the card, if there is one."""
+def test_a_screenshot_of_an_app(board, card):
+    """Leaves a picture on the card."""
+    board.close_app()
     board.open_app("Pomodoro")
     board.ask(">key=screenshot", "key screenshot pressed")
-    refused = board.ui(text="Screenshot Not Saved")
-    until(lambda: board.ui(text="Screenshot saved").exists() or refused.exists(), 5, "what became of it")
-    if refused.exists():
-        pytest.skip("no FAT32 card")
+    board.ui(text="Screenshot saved").wait()
     board.ui(text="Screenshot saved").wait_gone()
     assert board.app()["state"] == "running" and board.screen() == "awake"
     board.ui(text=PLAY).wait()   # neither button reached the app

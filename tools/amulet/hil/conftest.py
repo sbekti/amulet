@@ -20,6 +20,7 @@ HEARTBEAT = (r"hb t=\d+s .*?wifi=(\w+) ws=(\w+) raw=(\w+) .*?"
 USER_SETTINGS = ("volume", "speaker", "mic_gain", "brightness", "sleep")
 KEYS = {"left": "aux", "middle": "power", "right": "talk,100"}
 APP_START_S = 5   # a large app takes most of a second
+CARD_S = 10       # the volume card closes by itself
 
 
 class Board(Charm):
@@ -114,6 +115,7 @@ class Board(Charm):
             if now[word] != value:
                 self.send(f">{word}={int(value) if isinstance(value, bool) else value}")
                 self.idle()
+        self.ui(name="home.volume").wait_gone(CARD_S)   # the speaker's card would take the next test's first press
         after = self.owners()
         assert after == before, {word: (before[word], after[word]) for word in before if before[word] != after[word]}
 

@@ -156,9 +156,9 @@ class Element:
             self.charm.idle()
 
     def tap(self, timeout: float = 5):
-        """A finger's tap, once it's there: the charm scrolls its list to it, and says why if a tap wouldn't reach it."""
+        """A finger's tap, once it can arrive: the charm scrolls its list to it, and says why if a tap wouldn't reach it."""
         end = time.monotonic() + timeout
-        while (r := self.charm.reply(f">ui.tap={self.selector}", "ui.tap")).get("why") == "missing" and time.monotonic() < end:
+        while not (r := self.charm.reply(f">ui.tap={self.selector}", "ui.tap"))["ok"] and time.monotonic() < end:
             self.charm.idle()
         assert r["ok"], f"tap {self}: {r.get('why')}"
         self.charm.idle()

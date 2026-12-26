@@ -31,8 +31,8 @@ def choose_current(board, ma: int):
 def test_a_restart_keeps_everything(board, no_passcode):
     before, device, current = board.owners(), board.status()["device"], charging_current(board)
     other = 300 if current == 100 else 100
-    choose_current(board, other)
     try:
+        choose_current(board, other)
         board.send(">restart")
         log = board.log_until(board.ROM_RESET, 15)
         log += board.log_until(rf"charger: up to {other} mA", 30)
@@ -46,6 +46,7 @@ def test_a_restart_keeps_everything(board, no_passcode):
         assert after["fw"] == device["fw"] and after["wifi"]["ssid"] == device["wifi"]["ssid"]
         assert board.owners() == before and charging_current(board) == other
     finally:
+        passcode.turn_off(board)   # a locked charm refuses Settings
         choose_current(board, current)
 
 

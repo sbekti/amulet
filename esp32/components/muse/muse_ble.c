@@ -295,10 +295,10 @@ static void run_command(char *cmd, muse_line_origin_t origin)
     bool was_set_up = set_up();
     if (wireless && !muse_ble_gate_allows(cmd, was_set_up, part, esp_timer_get_time(), s_window_until_us)) {
         /* Set up, so Wi-Fi and the account change over the air only from a window the user opens (Settings >
-         * Bluetooth > Phone setup) or after Reset pairing; a token's later parts too, if it became set up since its
+         * Bluetooth: Pair Phone, or Phone Setup) or after Reset pairing; a token's later parts too, if it became set up since its
          * first. A hatch.token+ whose earlier parts are gone is always refused. The wired console skips it. */
         forget_link_secrets();
-        res = was_set_up && !muse_ble_setup_window_open() ? "error: locked: use Phone setup or reset pairing"
+        res = was_set_up && !muse_ble_setup_window_open() ? "error: locked: open Settings > Bluetooth or reset pairing"
                                                           : "error: token not saved: start from hatch.token";
     } else if (!strcmp(cmd, "wifi.ssid")) {
         forget_pending_wifi();
