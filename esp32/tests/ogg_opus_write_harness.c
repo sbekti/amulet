@@ -43,7 +43,7 @@ int main(int argc, char **argv)
 
     mg_opus_enc_t encoder;
     CHECK(mg_opus_enc_init(&encoder));
-    size_t len = ogg_opus_write_head(s_file, 1234);
+    size_t len = ogg_opus_write_head(s_file);
     CHECK(len == OGG_OPUS_HEAD_BYTES);
     uint32_t number = 0;
     for (size_t frame = 0; frame < frames;) {
@@ -52,7 +52,7 @@ int main(int argc, char **argv)
         for (unsigned i = 0; i < count; i++, frame++) {
             CHECK(mg_opus_encode_to(&encoder, s_sound + frame * MG_OPUS_FRAME_SAMPLES, packets + i * BYTES, BYTES) == BYTES);
         }
-        ogg_opus_write_page(s_file + len, 1234, number++, frame, count, BYTES, frame == frames);
+        ogg_opus_write_page(s_file + len, number++, frame, count, BYTES, frame == frames);
         len += OGG_OPUS_PAGE_BYTES(count, BYTES);
     }
     f = fopen(argv[2], "wb");

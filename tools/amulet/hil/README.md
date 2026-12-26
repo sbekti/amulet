@@ -30,6 +30,7 @@ skipped: they read the boot, lock the charm, which ends the Wi-Fi session, or ta
 | `rotation` | Turn sideways, lay the charm flat, then lock orientation and turn again. The bench supplies sensor readings. |
 | `pomodoro` | Open the installed, paused Pomodoro, cancel a reset and keep the remaining time. Start it, leave, and come back to it from Home. Uses a few seconds of its time. |
 | `alarm` | Add an alarm for 7:00, repeat it on Mondays and delete it. Let one ring on a sleeping, muted charm, snooze it with a button, and turn it off. Takes up to two minutes and makes sounds. Needs Alarm installed. Puts the alarms and the speaker back. |
+| `recorder` | Record a few seconds, pause, leave, find Talk refused, let the screen sleep, stop with the button, play it and delete it. Needs Recorder installed and a FAT32 card. |
 | `bounce` | Open Bounce, let the ball roll and jump, pause, and find the game where it was after leaving in the middle of it. Needs Bounce installed. Goes on with the game it was left in, or starts one. |
 | `calculator` | Work out a sum, leave with a swipe that starts on a key, and find the result on coming back. See its tips, split between two, and go back to the keys. Needs Calculator installed. Leaves it at 0. |
 | `doom` | Open Doom, press its buttons, hold the middle one to leave and find the memory it used free again. Needs Doom installed and opened once before. Starts a game, or fires a few shots in the one it was left in. |

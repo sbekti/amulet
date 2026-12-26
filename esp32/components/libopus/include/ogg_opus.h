@@ -35,11 +35,11 @@ size_t ogg_opus_next(ogg_opus_t *o, const uint8_t **packet);
 #define OGG_OPUS_PAGE_BYTES(packets, bytes) (27 + (packets) * (1 + (bytes)))   /* bytes under 255 */
 #define OGG_OPUS_HEAD_BYTES 100   /* and 16 pages are a multiple of 4: a card takes them without copies */
 
-/* Returns OGG_OPUS_HEAD_BYTES. stream: any number, the same for the whole file. */
-size_t ogg_opus_write_head(uint8_t *out, uint32_t stream);
+/* Returns OGG_OPUS_HEAD_BYTES. */
+size_t ogg_opus_write_head(uint8_t *out);
 /* The page around its packets, which are in place already, from OGG_OPUS_PAGE_BYTES(packets, 0) on. number: from 0. end: the packets
  * in the file with this page's. */
-void ogg_opus_write_page(uint8_t *page, uint32_t stream, uint32_t number, uint32_t end, unsigned packets, uint8_t bytes, bool last);
+void ogg_opus_write_page(uint8_t *page, uint32_t number, uint32_t end, unsigned packets, uint8_t bytes, bool last);
 
 #ifdef __cplusplus
 }

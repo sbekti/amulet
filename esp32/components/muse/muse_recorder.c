@@ -8,7 +8,6 @@
 #include "capabilities_registry.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
-#include "esp_random.h"
 #include "ff.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/idf_additions.h"
@@ -166,16 +165,16 @@ static bool record(job_t *j)
 {
     char path[MUSE_CARD_PATH];
     if (!mg_opus_enc_init(&j->enc) || !muse_card_new_file(&j->file, path, FOLDER, "Recording", "opus")) return false;
-    uint32_t stream = esp_random(), packets = 0, number = 0;
+    uint32_t packets = 0, number = 0;
     unsigned in_page = 0;
-    size_t len = ogg_opus_write_head(j->pages, stream);
+    size_t len = ogg_opus_write_head(j->pages);
     bool ok = write_out(j, &len, 0), stopping = false;
     while (ok) {
         if (take(j)) {
             ok = mg_opus_encode_to(&j->enc, j->pcm, packets_after(j, len) + in_page * PACKET, PACKET) == PACKET;
             packets++;
             if (++in_page == OGG_OPUS_PAGE_PACKETS) {
-                ogg_opus_write_page(j->pages + len, stream, number++, packets, in_page, PACKET, false);
+                ogg_opus_write_page(j->pages + len, number++, packets, in_page, PACKET, false);
                 len += SECOND;
                 in_page = 0;
                 if (len == sizeof(j->pages)) ok = ok && write_out(j, &len, 0);
@@ -193,7 +192,7 @@ static bool record(job_t *j)
     if (ok) {   /* the last page has what is left, or nothing */
         uint8_t *page = j->pages + len;
         memmove(page + OGG_OPUS_PAGE_BYTES(in_page, 0), packets_after(j, len), in_page * PACKET);
-        ogg_opus_write_page(page, stream, number, packets, in_page, PACKET, true);
+        ogg_opus_write_page(page, number, packets, in_page, PACKET, true);
         len += OGG_OPUS_PAGE_BYTES(in_page, PACKET);
         ok = write_out(j, &len, 0);
     }

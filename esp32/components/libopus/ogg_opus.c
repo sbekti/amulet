@@ -76,13 +76,13 @@ static void put(uint8_t *out, uint64_t value, int bytes)
 }
 
 /* The page's head, around a body that is in place. laces: how many lengths, each `lace`. */
-static size_t finish(uint8_t *page, int flags, uint64_t samples, uint32_t stream, uint32_t number, unsigned laces, uint8_t lace)
+static size_t finish(uint8_t *page, int flags, uint64_t samples, uint32_t number, unsigned laces, uint8_t lace)
 {
     size_t len = TABLE + laces + laces * lace;
     memcpy(page, "OggS", 5);
     page[FLAGS] = (uint8_t)flags;
     put(page + GRANULE, samples, 8);
-    put(page + STREAM, stream, 4);
+    put(page + STREAM, 1, 4);   /* the file's only one: any number */
     put(page + NUMBER, number, 4);
     put(page + SUM, 0, 4);
     page[LACES] = (uint8_t)laces;
@@ -96,23 +96,23 @@ static size_t finish(uint8_t *page, int flags, uint64_t samples, uint32_t stream
     return len;
 }
 
-size_t ogg_opus_write_head(uint8_t *out, uint32_t stream)
+size_t ogg_opus_write_head(uint8_t *out)
 {
     uint8_t *head = out + TABLE + 1;
     memcpy(head, "OpusHead\1\1", 10);   /* its version, one channel */
     put(head + 10, SKIP, 2);
     put(head + 12, 16000, 4);            /* the rate it was recorded at */
     put(head + 16, 0, 3);                /* no gain, one stream */
-    size_t len = finish(out, FIRST, 0, stream, 0, 1, 19);
+    size_t len = finish(out, FIRST, 0, 0, 1, 19);
     uint8_t *tags = out + len + TABLE + 1;
     memset(tags, 0, 25);
     memcpy(tags, "OpusTags", 8);
     put(tags + 8, 9, 4);
     memcpy(tags + 12, "muse_opus", 9);   /* what wrote it, then no comments */
-    return len + finish(out + len, 0, 0, stream, 1, 1, 25);
+    return len + finish(out + len, 0, 0, 1, 1, 25);
 }
 
-void ogg_opus_write_page(uint8_t *page, uint32_t stream, uint32_t number, uint32_t end, unsigned packets, uint8_t bytes, bool last)
+void ogg_opus_write_page(uint8_t *page, uint32_t number, uint32_t end, unsigned packets, uint8_t bytes, bool last)
 {
-    finish(page, last ? LAST : 0, (uint64_t)end * PACKET_SAMPLES, stream, number + 2, packets, bytes);
+    finish(page, last ? LAST : 0, (uint64_t)end * PACKET_SAMPLES, number + 2, packets, bytes);
 }

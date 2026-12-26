@@ -55,7 +55,6 @@ uint32_t ulTaskNotifyTake(int clear, TickType_t wait)
     return 1;
 }
 
-uint32_t esp_random(void) { return 7; }
 static const capability_t *s_dev;
 bool capabilities_registry_register(const capability_t *dev) { s_dev = dev; return true; }
 void capabilities_registry_event(const capability_t *dev, int event) { CHECK(dev == s_dev && !event); s_events++; }
