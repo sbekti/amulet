@@ -1,6 +1,6 @@
 """The passcode lock, set and used through the Gadgets UI as a finger would: Settings > Passcode, the keypad.
 
-`pass`, `pass lock` and `pass clear` are the bench's words (muse_input.c); no word unlocks. Each test needs a board
+`pass` and `pass lock` are the bench's words (muse_input.c); no word unlocks. Each test needs a board
 without a passcode (it skips otherwise, never erasing one) and clears its own code after, pass or fail.
 """
 import re
@@ -46,6 +46,16 @@ def unlock(board):
     until(lambda: pass_state(board).startswith("on unlocked"), KEYPAD_S, "unlocking")
 
 
+def turn_off(board):
+    if pass_state(board).startswith("off"):   # the test failed before it set one
+        return
+    board.go("settings/passcode")
+    board.tap("set.pass.switch")
+    enter(board, CODE)
+    until(lambda: pass_state(board).startswith("off"), KEYPAD_S, "the passcode off")
+    board.go("face")
+
+
 @pytest.fixture
 def no_passcode(board):
     if not pass_state(board).startswith("off"):
@@ -54,7 +64,7 @@ def no_passcode(board):
     if pass_state(board).startswith("on locked"):   # no command unlocks: wait out wrong codes, then type the right one
         until(lambda: "wait=0" in pass_state(board), FIRST_WAIT_S + 5, "the wait after wrong codes", every=2)
         unlock(board)
-    board.ask(">pass clear", "@pass off")
+    turn_off(board)
 
 
 def set_code(board):
