@@ -60,6 +60,8 @@ bool capabilities_registry_register(const capability_t *dev) { s_dev = dev; retu
 void capabilities_registry_event(const capability_t *dev, int event) { CHECK(dev == s_dev && !event); s_events++; }
 static bool s_guest;
 bool muse_passcode_guest(void) { return s_guest; }
+static bool s_code;
+bool muse_passcode_locked(void) { return s_code; }
 static int s_guest_alerts;
 void muse_passcode_request_keypad(muse_pass_why_t why) { CHECK(why == MUSE_PASS_WHY_BLOCKED); s_guest_alerts++; }
 static atomic_int s_wakes;
@@ -193,9 +195,7 @@ int main(int argc, char **argv)
     CHECK(!strcmp(listed(), "Recording_20261226-140501\t3\nRecording_20261226-140500\t41\n"));
 
     /* Playing. */
-    CHECK(call("play", "nothing", 0) == 0);   /* the task finds out */
-    UNTIL(state() == READY);
-    CHECK(call("play", "../x", 0) < 0 && !call("play", "Recording_20261226-140500", 0));
+    CHECK(call("play", "nothing", 0) < 0 && !call("play", "Recording_20261226-140500", 0));
     UNTIL(state() == PLAYING);
     CHECK(s_values[2] == 41);
     hear(3000);
@@ -236,9 +236,17 @@ int main(int argc, char **argv)
     CHECK(call("record", "", 0) == CAPABILITY_BUSY);
     s_mode = MUSE_MODE_IDLE;
     CHECK(!call("delete", "Recording_20261226-140505", 0));
-    UNTIL(!strstr(listed(), "140505\t"));
+    UNTIL(state() == READY && !strstr(listed(), "140505\t"));
     CHECK(!call("delete", "Recording_20261226-140505-2", 0));
     UNTIL(state() == READY && s_values[3] == 2);
+    /* Back at once after a tap on one. */
+    CHECK(!call("play", "Recording_20261226-140500", 0) && !call("stop", "", 0));
+    UNTIL(state() == READY);
+    usleep(20000);
+    CHECK(state() == READY && !s_source);
+    s_code = true;
+    CHECK(call("play", "Recording_20261226-140500", 0) == CAPABILITY_BUSY && call("record", "", 0) == CAPABILITY_BUSY);
+    s_code = false;
     s_dev->stop(s_dev);
     UNTIL(!s_tasks && !s_source);
 
@@ -275,7 +283,8 @@ int main(int argc, char **argv)
     CHECK(strstr(listed(), "Recording_20261226-140506\t7\n") == s_list);
     CHECK(!call("play", "Recording_20261226-140506", 0));
     UNTIL(state() == PLAYING);
-    CHECK(s_source && !call("pause", "", 0));
+    UNTIL(s_source);
+    CHECK(!call("pause", "", 0));
     UNTIL(!s_source);   /* the charm may sleep */
     CHECK(!call("delete", "Recording_20261226-140506", 0));
     UNTIL(state() == READY && s_values[3] == 2);

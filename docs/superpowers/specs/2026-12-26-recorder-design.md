@@ -22,29 +22,34 @@ timing and clips words).
 
 ## Screens
 
+After Voice Memos on Apple Watch ([its guide](https://support.apple.com/guide/watch/voice-memos-apd441786282/watchos) has pictures):
+
 | Screen | Shows | Right button |
 |---|---|---|
-| Record | A big red button, page dots | Record |
-| Recording | "Recording" or "Paused", the time, Pause or Resume, Stop | Stop, which saves |
-| Recordings (swipe left) | Each by date and time, its length under it, the newest first. The first 50 | None |
-| A recording | Its date, a slider with the time and the length, 15 s back, Play or Pause, 15 s on, Delete | Play or Pause |
+| Recorder | A red disc in a ring to record. Under it the newest 50 recordings, each with its date, time and length | Record |
+| Recording | "Recording" in red or "Paused", the sound of the last 3 seconds as a waveform, a red square in the ring to stop, the time, and Pause | Stop, which saves |
+| A recording | Its date and time, a slider, 15 s back, Play or Pause, 15 s on, Delete | Play or Pause |
 
 - Left or a swipe right goes back. From Recording it leaves the app, and the recording goes on.
-- Delete asks first: a recording can't be made again.
-- No card, or none that can be written: the text that screenshots use, "Insert a microSD card formatted as FAT32, with free space.", and Try Again.
-- **A red microphone in the status bar** shows on every screen while it records or is paused, in the color of a low battery. No sound marks the start or the end.
-- Home shows the time under Muse, as for a stopwatch, and a tap there opens the app.
+- The list shows a new recording first as soon as it is saved. Delete asks: a recording can't be made again.
+- No card: the app says which one to insert, with Try Again.
+- The waveform runs at 20 frames a second and only while the screen is on. The device reports the loudest sound since the last reading.
+- **A red microphone in the status bar** shows while it records or is paused, over apps too, which have no such bar, and on the Standby Clock. No sound marks the
+  start or the end.
+- Home shows the time under Muse, as for a stopwatch, and a tap there opens the app. Not for a guest or on a locked charm.
 
 ## What else happens meanwhile
 
 | | Then |
 |---|---|
-| Talk or a call, also from the phone | Refused with "Recording. Stop it first." |
+| Talk or a call, also from the phone | Refused with "Recording. Stop it before you talk or call." |
 | An alarm or a timer | It rings. The recording has a short gap instead of the sound |
-| Music, or another app's sound | It pauses. Playing waits until the recording is over |
-| Guest Mode, and the lock | The recording goes on. A guest gets "Not Available" for the Recorder's buttons, and the list is empty |
+| Music, clips and apps' notes | Music pauses, and none of them plays until the recording is over. Doom and Spectrum say "Stop the recording first." |
+| Guest Mode, and the lock | The recording goes on. A guest gets "Not Available" for the Recorder's buttons, and an empty list |
+| Recorder is removed | The recording is saved and ends |
 | Power Off, a restart, an update | It is saved first |
-| 3 % battery, or a full card | It is saved, and an alert says why it stopped |
+| The battery runs out | It is saved as the charm turns itself off |
+| The card is full | An alert says so. What was written before stays |
 | The card is pulled out | An alert says so. What was written before stays playable |
 | A crash | At most the last 16 s are lost |
 
@@ -59,12 +64,12 @@ its time: a seek and the length need no reading. About 14.7 MB an hour, 87 % les
 
 `muse_recorder.c` has the `recorder` device for apps and one task, which exists only while something is recorded, played or listed.
 
-- **Recording:** the voice task is the only one that reads the microphones. It hands each 20 ms to the recorder, which never makes it wait: a ring in PSRAM of 2 s.
+- **Recording:** the voice task is the only one that reads the microphones. It hands each 20 ms to the recorder, which never makes it wait: a ring in PSRAM of 4 s.
   The recorder's task encodes them into pages and writes 16 pages at a time, with a sync, so the card rests in between.
 - **Playing:** its task decodes ahead into the same ring, and the voice task plays it through the source that native apps have (`muse_clip_set_source()`).
-- **Home's time** is a stopwatch in `muse_keep.c`, which gets a fifth place.
-- **Refusing** Talk and calls uses the alert that Guest Mode has.
-- Memory: about 150 KB of PSRAM while it records, nothing otherwise.
+- **Home** asks the recorder for its time before it asks for an app's.
+- **Refusing** Talk and calls: one check beside Guest Mode's, and an alert.
+- Memory: about 230 KB of PSRAM while its app is open or it records, nothing otherwise.
 
 ## Battery
 
@@ -90,10 +95,10 @@ Expected: 35 to 45 mA, so 8 to 11 hours of 400 mAh. **An estimate**, to be measu
 
 80 KB of flash, 256 bytes of internal RAM, 20 KB for the app.
 
-## Trial, before the app
+## Trial
 
-On the charm: how long 20 ms take to encode, that nothing is lost while the card is slow, and recordings at 0.3, 1 and 3 m. If a meeting isn't clear, or it lasts under
-5 hours, stop and ask.
+Measured on the charm: 530 s recorded in deep sleep with nothing lost, Wi-Fi off meanwhile, an alarm that rang through it, 3 KB of stack left. The battery's current and the
+sound at 1 and 3 m are still to be measured.
 
 ## Tests
 

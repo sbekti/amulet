@@ -13,6 +13,7 @@
 #include "nvs.h"
 
 #include "muse_clock.h"
+#include "muse_recorder.h"
 #include "muse_state.h"
 #include "muse_tz.h"
 
@@ -308,19 +309,15 @@ bool muse_keep_alarms_valid(const int32_t *alarms, int count)
 
 muse_keep_result_t muse_keep_set_alarms(const char *app, const char *name, const int32_t *alarms, int count)
 {
-    if (!count) {
-        muse_keep_set(app, name, MUSE_KEEP_NONE, 0, "");
-        return MUSE_KEEP_KEPT;
-    }
     lock();
-    muse_keep_t *k = find_or_add(app);
-    muse_keep_result_t result = MUSE_KEEP_NO_ROOM;
+    muse_keep_t *k = count ? find_or_add(app) : find(app);
+    muse_keep_result_t result = count ? MUSE_KEEP_NO_ROOM : MUSE_KEEP_KEPT;
     if (k) {
         muse_keep_t before = *k;
         int64_t base;
         bool rang = false;   /* the snoozed one is still there, and on */
         if (k->kind != MUSE_KEEP_ALARM) memset(k, 0, sizeof(*k));
-        k->kind = MUSE_KEEP_ALARM;
+        k->kind = count ? MUSE_KEEP_ALARM : MUSE_KEEP_NONE;
         snprintf(k->app, sizeof(k->app), "%s", app);
         snprintf(k->name, sizeof(k->name), "%s", name);
         snprintf(k->text, sizeof(k->text), "%s", name);
@@ -436,7 +433,7 @@ bool muse_keep_due(muse_keep_t *out)
             continue;
         }
         due = k->kind == MUSE_KEEP_COUNTDOWN && k->state == RUNNING && !k->utc && now >= k->at &&
-              strcmp(k->app, s_on_screen);
+              (strcmp(k->app, s_on_screen) || muse_recorder_on());   /* an app can't make a sound then */
         if (due) {
             k->state = RUNG;
             *out = *k;

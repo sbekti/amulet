@@ -118,6 +118,6 @@ void muse_audio_chirp(int rising);
 /* One mallet note: hz with a quiet 4th partial, a 5 ms attack and a decay
  * that dies out over ms; volume 0..100 % of a comfortable level (the
  * speaker's volume setting applies on top). Blocks while it plays. */
-void muse_audio_note(float hz, int ms, int volume);
+bool muse_audio_note(float hz, int ms, int volume);   /* false: it wasn't written */
 /* Two-note "ping" for a reply that just arrived. */
 void muse_audio_notify(void);

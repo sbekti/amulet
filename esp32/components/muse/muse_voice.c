@@ -3201,17 +3201,18 @@ static void voice_task(void *arg)
 #if CONFIG_MUSE_APP_SPEAKER
             if (notes) {
                 int alarm = 0;
+                bool heard = true;
                 muse_wakeword_set_playback(true);
                 while (s_note_head != s_note_tail) {
                     uint8_t tail = s_note_tail;
                     note_t note = s_notes[tail % NOTE_COUNT];
                     if (note.alarm != alarm) muse_audio_alarm_volume(alarm = note.alarm);
-                    muse_audio_note(note.hz, note.ms, note.volume);
+                    heard = muse_audio_note(note.hz, note.ms, note.volume) && heard;
                     s_note_tail = tail + 1;
                 }
                 if (alarm) {
                     muse_audio_alarm_volume(0);
-                    ESP_LOGI(TAG, "an alarm rang at %d %%", alarm);
+                    ESP_LOGI(TAG, "an alarm %s at %d %%", heard ? "rang" : "failed", alarm);
                 }
                 muse_wakeword_set_playback(false);
                 pre_reset();
@@ -3724,7 +3725,10 @@ static bool queue_note(note_t note)
     return queued;
 }
 
-bool muse_voice_request_note(int hz, int ms, int volume) { return queue_note((note_t){ hz, ms, volume, 0 }); }
+bool muse_voice_request_note(int hz, int ms, int volume)
+{
+    return !muse_recorder_on() && queue_note((note_t){ hz, ms, volume, 0 });   /* each leaves a gap in what is recorded */
+}
 
 static void queue_sound(muse_sound_t sound, int alarm)
 {

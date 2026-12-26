@@ -72,7 +72,8 @@ static struct {
     bool stop;                  /* what is recorded, or about to be, or what plays: no more sound comes in or out */
     char name[NAME_BYTES];      /* to play or delete */
     float seek;                 /* seconds; -1: nowhere */
-    float seconds, length;      /* recorded so far, or where it plays */
+    uint32_t samples;           /* recorded so far, or where it plays */
+    float length;               /* of what plays, in seconds */
     uint32_t lost;              /* samples that found the ring full */
     int peak;                   /* the loudest since an app last asked, 0 to 32768 */
     int count;                  /* of listed; -1: no card */
@@ -205,7 +206,7 @@ static bool record(job_t *j)
 
 bool muse_recorder_on(void) { return s.mode == RECORDING || s.mode == PAUSED; }
 bool muse_recorder_listens(void) { return s.mode == RECORDING && !s.stop; }
-int muse_recorder_seconds(void) { return muse_recorder_on() ? (int)s.seconds : -1; }
+int muse_recorder_seconds(void) { return muse_recorder_on() ? (int)(s.samples / RATE) : -1; }
 
 bool muse_recorder_refuses(void)
 {
@@ -235,7 +236,7 @@ void muse_recorder_hear(const int16_t *pcm, size_t frames)
         j->ring_len += n;
         note_peak(pcm, n);
         s.lost += frames - n;
-        s.seconds += (float)n / RATE;
+        s.samples += n;
         if (before < AT_ONCE && j->ring_len >= AT_ONCE) xTaskNotifyGive(s_task);
     }
     unlock();
@@ -254,7 +255,7 @@ static void sound(int16_t *pcm, size_t frames)
         j->ring_at = (j->ring_at + n) % RING;
         j->ring_len -= n;
         note_peak(pcm, n);
-        s.seconds += (float)n / RATE;
+        s.samples += n;
         if (j->ring_len <= RING / 2) xTaskNotifyGive(s_task);
     }
     unlock();
@@ -287,13 +288,9 @@ static bool play(job_t *j)
     path_of(s.name, path);
     unlock();
     if (f_open(&j->file, path, FA_READ) != FR_OK) return false;
-    uint32_t length = seconds_in((uint32_t)f_size(&j->file));
     lock();
     s.seek = 0;
-    s.length = (float)length;
-    if (s.wish == NOTHING) s.mode = PLAYING;
     unlock();
-    changed();
     bool more = false, sounds = false;
     for (;;) {
         lock();
@@ -302,7 +299,7 @@ static bool play(job_t *j)
         s.seek = -1;
         if (seek >= 0) {
             j->ring_at = j->ring_len = 0;
-            s.seconds = seek;
+            s.samples = (uint32_t)(seek * RATE);
         }
         size_t waiting = j->ring_len;
         bool ends = !over && seek < 0 && !more && !waiting && s.mode == PLAYING;
@@ -371,7 +368,7 @@ static void recorder_task(void *arg)
             ok = ok && record(j);
             lock();
             s.mode = READY;
-            s.stop = false;
+            s.stop = s.ready = false;   /* the list isn't, until it has this one */
             unlock();
             if (!ok) {
                 atomic_store(&s_problem, MUSE_CARD_ADVICE);
@@ -380,6 +377,9 @@ static void recorder_task(void *arg)
         } else if (ok && wish == PLAY) {
             ok = play(j);
             if (ok) continue;
+            lock();
+            if (!muse_recorder_on()) s.mode = READY;
+            unlock();
         } else if (ok && wish == DELETE) {
             f_unlink(path);
         }
@@ -438,7 +438,7 @@ static int device_read(const capability_t *dev, float *values)
     lock();
     bool ready = s.ready;
     values[0] = (float)s.mode;
-    values[1] = s.seconds;
+    values[1] = (float)s.samples / RATE;
     values[2] = s.length;
     values[3] = (float)(muse_passcode_guest() && s.count > 0 ? 0 : s.count);
     /* From a quiet room to a voice close by. */
@@ -473,7 +473,7 @@ static void device_stop(const capability_t *dev)
 
 static int device_call(const capability_t *dev, int action, const float *params, int n, const char *text)
 {
-    if (muse_passcode_guest_blocks() || (action == DO_RECORD && muse_state_mode(NULL) != MUSE_MODE_IDLE)) return CAPABILITY_BUSY;
+    if (muse_passcode_locked() || muse_passcode_guest_blocks() || (action == DO_RECORD && muse_state_mode(NULL) != MUSE_MODE_IDLE)) return CAPABILITY_BUSY;
     if (action == DO_RECORD) {
         muse_clip_stop();
         muse_music_pause();
@@ -484,7 +484,7 @@ static int device_call(const capability_t *dev, int action, const float *params,
         if (ok && !on) {   /* it hears from now on, while the card starts */
             s_job->ring_at = s_job->ring_len = 0;
             s.lost = 0;
-            s.seconds = 0;
+            s.samples = 0;
             s.stop = false;
             s.wish = RECORD;
         }
@@ -500,10 +500,19 @@ static int device_call(const capability_t *dev, int action, const float *params,
     } else if (action == DO_PLAY && ok && s.mode == HELD && !*text) {
         s.mode = PLAYING;
     } else {   /* a recording by its name */
-        ok = ok && !on && *text && strlen(text) < NAME_BYTES && !strchr(text, '/');
+        int i = 0;
+        while (i < s.count && strcmp(s.listed[i].name, text)) i++;
+        ok = ok && !on && i < s.count;
         if (ok) {
             snprintf(s.name, sizeof(s.name), "%s", text);
             s.wish = action == DO_PLAY ? PLAY : DELETE;
+            s.stop = false;
+            s.ready = action == DO_PLAY;   /* the list is old */
+            if (action == DO_PLAY) {   /* Stop may come before the card has the file */
+                s.mode = PLAYING;
+                s.samples = 0;
+                s.length = (float)s.listed[i].seconds;
+            }
         }
     }
     if (ok) xTaskNotifyGive(s_task);

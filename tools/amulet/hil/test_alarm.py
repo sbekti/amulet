@@ -63,13 +63,14 @@ def test_add_repeat_and_delete(board, alarms):
 
 def next_minute(board):
     """In the morning and in the evening: the charm may show 12 hours."""
-    clock = next(item["text"] for item in board.query() if re.fullmatch(r"\d?\d:\d\d", item["text"]))
+    clock = min((item for item in board.query() if re.fullmatch(r"\d?\d:\d\d", item["text"])), key=lambda item: item["y"])["text"]
     hour, minute = map(int, clock.split(":"))
     at = (hour % 12 * 60 + minute + 1) % 720
     return [at, at + 720]
 
 
-def test_rings_on_a_sleeping_muted_charm(board, alarms):
+def ring_asleep(board, alarms):
+    """An alarm for the next minute rings on a dark, muted charm."""
     set_speaker(board, False)
     times = next_minute(board)
     alarms(">alarms=" + ",".join(str(at | ON) for at in times))
@@ -77,7 +78,12 @@ def test_rings_on_a_sleeping_muted_charm(board, alarms):
     until(lambda: board.screen() == "asleep", SLEEP_S, "the screen off")
     until(lambda: board.screen() == "awake", NEXT_MINUTE_S, "the alarm", every=1)
     board.ui(text="Snooze").wait()
-    board.expect(r"an alarm rang at \d+ %", RING_S)   # heard, though muted
+    board.expect(r"an alarm rang at \d+ %", RING_S)   # written to the speaker, though muted
+    return times
+
+
+def test_rings_on_a_sleeping_muted_charm(board, alarms):
+    times = ring_asleep(board, alarms)
     board.ask(">key=aux", "key aux pressed")
     board.ui(text="Snooze").wait_gone()
     board.ui(name="home.timer").wait()

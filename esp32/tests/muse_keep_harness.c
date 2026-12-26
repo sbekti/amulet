@@ -66,7 +66,7 @@ esp_err_t nvs_get_blob(nvs_handle_t h, const char *key, void *v, size_t *n)
     memcpy(v, s_flash[*key - '0'], *n);
     return ESP_OK;
 }
-esp_err_t nvs_erase_key(nvs_handle_t h, const char *key) { (void)h; s_size[*key - '0'] = 0; return ESP_OK; }
+esp_err_t nvs_erase_key(nvs_handle_t h, const char *key) { (void)h; if (s_flash_full) return ESP_FAIL; s_size[*key - '0'] = 0; return ESP_OK; }
 void muse_clock_get(int64_t *ms, int16_t *offset, uint8_t *flags)
 {
     *offset = 0;
@@ -393,6 +393,7 @@ static void ring_alarms(void)
     assert(alarms(1, AT(7, 0, EVERY), 0));
     s_flash_full = true;
     assert(muse_keep_set_alarms("alarm", "Alarm", &(int32_t){ AT(8, 0, EVERY) }, 1) == MUSE_KEEP_NOT_SAVED);
+    assert(muse_keep_set_alarms("alarm", "Alarm", kept, 0) == MUSE_KEEP_NOT_SAVED);
     s_flash_full = false;
     assert(muse_keep_alarms("alarm", kept) == 1 && kept[0] == AT(7, 0, EVERY));
     muse_keep_forget();

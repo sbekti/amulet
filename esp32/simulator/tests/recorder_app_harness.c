@@ -15,6 +15,7 @@ typedef struct { int32_t t_ms, count; float v[5]; } reading_t;
 enum { STATE, SECONDS, LENGTH, RECORDINGS, LEVEL };
 enum { IDLE, RECORDING, PAUSED, PLAYING, HELD };
 static float s_device[5];
+static uint32_t s_ready_at;
 static bool s_ready = true, s_open, s_guest;
 static char s_list[1100], s_asked[64];
 static int s_fps;
@@ -68,6 +69,10 @@ int32_t dev_call(int32_t dev, int32_t action, const void *params, int32_t len, c
         s_device[RECORDINGS]--;
         s_device[STATE] = IDLE;
     }
+    if (action == 2 || action == 5) {   /* the card takes a moment */
+        s_ready = false;
+        s_ready_at = s_now + 150;
+    }
     changed();
     return 0;
 }
@@ -96,6 +101,11 @@ static void app_passes(int ms)
 {
     static int since, frame;
     if (s_device[STATE] == RECORDING || s_device[STATE] == PLAYING) s_device[SECONDS] += (float)ms / 1000;
+    if (s_ready_at && s_now >= s_ready_at) {
+        s_ready_at = 0;
+        s_ready = true;
+        changed();
+    }
     since += ms;
     if (!s_fps || since < 1000 / s_fps) return;
     since = 0;

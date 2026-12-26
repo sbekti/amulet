@@ -8,8 +8,10 @@
 #include "muse_charm_ui.h"
 #include "muse_clock.h"
 #include "muse_orbit_core.h"
+#include "muse_recorder.h"
 #include "muse_settings.h"
 #include "muse_state.h"
+#include "muse_status_bar.h"
 
 #define COLOR 0x999999
 #define NIGHT_COLOR 0xff0000   /* no green or blue, which eyes used to the dark see best */
@@ -19,7 +21,7 @@
 
 LV_FONT_DECLARE(muse_font_charm_standby_480)
 
-static lv_obj_t *s_screen, *s_block, *s_time, *s_battery, *s_fill, *s_tip, *s_date, *s_bolt, *s_level;
+static lv_obj_t *s_screen, *s_block, *s_time, *s_battery, *s_fill, *s_tip, *s_date, *s_microphone, *s_bolt, *s_level;
 
 static lv_obj_t *label(lv_obj_t *parent, const lv_font_t *font)
 {
@@ -94,6 +96,7 @@ void muse_standby_open(lv_obj_t *parent)
     lv_obj_t *line = box(s_block, LV_FLEX_FLOW_ROW);
     s_date = label(line, muse_charm_font(MUSE_CHARM_LABEL));
     lv_obj_set_style_pad_right(s_date, muse_charm_px(GAP / 2), 0);
+    s_microphone = muse_status_bar_microphone(line);
     s_bolt = label(line, muse_charm_status_font());
     s_battery = battery(line);
     s_level = label(line, muse_charm_font(MUSE_CHARM_LABEL));
@@ -131,6 +134,7 @@ void muse_standby_tick(void)
     }
     lv_obj_set_hidden(s_battery, power.battery_pct < 0);
     lv_obj_set_hidden(s_bolt, !power.charging);
+    lv_obj_set_hidden(s_microphone, !muse_recorder_on());
     set_color(night && muse_settings_standby_red() ? NIGHT_COLOR : COLOR);
     set_text(s_time, time);
     set_text(s_date, date);

@@ -10,7 +10,7 @@ enum { IDLE, RECORDING, PAUSED, PLAYING, HELD };
 enum { RECORD, PAUSE, STOP, PLAY, SEEK, DELETE };
 enum { MESSAGE, LIST, LIVE, PLAYER, QUESTION };
 enum { TICK = 1, MAX = 50, NAME = 40, STEPS = 1000, SKIP_S = 15, RED = 0xff453a };   /* as the sign in the status bar */
-enum { BARS = 60, WAVE_H = 100, WAVE_FPS = 20 };   /* 3 seconds of sound */
+enum { BARS = 60, WAVE_H = 100, WAVE_FPS = 20 };   /* 3 seconds of sound. More frames look the same and cost more */
 
 static int recorder, screen, asleep, seeking, read_op, stale;
 static gadget_reading_t now;
@@ -232,7 +232,7 @@ static void refresh(void)
         if (screen != MESSAGE || !main_button.button) show_message("Insert a microSD card formatted as FAT32.", "Try Again");
     } else if (screen == LIVE) {   /* saved: it's the first of the list */
         read_list();
-    } else if (screen == MESSAGE) {
+    } else if (screen == MESSAGE || (screen == LIST && value(RECORDINGS) != count)) {
         read_list();
     } else if (screen == PLAYER && (state == PLAYING || state == HELD)) {
         if (state != before) show_player();
@@ -243,8 +243,8 @@ static void refresh(void)
 static void open_card(void)
 {
     show_message("Reading your card...", 0);
-    dev_open(recorder, 0);
-    refresh();   /* what is recorded already */
+    if (dev_open(recorder, 0) < 0) show_message("There isn't enough memory now.", "Try Again");
+    else refresh();   /* what is recorded already */
 }
 
 static void go_to(float seconds)
@@ -318,14 +318,14 @@ GADGET_EXPORT(on_start) void on_start(void)
 GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
 {
     int button = charm_button_up(type, a, b), touched = charm_tap(type, a, b);
-    if (button == BUTTON_SECONDARY) {
+    if (!seeking && charm_back(type, a, button)) {   /* a drag along the bar isn't a swipe */
         back();
     } else if (button == BUTTON_PRIMARY) {
         press_main();
     } else if (type == EV_DEV_EVENT) {
         refresh();
     } else if (type == EV_TIMER) {
-        if ((screen == LIVE || screen == PLAYER) && !asleep) refresh();
+        if (screen == PLAYER && !asleep) refresh();   /* on_frame has the rest */
     } else if (type == EV_DONE && a == read_op) {
         read_op = 0;
         list_read(b);
@@ -342,8 +342,6 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
         charm_seek_show(seek, at);
         seeking = b != UI_RELEASED;
         if (!seeking) go_to(at * now.v[LENGTH] / STEPS);
-    } else if (type == EV_GESTURE && !seeking) {   /* a drag along the bar isn't a swipe */
-        if (a == GESTURE_RIGHT) back();
     }
 }
 
