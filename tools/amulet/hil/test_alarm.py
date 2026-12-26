@@ -9,6 +9,7 @@ ON = 1 << 24
 MONDAY = 1 << 16
 SLEEP_S = 5
 NEXT_MINUTE_S = 70
+RING_S = 6   # RING_MS: from one sound to the next
 
 
 @pytest.fixture
@@ -76,6 +77,7 @@ def test_rings_on_a_sleeping_muted_charm(board, alarms):
     until(lambda: board.screen() == "asleep", SLEEP_S, "the screen off")
     until(lambda: board.screen() == "awake", NEXT_MINUTE_S, "the alarm", every=1)
     board.ui(text="Snooze").wait()
+    board.expect(r"an alarm rang at \d+ %", RING_S)   # heard, though muted
     board.ask(">key=aux", "key aux pressed")
     board.ui(text="Snooze").wait_gone()
     board.ui(name="home.timer").wait()

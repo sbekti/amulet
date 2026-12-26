@@ -34,6 +34,7 @@
 #include "muse_link.h"
 #if CONFIG_MUSE_MUSIC
 #include "muse_music.h"
+#include "muse_recorder.h"
 #endif
 #if CONFIG_MUSE_SPECTRUM
 #include "muse_spectrum.h"
@@ -355,6 +356,17 @@ int32_t gadget_file_read(wasm_exec_env_t env, const char *path, int32_t offset, 
             size_t len = 0;
             char *text = muse_music_text(path + 6, &len);
             muse_apps_op_finish(op, (int32_t)(len < buf_size ? len : buf_size), text, len);
+        }
+        return op;
+    }
+#endif
+#if CONFIG_MUSE_RECORDER
+    if (path && !strcmp(path, "/recorder/list") && offset == 0 && muse_apps_device_allowed(MUSE_RECORDER_APP)) {
+        int32_t op = muse_apps_op_begin(env, buf, buf_size);
+        if (op >= 0) {
+            size_t len = 0;
+            char *text = muse_recorder_text(&len);
+            muse_apps_op_finish(op, text ? (int32_t)(len < buf_size ? len : buf_size) : GADGET_ERR_NOT_FOUND, text, len);
         }
         return op;
     }

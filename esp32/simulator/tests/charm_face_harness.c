@@ -90,6 +90,18 @@ bool muse_app_view_home(const char *app, bool from_left)
     return true;
 }
 
+/* What the recorder says of itself. */
+static int s_recorded = -1;   /* seconds; -1: nothing is recorded */
+static bool s_refused, s_in_app;
+static const char *s_recording_problem;
+bool muse_recorder_on(void) { return s_recorded >= 0; }
+int muse_recorder_seconds(void) { return s_recorded; }
+bool muse_recorder_refuses(void) { return muse_recorder_on() && (s_refused = true); }
+bool muse_recorder_refused(void) { bool was = s_refused; s_refused = false; return was; }
+const char *muse_recorder_problem(void) { const char *p = s_recording_problem; s_recording_problem = NULL; return p; }
+void muse_recorder_hurry(void) {}
+bool muse_app_view_app_running(void) { return s_in_app; }
+
 static const char *s_due;   /* what a timer that is over says */
 static bool s_alarm_due, s_alarm_set;
 static int s_snoozed, s_stopped, s_alarm_notes, s_alarm_volume;
@@ -282,6 +294,27 @@ static void check_alarm(void)
     assert(s_snoozed == 1 && s_stopped == 1 && !muse_ui_ringing());
 }
 
+/* A recording: its sign, its time on Home, which opens the app, and what it refuses. */
+static void check_recording(void)
+{
+    assert(!shows(MUSE_CHARM_ICON_MIC));
+    s_recorded = 754;
+    run(1500);
+    see(MUSE_CHARM_ICON_MIC);
+    tap("12:34");
+    assert(!strcmp(s_opened_app, "recorder"));
+    assert(muse_recorder_refuses());
+    run(500);
+    see("Stop it before you talk or call.");
+    tap("OK");
+    s_recorded = -1;
+    s_recording_problem = "Insert a microSD card.";
+    run(1500);
+    see("Recording Stopped");
+    tap("OK");
+    assert(!shows(MUSE_CHARM_ICON_MIC) && !shows("12:34"));
+}
+
 static void check_alerts(void)
 {
     plug_in();
@@ -410,6 +443,7 @@ int main(int argc, char **argv)
         check_swipes();
         check_alerts();
         check_alarm();
+        check_recording();
         check_guest();
         return 0;
     }
@@ -418,6 +452,7 @@ int main(int argc, char **argv)
     else if (!strcmp(argv[1], "question")) ask_a_question();
     else if (!strcmp(argv[1], "guest-muse")) show_guest_alert(MUSE_PASS_WHY_TALK);
     else if (!strcmp(argv[1], "guest-blocked")) show_guest_alert(MUSE_PASS_WHY_BLOCKED);
+    else if (!strcmp(argv[1], "recording-home")) s_recorded = 754, run(1500);
     else if (!strcmp(argv[1], "alarm-rings")) s_alarm_due = true, run(500);
     else if (!strcmp(argv[1], "alarm-battery")) s_alarm_set = true, muse_ui_low_battery(true), run(500);
     else assert(!"a scene");

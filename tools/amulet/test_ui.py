@@ -43,7 +43,7 @@ APPS = {
     "store-updating-all": "Updating 2 of 3...", "store-update-stopped": "Wi-Fi Settings",
 }
 FACE = {"pair": "Confirm", "pair-code": "123456", "question": "Pasta", "guest-muse": "Muse Is Off", "guest-blocked": "Not Available",
-        "alarm-rings": "Snooze", "alarm-battery": "OK"}
+        "recording-home": "12:34", "alarm-rings": "Snooze", "alarm-battery": "OK"}
 TIME_APPS = {
     "pomodoro": "Focus", "pomodoro-dim": "min", "timer": "Custom", "timer-custom": "sec", "timer-running": "Timer",
     "timer-paused": "Paused", "timer-over": "Time's Up", "timer-dim": "min", "stopwatch": "Start",
@@ -69,6 +69,10 @@ CLAWDMETER = {
     "clawdmeter-computer": "Change Address", "clawdmeter-computer-unreachable": "Try Again",
 }
 SAMPLER = {"sampler": "DJ Horn", "sampler-playing": "Startup", "sampler-muted": "Muted", "sampler-end": "Whistle", "sampler-move": "Move Modem"}
+RECORDER = {
+    "recorder": "9:12 AM", "recorder-more": "8:00 AM", "recorder-empty": "Recorder", "recorder-live": "Recording", "recorder-paused": "Paused",
+    "recorder-player": "+15", "recorder-delete": "Delete this recording?", "recorder-no-card": "Try Again", "recorder-reading": "Reading your card...",
+}
 SPECTRUM = {
     "spectrum": "10 s ago", "spectrum-marker": "Wi-Fi channel 11", "spectrum-paused": "Paused", "spectrum-oven": "10 s ago", "spectrum-density": "Often",
     "spectrum-ssids": "Zigbee", "spectrum-picked": "Channel 6", "spectrum-usage": "Zigbee", "spectrum-zigbee": "Use channel 25", "spectrum-listening": "Listening...",
@@ -78,6 +82,7 @@ SPECTRUM = {
 HARNESSES = {
     "amulet_settings": SETTINGS, "amulet_face": FACE, "amulet_apps": APPS, "amulet_time_apps": TIME_APPS, "amulet_music_app": MUSIC,
     "amulet_clawdmeter_app": CLAWDMETER, "amulet_sampler_app": SAMPLER, "amulet_spectrum_app": SPECTRUM,
+    "amulet_recorder_app": RECORDER,
 }
 HARNESS = {scene: harness for harness, scenes in HARNESSES.items() for scene in scenes}
 

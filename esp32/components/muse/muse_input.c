@@ -80,6 +80,7 @@
 #endif
 #include "muse_mem.h"
 #include "muse_keep.h"
+#include "muse_recorder.h"
 #include "muse_motion.h"
 #if !CONFIG_MUSE_UI_FREEINK
 #include "muse_home.h"
@@ -465,6 +466,7 @@ static void power_off(void)
 #if CONFIG_MUSE_CHARM_UI
     muse_app_view_finish();
 #endif
+    muse_recorder_finish(5000);
     muse_history_save_now(2000);
     muse_screenshot_wait(2000);
     muse_state_set_asleep(false);
@@ -881,6 +883,14 @@ static void talk_input(unsigned ev)
             muse_app_view_talk_end();   /* the app stays in view */
 #endif
             swallow = true;
+#if CONFIG_MUSE_RECORDER
+        } else if (muse_recorder_on()) {
+            if (muse_state_asleep()) set_asleep(false, muse_board->talk_button);
+            else muse_recorder_refuses();
+            muse_state_poke();
+            muse_app_view_talk_end();
+            swallow = true;
+#endif
         } else if (muse_state_asleep()) {
             set_asleep(false, muse_board->talk_button);
             if (voice) {
@@ -1412,7 +1422,7 @@ static bool update_wifi_nap(TickType_t now, bool paused)
     if (paused && !muse_voice_notes_waiting()) nap = muse_wireless_nap(nap);
 #endif
 #if CONFIG_PM_ENABLE && CONFIG_MUSE_CHARM_UI
-    hold_nap_memory(nap && s_cpu_low && muse_wifi_left());   /* given back before Wi-Fi is told to rejoin */
+    hold_nap_memory(nap && s_cpu_low && muse_wifi_left() && !muse_recorder_listens());   /* given back before Wi-Fi is told to rejoin */
 #endif
     if (nap != napping) {
         napping = nap;
@@ -3192,12 +3202,14 @@ static bool console_command(char *line, bool whole)
         int32_t alarms[MUSE_KEEP_ALARMS];
         int count = 0;
         if (line[6] == '=') {
-            for (char *at = (char *)line + 7; *at && count < MUSE_KEEP_ALARMS; at += *at == ',') {
+            char *at = (char *)line + 7;
+            while (*at && count < MUSE_KEEP_ALARMS) {
                 char *number = at;
                 alarms[count++] = strtol(number, &at, 10);
-                if (at == number) break;
+                if (at == number || (*at && *at++ != ',')) count = -1;
+                if (count < 0) break;
             }
-            if (muse_keep_alarms_valid(alarms, count)) muse_keep_set_alarms("alarm", "Alarm", alarms, count);
+            if (!*at && muse_keep_alarms_valid(alarms, count)) muse_keep_set_alarms("alarm", "Alarm", alarms, count);
         }
         count = muse_keep_alarms("alarm", alarms);
         printf("@alarms {\"alarms\":[");

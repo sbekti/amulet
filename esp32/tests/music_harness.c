@@ -72,6 +72,7 @@ uint32_t ulTaskNotifyTake(int clear, TickType_t wait)
 }
 
 uint32_t esp_random(void) { return (uint32_t)random(); }
+bool muse_clock_local(struct tm *out) { (void)out; return false; }
 
 /* The one value kept in flash. */
 static char s_kept[1024];

@@ -63,6 +63,7 @@
 #include "muse_input.h"
 #include "muse_clock.h"
 #include "muse_keep.h"
+#include "muse_recorder.h"
 #include "muse_chat.h"
 #include "muse_console.h"
 #include "muse_crashrec.h"
@@ -119,6 +120,7 @@ LV_FONT_DECLARE(muse_font_charm_face_date_480);
 #include "muse_vol_show.h"
 #include "muse_ring_clip.h"
 #include "muse_spectrum.h"
+#include "muse_status_bar.h"
 #include "muse_lvgl_hold.h"
 #include "muse_screenshot.h"
 #include "muse_state.h"
@@ -5347,6 +5349,7 @@ static void power_menu_tick(void)
     }
     if (!s_power_overlay) {
         opened = lv_tick_get();
+        muse_recorder_hurry();   /* held on, the button cuts the power */
         s_power_overlay = lv_obj_create(lv_layer_top());
         lv_obj_remove_style_all(s_power_overlay);
         lv_obj_set_size(s_power_overlay, s_w, s_h);
@@ -5471,6 +5474,20 @@ static void crash_alert(void)
     muse_charm_alert("Restarted After a Problem", text, "OK", crash_seen, NULL, NULL);
 }
 
+/* The status bar's red microphone, over apps, which have no such bar. */
+static void recording_sign_tick(void)
+{
+    static lv_obj_t *sign;
+    bool show = muse_recorder_on() && muse_app_view_app_running() && !face_shown();
+    if (show && !sign) {
+        sign = muse_status_bar_microphone(lv_layer_top());
+        lv_obj_align(sign, LV_ALIGN_TOP_RIGHT, -muse_charm_px(MUSE_CHARM_INSET_SIDE), muse_charm_px(8));
+    } else if (!show && sign) {
+        lv_obj_delete(sign);
+        sign = NULL;
+    }
+}
+
 /* An alert waits for a turn, a call, a card or the video view to end, and goes when one starts or the screen turns off.
  * The charging screen doesn't wait: later, it would be old news. A timer that rings goes before it. */
 static void alert_tick(void)
@@ -5513,11 +5530,18 @@ static void alert_tick(void)
     } else if (!s_rings && (problem = muse_screenshot_problem())) {
         muse_charm_alert("Screenshot Not Saved", problem, "OK", NULL, NULL, NULL);
         charging_at = 0;
+    } else if (!s_rings && (problem = muse_recorder_problem())) {
+        muse_charm_alert("Recording Stopped", problem, "OK", NULL, NULL, NULL);
+        charging_at = 0;
+    } else if (!s_rings && muse_recorder_refused()) {
+        muse_charm_alert("Recording", "Stop it before you talk or call.", "OK", NULL, NULL, NULL);
+        charging_at = 0;
     } else if (blocked) {
         bool muse = blocked == MUSE_PASS_WHY_TALK || blocked == MUSE_PASS_WHY_CALL || blocked == MUSE_PASS_WHY_PHONE_CALL;
         muse_charm_alert(muse ? "Muse Is Off" : "Not Available", "Guest Mode is on.", "OK", NULL, NULL, NULL);
         charging_at = 0;
-    } else if (!s_rings && !muse_spectrum_mode() && muse_keep_due(&over)) {   /* there it couldn't be heard */
+    } else if (!s_rings && !muse_spectrum_mode() && muse_state_mode(NULL) != MUSE_MODE_LISTENING && muse_keep_due(&over)) {
+        /* (It couldn't be heard there, nor while the phone uses the microphones.) */
         strlcpy(s_over_app, over.app, sizeof(s_over_app));
         s_alarm = over.kind == MUSE_KEEP_ALARM;
         if (s_alarm) {
@@ -5613,6 +5637,7 @@ static void frame_tick_body(void)
     update_card_wake();
 #if CONFIG_MUSE_CHARM_UI
     alert_tick();
+    recording_sign_tick();
 #endif
     if (update_sleep()) {
         atomic_store(&s_ask_shown, false);   /* dark, or the clock: the update card isn't on show, and its presses don't count */

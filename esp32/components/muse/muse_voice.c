@@ -47,6 +47,7 @@
 #include "muse_motion.h"
 #include "muse_clip.h"
 #include "muse_music.h"
+#include "muse_recorder.h"
 #include "muse_state.h"
 #include "muse_timing.h"
 #include "muse_wakeword_glue.h"
@@ -602,6 +603,7 @@ static void idle_capture(bool keep)
         vTaskDelay(pdMS_TO_TICKS(20));
         return;
     }
+    muse_recorder_hear(s_chunk, MUSE_AUDIO_CHUNK);
     if (s_monitor) {
         float db = muse_audio_dbfs(s_chunk, MUSE_AUDIO_CHUNK);
         s_monitor_db = db > s_monitor_db ? db : s_monitor_db * 0.9f + db * 0.1f;
@@ -1543,7 +1545,7 @@ static void set_resting(bool rest)
     s_codecs_closed = false;
 #endif
     AT(rest ? "codecs off (rest)" : "codecs on (awake)");
-    muse_audio_power(!rest);
+    muse_audio_power(!rest || muse_recorder_listens());
     AT("voice session rest");
     muse_chat_set_resting(rest);
     if (rest) {
@@ -3116,13 +3118,13 @@ static void voice_task(void *arg)
 #endif
         if (!pending_down) {
             muse_input_event_t ev;
-            claim_audio(false);
+            claim_audio(muse_recorder_on());
 #if CONFIG_MUSE_GADGET_BLE_AUDIO
             face_update();
 #endif
             bool asleep = muse_state_asleep();
 #if CONFIG_MUSE_GADGET_BLE_AUDIO
-            if (mg_voice_capture_requested()) {
+            if (mg_voice_capture_requested() && !muse_recorder_on()) {
                 ESP_LOGI(TAG, "client capture: starting");
                 set_resting(false);
                 use_codecs();
@@ -3150,7 +3152,7 @@ static void voice_task(void *arg)
 #if HOLD_NOTES
             /* A press goes first: send_held() leaves it queued and returns
              * without backing off, so retrying before it's read would spin. */
-            if (held_due() && !press_waiting()) {
+            if (held_due() && !press_waiting() && !muse_recorder_on()) {
                 set_resting(false);   /* full power while it goes, even asleep */
                 use_codecs();
                 muse_wifi_power(MUSE_WIFI_FULL);
@@ -3173,6 +3175,8 @@ static void voice_task(void *arg)
             }
 #endif
             set_resting(rest);
+            bool listens = muse_recorder_listens();
+            if (rest) muse_audio_power(listens);   /* the rest sleeps while it records */
             /* On battery Wi-Fi rests with the codecs, and between turns dozes
              * between beacons as xiaozhi's idle does; a press wakes it fully. */
             AT("wifi power");
@@ -3182,7 +3186,7 @@ static void voice_task(void *arg)
             bool doze = battery;
 #endif
             muse_wifi_power(rest ? MUSE_WIFI_REST : doze ? MUSE_WIFI_DOZE : MUSE_WIFI_FULL);
-            if (rest) {
+            if (rest && !listens) {
                 AT("resting (waits for a wake or a request)");
                 /* Wait for waking, USB power or a bench request without
                  * polling (the timeout is only a backstop, or a look for
@@ -3205,11 +3209,22 @@ static void voice_task(void *arg)
                     muse_audio_note(note.hz, note.ms, note.volume);
                     s_note_tail = tail + 1;
                 }
-                if (alarm) muse_audio_alarm_volume(0);
+                if (alarm) {
+                    muse_audio_alarm_volume(0);
+                    ESP_LOGI(TAG, "an alarm rang at %d %%", alarm);
+                }
                 muse_wakeword_set_playback(false);
                 pre_reset();
             }
 #endif
+            if (listens) {   /* nothing else gets the microphones. A press from before the recording is stale */
+                while (xQueueReceive(s_queue, &ev, 0) == pdTRUE) muse_input_clear_call_pending(ev.mark);
+                voice_fed();
+                if (!rest) use_codecs();
+                muse_audio_speaker_rest();
+                idle_capture(false);
+                continue;
+            }
             if (s_chirp) {
                 s_chirp = false;
                 muse_wakeword_set_playback(true);
@@ -3723,6 +3738,7 @@ void muse_voice_alarm(int volume) { queue_sound(MUSE_SOUND_OVER, volume); }
 void muse_voice_sound(muse_sound_t sound)
 {
     /* Not over music, which would stop for half a second as the speaker leaves its rate, or an app's sound. */
+    if (muse_recorder_on() && sound != MUSE_SOUND_OVER) return;   /* each leaves a gap */
     bool minor = sound == MUSE_SOUND_CHARGING || sound == MUSE_SOUND_FULL || sound == MUSE_SOUND_TAP;
     if (minor && (muse_music_playing() || muse_clip_playing())) return;
     if (sound == MUSE_SOUND_TAP && s_note_head != s_note_tail) return;   /* a slider's tap has its own sound */

@@ -464,8 +464,8 @@
         ]
       ],
       "ret": ["result", ""],
-      "errors": ["ARG", "LIMIT", "UNSUPPORTED"],
-      "doc": "Keeps these alarms for this installed app, in place of those it had. The gadget rings them itself, by its local time, also after the app closes, from sleep and with its speaker off, and offers Snooze and Stop. Not while it has no power. They take the place of sys_keep's time. ERR_LIMIT: four other apps keep time already. API 1.16."
+      "errors": ["ARG", "LIMIT", "FAILED", "UNSUPPORTED"],
+      "doc": "Keeps these alarms for this installed app, in place of those it had. The gadget rings them itself, by its local time, also after the app closes, from sleep and with its speaker off, and offers Snooze and Stop. Not while it has no power. They take the place of sys_keep's time. ERR_LIMIT: four other apps keep time already. ERR_FAILED: the flash didn't take them. Either way nothing changed. API 1.16."
     },
     {
       "name": "sys_alarms_kept",

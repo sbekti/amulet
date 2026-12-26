@@ -3,7 +3,6 @@
 
 #include <stdatomic.h>
 #include <stdio.h>
-#include <time.h>
 
 #include "esp_heap_caps.h"
 #include "esp_log.h"
@@ -15,14 +14,11 @@
 #include "lvgl.h"
 #include "muse_app_view.h"
 #include "muse_card.h"
-#include "muse_clock.h"
 #include "muse_passcode_ui.h"
 #include "muse_png.h"
 #include "muse_settings_ui.h"
 #include "muse_ui.h"
 
-#define FOLDER "Screenshots"
-#define NAMES 1000         /* tried for one moment */
 #define STACK (12 * 1024)
 #define PSRAM (MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)
 #define TRY_AGAIN "Try again."
@@ -41,18 +37,9 @@ static bool put(void *file, const void *data, size_t len)
 /* Into a new file, named after the time. */
 static bool save_on_card(const lv_draw_buf_t *picture)
 {
-    char at[24] = "", again[16] = "", name[80];
-    struct tm now;
-    if (muse_clock_local(&now)) strftime(at, sizeof(at), "_%Y%m%d-%H%M%S", &now);
-    f_mkdir(FOLDER);   /* or it's there */
     FIL file;
-    FRESULT result = FR_EXIST;
-    for (int i = 2; result == FR_EXIST && i <= NAMES; i++) {
-        snprintf(name, sizeof(name), FOLDER "/Screenshot%s%s.png", at, again);
-        result = f_open(&file, name, FA_WRITE | FA_CREATE_NEW);
-        snprintf(again, sizeof(again), "-%d", i);
-    }
-    if (result != FR_OK) return false;
+    char name[MUSE_CARD_PATH];
+    if (!muse_card_new_file(&file, name, "Screenshots", "Screenshot", "png")) return false;
     bool ok = muse_png_write((const uint16_t *)picture->data, picture->header.w, picture->header.h, put, &file);
     ok = f_close(&file) == FR_OK && ok;
     if (!ok) f_unlink(name);

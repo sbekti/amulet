@@ -11,6 +11,7 @@
 #include "esp_timer.h"
 
 #define ESP_ERR_INVALID_STATE 0x103
+#define ESP_FAIL (-1)
 
 typedef struct { void (*callback)(void *); const char *name; } esp_timer_create_args_t;
 typedef const esp_timer_create_args_t *esp_timer_handle_t;
@@ -38,6 +39,7 @@ static int esp_timer_start_once(esp_timer_handle_t t, uint64_t us)
 static char s_flash[SLOTS][256];
 static size_t s_size[SLOTS];
 static int s_writes, s_wakes;
+static bool s_flash_full;
 static int s_summer_s, s_winter_s;   /* the zone's offset, and when it changes; both 0: UTC */
 static int64_t s_spring, s_autumn;
 static int64_t s_utc = 1800000000000LL;   /* at s_us 0 */
@@ -50,6 +52,7 @@ esp_err_t nvs_commit(nvs_handle_t h) { (void)h; return ESP_OK; }
 esp_err_t nvs_set_blob(nvs_handle_t h, const char *key, const void *v, size_t n)
 {
     (void)h;
+    if (s_flash_full) return ESP_FAIL;
     memcpy(s_flash[*key - '0'], v, n);
     s_size[*key - '0'] = n;
     s_writes++;
@@ -135,7 +138,7 @@ static void set_clock(int year, int month, int day, int hour, int minute)
 }
 static bool alarms(int count, int32_t a, int32_t b)
 {
-    return muse_keep_set_alarms("alarm", "Alarm", (int32_t[]){ a, b }, count);
+    return muse_keep_set_alarms("alarm", "Alarm", (int32_t[]){ a, b, b }, count) == MUSE_KEEP_KEPT;
 }
 static bool on(int i)
 {
@@ -233,6 +236,24 @@ static void ring_alarms(void)
     assert(rings(3 * HOUR - 300, 12, 0));
     muse_keep_seen("alarm");
     assert(!on(0) && on(1) && quiet(2 * HOUR));
+    /* A snooze that ends as another alarm is due: that one rings, once. */
+    set_clock(2027, 3, 1, 6, 59);
+    alarms(2, AT(7, 0, EVERY), AT(7, 10, EVERY));
+    after(61);
+    assert(muse_keep_due(&k) && k.rang == 7 * 60);
+    s_kept[0].again = s_kept[0].from + 600;
+    arm();
+    after(601);
+    assert(muse_keep_due(&k) && k.rang == 7 * 60 + 10);
+    muse_keep_seen("alarm");
+    assert(quiet(2 * HOUR));
+    /* One that is off stays off, though it has the time of the one that is snoozed. */
+    set_clock(2027, 3, 1, 6, 59);
+    alarms(3, AT(7, 0, EVERY), AT(7, 0, 0) & ~(1 << 24));
+    assert(rings(60, 7, 0) && rings(600, 7, 0) && rings(600, 7, 0));
+    muse_keep_snooze("alarm");
+    assert(on(0) && !on(1) && !on(2));
+    muse_keep_seen("alarm");
     puts("one ring at a time");
 
     set_clock(2027, 3, 1, 6, 59);
@@ -368,6 +389,13 @@ static void ring_alarms(void)
     int32_t kept[MUSE_KEEP_ALARMS];
     assert(alarms(2, 0, midnight) && muse_keep_alarms("alarm", kept) == 2 && !kept[0] && kept[1] == midnight);
     assert(alarms(0, 0, 0) && !muse_keep_alarms("alarm", kept));
+    /* The flash takes no more: what was there stays, and the app hears of it. */
+    assert(alarms(1, AT(7, 0, EVERY), 0));
+    s_flash_full = true;
+    assert(muse_keep_set_alarms("alarm", "Alarm", &(int32_t){ AT(8, 0, EVERY) }, 1) == MUSE_KEEP_NOT_SAVED);
+    s_flash_full = false;
+    assert(muse_keep_alarms("alarm", kept) == 1 && kept[0] == AT(7, 0, EVERY));
+    muse_keep_forget();
     puts("removed with its app, and checked");
 }
 

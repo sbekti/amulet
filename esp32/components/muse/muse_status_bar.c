@@ -9,6 +9,7 @@
 #include "muse_home.h"
 #include "muse_motion.h"
 #include "muse_passcode.h"
+#include "muse_recorder.h"
 #include "muse_settings.h"
 #include "muse_state.h"
 #include "muse_vol_show.h"
@@ -37,7 +38,7 @@ enum { PLUG, BATTERY, WIFI, BLE,
 #if CONFIG_MUSE_CHARM_TAILNET
        TAILNET,
 #endif
-       MUSE, GUEST, MUTED };
+       MUSE, GUEST, RECORDS, MUTED };
 
 /* The label only as wide as the glyph's ink, so the gaps between icons look even. */
 static void trim(lv_obj_t *label, const char *glyph)
@@ -179,6 +180,7 @@ static uint32_t tick(lv_obj_t *bar)
     shown(lv_obj_get_child(bar, MUSE), chat.state == MUSE_CHAT_OFFLINE || chat.state == MUSE_CHAT_UNREACHABLE);
 
     shown(lv_obj_get_child(bar, GUEST), muse_passcode_guest());
+    shown(lv_obj_get_child(bar, RECORDS), muse_recorder_on());
 
     lv_obj_t *ble_l = lv_obj_get_child(bar, BLE);
     muse_ble_status_t ble;
@@ -229,6 +231,13 @@ static void on_deleted(lv_event_t *e)
     lv_timer_delete(lv_event_get_user_data(e));
 }
 
+lv_obj_t *muse_status_bar_microphone(lv_obj_t *parent)
+{
+    lv_obj_t *l = icon(parent, MUSE_CHARM_ICON_MIC);
+    lv_obj_set_style_text_color(l, lv_color_hex(RED), 0);
+    return l;
+}
+
 lv_obj_t *muse_status_bar_create(lv_obj_t *parent, int mid, int clock_w, bool muted)
 {
     lv_obj_t *bar = lv_obj_create(parent);
@@ -254,6 +263,7 @@ lv_obj_t *muse_status_bar_create(lv_obj_t *parent, int mid, int clock_w, bool mu
 #endif
     lv_obj_set_style_text_color(icon(bar, MUSE_CHARM_ICON_CLOUD_OFF), lv_color_hex(MUSE_CHARM_ERROR), 0);
     icon(bar, MUSE_CHARM_ICON_PERSON);
+    muse_status_bar_microphone(bar);
     if (muted) icon(bar, MUSE_CHARM_ICON_VOLUME_OFF);
     for (uint32_t i = 0; i < lv_obj_get_child_count(bar); i++) {
         lv_obj_set_style_base_dir(lv_obj_get_child(bar, i), LV_BASE_DIR_LTR, 0);   /* only the row runs from the right */

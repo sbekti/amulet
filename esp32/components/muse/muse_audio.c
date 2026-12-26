@@ -123,6 +123,7 @@ static bool codecs_reachable(void)
 }
 
 static volatile int s_alarm_volume;   /* 0: none */
+static volatile bool s_speaker_rests;
 
 static void apply_volume(int volume)
 {
@@ -367,6 +368,7 @@ static void close_locked(void)
     }
     esp_log_level_set("i2s_common", lvl);
     s_open = false;
+    s_speaker_rests = false;   /* opening turns it on */
     muse_history_note(MUSE_HISTORY_SOUND, 0, NULL);
     codec_power(false);
     s_switching = false;
@@ -400,6 +402,26 @@ void muse_audio_power(bool on)
         close_locked();
     }
     unlock();
+}
+
+static void speaker_power(bool on)
+{
+    LOCK();
+    if (s_open && s_speaker_rests == on && muse_board->speaker_power) {
+        bool ok = muse_board->speaker_power(on);
+        s_speaker_rests = !on;
+        if (on && ok) apply_volume(muse_settings_volume());   /* its power-down zeroes it */
+        if (on && !ok) {   /* an alarm may wait for it: a gap in the recording is better */
+            close_locked();
+            open_locked();
+        }
+    }
+    unlock();
+}
+
+void muse_audio_speaker_rest(void)
+{
+    if (!s_speaker_rests) speaker_power(false);
 }
 
 void muse_audio_close_until_used(void)
@@ -709,6 +731,7 @@ void muse_audio_write_end(void)
 
 static esp_err_t write_open(const int16_t *mono, size_t frames, bool silent)
 {
+    if (s_speaker_rests) speaker_power(true);
     /* Speaker off still plays silence at the same pace, so captions timed to
      * the audio scroll as if it were heard. */
     while (frames) {

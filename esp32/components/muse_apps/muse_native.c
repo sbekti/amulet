@@ -39,6 +39,7 @@
 #include "muse_charm_ui.h"
 #include "muse_clip.h"
 #include "muse_keep.h"
+#include "muse_recorder.h"
 #include "muse_lvgl_hold.h"
 #include "muse_native_api.h"
 #include "muse_restart.h"
@@ -476,6 +477,10 @@ static const char *play(muse_native_entry_t entry, const uint8_t *data, size_t d
 
 const char *muse_native_run(uint8_t *app, size_t len, const char *title, bool (*stopping)(void))
 {
+    if (muse_recorder_on()) {   /* its screen has no sign of that */
+        free(app);
+        return "Stop the recording first.";
+    }
     s_stopping = stopping;
     atomic_store(&s_back, false);
     s_part = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, DATA_SUBTYPE, "mg_queue");

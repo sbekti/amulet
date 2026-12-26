@@ -1,5 +1,8 @@
 #include "muse_card.h"
 
+#include <stdio.h>
+#include <time.h>
+
 #include "diskio_impl.h"
 #include "driver/sdspi_host.h"
 #include "driver/spi_master.h"
@@ -8,9 +11,12 @@
 #include "ff.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
+#include "muse_clock.h"
 #include "sdmmc_cmd.h"
 
 static const char *TAG = "muse_card";
+
+#define NAMES 1000   /* tried for one moment */
 
 enum { SD_CMD = 1, SD_CLK = 2, SD_D0 = 3, SD_CS = 41 };
 
@@ -109,4 +115,19 @@ void muse_card_close(void)
         s_mounted = NULL;
     }
     xSemaphoreGive(s_lock);
+}
+
+bool muse_card_new_file(void *file, char path[MUSE_CARD_PATH], const char *folder, const char *name, const char *extension)
+{
+    char at[24] = "", again[16] = "";
+    struct tm now;
+    if (muse_clock_local(&now)) strftime(at, sizeof(at), "_%Y%m%d-%H%M%S", &now);
+    f_mkdir(folder);   /* or it's there */
+    FRESULT result = FR_EXIST;
+    for (int i = 2; result == FR_EXIST && i <= NAMES; i++) {
+        snprintf(path, MUSE_CARD_PATH, "%s/%s%s%s.%s", folder, name, at, again, extension);
+        result = f_open(file, path, FA_WRITE | FA_CREATE_NEW);
+        snprintf(again, sizeof(again), "-%d", i);
+    }
+    return result == FR_OK;
 }

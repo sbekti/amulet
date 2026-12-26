@@ -239,6 +239,9 @@ typedef struct {
     /* Audio power the board can switch, such as an amp's enable: on once
      * the codecs are open, off before they close to rest. NULL: none. */
     void (*audio_power)(bool on);
+    /* The speaker's codec and amp off or on, while the microphones go on on the same bus. NULL: they stay on.
+     * False if the codec doesn't answer. */
+    bool (*speaker_power)(bool on);
     /* The codecs' own supply, where the board switches it: on before they
      * open (the first time too, before audio_init), off once both have
      * closed to rest. Off, nothing reaches them: muse_audio skips the volume

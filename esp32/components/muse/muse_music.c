@@ -19,6 +19,7 @@
 #include "muse_music_bars.h"
 #include "muse_music_cover.h"
 #include "muse_music_tag.h"
+#include "muse_recorder.h"
 #include "muse_text.h"
 #include "muse_ui.h"
 #include "muse_vol_show.h"
@@ -38,6 +39,7 @@ static const char *TAG = "muse_music";
 
 enum { NO_CARD = -1 };
 enum { REPEAT_OFF, REPEAT_FOLDER, REPEAT_SONG };
+enum { PLAY, PAUSE, SEEK, VOLUME, OPEN, SKIP, SHUFFLE, REPEAT };   /* what an app can do */
 
 typedef struct {
     FF_DIR dir;
@@ -566,6 +568,11 @@ static void music_task(void *arg)
 
 bool muse_music_playing(void) { return s.playing; }
 
+void muse_music_pause(void)
+{
+    if (s.playing) s_device.call(&s_device, PAUSE, NULL, 0, "");
+}
+
 bool muse_music_song(char *title, size_t cap)
 {
     if (!s.playing) return false;
@@ -689,8 +696,6 @@ int muse_music_cover(uint16_t *px)
     return size;
 }
 
-enum { PLAY, PAUSE, SEEK, VOLUME, OPEN, SKIP, SHUFFLE, REPEAT };
-
 /* The song's number in the shown folder's list, or 0. Under s_lock. */
 static int here(void)
 {
@@ -756,6 +761,7 @@ static int device_call(const capability_t *dev, int action, const float *params,
         muse_ui_show_volume();
         return 0;
     }
+    if ((action == PLAY || action == SKIP) && muse_recorder_refuses()) return CAPABILITY_BUSY;
     lock();
     bool ok = s_player && s.ready, played = s.playing;
     if (action == PLAY && (ok = ok && value >= 1 && value <= s_player->songs)) {

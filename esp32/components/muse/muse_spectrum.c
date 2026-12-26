@@ -19,13 +19,14 @@
 #include "muse_keep.h"
 #include "muse_mem.h"
 #include "muse_music.h"
+#include "muse_recorder.h"
 #include "muse_passcode.h"
 #include "muse_restart.h"
 #include "muse_spectrum_radio.h"
 #include "muse_voice.h"
 
 /* The device's state, as the app has it. */
-enum { OFF, RUNNING, FAILED, IN_CALL, TIMER_RUNS, MUSIC_PLAYS, NOTE_WAITS, UPDATING, STATES };
+enum { OFF, RUNNING, FAILED, IN_CALL, TIMER_RUNS, MUSIC_PLAYS, NOTE_WAITS, UPDATING, RECORDS, STATES };
 enum { FAILED_CAPTURES = 100, LOGGED_CAPTURES = 1000, STACK = 8192, SCAN_STACK = 4096 };
 
 static const char *TAG = "spectrum";
@@ -51,6 +52,7 @@ static int state(void)
     muse_keep_t time;
     if (s_state != OFF) return s_state;
     if (muse_voice_in_call()) return IN_CALL;
+    if (muse_recorder_on()) return RECORDS;
     if (muse_keep_first(&time)) return TIMER_RUNS;
     if (muse_music_playing()) return MUSIC_PLAYS;
     if (muse_voice_notes_saved()) return NOTE_WAITS;

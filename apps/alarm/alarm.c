@@ -162,6 +162,10 @@ static int refresh(void)
 static int change(const int32_t *alarm)
 {
     refresh();
+    if (chosen == NEW ? count == MAX : chosen >= count) {   /* changed elsewhere meanwhile */
+        show_list();
+        return 0;
+    }
     if (alarm && chosen != NEW && minute_of(*alarm) == minute_of(alarms[chosen])) {
         alarms[chosen] = *alarm;
         alarm = 0;
@@ -174,10 +178,11 @@ static int change(const int32_t *alarm)
         for (; chosen && minute_of(alarms[chosen - 1]) > minute_of(*alarm); chosen--) alarms[chosen] = alarms[chosen - 1];
         alarms[chosen] = *alarm;
     }
-    if (!sys_alarms(alarms, count * (int)sizeof *alarms)) return 1;
+    int err = sys_alarms(alarms, count * (int)sizeof *alarms);
+    if (!err) return 1;
     refresh();
     start(FAILED);
-    charm_message("Not saved. Stop a timer or stopwatch, then try again.", 0);
+    charm_message(err == ERR_LIMIT ? "Not saved. Stop a timer or stopwatch, then try again." : "Not saved. Restart the charm, then try again.", 0);
     return 0;
 }
 

@@ -29,6 +29,7 @@
 #endif
 #if CONFIG_MUSE_MUSIC
 #include "muse_music.h"
+#include "muse_recorder.h"
 #endif
 
 /* The well-known battery, exactly as components/muse_apps/sdk/api/api.json has it. */
@@ -211,6 +212,9 @@ void board_capabilities_init(void)
 #endif
 #if CONFIG_MUSE_MUSIC
     muse_music_init();
+#endif
+#if CONFIG_MUSE_RECORDER
+    muse_recorder_init();
 #endif
 #if CONFIG_MUSE_SPECTRUM
     muse_spectrum_register();

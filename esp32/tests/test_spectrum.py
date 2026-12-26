@@ -70,6 +70,7 @@ static void vTaskDelay(int ticks) { assert(ticks > 0 && !s_lock); if (captures =
 static bool muse_voice_in_call(void) { return call; }
 static int muse_voice_notes_saved(void) { return notes; }
 static bool muse_music_playing(void) { return music; }
+static bool muse_recorder_on(void) { return false; }
 bool muse_keep_first(muse_keep_t *out) { (void)out; return timer; }
 bool muse_spectrum_updating(void) { return update; }
 static void muse_restart_soon(int why) { assert(why == MUSE_RESTART_SPECTRUM); restarts++; }

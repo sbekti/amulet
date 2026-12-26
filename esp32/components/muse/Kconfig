@@ -926,6 +926,16 @@ menu "Muse"
             started them has closed. It only reads the card. Takes about 53 KB
             of PSRAM while a card is in use.
 
+    config MUSE_RECORDER
+        bool "Record speech to the microSD card"
+        depends on MUSE_MUSIC && MUSE_CLIP
+        default n
+        help
+            Registers the apps API's recorder device: Opus files at 32 kbit/s,
+            also with the screen off and after the app closed. Talk and calls
+            wait meanwhile. Takes about 80 KB of flash, and 230 KB of PSRAM
+            while its app is open or it records.
+
     config MUSE_SPECTRUM_DEPS
         string
         default "y" if MUSE_SPECTRUM

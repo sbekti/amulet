@@ -164,6 +164,10 @@ static void test_phone_away(void)
     assert(muse_clock_local_at(AFTER, &tm) && tm.tm_hour == 5);
     network_time(AFTER);
     assert(hour() == 5);
+    muse_clock_set(BEFORE * 1000LL, true, -300, false, 0, true);
+    restart(false);   /* in between */
+    network_time(AFTER);
+    assert(hour() == 5);
     muse_clock_set(AFTER * 1000LL, true, -240, false, 0, false);
     assert(hour() == 5);
     muse_clock_set(AFTER * 1000LL, true, -300, false, 0, false);   /* now in Chicago */

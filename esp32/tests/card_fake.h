@@ -21,6 +21,7 @@ static uint8_t *s_disk;
 static bool s_inserted;
 static int s_writes_left = -1;   /* until the card fails; -1: it doesn't */
 static atomic_int s_sectors_read;
+static atomic_int s_disk_writes;
 static int s_bus, s_slots;   /* taken and not given back */
 
 esp_err_t spi_bus_initialize(int host, const spi_bus_config_t *bus, int dma)
@@ -52,6 +53,7 @@ esp_err_t sdmmc_write_sectors(sdmmc_card_t *card, const void *data, size_t secto
     (void)card;
     if (!s_inserted || s_writes_left == 0) return ESP_FAIL;
     s_writes_left -= s_writes_left > 0;
+    s_disk_writes++;
     CHECK(sector + count <= SECTORS);
     memcpy(s_disk + sector * 512, data, count * 512);
     return ESP_OK;

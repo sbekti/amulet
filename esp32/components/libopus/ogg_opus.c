@@ -105,11 +105,11 @@ size_t ogg_opus_write_head(uint8_t *out, uint32_t stream)
     put(head + 16, 0, 3);                /* no gain, one stream */
     size_t len = finish(out, FIRST, 0, stream, 0, 1, 19);
     uint8_t *tags = out + len + TABLE + 1;
-    memset(tags, 0, 24);
+    memset(tags, 0, 25);
     memcpy(tags, "OpusTags", 8);
-    put(tags + 8, 8, 4);
-    memcpy(tags + 12, "recorder", 8);    /* what wrote it, then no comments */
-    return len + finish(out + len, 0, 0, stream, 1, 1, 24);
+    put(tags + 8, 9, 4);
+    memcpy(tags + 12, "muse_opus", 9);   /* what wrote it, then no comments */
+    return len + finish(out + len, 0, 0, stream, 1, 1, 25);
 }
 
 void ogg_opus_write_page(uint8_t *page, uint32_t stream, uint32_t number, uint32_t end, unsigned packets, uint8_t bytes, bool last)

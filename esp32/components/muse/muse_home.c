@@ -77,6 +77,7 @@
 #include "muse_charm_ui.h"
 #include "muse_keep.h"
 #include "muse_music.h"
+#include "muse_recorder.h"
 #include "muse_status_bar.h"
 #endif
 
@@ -1084,11 +1085,26 @@ static int rim_clear_w(int w, int y1, int y2)
 }
 
 #if CONFIG_MUSE_CHARM_UI
+/* The time to show: a recording's goes before an app's. */
+static bool time_on_home(muse_keep_t *k, int *ms)
+{
+    int recorded = muse_passcode_guest() ? -1 : muse_recorder_seconds();
+    if (recorded >= 0) {
+        *k = (muse_keep_t){ .app = MUSE_RECORDER_APP, .kind = MUSE_KEEP_STOPWATCH };
+        *ms = recorded * 1000;
+        return true;
+    }
+    if (!muse_keep_first(k)) return false;
+    *ms = muse_keep_ms(k);
+    return true;
+}
+
 static void on_keep(lv_event_t *e)
 {
     (void)e;
     muse_keep_t k;
-    if (muse_keep_first(&k)) {
+    int ms;
+    if (time_on_home(&k, &ms)) {
         muse_app_view_home(k.app, false);
     }
 }
@@ -1480,13 +1496,13 @@ static const char *call_line(char *buf, size_t n)
 static void show_keep(void)
 {
     muse_keep_t k;
-    bool show = !s_locked && muse_keep_first(&k);
+    int ms;
+    bool show = !s_locked && time_on_home(&k, &ms);
     lv_obj_set_flag(s_keep, LV_OBJ_FLAG_HIDDEN, !show);
     if (!show) {
         return;
     }
     char text[sizeof(k.text)];
-    int ms = muse_keep_ms(&k);
     if (k.kind == MUSE_KEEP_COUNTDOWN && !ms) {
         strcpy(text, k.text);
     } else {

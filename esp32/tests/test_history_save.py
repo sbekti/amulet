@@ -29,6 +29,7 @@ class HistorySaveTest(unittest.TestCase):
             (Path(tmp) / "muse_state.h").write_text("typedef int muse_power_t;\n")
             (Path(tmp) / "muse_settings.h").write_text(
                 "#include <stdbool.h>\nbool muse_settings_history_card(void);\nint muse_settings_history_kb(void);\n")
+            (Path(tmp) / "muse_clock.h").write_text("#include <stdbool.h>\n#include <time.h>\nbool muse_clock_local(struct tm *);\n")
             (Path(tmp) / "esp_timer.h").write_text("#include <stdint.h>\nint64_t esp_timer_get_time(void);\n")
             subprocess.run([*cc, *flags, "-w", "-c", fatfs / "src/ff.c", fatfs / "src/ffunicode.c", fatfs / "diskio/diskio.c"],
                            cwd=tmp, check=True)

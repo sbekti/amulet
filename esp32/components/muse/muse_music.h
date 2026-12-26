@@ -18,6 +18,9 @@ void muse_music_init(void);
 /* A song plays: the speaker and its codec are needed, even with the screen asleep. Any task. */
 bool muse_music_playing(void);
 
+/* Stops it where it is, for a recording. */
+void muse_music_pause(void);
+
 /* The song that plays, without ".mp3". False: none does. Any task. */
 bool muse_music_song(char *title, size_t cap);
 

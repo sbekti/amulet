@@ -183,7 +183,8 @@ int32_t gadget_sys_alarms(wasm_exec_env_t env, const void *alarms, uint32_t alar
     if (!muse_keep_alarms_valid(list, count)) {
         return GADGET_ERR_ARG;
     }
-    return muse_keep_set_alarms(id, muse_apps_title(), list, count) ? 0 : GADGET_ERR_LIMIT;
+    muse_keep_result_t result = muse_keep_set_alarms(id, muse_apps_title(), list, count);
+    return result == MUSE_KEEP_KEPT ? 0 : result == MUSE_KEEP_NO_ROOM ? GADGET_ERR_LIMIT : GADGET_ERR_FAILED;
 }
 
 int32_t gadget_sys_alarms_kept(wasm_exec_env_t env, void *alarms, uint32_t alarms_size)

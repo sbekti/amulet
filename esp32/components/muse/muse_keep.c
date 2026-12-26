@@ -49,7 +49,7 @@ static bool utc_base(int64_t *ms)
     return true;
 }
 
-static void save(int slot)
+static esp_err_t save(int slot)
 {
     muse_keep_t k = s_kept[slot];
     char key[2] = { (char)('0' + slot), 0 };
@@ -71,6 +71,7 @@ static void save(int slot)
         nvs_close(h);
     }
     if (err != ESP_OK) ESP_LOGW("keep", "%s's time isn't saved: %s", k.app, esp_err_to_name(err));
+    return err;
 }
 
 /* ---- Alarms ---- */
@@ -129,17 +130,15 @@ static int64_t next_ring(muse_keep_t *k, int64_t now, int *minute)
     return utc;
 }
 
-static void set_once(muse_keep_t *k, bool on)
-{
-    for (int i = 0; i < MUSE_KEEP_ALARMS; i++) {
-        if (was_once(k, k->alarms[i])) k->alarms[i] = on ? k->alarms[i] | ALARM_ON : k->alarms[i] & ~ALARM_ON;
-    }
-}
-
 /* It was stopped, given up, or another one rings now. */
 static void end_alarm(muse_keep_t *k)
 {
-    if (k->tries || k->again) set_once(k, false);
+    k->ended = 0;
+    for (int i = 0; (k->tries || k->again) && i < MUSE_KEEP_ALARMS; i++) {
+        if (!was_once(k, k->alarms[i]) || !(k->alarms[i] & ALARM_ON)) continue;
+        k->alarms[i] &= ~ALARM_ON;
+        k->ended |= 1 << i;
+    }
     k->again = 0;
     k->tries = 0;
 }
@@ -148,7 +147,7 @@ static void end_alarm(muse_keep_t *k)
 static bool ring_alarm(muse_keep_t *k, int64_t utc, int64_t now, int minute)
 {
     bool late = now - utc > LATE_S;
-    if (utc != k->again) {   /* another alarm, not the snoozed one's turn */
+    if (utc != k->again || minute != k->rang) {   /* another alarm, not the snoozed one's turn */
         end_alarm(k);
         k->rang = (int16_t)minute;
         k->from = utc;
@@ -307,12 +306,17 @@ bool muse_keep_alarms_valid(const int32_t *alarms, int count)
     return true;
 }
 
-bool muse_keep_set_alarms(const char *app, const char *name, const int32_t *alarms, int count)
+muse_keep_result_t muse_keep_set_alarms(const char *app, const char *name, const int32_t *alarms, int count)
 {
-    if (!count) return muse_keep_set(app, name, MUSE_KEEP_NONE, 0, "");
+    if (!count) {
+        muse_keep_set(app, name, MUSE_KEEP_NONE, 0, "");
+        return MUSE_KEEP_KEPT;
+    }
     lock();
     muse_keep_t *k = find_or_add(app);
+    muse_keep_result_t result = MUSE_KEEP_NO_ROOM;
     if (k) {
+        muse_keep_t before = *k;
         int64_t base;
         bool rang = false;   /* the snoozed one is still there, and on */
         if (k->kind != MUSE_KEEP_ALARM) memset(k, 0, sizeof(*k));
@@ -325,12 +329,14 @@ bool muse_keep_set_alarms(const char *app, const char *name, const int32_t *alar
         k->count = (uint8_t)count;
         for (int i = 0; i < count; i++) rang |= (alarms[i] & ALARM_ON) && ALARM_MINUTE(alarms[i]) == k->rang;
         if (!rang) k->again = k->tries = 0;
+        k->ended = 0;
         k->from = utc_base(&base) ? (base + esp_timer_get_time() / 1000) / 1000 : 0;
-        save(k - s_kept);
+        result = save(k - s_kept) == ESP_OK ? MUSE_KEEP_KEPT : MUSE_KEEP_NOT_SAVED;
+        if (result != MUSE_KEEP_KEPT) *k = before;
         arm();
     }
     unlock();
-    return k;
+    return result;
 }
 
 int muse_keep_alarms(const char *app, int32_t out[MUSE_KEEP_ALARMS])
@@ -461,7 +467,10 @@ void muse_keep_snooze(const char *app)
     if (k && utc_base(&base)) {
         k->again = (base + esp_timer_get_time() / 1000) / 1000 + SNOOZE_S;
         k->tries = 0;
-        set_once(k, true);   /* the last try turned it off */
+        for (int i = 0; i < MUSE_KEEP_ALARMS; i++) {
+            if (k->ended >> i & 1) k->alarms[i] |= ALARM_ON;   /* by the last try */
+        }
+        k->ended = 0;
         save(k - s_kept);
         arm();
     }

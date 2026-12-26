@@ -678,7 +678,7 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_simulator.py
         ../tests/link_fakes/cJSON.c)
     target_include_directories(amulet_face BEFORE PRIVATE tests/confirm_fakes)
     target_include_directories(amulet_face PRIVATE ${caption_includes} ../tests/link_fakes)
-    target_compile_definitions(amulet_face PRIVATE CONFIG_MUSE_CHARM_UI=1 CONFIG_MUSE_APP_VIEW=1 CONFIG_MUSE_APPS_NAV=1)
+    target_compile_definitions(amulet_face PRIVATE CONFIG_MUSE_CHARM_UI=1 CONFIG_MUSE_APP_VIEW=1 CONFIG_MUSE_APPS_NAV=1 CONFIG_MUSE_RECORDER=1)
     target_link_libraries(amulet_face PRIVATE ${caption_libraries})
     target_compile_options(amulet_face PRIVATE ${caption_compile_options} -Wno-unused-function -include esp_attr.h)
     if(MUSE_SIM_SANITIZERS)
@@ -688,7 +688,7 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_simulator.py
     set_tests_properties(amulet_face_flow PROPERTIES TIMEOUT 60)
     # The charm's apps (apps/) with the firmware's app widgets, and their screens for amulet test-ui.
     add_custom_target(amulet_screens DEPENDS amulet_apps amulet_face)   # what tools/amulet/test_ui.py runs
-    foreach(harness time_apps music_app clawdmeter_app sampler_app spectrum_app)
+    foreach(harness time_apps music_app clawdmeter_app sampler_app spectrum_app recorder_app)
         add_executable(amulet_${harness} tests/${harness}_harness.c ${charm_fonts}
             "${MUSE_COMPONENT_DIR}/fonts/charm/muse_font_charm_digit_480.c"
             "${MUSE_COMPONENT_DIR}/fonts/charm/muse_font_charm_number_480.c"
@@ -726,6 +726,7 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_simulator.py
     target_sources(amulet_clawdmeter_app PRIVATE ../../apps/clawdmeter/clawdmeter.c
         "${MUSE_COMPONENT_DIR}/../muse_apps/muse_apps_canvas.c")
     target_sources(amulet_sampler_app PRIVATE ../../apps/sampler/sampler.c)
+    target_sources(amulet_recorder_app PRIVATE ../../apps/recorder/recorder.c)
     target_include_directories(amulet_spectrum_app PRIVATE ../tests/esp_dsp)
     target_sources(amulet_spectrum_app PRIVATE ../../apps/spectrum/spectrum.c
         "${MUSE_COMPONENT_DIR}/../muse_apps/muse_apps_canvas.c" "${MUSE_COMPONENT_DIR}/muse_spectrum_dsp.c" "${MUSE_COMPONENT_DIR}/muse_fft.c")

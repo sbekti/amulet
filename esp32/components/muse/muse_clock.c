@@ -37,8 +37,8 @@ static const char *TAG = "muse_clock";
 
 /* Survives a software restart, as the system time does. */
 static RTC_NOINIT_ATTR uint32_t s_synced;
+static RTC_NOINIT_ATTR int64_t s_offset_utc;   /* when the phone said s_offset; 0: not since the power came */
 static int16_t s_offset;         /* the phone's UTC offset and clock style */
-static int64_t s_offset_utc;     /* when the phone said so; 0: before this start */
 static uint8_t s_flags;
 static bool s_zone_known;        /* s_offset is a phone's, not the default */
 static int16_t s_saved_offset;   /* what NVS holds */
@@ -174,6 +174,9 @@ void muse_clock_init(void)
 {
     load();
     int64_t utc;
+    if (s_synced != SYNCED_MAGIC) {
+        s_offset_utc = 0;
+    }
     if (s_synced == SYNCED_MAGIC || !muse_board->clock_read) {
         return;
     }

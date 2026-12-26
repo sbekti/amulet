@@ -4,6 +4,9 @@
 #include "muse_history.h"
 #include "muse_history_save.c"
 #include "muse_card.h"
+#include "muse_clock.h"
+
+bool muse_clock_local(struct tm *out) { (void)out; return false; }
 
 static uint32_t s_events = 3;
 static bool s_on = true;

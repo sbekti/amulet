@@ -843,9 +843,10 @@ GADGET_IMPORT(sys_kept) int32_t sys_kept(void);
  * gadget rings them itself, by its local time, also after the app closes, from
  * sleep and with its speaker off, and offers Snooze and Stop. Not while it has
  * no power. They take the place of sys_keep's time. ERR_LIMIT: four other apps
- * keep time already. API 1.16. alarms: int32_t each, up to 8: the minute of
- * the day, the days << 16 (bit 0 is Monday; none: it rings once), and 1 << 24
- * if it's on.
+ * keep time already. ERR_FAILED: the flash didn't take them. Either way
+ * nothing changed. API 1.16. alarms: int32_t each, up to 8: the minute of the
+ * day, the days << 16 (bit 0 is Monday; none: it rings once), and 1 << 24 if
+ * it's on.
  */
 GADGET_IMPORT(sys_alarms) int32_t sys_alarms(const void *alarms, int32_t alarms_len);
 

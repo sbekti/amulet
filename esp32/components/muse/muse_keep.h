@@ -24,6 +24,7 @@ typedef struct {
     int16_t rang;    /* the time of day of the last to ring, in minutes */
     uint8_t tries;   /* how often it rang without an answer */
     uint8_t count;   /* of alarms */
+    uint8_t ended;   /* a bit for each that the last try turned off */
 } muse_keep_t;
 
 /* What was kept before a restart. Once, after muse_clock_init(). */
@@ -32,8 +33,9 @@ void muse_keep_start(void);
 bool muse_keep_set(const char *app, const char *name, muse_keep_kind_t kind, int32_t ms, const char *text);
 /* An alarm is the minute of the day, the days << 16 (bit 0 is Monday, none: once), and 1 << 24 if it's on. */
 bool muse_keep_alarms_valid(const int32_t *alarms, int count);
-/* Keeps these valid alarms for app, in place of those it had; none forgets the app. False: no room for another app. */
-bool muse_keep_set_alarms(const char *app, const char *name, const int32_t *alarms, int count);
+/* Keeps these valid alarms for app, in place of those it had; none forgets the app. Unless it returns KEPT, nothing changed. */
+typedef enum { MUSE_KEEP_KEPT, MUSE_KEEP_NO_ROOM /* for another app */, MUSE_KEEP_NOT_SAVED } muse_keep_result_t;
+muse_keep_result_t muse_keep_set_alarms(const char *app, const char *name, const int32_t *alarms, int count);
 /* How many are kept for app, as they are now: one that rings once is off after it did. */
 int muse_keep_alarms(const char *app, int32_t out[MUSE_KEEP_ALARMS]);
 /* The next alarm's minute of the day, if it's due within a day. */

@@ -413,6 +413,7 @@ static void display_pause(bool pause)
 }
 
 static esp_codec_dev_handle_t s_mic;
+static const audio_codec_if_t *s_dac;
 
 /* The amp (GPIO46) on once the codecs are open and their output has settled, off before they close. */
 static void audio_power(bool on)
@@ -426,6 +427,18 @@ static void audio_power(bool on)
          * after the driver's power-down alone it often went on drawing 5 mA. */
         esp_codec_dev_write_reg(s_mic, 0x00, 0x42);
     }
+}
+
+/* The ES8311 alone: the I2S clocks, which the ES7210 needs, go on. */
+static bool speaker_power(bool on)
+{
+    if (!on) gpio_set_level(BSP_POWER_AMP_IO, 0);
+    bool ok = s_dac->enable(s_dac, on) == ESP_CODEC_DEV_OK;
+    if (on && ok) {
+        vTaskDelay(pdMS_TO_TICKS(AMP_SETTLE_MS));
+        gpio_set_level(BSP_POWER_AMP_IO, 1);
+    }
+    return ok;
 }
 
 /*
@@ -482,7 +495,7 @@ static esp_err_t audio_init(esp_codec_dev_handle_t *spk, esp_codec_dev_handle_t 
         .use_mclk = true,
         .hw_gain = { .pa_voltage = 5.0, .codec_dac_voltage = 3.3 },
     };
-    const audio_codec_if_t *dac = es8311_codec_new(&es8311_cfg);
+    const audio_codec_if_t *dac = s_dac = es8311_codec_new(&es8311_cfg);
     ESP_RETURN_ON_FALSE(dac, ESP_FAIL, TAG, "ES8311 not responding");
     es7210_codec_cfg_t es7210_cfg = { .ctrl_if = adc_ctrl };   /* MIC1 and MIC2, as the BSP's */
     const audio_codec_if_t *adc = es7210_codec_new(&es7210_cfg);
@@ -602,6 +615,7 @@ static muse_board_t s_board = {
     .i2s_dma_desc = MUSE_AUDIO_DMA_LIVE_DESC,   /* the channels as audio_init makes them */
     .i2s_dma_frames = MUSE_AUDIO_DMA_LIVE_FRAMES,
     .audio_power = audio_power,
+    .speaker_power = speaker_power,
     .mic_slot = -1,
     .set_mic_gain = set_mic_gain,
     .poll_buttons = poll_buttons,

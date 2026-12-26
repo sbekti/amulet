@@ -53,6 +53,7 @@
 #include "muse_input.h"
 #include "muse_menu.h"
 #include "muse_passcode.h"
+#include "muse_recorder.h"
 #include "muse_settings.h"
 #include "muse_state.h"
 #include "muse_voice.h"
@@ -311,6 +312,10 @@ static void start_call(const char *why, const char *by, const char *detail)
     }
     muse_call_start_t may = muse_call_may_start(call_phase() == MUSE_CALL_NONE, muse_passcode_muse_off(), ui_stream_on());
     if (may == MUSE_CALL_START_IN_CALL) {
+        return;
+    }
+    if (muse_recorder_refuses()) {
+        muse_state_poke();
         return;
     }
     ESP_LOGI(TAG, "start (%s)%s%s", why, detail ? " " : "", detail ? detail : "");
@@ -677,6 +682,9 @@ void muse_call_poll(void)
     }
     if (muse_passcode_guest()) {
         muse_call_end_from("Guest Mode");   /* one that was up, or opened just as it started */
+    }
+    if (call_phase() != MUSE_CALL_NONE && muse_recorder_refuses()) {
+        muse_call_end_from("recording");    /* the phone started it */
     }
     poll_video_touch();
     vstats_poll();

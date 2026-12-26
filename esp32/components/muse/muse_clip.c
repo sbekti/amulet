@@ -10,6 +10,7 @@
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "mg_opus.h"
+#include "muse_recorder.h"
 #include "muse_ui.h"
 #include "ogg_opus.h"
 
@@ -117,6 +118,7 @@ static void clip_task(void *arg)
 
 bool muse_clip_play(const void *opus, size_t len, int32_t id, muse_clip_done_t done)
 {
+    if (muse_recorder_on()) return false;
     clip_t *c = heap_caps_calloc(1, sizeof(*c) + len, PSRAM);
     if (!c) return false;
     c->id = id;

@@ -5,7 +5,7 @@ GADGET_MANIFEST("{\"api\":\"1.11\",\"name\":\"spectrum\",\"title\":\"Spectrum\",
                 "\"description\":\"See Wi-Fi, Bluetooth and microwaves on the air.\",\"requires\":[\"spectrum\"]}");
 
 /* The spectrum device's state, and its action. */
-enum { OFF, RUNNING, FAILED, IN_CALL, TIMER_RUNS, MUSIC_PLAYS, NOTE_WAITS, UPDATING };
+enum { OFF, RUNNING, FAILED, IN_CALL, TIMER_RUNS, MUSIC_PLAYS, NOTE_WAITS, UPDATING, RECORDS };
 enum { START };
 /* Pages, in the order they are swiped through. */
 enum { NONE = -1, LIVE, DENSITY, CHANNELS, PAGES };
@@ -555,6 +555,7 @@ static void open(void)
     else if (state == MUSIC_PLAYS) show_message("Stop the music first.", "Try Again");
     else if (state == NOTE_WAITS) show_message("Connect your phone to send your voice note first.", "Try Again");
     else if (state == UPDATING) show_message("Wait for the update to finish.", "Try Again");
+    else if (state == RECORDS) show_message("Stop the recording first.", "Try Again");
     else if (state == FAILED) fail();
     else if (seen) start();
     else show_note();
