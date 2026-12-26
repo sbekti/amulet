@@ -132,9 +132,13 @@ void muse_app_view_set_nav(muse_app_view_nav_fn fn);
 
 /* What opens the apps' launcher when the user picks Apps in Settings (from
  * LVGL's task: copy and return), and Settings asking for it. With an app's id,
- * that app instead. False if nothing is set. */
-void muse_app_view_set_home(void (*open)(const char *app));
-bool muse_app_view_home(const char *app);
+ * or one of the charm's own screens in the launcher, that instead. It comes in from the right, or with from_left from
+ * there. False if nothing is set. */
+#define MUSE_SCREEN_ACTIVITY "@activity"   /* no app's id has an @ */
+#define MUSE_SCREEN_STORE "@store"
+#define MUSE_SCREEN_SETTINGS "@settings"
+void muse_app_view_set_home(void (*open)(const char *app, bool from_left));
+bool muse_app_view_home(const char *app, bool from_left);
 
 /* A call or the video view is starting: closes the app first. */
 void muse_app_view_preempt(int reason);

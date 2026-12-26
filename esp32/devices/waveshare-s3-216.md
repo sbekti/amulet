@@ -102,7 +102,8 @@ Without it:
 - **BOOT** is the aux button: a press turns the screen off, two toggle phone setup, and a hold powers off.
 
 - **Apps** (`CONFIG_MUSE_APPS_NAV`; amulet builds with `devices/sdkconfig.muse-apps`): swipe up
-  on Home for Apps. On every screen, swipe down from the top 40 px for Quick Settings, which opens over an app and
+  on Home for Apps, or left or right for what the owner chose: hold an app, Activity, App Store or Settings in Apps and
+  turn on Home Swipe Left or Right. On every screen, swipe down from the top 40 px for Quick Settings, which opens over an app and
   leaves it running, and up from the bottom 40 px for Home. Swipe right to go back to the screen it was opened from.
   An upward swipe also closes Quick Settings. In an app, holding BOOT for 2 s goes Home too.
   Closing an app stops it. The list closes itself after 30 s. `amulet app SRC.c` builds an

@@ -58,6 +58,7 @@ typedef enum {
 } muse_apps_from_t;
 typedef struct {
     muse_apps_from_t from;
+    bool from_left;              /* the app slides in from there */
     uint64_t session_generation;  /* MUSE_APPS_FROM_MUSE */
     char request_id[64];
 } muse_apps_origin_t;
@@ -269,6 +270,9 @@ void muse_apps_launcher_event(int type, int a, int b);
 void muse_apps_launcher_frame(uint32_t now_ms);
 /* Its Close row (or Esc): back to the face, as the power key does. In muse_apps.c. */
 void muse_apps_launcher_close(void);
+/* Opens Settings or its Activity page, one of the grid's own screens (MUSE_SCREEN_), over what shows. False: screen is
+ * neither. With LVGL's lock held. */
+bool muse_apps_open_settings(const char *screen);
 /* What the grid shares with the App Store. The events: a is 1 to remove, 0 to keep; a tap (muse_apps_online_ui.c). The
  * parts, with LVGL's lock held: a black screen over the view's root, an app's icon on its disc, and the question
  * before removing an app. */
@@ -284,6 +288,8 @@ void muse_apps_online_ui_show(struct _lv_obj_t *root);
 /* An app was closed (back) or the launcher opened: true if the App Store took the root instead, to show the page that
  * app was opened from. */
 bool muse_apps_online_ui_return(struct _lv_obj_t *root, bool back);
+/* The launcher is about to open. store: as the App Store, from Home, where going back from it then leads. */
+void muse_apps_online_ui_from_home(bool store, bool from_left);
 bool muse_apps_online_ui_shown(void);
 /* Registers the "usage" device, whose action asks for Clawdmeter's computer. */
 void muse_apps_online_ui_init(void);

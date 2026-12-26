@@ -2,7 +2,8 @@
  * The charm's launcher, in place of muse_apps_launcher.c: the installed apps as a grid of icons and names in the
  * owner's order, then the Activity Monitor, the App Store and Settings.
  *
- * Tap a cell to open it. Hold an app for its options: Move, by tapping the app whose place it takes, and Remove.
+ * Tap a cell to open it. Hold it for its options: whether a swipe left or right on Home opens it, and for an app Move,
+ * by tapping the app whose place it takes, and Remove.
  * Back (the left button, a swipe right) goes one step back.
  *
  * Built to move fast on little memory. An app is one label that draws its icon over its name. All cells share their
@@ -26,6 +27,7 @@
 #include "muse_charm_ui.h"
 #include "muse_nav_core.h"
 #include "muse_passcode.h"
+#include "muse_settings.h"
 #include "muse_settings_ui.h"
 #include "muse_state.h"
 #include "muse_text.h"
@@ -52,21 +54,20 @@
 
 /* What LVGL's callbacks post, beside the view's own events (muse_app_view.h) and MUSE_APPS_EV_ANSWER. */
 enum { EV_TAP = 100, EV_HOLD };   /* a: the cell, b: the layout it was in */
-enum { ANSWER_CANCEL, ANSWER_REMOVE, ANSWER_ASK, ANSWER_MOVE };   /* MUSE_APPS_EV_ANSWER's a */
+/* MUSE_APPS_EV_ANSWER's a; b: a swipe's switch is on */
+enum { ANSWER_CANCEL, ANSWER_REMOVE, ANSWER_ASK, ANSWER_MOVE, ANSWER_LEFT, ANSWER_RIGHT };
 
 /* After the apps. */
 static const struct {
-    const char *name, *symbol;
+    const char *id, *name, *symbol;
 } SYSTEM[] = {
-    {"Activity", MUSE_CHARM_ICON_SPEED},
+    {MUSE_SCREEN_ACTIVITY, "Activity", MUSE_CHARM_ICON_SPEED},
 #if CONFIG_MUSE_APPS_ONLINE
-    {"App Store", MUSE_CHARM_ICON_STOREFRONT},
+    {MUSE_SCREEN_STORE, "App Store", MUSE_CHARM_ICON_STOREFRONT},
 #endif
-    {"Settings", MUSE_CHARM_ICON_SETTINGS},
+    {MUSE_SCREEN_SETTINGS, "Settings", MUSE_CHARM_ICON_SETTINGS},
 };
 #define SYSTEM_CELLS (int)(sizeof(SYSTEM) / sizeof(SYSTEM[0]))
-#define ACTIVITY 0
-#define SETTINGS (SYSTEM_CELLS - 1)
 #define CELLS_MAX (MUSE_APPS_MAX + SYSTEM_CELLS)
 
 typedef enum { VIEW_GRID, VIEW_OPTIONS, VIEW_ASK, VIEW_MOVE } view_t;
@@ -91,7 +92,7 @@ typedef struct {
     int pressed;            /* the layout under the finger as it went down */
     unsigned revision;      /* of the store's list, as shown */
     view_t view;
-    char picked[MUSE_APPS_ID_MAX];   /* the app that was held; "" on the plain grid */
+    char picked[MUSE_APPS_ID_MAX];   /* what was held; "" on the plain grid */
     uint32_t note_until;    /* ms; 0: no note */
     uint32_t scrolled;      /* the tick the grid last moved at */
 } grid_t;
@@ -161,13 +162,13 @@ static void on_disc_deleted(lv_event_t *e)
     lv_free(lv_event_get_user_data(e));
 }
 
-void muse_apps_disc(lv_obj_t *parent, int size, const muse_apps_entry_t *app)
+static void add_disc(lv_obj_t *parent, int size, look_t shown)
 {
     look_t *look = lv_malloc(sizeof(*look));
     if (!look) {
         return;
     }
-    *look = look_of(app);
+    *look = shown;
     lv_obj_t *disc = lv_obj_create(parent);
     lv_obj_remove_style_all(disc);
     lv_obj_set_size(disc, size, size);
@@ -176,12 +177,19 @@ void muse_apps_disc(lv_obj_t *parent, int size, const muse_apps_entry_t *app)
     lv_obj_add_event_cb(disc, on_disc_deleted, LV_EVENT_DELETE, look);
 }
 
+void muse_apps_disc(lv_obj_t *parent, int size, const muse_apps_entry_t *app)
+{
+    add_disc(parent, size, look_of(app));
+}
+
 /* ---- The cells ---- */
+
+static const char *cell_id(int i) { return i < s->count ? s->apps[i].id : SYSTEM[i - s->count].id; }
 
 static int find(const char *id)
 {
-    for (int i = 0; id[0] && i < s->count; i++) {
-        if (!strcmp(s->apps[i].id, id)) {
+    for (int i = 0; id[0] && i < s->count + SYSTEM_CELLS; i++) {
+        if (!strcmp(cell_id(i), id)) {
             return i;
         }
     }
@@ -466,14 +474,6 @@ static lv_obj_t *answer_button(lv_obj_t *list, const char *icon, const char *tex
     return b;
 }
 
-/* It fits its screen: nothing to scroll. */
-static lv_obj_t *short_list(lv_obj_t *parent)
-{
-    lv_obj_t *list = muse_charm_list(parent);
-    lv_obj_set_style_pad_bottom(list, muse_charm_px(12), 0);
-    return list;
-}
-
 void muse_apps_ask_remove(lv_obj_t *parent, const char *app)
 {
     char name[MUSE_APPS_NAME_MAX + 8], what[MUSE_APPS_NAME_MAX + 40];
@@ -484,17 +484,44 @@ void muse_apps_ask_remove(lv_obj_t *parent, const char *app)
     answer_button(list, NULL, "Cancel", MUSE_CHARM_ON_SURFACE, ANSWER_CANCEL);
 }
 
-static void build_options(lv_obj_t *parent, const muse_apps_entry_t *app)
+static void on_swipe_switch(lv_event_t *e)
 {
-    char name[MUSE_APPS_NAME_MAX + 8];
-    shown_name(app->name, name, sizeof(name));
-    lv_obj_t *list = short_list(parent);
-    muse_charm_header(list, name);
-    muse_apps_disc(list, muse_charm_px(ICON), app);
-    if (s->count > 1) {
+    lv_obj_t *sw = lv_event_get_target_obj(e);
+    bool on = lv_obj_has_state(sw, LV_STATE_CHECKED);
+    if (muse_passcode_guest_blocks()) {
+        lv_obj_set_state(sw, LV_STATE_CHECKED, !on);
+        return;
+    }
+    muse_apps_post(MUSE_APPS_EV_ANSWER, (int)(intptr_t)lv_event_get_user_data(e), on);
+}
+
+static lv_obj_t *swipe_switch(lv_obj_t *list, const char *id, const char *text, bool right)
+{
+    char opens[MUSE_HOME_SWIPE_CAP];
+    muse_settings_home_swipe(right, opens);
+    lv_obj_t *b = muse_charm_text_button(list, NULL, text, MUSE_CHARM_ON_SURFACE);
+    lv_obj_set_style_text_align(lv_obj_get_child(b, 0), LV_TEXT_ALIGN_LEFT, 0);
+    lv_obj_t *sw = lv_switch_create(b);
+    lv_obj_set_state(sw, LV_STATE_CHECKED, !strcmp(opens, id));
+    muse_charm_switch(b, sw);
+    lv_obj_add_event_cb(sw, on_swipe_switch, LV_EVENT_VALUE_CHANGED, (void *)(intptr_t)(right ? ANSWER_RIGHT : ANSWER_LEFT));
+    return b;
+}
+
+static void build_options(lv_obj_t *parent, int cell)
+{
+    bool app = cell < s->count;
+    lv_obj_t *list = muse_charm_list(parent);
+    muse_charm_header(list, lv_label_get_text(s->cells[cell]));
+    add_disc(list, muse_charm_px(ICON), s->looks[cell]);
+    if (app && s->count > 1) {
         answer_button(list, MUSE_CHARM_ICON_OPEN_WITH, "Move", MUSE_CHARM_ON_SURFACE, ANSWER_MOVE);
     }
-    muse_charm_group(answer_button(list, MUSE_CHARM_ICON_DELETE, "Remove", MUSE_CHARM_ERROR, ANSWER_ASK));
+    muse_charm_group(swipe_switch(list, cell_id(cell), "Home Swipe Left", false));
+    swipe_switch(list, cell_id(cell), "Home Swipe Right", true);
+    if (app) {
+        muse_charm_group(answer_button(list, MUSE_CHARM_ICON_DELETE, "Remove", MUSE_CHARM_ERROR, ANSWER_ASK));
+    }
 }
 
 /* Over the top bar, which keeps its place under it. */
@@ -518,10 +545,10 @@ static lv_obj_t *build_move_title(const char *app)
     return band;
 }
 
-/* Shows a view of the picked app, or the grid. */
+/* Shows a view of what was picked, or the grid. */
 static void go(view_t view, muse_charm_move_t move)
 {
-    int app = find(s->picked);
+    int cell = find(s->picked);
     if (s->page) {
         lv_obj_delete(s->page);
         s->page = NULL;
@@ -534,12 +561,12 @@ static void go(view_t view, muse_charm_move_t move)
     if (view == VIEW_OPTIONS || view == VIEW_ASK) {
         s->page = muse_apps_screen(lv_obj_get_parent(s->screen));
         if (view == VIEW_OPTIONS) {
-            build_options(s->page, &s->apps[app]);
+            build_options(s->page, cell);
         } else {
-            muse_apps_ask_remove(s->page, s->apps[app].name);
+            muse_apps_ask_remove(s->page, s->apps[cell].name);
         }
     } else if (view == VIEW_MOVE) {
-        s->move_title = build_move_title(s->apps[app].name);
+        s->move_title = build_move_title(s->apps[cell].name);
     } else {
         s->picked[0] = '\0';
     }
@@ -549,6 +576,19 @@ static void go(view_t view, muse_charm_move_t move)
 
 /* ---- Acting on it ---- */
 
+bool muse_apps_open_settings(const char *screen)
+{
+    bool activity = !strcmp(screen, MUSE_SCREEN_ACTIVITY);
+    if (!activity && strcmp(screen, MUSE_SCREEN_SETTINGS)) {
+        return false;
+    }
+    muse_ui_open_settings();   /* over what shows */
+    if (activity) {
+        muse_settings_ui_open("activity");
+    }
+    return true;
+}
+
 static void open_cell(int i)
 {
     s_scroll = lv_obj_get_scroll_y(s->grid);
@@ -556,13 +596,8 @@ static void open_cell(int i)
         drop_picture();
         bool opening = muse_apps_store_open(&s_origin, s->apps[i].id);
         note(opening ? "Opening %s..." : "Busy. Try again.", s->apps[i].name);
-    } else if (i - s->count == ACTIVITY) {
-        muse_ui_open_settings();   /* over the grid */
-        muse_settings_ui_open("activity");
-    } else if (i - s->count == SETTINGS) {
-        muse_ui_open_settings();
+    } else if (!muse_apps_open_settings(cell_id(i))) {
 #if CONFIG_MUSE_APPS_ONLINE
-    } else {
         lv_obj_delete(s->screen);
         muse_apps_online_ui_show(muse_app_view_root());
 #endif
@@ -608,12 +643,14 @@ static void back(void)
     }
 }
 
-static void answer(int a)
+static void answer(int a, bool on)
 {
     if (s->view == VIEW_OPTIONS && a == ANSWER_MOVE) {
         go(VIEW_MOVE, MUSE_CHARM_BACK);
     } else if (s->view == VIEW_OPTIONS && a == ANSWER_ASK) {
         go(VIEW_ASK, MUSE_CHARM_OPEN);
+    } else if (s->view == VIEW_OPTIONS && (a == ANSWER_LEFT || a == ANSWER_RIGHT)) {
+        muse_settings_set_home_swipe(a == ANSWER_RIGHT, on ? s->picked : "");
     } else if (s->view == VIEW_ASK && a == ANSWER_REMOVE) {
         remove_picked();
     } else if (s->view == VIEW_ASK && a == ANSWER_CANCEL) {
@@ -645,13 +682,13 @@ void muse_apps_launcher_event(int type, int a, int b)
         }
         break;
     case EV_HOLD:
-        if (on_cell && s->view == VIEW_GRID && a < s->count) {
-            snprintf(s->picked, sizeof(s->picked), "%s", s->apps[a].id);
+        if (on_cell && s->view == VIEW_GRID) {
+            snprintf(s->picked, sizeof(s->picked), "%s", cell_id(a));
             go(VIEW_OPTIONS, MUSE_CHARM_OPEN);
         }
         break;
     case MUSE_APPS_EV_ANSWER:
-        answer(a);
+        answer(a, b);
         break;
     case MUSE_APP_EV_BUTTON:   /* the others are the system's (muse_charm_buttons.h) */
         if (a == MUSE_APP_BUTTON_SECONDARY && b == MUSE_APP_BTN_DOWN) {

@@ -286,6 +286,15 @@ void muse_settings_set_wifi(const char *ssid, const char *pass);
 bool muse_settings_set_server_host(const char *host);
 void muse_settings_set_vm_id(const char *vm);
 void muse_settings_set_device_name(const char *name);
+#if CONFIG_MUSE_APPS_NAV
+/* What a swipe left or right on Home opens: an app's id, or a MUSE_SCREEN_ (muse_app_view.h); "": nothing. Read from flash
+ * each time. */
+#define MUSE_HOME_SWIPE_CAP 32
+void muse_settings_home_swipe(bool right, char out[MUSE_HOME_SWIPE_CAP]);
+void muse_settings_set_home_swipe(bool right, const char *id);
+/* That app is gone (NULL: all of them, and the charm has no owner). */
+void muse_settings_forget_home_swipe(const char *id);
+#endif
 #if CONFIG_MUSE_APPS_ONLINE
 /* The computer that serves the owner's usage limits (tools/amulet/usage), as "http://HOST:PORT". Read from flash each
  * time: only Clawdmeter asks. False without one. */

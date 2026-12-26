@@ -48,6 +48,8 @@ static int s_nth, s_updates;  /* it's at the nth of so many */
 static EXT_RAM_BSS_ATTR uint8_t s_results[MUSE_APPS_MAX];   /* how it went for each app of the list, a muse_apps_online_result_t */
 static EXT_RAM_BSS_ATTR char s_failed[120];   /* why this page's app didn't open, or stopped */
 static EXT_RAM_BSS_ATTR char s_opened[MUSE_APPS_ID_MAX];   /* the app opened from its page, for coming back to that */
+static bool s_from_home;      /* back leads there, not to the grid */
+static bool s_from_left;      /* and it slides in from there */
 static unsigned s_revision;   /* of the installed apps, as the page shows them */
 
 static void on_tap(lv_event_t *e)
@@ -356,11 +358,18 @@ static void show(lv_obj_t *root, muse_charm_move_t move)
 
 void muse_apps_online_ui_show(lv_obj_t *root) { show(root, MUSE_CHARM_OPEN); }
 
+void muse_apps_online_ui_from_home(bool store, bool from_left)
+{
+    s_from_home = store;
+    s_from_left = from_left;
+}
+
 bool muse_apps_online_ui_return(lv_obj_t *root, bool back)
 {
     if (!back) s_opened[0] = '\0';
-    if (!s_opened[0]) return false;
-    show(root, MUSE_CHARM_BACK);
+    bool opens = !back && s_from_home;
+    if (!opens && !s_opened[0]) return false;
+    show(root, opens && !s_from_left ? MUSE_CHARM_OPEN : MUSE_CHARM_BACK);
     return true;
 }
 
@@ -386,7 +395,9 @@ bool muse_apps_online_ui_shown(void)
 static void back(void)
 {
     s_opened[0] = '\0';
-    if (s_page == PAGE_LIST) {
+    if (s_page == PAGE_LIST && s_from_home) {
+        muse_apps_launcher_close();
+    } else if (s_page == PAGE_LIST) {
         lv_obj_delete(s_screen);
         muse_apps_launcher_show(true);
     } else {

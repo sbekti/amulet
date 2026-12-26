@@ -3314,10 +3314,21 @@ static void system_swipe_sample(void)
         ESP_LOGI(TAG, "touch: pulled down, home");
         (void)muse_app_view_leave(MUSE_CHARM_DOWN);
         break;
+    case MUSE_NAV_LEFT:
+    case MUSE_NAV_RIGHT: {
+        char opens[MUSE_HOME_SWIPE_CAP];
+        bool right = swipe == MUSE_NAV_RIGHT;
+        muse_settings_home_swipe(right, opens);
+        if (*opens) {
+            ESP_LOGI(TAG, "touch: swipe %s, %s", right ? "right" : "left", opens);
+            muse_app_view_home(opens, right);
+        }
+        break;
+    }
     default:
         if (muse_settings_apps_on()) {
             ESP_LOGI(TAG, "touch: swipe up, the apps list");
-            muse_app_view_home(NULL);
+            muse_app_view_home(NULL, false);
         }
     }
 }
@@ -5400,7 +5411,7 @@ static void over_open(void)
     over_seen();
     if (settings_shown()) muse_settings_ui_go_home();
     muse_ui_close_panels(MUSE_CHARM_STAY);
-    muse_app_view_home(s_over_app);
+    muse_app_view_home(s_over_app, false);
 }
 
 static void ring_tick(void)

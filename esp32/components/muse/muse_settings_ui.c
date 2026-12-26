@@ -1653,7 +1653,7 @@ static void close_text(void)
     if (!s_text_back) {
         show(s_home);
         muse_ui_show_face();
-        muse_app_view_home(s_text_app);
+        muse_app_view_home(s_text_app, false);
         return;
     }
 #endif
@@ -6236,7 +6236,7 @@ static void on_call(lv_event_t *e)
 static void on_apps(lv_event_t *e)
 {
     (void)e;
-    muse_app_view_home(NULL);
+    muse_app_view_home(NULL, false);
 }
 
 static void on_apps_sw(lv_event_t *e)

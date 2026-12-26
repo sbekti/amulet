@@ -1089,14 +1089,14 @@ static void on_keep(lv_event_t *e)
     (void)e;
     muse_keep_t k;
     if (muse_keep_first(&k)) {
-        muse_app_view_home(k.app);
+        muse_app_view_home(k.app, false);
     }
 }
 
 static void on_music(lv_event_t *e)
 {
     (void)e;
-    muse_app_view_home("music");
+    muse_app_view_home("music", false);
 }
 #endif
 

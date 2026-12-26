@@ -8,7 +8,7 @@
  * at least twice as far as sideways; it doesn't wait for the lift. A move past
  * the touch slop mostly sideways gives the touch back.
  *   Everywhere: down from the top edge: QUICK (Quick Settings).
- *   FACE: up, from anywhere: OPEN (the apps list).
+ *   FACE: up, from anywhere: OPEN (the apps list); LEFT, RIGHT: what the owner chose for that side.
  *   APP (an app, the apps list, Settings): up from the bottom edge: HOME.
  *   SHADE (Quick Settings): up: CLOSE, right: BACK.
  *   A list that a pull closes (the apps): down from under the top bar: PULL. As in Android's launcher, only if the list was
@@ -29,7 +29,7 @@
 
 typedef enum { MUSE_NAV_FACE, MUSE_NAV_APP, MUSE_NAV_SHADE } muse_nav_mode_t;
 typedef enum { MUSE_NAV_NONE, MUSE_NAV_OPEN, MUSE_NAV_HOME, MUSE_NAV_QUICK, MUSE_NAV_CLOSE, MUSE_NAV_BACK,
-               MUSE_NAV_PULL } muse_nav_result_t;
+               MUSE_NAV_PULL, MUSE_NAV_LEFT, MUSE_NAV_RIGHT } muse_nav_result_t;
 
 typedef struct {
     int16_t x0, y0, screen_h;

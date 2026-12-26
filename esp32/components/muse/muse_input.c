@@ -3172,6 +3172,19 @@ static bool console_command(char *line, bool whole)
         }
         return true;
     }
+#if CONFIG_MUSE_APPS_NAV
+    /* swipes?, swipe.left=ID, swipe.right=ID: what they open on Home */
+    bool swipe_right = !strncmp(line, "swipe.right=", 12);
+    if (swipe_right || !strncmp(line, "swipe.left=", 11) || !strcmp(line, "swipes?")) {
+        char left[MUSE_HOME_SWIPE_CAP], right[MUSE_HOME_SWIPE_CAP];
+        const char *id = strchr(line, '=');
+        if (id && strlen(id) <= sizeof(left)) muse_settings_set_home_swipe(swipe_right, id + 1);
+        muse_settings_home_swipe(false, left);
+        muse_settings_home_swipe(true, right);
+        printf("@swipes {\"left\":\"%s\",\"right\":\"%s\"}\n", left, right);
+        return true;
+    }
+#endif
 #if CONFIG_MUSE_MOTION_GESTURES
 #if CONFIG_MUSE_AMBIENT
     if (!strcmp(line, "ambient")) {

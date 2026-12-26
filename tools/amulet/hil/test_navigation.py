@@ -71,6 +71,61 @@ def test_the_apps_list_keeps_its_place(board):
     store.wait_gone()
 
 
+@pytest.fixture
+def swipes(board):
+    """What the sides of Home open, put back after the test."""
+    before = board.reply(">swipes?", "swipes")
+    try:
+        yield lambda: board.reply(">swipes?", "swipes")
+    finally:
+        for side, opens in before.items():
+            board.reply(f">swipe.{side}={opens}", "swipes")
+
+
+def choose(board, cell, side):
+    board.swipe("up")
+    board.ui(text=cell).scroll_into_view().hold()
+    board.ui(text=f"Home Swipe {side}").scroll_into_view().tap()
+    board.swipe("home")
+
+
+def test_a_side_of_home_opens_what_was_chosen(board, swipes):
+    board.reply(">swipe.left=", "swipes")
+    board.reply(">swipe.right=", "swipes")
+    board.swipe("next")
+    board.swipe("back")
+    assert page(board) == "face" and app(board) is None
+
+    choose(board, "Pomodoro", "Left")
+    choose(board, "Settings", "Right")
+    assert swipes() == {"left": "pomodoro", "right": "@settings"}
+    board.swipe("next")
+    until(lambda: started(board, "pomodoro"), START_S, "Pomodoro starting")
+    board.swipe("back")
+    assert page(board) == "face" and app(board) is None
+    board.swipe("back")
+    assert page(board) == "settings"
+    board.swipe("back")
+    assert page(board) == "face"
+
+    choose(board, "Settings", "Left")    # it takes the side
+    assert swipes() == {"left": "@settings", "right": "@settings"}
+    choose(board, "Settings", "Left")
+    assert swipes() == {"left": "", "right": "@settings"}
+
+
+def test_the_app_store_goes_back_to_home(board, swipes):
+    board.reply(">swipe.left=@store", "swipes")
+    board.swipe("next")
+    board.ui(text="App Store").wait()
+    board.swipe("back")
+    board.ui(text="App Store").wait_gone()
+    assert page(board) == "face"
+    board.swipe("up")   # the grid, not the store it was opened as
+    board.ui(text="Activity").scroll_into_view()
+    board.swipe("home")
+
+
 @pytest.mark.parametrize("button, card", [("quick.speaker", "home.volume"), ("quick.brightness", "home.brightness")])
 def test_a_hold_in_quick_settings_opens_the_slider(board, button, card):
     before = board.user_settings()

@@ -15,12 +15,13 @@ muse_nav_result_t muse_nav_move(muse_nav_touch_t *t, int x, int y, int held_ms, 
     if (!t->armed) return MUSE_NAV_NONE;
     int dx = x - t->x0, dy = y - t->y0;
     bool shade = t->mode == MUSE_NAV_SHADE;
-    if (shade && dx >= MUSE_NAV_TRIGGER_PX && dx >= 2 * abs(dy)) {
-        t->armed = false;
-        return MUSE_NAV_BACK;
-    }
     int along = abs(dy), across = abs(dx);
-    if (across > MUSE_SWIPE_SLOP_PX && across > along && !(shade && dx > 0)) {
+    bool sideways = shade ? dx > 0 : t->mode == MUSE_NAV_FACE;   /* there is a swipe that way */
+    if (sideways && across >= MUSE_NAV_TRIGGER_PX && across >= 2 * along) {
+        t->armed = false;
+        return shade ? MUSE_NAV_BACK : dx < 0 ? MUSE_NAV_LEFT : MUSE_NAV_RIGHT;
+    }
+    if (across > MUSE_SWIPE_SLOP_PX && across > along && !sideways) {
         t->armed = false;   /* sideways: not this swipe */
         return MUSE_NAV_NONE;
     }

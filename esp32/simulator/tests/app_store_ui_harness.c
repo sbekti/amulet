@@ -11,6 +11,7 @@
 #include "muse_apps_online.h"
 #include "muse_apps_priv.h"
 #include "muse_passcode.h"
+#include "muse_settings.h"
 #include "muse_state.h"
 
 #define OLD "1111"
@@ -51,6 +52,9 @@ void muse_settings_ui_open(const char *name) { strcpy(s_went, name); }
 void muse_ui_goto(const char *page) { snprintf(s_went, sizeof(s_went), "%s", page); }
 void muse_apps_running_id(char *out, size_t cap) { snprintf(out, cap, "clawdmeter"); }
 void muse_settings_ui_ask_usage_server(const char *app) { snprintf(s_went + strlen(s_went), 20, " for %s", app); }
+static char s_swipe_opens[2][MUSE_HOME_SWIPE_CAP];
+void muse_settings_home_swipe(bool right, char out[MUSE_HOME_SWIPE_CAP]) { strcpy(out, s_swipe_opens[right]); }
+void muse_settings_set_home_swipe(bool right, const char *id) { strcpy(s_swipe_opens[right], id); }
 static const capability_t *s_usage;
 bool capabilities_registry_register(const capability_t *dev) { s_usage = dev; return true; }
 
@@ -302,10 +306,14 @@ static void at(const char *text, int column, int row)
     }
 }
 
+#define LEFT "Home Swipe Left"
+#define RIGHT "Home Swipe Right"
+
 /* The options of a held app, and the owner's order. */
 static void options(void)
 {
     hold("Pomodoro");
+    scroll_down();
     see("Remove");
     assert(!s_pulls(true) && !s_pulls(false));
     assert(!shows("Move") && !s_opened[0]);   /* the only app has nowhere to go */
@@ -314,8 +322,27 @@ static void options(void)
     run(300);
     at("Pomodoro", 0, 0);
     at("App Store", 2, 2);
-    hold("Activity");
-    see("App Store");   /* no options */
+
+    /* What a swipe on Home opens: one thing a side, an app or one of the charm's own screens. */
+    hold("Timer");
+    tap(LEFT);
+    scroll_down();
+    tap(RIGHT);
+    assert(!strcmp(s_swipe_opens[0], "timer") && !strcmp(s_swipe_opens[1], "timer"));
+    swipe_back();
+    scroll_down();
+    hold("Settings");
+    assert(!shows("Move") && !shows("Remove"));
+    tap(LEFT);
+    assert(!strcmp(s_swipe_opens[0], MUSE_SCREEN_SETTINGS) && !strcmp(s_swipe_opens[1], "timer"));
+    swipe_back();
+    press(240, 120, 240, 420);
+    hold("Timer");
+    tap(LEFT);    /* off since Settings took it, so on again */
+    tap(LEFT);
+    assert(!s_swipe_opens[0][0] && !strcmp(s_swipe_opens[1], "timer"));
+    swipe_back();
+    assert(!s_opened[0]);
 
     hold("Timer");
     tap("Move");
@@ -384,6 +411,7 @@ static void options(void)
 
     /* Removed, after the question. Cancel goes back to the options. */
     hold("Calculator");
+    scroll_down();
     tap("Remove");
     see("Remove App?");
     tap("Cancel");
@@ -735,6 +763,38 @@ static void flow(void)
     assert(s_closed && !strcmp(s_went, "settings for clawdmeter"));
 }
 
+/* A swipe on Home opens the App Store, and going back from it leads there, also after an app opened from it. */
+static void store_from_home(void)
+{
+    s_installed_count = 0;
+    installed("pomodoro", "Pomodoro", "tomato", "red", NEW);
+    s_closed = false;
+    lv_obj_clean(muse_app_view_root());
+    muse_apps_online_ui_from_home(true, true);
+    muse_apps_launcher_show(false);
+    answer(MUSE_APPS_ONLINE_OK);
+    see("App Store");
+    tap("Pomodoro");
+    tap("Open");
+    app_closes(true);
+    answer(MUSE_APPS_ONLINE_OK);
+    swipe_back();
+    see("App Store");
+    assert(!s_closed);
+    swipe_back();
+    assert(s_closed);
+    s_closed = false;
+    lv_obj_clean(muse_app_view_root());
+    muse_apps_online_ui_from_home(false, false);
+    muse_apps_launcher_show(false);
+    run(600);
+    open_store();
+    answer(MUSE_APPS_ONLINE_OK);
+    swipe_back();
+    see("Activity");
+    assert(!s_closed);
+}
+
 /* A guest opens apps and looks around the App Store, and changes nothing. */
 static void guest(void)
 {
@@ -746,6 +806,7 @@ static void guest(void)
     char before[256] = "timer stopwatch music clawdmeter calculator sampler";
     assert(order_is(before));
     hold("Calculator");
+    scroll_down();
     tap("Remove");
     see("Remove App?");   /* left open before it's handed over */
     s_guest = true;
@@ -754,7 +815,11 @@ static void guest(void)
     tap("Cancel");
     see("Move");
     assert(s_blocked == 1);
+    tap(LEFT);
+    assert(s_blocked == 2 && !s_swipe_opens[0][0]);
+    s_blocked--;
     tap("Move");
+    scroll_down();
     tap("Remove");
     assert(s_blocked == 3 && order_is(before) && !shows("Move Calculator") && !shows("Remove App?"));
     swipe_back();
@@ -803,6 +868,11 @@ static void scene(const char *name)
         }
         if (!strcmp(name, "apps-options") || !strcmp(name, "apps-move")) hold("Sampler");
         if (!strcmp(name, "apps-move")) tap("Move");
+        if (!strcmp(name, "apps-options-settings")) {
+            muse_settings_set_home_swipe(true, MUSE_SCREEN_SETTINGS);
+            scroll_down();
+            hold("Settings");
+        }
         return;
     }
     if (!strcmp(name, "store-updating-all") || !strcmp(name, "store-update-stopped")) {
@@ -851,6 +921,7 @@ int main(int argc, char **argv)
     run(600);
     if (!strcmp(argv[1], "flow")) {
         flow();
+        store_from_home();
         guest();
         printf("ok\n");
     } else {

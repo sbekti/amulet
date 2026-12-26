@@ -1084,7 +1084,7 @@ static void boot_task(void *arg) {
 #if CONFIG_MUSE_SPECTRUM
     if (muse_spectrum_mode()) {
         muse_spectrum_listen();
-        muse_app_view_home(MUSE_SPECTRUM_APP);
+        muse_app_view_home(MUSE_SPECTRUM_APP, false);
         MUSE_TASK_END();
     }
 #endif

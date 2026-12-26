@@ -59,6 +59,7 @@
 #include "muse_apps.h"
 #include "muse_apps_priv.h"
 #include "muse_native.h"
+#include "muse_settings.h"
 #if CONFIG_MUSE_AVATAR_SYNC || CONFIG_MUSE_PIXEL_AVATAR
 #include "muse_avatar.h"
 #endif
@@ -245,6 +246,9 @@ static bool forget_if_asked(void) {
 #if CONFIG_MUSE_CHARM_UI
     muse_keep_forget();
 #endif
+#if CONFIG_MUSE_APPS_NAV
+    muse_settings_forget_home_swipe(NULL);
+#endif
     publish();
     atomic_store(&s_unwiped, true);
     if (!apps_gone || (s_files && !muse_apps_flash_wipe(FILES_ROOT)) || unmounted(LABEL, s_persistent) ||
@@ -390,6 +394,9 @@ static void remove_app(const st_req_t *r) {
     publish();
 #if CONFIG_MUSE_CHARM_UI
     muse_keep_set(r->id, "", MUSE_KEEP_NONE, 0, "");
+#endif
+#if CONFIG_MUSE_APPS_NAV
+    muse_settings_forget_home_swipe(r->id);
 #endif
     cJSON *result = cJSON_CreateObject();
     cJSON_AddBoolToObject(result, "ok", true);

@@ -61,6 +61,7 @@ Lines starting with `>` are commands (`esp32/components/muse/muse_input.c`); a s
 - `>tailnet.relay=1`: Tailscale ignores what arrives directly, so all goes through its relays, for 15 minutes or until `=0` or a
   restart. `>tailnet.relay?`: the seconds left, and the relays connected to.
 - `>history=N`: the usage history from event N on, 32 at a time. `amulet history` reads all of it.
+- `>swipes?`, `>swipe.left=ID`, `>swipe.right=ID`: what a swipe on Home opens: an app's ID, `@settings`, `@activity`, `@store`, or nothing.
 - `>chime=N`: one of the charm's sounds, by its place in `muse_sound_t` (`esp32/components/muse/muse_voice.h`).
 - `>restart`: a planned restart. The port survives it.
 - `>page=face|settings|settings/PAGE`, `>page?`: go to a page (wifi, bluetooth, muse, sound, display, battery,

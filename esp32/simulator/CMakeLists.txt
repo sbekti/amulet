@@ -674,10 +674,11 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_simulator.py
         "${MUSE_COMPONENT_DIR}/fonts/charm/muse_font_charm_face_date_480.c"
         "${MUSE_COMPONENT_DIR}/fonts/charm/muse_font_charm_standby_480.c"
         "${MUSE_COMPONENT_DIR}/muse_charm_scroll.c" "${MUSE_COMPONENT_DIR}/muse_charm_slide.c" "${MUSE_COMPONENT_DIR}/muse_charm_ui.c"
-        "${MUSE_COMPONENT_DIR}/muse_status_bar.c" "${MUSE_COMPONENT_DIR}/muse_ui_query.c" ../tests/link_fakes/cJSON.c)
+        "${MUSE_COMPONENT_DIR}/muse_nav_core.c" "${MUSE_COMPONENT_DIR}/muse_status_bar.c" "${MUSE_COMPONENT_DIR}/muse_ui_query.c"
+        ../tests/link_fakes/cJSON.c)
     target_include_directories(amulet_face BEFORE PRIVATE tests/confirm_fakes)
     target_include_directories(amulet_face PRIVATE ${caption_includes} ../tests/link_fakes)
-    target_compile_definitions(amulet_face PRIVATE CONFIG_MUSE_CHARM_UI=1 CONFIG_MUSE_APP_VIEW=1)
+    target_compile_definitions(amulet_face PRIVATE CONFIG_MUSE_CHARM_UI=1 CONFIG_MUSE_APP_VIEW=1 CONFIG_MUSE_APPS_NAV=1)
     target_link_libraries(amulet_face PRIVATE ${caption_libraries})
     target_compile_options(amulet_face PRIVATE ${caption_compile_options} -Wno-unused-function -include esp_attr.h)
     if(MUSE_SIM_SANITIZERS)

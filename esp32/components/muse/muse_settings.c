@@ -476,6 +476,31 @@ static bool is_web_address(const char *address)
 }
 #endif
 
+#if CONFIG_MUSE_APPS_NAV
+static const char *const HOME_SWIPE_KEYS[] = { "swipe_left", "swipe_right" };
+
+void muse_settings_home_swipe(bool right, char out[MUSE_HOME_SWIPE_CAP])
+{
+    out[0] = '\0';
+    load_str(HOME_SWIPE_KEYS[right], out, MUSE_HOME_SWIPE_CAP);
+}
+
+void muse_settings_set_home_swipe(bool right, const char *id)
+{
+    if (*id) save_str(HOME_SWIPE_KEYS[right], id);
+    else erase_key(HOME_SWIPE_KEYS[right]);
+}
+
+void muse_settings_forget_home_swipe(const char *id)
+{
+    for (int right = 0; right < 2; right++) {
+        char opens[MUSE_HOME_SWIPE_CAP];
+        muse_settings_home_swipe(right, opens);
+        if (!id || !strcmp(opens, id)) muse_settings_set_home_swipe(right, "");
+    }
+}
+#endif
+
 #if CONFIG_MUSE_APPS_ONLINE
 #define USAGE_SERVER_KEY "usage_server"
 #define USAGE_PORT ":4557"   /* as tools/amulet/usage/usage.py */

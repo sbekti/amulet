@@ -65,12 +65,25 @@ int main(void)
     assert(swipe(MUSE_NAV_FACE, 240, 300, 240, 253, 0, 0) == MUSE_NAV_NONE);
     assert(swipe(MUSE_NAV_FACE, 240, 300, 240, 252, 0, 0) == MUSE_NAV_OPEN);
     muse_nav_down(&t, MUSE_NAV_FACE, false, 240, 300, H);
-    assert(muse_nav_move(&t, 340, 290, 0, 0) == MUSE_NAV_NONE);   /* sideways first */
-    assert(muse_nav_move(&t, 340, 180, 0, 0) == MUSE_NAV_NONE);
+    assert(muse_nav_move(&t, 310, 290, 0, 0) == MUSE_NAV_NONE);   /* 70 px sideways first */
+    assert(muse_nav_move(&t, 310, 180, 0, 0) == MUSE_NAV_NONE);
     muse_nav_down(&t, MUSE_NAV_FACE, false, 240, 300, H);
     assert(muse_nav_move(&t, 240, 304, 0, 0) == MUSE_NAV_NONE);   /* a jitter down first */
     assert(muse_nav_move(&t, 240, 220, 0, 0) == MUSE_NAV_OPEN);
     printf("the face opens the apps on a swipe up, not sideways\n");
+
+    assert(swipe(MUSE_NAV_FACE, 240, 200, 161, 200, 0, 0) == MUSE_NAV_NONE);   /* 79 px */
+    assert(swipe(MUSE_NAV_FACE, 240, 200, 160, 200, 0, 0) == MUSE_NAV_LEFT);
+    assert(swipe(MUSE_NAV_FACE, 240, 200, 320, 200, 0, 0) == MUSE_NAV_RIGHT);
+    assert(swipe(MUSE_NAV_FACE, 240, 200, 340, 249, 0, 0) == MUSE_NAV_RIGHT);
+    assert(swipe(MUSE_NAV_FACE, 240, 200, 340, 251, 0, 0) == MUSE_NAV_NONE);   /* not twice as far across */
+    muse_nav_down(&t, MUSE_NAV_FACE, false, 240, 200, H);
+    assert(muse_nav_move(&t, 200, 200, 0, 0) == MUSE_NAV_NONE);
+    assert(muse_nav_move(&t, 150, 200, 0, 0) == MUSE_NAV_LEFT);
+    assert(muse_nav_move(&t, 20, 200, 0, 0) == MUSE_NAV_NONE);   /* once */
+    assert(swipe(MUSE_NAV_APP, 240, 200, 100, 200, 0, 0) == MUSE_NAV_NONE);
+    assert(swipe(MUSE_NAV_APP, 240, 200, 400, 200, 0, 0) == MUSE_NAV_NONE);
+    printf("the face takes a swipe left or right, an app keeps its own\n");
 
     assert(swipe(MUSE_NAV_SHADE, 240, 400, 240, 352, 0, 0) == MUSE_NAV_CLOSE);
     assert(swipe(MUSE_NAV_SHADE, 240, 10, 240, 300, 0, 0) == MUSE_NAV_NONE);   /* down: nothing */

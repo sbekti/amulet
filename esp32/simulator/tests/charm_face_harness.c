@@ -75,7 +75,19 @@ bool muse_app_view_is_open(void) { return false; }
 bool muse_app_view_tick(void) { return false; }
 void muse_app_view_cover_tick(void) {}
 bool muse_app_view_enter(muse_charm_move_t move) { (void)move; return false; }
-bool muse_app_view_home(const char *app) { snprintf(s_opened_app, sizeof(s_opened_app), "%s", app); return true; }
+static void go_home(void) {}   /* muse_ui.c has it for the charm's own board */
+bool muse_app_view_pulls(bool landing) { (void)landing; return false; }
+bool muse_app_view_leave(muse_charm_move_t move) { (void)move; return false; }
+bool muse_settings_apps_on(void) { return true; }
+static char s_swipe_opens[2][MUSE_HOME_SWIPE_CAP];
+void muse_settings_home_swipe(bool right, char out[MUSE_HOME_SWIPE_CAP]) { strcpy(out, s_swipe_opens[right]); }
+static bool s_from_left;
+bool muse_app_view_home(const char *app, bool from_left)
+{
+    snprintf(s_opened_app, sizeof(s_opened_app), "%s", app ? app : "apps");
+    s_from_left = from_left;
+    return true;
+}
 
 static const char *s_due;   /* what a timer that is over says */
 bool muse_keep_first(muse_keep_t *out) { (void)out; return false; }
@@ -199,6 +211,26 @@ static void check_question(void)
     assert(!muse_options_ui_open() && muse_options_pending());
     muse_options_clear();
     run(1000);
+}
+
+/* Each side opens what was chosen for it, from anywhere on Home, and nothing if nothing was. */
+static void check_swipes(void)
+{
+    enum { left, right };
+    s_opened_app[0] = '\0';
+    press(100, 240, 380, 240);
+    press(380, 240, 100, 240);
+    assert(!s_opened_app[0]);
+    strcpy(s_swipe_opens[left], "timer");
+    strcpy(s_swipe_opens[right], MUSE_SCREEN_SETTINGS);
+    press(380, 240, 100, 240);
+    assert(!strcmp(s_opened_app, "timer") && !s_from_left);
+    press(413, 292, 113, 292);   /* from Call, which isn't pressed */
+    assert(!strcmp(s_opened_app, "timer") && !muse_call_active());
+    press(100, 240, 380, 240);
+    assert(!strcmp(s_opened_app, MUSE_SCREEN_SETTINGS) && s_from_left);
+    press(240, 400, 240, 200);
+    assert(!strcmp(s_opened_app, "apps"));
 }
 
 static void plug_in(void)
@@ -333,6 +365,7 @@ int main(int argc, char **argv)
     if (!strcmp(argv[1], "flow")) {
         check_pairing();
         check_question();
+        check_swipes();
         check_alerts();
         check_guest();
         return 0;

@@ -104,6 +104,7 @@ typedef struct {
     req_kind_t kind;
     muse_apps_origin_t o;
     int reason;                     /* REQ_STOP from the view: a GADGET_STOP_; 0 for app.stop */
+    bool store;                     /* REQ_LAUNCHER: its App Store, from Home */
     bool removed;                   /* REQ_STOP: installed app id ("" any) was removed: close it if it runs */
     char id[MUSE_APPS_ID_MAX];      /* REQ_RUN_BYTES: the installed app ("" from the console); REQ_STOP: removed */
     char name[MUSE_APPS_NAME_MAX];  /* REQ_RUN_BYTES: its name in the launcher */
@@ -1620,7 +1621,7 @@ static void run(req_t *r)
     bool inited = !init || wasm_runtime_call_wasm(s_app.env, init, 0, NULL);
     bool started = inited && wasm_runtime_call_wasm(s_app.env, on_start, 0, NULL);
     if (started) {
-        muse_app_view_enter(MUSE_CHARM_OPEN);
+        muse_app_view_enter(r->o.from_left ? MUSE_CHARM_BACK : MUSE_CHARM_OPEN);
     }
     ui_release();
     if (!started) {
@@ -1730,6 +1731,9 @@ static void handle(req_t *r)
         break;
     case REQ_LAUNCHER:
         if (!s_app.running && !s_launcher) {
+#if CONFIG_MUSE_APPS_ONLINE
+            muse_apps_online_ui_from_home(r->store, r->o.from_left);
+#endif
             show_launcher(NULL, false);
         }
         break;
@@ -1995,14 +1999,21 @@ static void *app_task(void *arg)
 
 static bool post_req(const req_t *r);
 
-/* Apps in Settings, or one app from the face (through muse_app_view.h). */
-static void open_from_view(const char *app)
+/* Apps in Settings, or one app or screen from the face (through muse_app_view.h). */
+static void open_from_view(const char *app, bool from_left)
 {
-    if (app) {
-        muse_apps_store_open(&(muse_apps_origin_t){.from = MUSE_APPS_FROM_VIEW}, app);
+#if CONFIG_MUSE_APPS_NAV
+    if (app && muse_apps_open_settings(app)) {
+        if (from_left) muse_settings_ui_enter(MUSE_CHARM_BACK);
         return;
     }
-    req_t r = {.kind = REQ_LAUNCHER, .o = {.from = MUSE_APPS_FROM_LAUNCHER}};
+#endif
+    bool store = app && !strcmp(app, MUSE_SCREEN_STORE);
+    if (app && !store) {
+        muse_apps_store_open(&(muse_apps_origin_t){.from = MUSE_APPS_FROM_VIEW, .from_left = from_left}, app);
+        return;
+    }
+    req_t r = {.kind = REQ_LAUNCHER, .o = {.from = MUSE_APPS_FROM_LAUNCHER, .from_left = from_left}, .store = store};
     post_req(&r);
 }
 
@@ -2625,7 +2636,7 @@ bool muse_apps_console(const char *line)
         return true;
     }
     if (!strcmp(line, "app.launcher")) {   /* bench: as Apps in Settings */
-        open_from_view(NULL);
+        open_from_view(NULL, false);
         console_say("{\"ok\":true}");
         return true;
     }

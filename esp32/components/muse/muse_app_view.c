@@ -474,20 +474,20 @@ void muse_app_view_storage(size_t *used, size_t *total)
     *total = atomic_load(&s_storage_total);
 }
 
-static void (*_Atomic s_home)(const char *app);
+static void (*_Atomic s_home)(const char *app, bool from_left);
 
-void muse_app_view_set_home(void (*open)(const char *app))
+void muse_app_view_set_home(void (*open)(const char *app, bool from_left))
 {
     atomic_store(&s_home, open);
 }
 
-bool muse_app_view_home(const char *app)
+bool muse_app_view_home(const char *app, bool from_left)
 {
-    void (*open)(const char *) = atomic_load(&s_home);
+    void (*open)(const char *, bool) = atomic_load(&s_home);
     if (!open) {
         return false;
     }
-    open(app);
+    open(app, from_left);
     return true;
 }
 
