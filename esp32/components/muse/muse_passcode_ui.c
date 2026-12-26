@@ -24,6 +24,7 @@
 #include "lvgl.h"
 #include "muse_ble.h"
 #include "muse_board.h"
+#include "muse_call.h"
 #include "muse_home.h"
 #include "muse_icons.h"
 #include "muse_link.h"
@@ -86,7 +87,7 @@ static const char *TAG = "muse_pass";
 #define TRAIL_MAX 64
 
 typedef enum { S_NONE, S_KEYPAD, S_WAIT, S_FORGOT } screen_t;
-typedef enum { P_UNLOCK, P_VERIFY_CHANGE, P_VERIFY_OFF, P_CHOOSE, P_CONFIRM } purpose_t;
+typedef enum { P_UNLOCK, P_VERIFY_CHANGE, P_VERIFY_OFF, P_END_GUEST, P_CHOOSE, P_CONFIRM } purpose_t;
 typedef enum { AFTER_NOTHING, AFTER_WAIT, AFTER_CHOOSE } after_t;
 
 static bool s_built;
@@ -273,6 +274,8 @@ static const char *purpose_prompt(void)
                : s_why == MUSE_PASS_WHY_CALL       ? "Unlock to Call"
                : s_why == MUSE_PASS_WHY_PHONE_CALL ? "Call from Phone"
                                                    : "Enter Passcode";
+    case P_END_GUEST:
+        return "End Guest Mode";
     case P_CHOOSE:
         return "Choose a Passcode";
     case P_CONFIRM:
@@ -518,7 +521,7 @@ static void open_keypad(purpose_t purpose, int why)
 {
     s_purpose = purpose;
     s_why = why;
-    bool checks = purpose == P_UNLOCK || purpose == P_VERIFY_CHANGE || purpose == P_VERIFY_OFF;
+    bool checks = purpose == P_UNLOCK || purpose == P_VERIFY_CHANGE || purpose == P_VERIFY_OFF || purpose == P_END_GUEST;
     if (checks && muse_passcode_wait_left_ms() > 0) {
         open_wait();
         return;
@@ -620,6 +623,9 @@ static void submit(void)
             s_busy = false;
             set_prompt(purpose_prompt(), COLOR_TEXT);
             paint();
+        } else if (s_purpose == P_END_GUEST) {
+            toast("Guest Mode off");
+            finish(true);
         } else {
             muse_passcode_turn_off();
             toast("Passcode off");
@@ -753,11 +759,18 @@ static lv_obj_t *choice(lv_obj_t *list, const char *text, uint32_t color, lv_eve
     return b;
 }
 
+static void on_close(lv_event_t *e)
+{
+    (void)e;
+    cancel();
+}
+
 static void open_wait(void)
 {
     lv_obj_t *list = dialog(S_WAIT, "Too Many Tries", "");
     s_wait_lbl = muse_charm_dialog_detail(list);
-    s_forgot_card = choice(list, "Forgot Passcode", COLOR_TEXT, on_forgot_card);
+    if (s_purpose == P_END_GUEST) choice(list, "Close", COLOR_TEXT, on_close);   /* a guest's: Forgot erases the charm */
+    else s_forgot_card = choice(list, "Forgot Passcode", COLOR_TEXT, on_forgot_card);
     wait_text();
 }
 
@@ -1110,8 +1123,21 @@ void muse_passcode_ui_flow(muse_pass_flow_t flow, void (*done)(bool changed))
     s_done = done;
     s_flow = true;
     memset(s_first, 0, sizeof(s_first));
-    open_keypad(flow == MUSE_PASS_FLOW_SETUP ? P_CHOOSE : flow == MUSE_PASS_FLOW_CHANGE ? P_VERIFY_CHANGE : P_VERIFY_OFF,
+    open_keypad(flow == MUSE_PASS_FLOW_SETUP    ? P_CHOOSE
+                : flow == MUSE_PASS_FLOW_CHANGE ? P_VERIFY_CHANGE
+                : flow == MUSE_PASS_FLOW_GUEST  ? P_END_GUEST
+                                                : P_VERIFY_OFF,
                 MUSE_PASS_WHY_TOUCH);
+}
+
+bool muse_passcode_ui_guest_start(void)
+{
+    if (!muse_passcode_guest_start()) return false;
+#if CONFIG_MUSE_GADGET_BLE_LIVE_CALL
+    if (muse_call_active()) muse_call_end_from("Guest Mode");
+#endif
+    muse_settings_ui_go_home();   /* never a page a guest may not open */
+    return true;
 }
 
 const char *muse_passcode_ui_page_name(void)

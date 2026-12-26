@@ -233,7 +233,12 @@ static bool alert_shown(void) { return lv_obj_get_child_count(lv_layer_top()) !=
 /* The passcode's screens, over everything (muse_passcode_ui.c). */
 static int64_t wait_ms;
 int64_t muse_passcode_wait_left_ms(void) { return wait_ms; }
-muse_pass_result_t muse_passcode_check(const char *digits) { (void)digits; abort(); }
+muse_pass_result_t muse_passcode_check(const char *digits)
+{
+    assert(guest && !memcmp(digits, "1234", 4));
+    guest = false;
+    return MUSE_PASS_RIGHT;
+}
 bool muse_passcode_set(const char *digits) { (void)digits; abort(); }
 void muse_passcode_turn_off(void) { abort(); }
 int muse_passcode_take_keypad_request(void) { return 0; }
@@ -289,10 +294,58 @@ static void check_hold(lv_obj_t *label, int *done)
     lv_indev_delete(finger);
 }
 
+/* "End Guest Mode": the right code ends it and nothing else (the fake passcode can't be turned off), and a screen that sleeps
+ * ends nothing. */
+static void check_guest_keypad(void)
+{
+    lv_indev_t *finger = lv_indev_create();
+    lv_indev_set_type(finger, LV_INDEV_TYPE_POINTER);
+    lv_indev_set_read_cb(finger, touch_read);
+    lv_obj_update_layout(lv_layer_top());
+    for (const char *key = "1234"; *key; key++) {
+        muse_touch_gesture_t at;
+        assert(muse_passcode_ui_bench_point((char[]){ *key, 0 }, &at));
+        touch_at = (lv_point_t){ at.x1, at.y1 };
+        touching = true;
+        run_ms(60);
+        touching = false;
+        run_ms(60);
+    }
+    run_ms(300);
+    assert(!guest && pass_on && !muse_passcode_ui_covering());
+    assert(lv_obj_is_visible(find_label(lv_layer_top(), "Guest Mode off")));
+    run_ms(2000);   /* the toast goes */
+    lv_indev_delete(finger);
+    guest = true;
+    real_passcode_ui_flow(MUSE_PASS_FLOW_GUEST, NULL);
+    muse_passcode_ui_screen_off();
+    assert(guest && !muse_passcode_ui_covering());
+    real_passcode_ui_flow(MUSE_PASS_FLOW_GUEST, NULL);
+}
+
+static void show_guest_passcode(bool wait)
+{
+    pass_on = guest = true;
+    if (wait) wait_ms = 29000;
+    real_passcode_ui_flow(MUSE_PASS_FLOW_GUEST, NULL);
+    if (!wait) {
+        check_guest_keypad();
+        return;
+    }
+    assert(!find_label(lv_layer_top(), "Forgot Passcode"));   /* it erases the charm */
+    lv_obj_send_event(lv_obj_get_parent(find_label(lv_layer_top(), "Close")), LV_EVENT_CLICKED, NULL);
+    assert(guest && !muse_passcode_ui_covering());
+    real_passcode_ui_flow(MUSE_PASS_FLOW_GUEST, NULL);
+}
+
 static void show_passcode(const char *scenario)
 {
     lv_obj_set_hidden(s_home, true);
     muse_passcode_ui_build();
+    if (!strncmp(scenario, "passcode-guest", 14)) {
+        show_guest_passcode(!strcmp(scenario, "passcode-guest-wait"));
+        return;
+    }
     if (strcmp(scenario, "passcode")) wait_ms = 29000;
     real_passcode_ui_flow(strcmp(scenario, "passcode-choose") ? MUSE_PASS_FLOW_OFF : MUSE_PASS_FLOW_SETUP, NULL);
     if (strcmp(scenario, "passcode-forgot")) return;
@@ -656,10 +709,31 @@ static lv_obj_t *slider_card(const char *note)
 }
 
 /* A hold in Quick Settings: its buttons in their order (muse_quick_ui.c). */
-enum { QUICK_WIFI, QUICK_SPEAKER = 2, QUICK_BRIGHTNESS };
+enum { QUICK_WIFI, QUICK_SPEAKER = 2, QUICK_BRIGHTNESS, QUICK_LOCK = 5 };
 static void hold_quick(int button)
 {
     lv_obj_send_event(lv_obj_get_child(lv_obj_get_child(s_tile, -1), button), LV_EVENT_LONG_PRESSED, NULL);
+}
+
+/* A hold on Lock starts Guest Mode, with a passcode; then a hold and a tap both ask for the code that ends it. */
+static void check_guest_start(void)
+{
+    hold_quick(QUICK_LOCK);
+    assert(!guest && find_label(s_tile, "Set a passcode in Settings"));
+    pass_on = true;
+    open_page(&DEV);   /* left open under Quick Settings */
+    lv_obj_move_background(s_dev);
+    hold_quick(QUICK_LOCK);
+    assert(guest && !guest_ends && s_current == s_home);
+    hold_quick(QUICK_LOCK);
+    assert(guest_ends == 1);
+    lv_obj_send_event(lv_obj_get_child(lv_obj_get_child(s_tile, -1), QUICK_LOCK), LV_EVENT_SHORT_CLICKED, NULL);
+    assert(guest && guest_ends == 2);
+    guest = false;
+    muse_quick_ui_refresh();
+    hold_quick(QUICK_LOCK);
+    lv_obj_set_hidden(s_home, true);
+    run_ms(1000);   /* the status bar's icon */
 }
 
 /* The volume, in its card, on Settings' page and by the round button: 0 mutes and keeps the level, more unmutes, "on" is heard. */
@@ -939,6 +1013,7 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
         saver = !usb;
         lv_obj_set_hidden(s_home, true);
         muse_quick_ui_build(s_tile);
+        if (!strcmp(scenario, "quick-guest")) check_guest_start();
         if (!strcmp(scenario, "quick-volume") || !strcmp(scenario, "quick-brightness")) {
             build_face();
             lv_obj_move_foreground(s_tile);
@@ -969,7 +1044,8 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
     } else if (!strncmp(scenario, "page-", 5)) {
         wifi_place = true;
         strcpy(wifi_now.ssid, "Home");
-        open_named_page(scenario + 5);
+        pass_on = !strcmp(scenario, "page-passcode");
+        open_named_page(pass_on ? "passcode+" : scenario + 5);   /* its foot has Guest Mode */
         if (!strcmp(scenario, "page-sound")) check_volume_page();
     } else if (!strncmp(scenario, "passcode", 8)) {
         show_passcode(scenario);

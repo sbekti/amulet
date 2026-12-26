@@ -40,6 +40,7 @@ typedef enum {
     MUSE_PASS_FLOW_SETUP,    /* Choose, Confirm: "Passcode on" */
     MUSE_PASS_FLOW_CHANGE,   /* the current code, then Choose, Confirm */
     MUSE_PASS_FLOW_OFF,      /* the current code: "Passcode off" */
+    MUSE_PASS_FLOW_GUEST,    /* the current code: "Guest Mode off" */
 } muse_pass_flow_t;
 
 #if MUSE_HOME_UI
@@ -68,6 +69,9 @@ void muse_passcode_ui_back(void);
  * something (on, a new code, off), done(false) if it was left. */
 void muse_passcode_ui_flow(muse_pass_flow_t flow, void (*done)(bool changed));
 
+/* Guest Mode on, a live call ended and Settings back on its first page. False without a passcode. LVGL task. */
+bool muse_passcode_ui_guest_start(void);
+
 /* What's on show for the bench (muse_ui_page_name): "keypad", "wait",
  * "forgot", "locked", or NULL. */
 const char *muse_passcode_ui_page_name(void);
@@ -92,6 +96,7 @@ static inline void muse_passcode_ui_flow(muse_pass_flow_t flow, void (*done)(boo
     (void)flow;
     (void)done;
 }
+static inline bool muse_passcode_ui_guest_start(void) { return false; }
 static inline const char *muse_passcode_ui_page_name(void) { return NULL; }
 static inline int muse_passcode_ui_bench_path(const char *keys, int *xs, int *ys, int max)
 {

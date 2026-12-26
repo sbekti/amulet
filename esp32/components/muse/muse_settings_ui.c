@@ -4524,6 +4524,12 @@ static void on_pass_sw(lv_event_t *e)
     }
 }
 
+static void on_guest(lv_event_t *e)
+{
+    (void)e;
+    if (muse_passcode_ui_guest_start()) muse_ui_show_face();
+}
+
 static void on_keep_unlocked_sw(lv_event_t *e)
 {
     muse_settings_set_keep_unlocked(lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED));
@@ -4583,6 +4589,12 @@ static void build_pass_page(lv_obj_t *tile)
     }
     group(lv_obj_get_parent(switch_row(list, "Keep Unlocked Near iPhone", muse_settings_keep_unlocked(), on_keep_unlocked_sw)));
     note(list, "Keep the Muse app open. After you unlock the charm, it stays unlocked for up to 4 hours. It locks 1 minute after your iPhone disconnects. Bluetooth stays on while asleep, which uses more battery.");
+#if CONFIG_MUSE_CHARM_UI
+    lv_obj_t *start = icon_row(list, MUSE_ICON_LOCK, "Guest Mode", NULL, on_guest, NULL);
+    set_charm_icon(start, MUSE_CHARM_ICON_PERSON);
+    group(start);
+    note(list, "Blocks Muse, resets and pairing. You can also hold Lock in Quick Settings.");
+#endif
 }
 
 static void tick_pass(void)

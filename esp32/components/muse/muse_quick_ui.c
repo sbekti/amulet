@@ -5,6 +5,7 @@
 #include "muse_board.h"
 #include "muse_home.h"
 #include "muse_passcode.h"
+#include "muse_passcode_ui.h"
 #include "muse_settings.h"
 #include "muse_settings_ui.h"
 #include "muse_state.h"
@@ -15,6 +16,7 @@
 typedef enum { WIFI, BLUETOOTH, SPEAKER, BRIGHTNESS, SLEEP, LOCK, SAVER, SETTINGS, POWER, BUTTONS } button_t;
 
 #define TITLE "Quick Settings"
+#define NO_PASSCODE "Set a passcode in Settings"
 
 static lv_obj_t *s_buttons[BUTTONS], *s_title;
 
@@ -57,8 +59,12 @@ static void on_button(lv_event_t *e)
         muse_state_set_asleep(true);
         return;
     case LOCK:
+        if (muse_passcode_guest()) {
+            muse_passcode_ui_flow(MUSE_PASS_FLOW_GUEST, NULL);
+            return;
+        }
         if (!muse_passcode_on()) {
-            hint("Set a passcode in Settings");
+            hint(NO_PASSCODE);
             break;
         }
         muse_ui_show_face();
@@ -83,7 +89,7 @@ static void on_button(lv_event_t *e)
     muse_quick_ui_refresh();
 }
 
-/* Held, a button opens what it's about. */
+/* Held, a button opens what it's about. Lock starts Guest Mode, and ends it as a tap does. */
 static void on_hold(lv_event_t *e)
 {
     hint(NULL);
@@ -94,6 +100,14 @@ static void on_hold(lv_event_t *e)
         break;
     case SPEAKER:
         muse_home_volume_by(NULL);
+        break;
+    case LOCK:
+        if (muse_passcode_guest()) {
+            on_button(e);
+            return;
+        }
+        hint(muse_passcode_ui_guest_start() ? "Guest Mode on. Tap to end" : NO_PASSCODE);
+        muse_quick_ui_refresh();
         break;
     default:
         muse_home_brightness();
@@ -113,8 +127,10 @@ void muse_quick_ui_refresh(void)
     muse_charm_icon_toggle_set(s_buttons[SPEAKER], speaker ? MUSE_CHARM_ICON_VOLUME_UP : MUSE_CHARM_ICON_VOLUME_OFF,
                                speaker);
     /* The phone keeping the charm unlocked (Keep Unlocked Near iPhone): its lock shows the phone's link. */
-    muse_charm_icon_toggle_set(s_buttons[LOCK], muse_passcode_trusted() ? MUSE_CHARM_ICON_PHONELINK_LOCK
-                                                                         : MUSE_CHARM_ICON_LOCK, false);
+    bool guest = muse_passcode_guest();
+    muse_charm_icon_toggle_set(s_buttons[LOCK], guest                     ? MUSE_CHARM_ICON_PERSON
+                                                : muse_passcode_trusted() ? MUSE_CHARM_ICON_PHONELINK_LOCK
+                                                                          : MUSE_CHARM_ICON_LOCK, guest);
     muse_charm_icon_toggle_set(s_buttons[SAVER], MUSE_CHARM_ICON_BATTERY_SAVER, muse_battery_saver());
     usable(s_buttons[LOCK], muse_passcode_on());
     usable(s_buttons[SAVER], !muse_state_power().usb);
@@ -155,7 +171,7 @@ void muse_quick_ui_build(lv_obj_t *panel)
         }
         s_buttons[i] = muse_charm_icon_toggle(grid, ICONS[i]);
         lv_obj_set_name_static(s_buttons[i], NAMES[i]);
-        bool holds = i == WIFI || i == SPEAKER || i == BRIGHTNESS;   /* no tap after a hold */
+        bool holds = i == WIFI || i == SPEAKER || i == BRIGHTNESS || i == LOCK;   /* no tap after a hold */
         lv_obj_add_event_cb(s_buttons[i], on_button, holds ? LV_EVENT_SHORT_CLICKED : LV_EVENT_CLICKED, (void *)(intptr_t)i);
         if (holds) lv_obj_add_event_cb(s_buttons[i], on_hold, LV_EVENT_LONG_PRESSED, (void *)(intptr_t)i);
     }

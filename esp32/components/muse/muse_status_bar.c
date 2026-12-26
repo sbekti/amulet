@@ -37,7 +37,7 @@ enum { PLUG, BATTERY, WIFI, BLE,
 #if CONFIG_MUSE_CHARM_TAILNET
        TAILNET,
 #endif
-       MUSE, MUTED };
+       MUSE, GUEST, MUTED };
 
 /* The label only as wide as the glyph's ink, so the gaps between icons look even. */
 static void trim(lv_obj_t *label, const char *glyph)
@@ -178,6 +178,8 @@ static uint32_t tick(lv_obj_t *bar)
     muse_chat_status(&chat);
     shown(lv_obj_get_child(bar, MUSE), chat.state == MUSE_CHAT_OFFLINE || chat.state == MUSE_CHAT_UNREACHABLE);
 
+    shown(lv_obj_get_child(bar, GUEST), muse_passcode_guest());
+
     lv_obj_t *ble_l = lv_obj_get_child(bar, BLE);
     muse_ble_status_t ble;
     muse_ble_status(&ble);
@@ -251,6 +253,7 @@ lv_obj_t *muse_status_bar_create(lv_obj_t *parent, int mid, int clock_w, bool mu
     muse_charm_tailnet_icon(bar, muse_charm_px(12), MUSE_CHARM_ON_SURFACE);
 #endif
     lv_obj_set_style_text_color(icon(bar, MUSE_CHARM_ICON_CLOUD_OFF), lv_color_hex(MUSE_CHARM_ERROR), 0);
+    icon(bar, MUSE_CHARM_ICON_PERSON);
     if (muted) icon(bar, MUSE_CHARM_ICON_VOLUME_OFF);
     for (uint32_t i = 0; i < lv_obj_get_child_count(bar); i++) {
         lv_obj_set_style_base_dir(lv_obj_get_child(bar, i), LV_BASE_DIR_LTR, 0);   /* only the row runs from the right */

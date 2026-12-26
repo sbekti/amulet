@@ -2,7 +2,7 @@
 
 /*
  * The status bar (CONFIG_MUSE_CHARM_UI): from a screen's top right to the left, the battery, Wi-Fi (its bars) and the
- * phone's Bluetooth link, then, only while they apply, Tailscale, Muse unreachable and the speaker muted. What doesn't
+ * phone's Bluetooth link, then, only while they apply, Tailscale, Muse unreachable, Guest Mode and the speaker muted. What doesn't
  * fit beside the clock goes on in a second row right under the first. LVGL task.
  */
 
