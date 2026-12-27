@@ -48,6 +48,8 @@ void muse_history_end_line(char line[MUSE_HISTORY_LINE], uint32_t next, int befo
 /* For the console: up to 32 events from seq on, a line each, then where to go on. Before the oldest event come the
  * states it found. */
 void muse_history_print(uint32_t seq);
+/* How things are now, also with no room for events: the last value, or -1. text: 16 bytes, or NULL. */
+int muse_history_state(muse_history_kind_t kind, char *text);
 /* An owner change. */
 void muse_history_clear(void);
 #endif

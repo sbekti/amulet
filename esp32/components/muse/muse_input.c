@@ -58,6 +58,7 @@
 
 #include "muse_audio.h"
 #include "muse_battery.h"
+#include "muse_battery_usage.h"
 #include "muse_spectrum.h"
 #include "muse_ble.h"
 #include "muse_board.h"
@@ -468,6 +469,7 @@ static void power_off(void)
 #endif
     muse_recorder_finish(5000);
     muse_history_save_now(2000);
+    muse_battery_usage_save();
     muse_screenshot_wait(2000);
     muse_state_set_asleep(false);
     update_power();
@@ -2181,6 +2183,7 @@ static void input_task(void *arg)
                 if (ok) {
                     muse_state_set_power(&p);
                     muse_battery_note_power(&p, muse_state_on_battery());
+                    muse_battery_usage_note(&p);
                 }
                 note_power(&p, ok);
                 muse_history_save_tick();

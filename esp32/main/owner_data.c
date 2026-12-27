@@ -373,7 +373,7 @@ bool owner_data_charm_reset(bool factory)
     if (!sweep(FACTORY, true)) return false;
     /* Also discard obsolete copies that predate purge-on-erase. */
     const char *names[] = {MUSE_LINK_NS, MUSE_SETTINGS_NS, "nvs.net80211", "nimble_bond", "mg", "mg_face",
-                           "microlink", "ml_config", "ml_peers"};
+                           "microlink", "ml_config", "ml_peers", "muse_battery"};
     for (size_t i = 0; i < COUNT(names); i++) {
         nvs_handle_t h;
         esp_err_t err = nvs_open(names[i], NVS_READWRITE, &h);

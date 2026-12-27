@@ -72,6 +72,15 @@ void muse_history_note_power(const muse_power_t *power)
     if (power->battery_pct >= 0) muse_history_note(MUSE_HISTORY_BATTERY, power->battery_pct, NULL);
 }
 
+int muse_history_state(muse_history_kind_t kind, char *text)
+{
+    portENTER_CRITICAL(&s_lock);
+    int value = s_known & (1u << kind) ? s_now[kind].value : -1;
+    if (text) memcpy(text, s_now[kind].text, sizeof(s_now[kind].text));
+    portEXIT_CRITICAL(&s_lock);
+    return value;
+}
+
 bool muse_history_set_size(int kb)
 {
     uint32_t cap = (uint32_t)kb * 1024 / sizeof(muse_history_event_t);

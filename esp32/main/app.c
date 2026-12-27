@@ -145,6 +145,7 @@
 #if CONFIG_MUSE_CHARM_UI
 #include "muse_app_view.h"
 #endif
+#include "muse_battery_usage.h"
 #include "muse_history.h"
 #include "muse_screenshot.h"
 #include "muse_recorder.h"
@@ -1213,6 +1214,7 @@ static bool forget_owner_live(bool keep_phone) {
 #endif
 #if CONFIG_MUSE_CHARM_UI
     muse_history_clear();
+    muse_battery_usage_forget();
 #endif
 #if CONFIG_MUSE_GADGET_BLE_AUDIO
     mg_glue_owner_forget();
@@ -2204,6 +2206,7 @@ static void drain_before_restart(void) {
         muse_app_view_finish();
     muse_recorder_finish(5000);
     muse_history_save_now(2000);   // to the SD card, if it's kept there
+    muse_battery_usage_save();
     muse_screenshot_wait(2000);
 #endif
     token_rotation_drain();

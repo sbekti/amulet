@@ -70,6 +70,8 @@ int main(void)
     muse_history_note(MUSE_HISTORY_SCREEN, 2, "touch");   /* on already */
     muse_history_note(MUSE_HISTORY_APP, 1, "pomodoro");
     muse_history_note(MUSE_HISTORY_APP, 1, "a-name-longer-than-its-room");
+    char app[16];
+    assert(muse_history_state(MUSE_HISTORY_APP, app) == 1 && !strcmp(app, "a-name-longer-t") && muse_history_state(MUSE_HISTORY_TALK, NULL) == -1);
     assert(count() == 4 && !strcmp(nth(1).text, "lift") && !strcmp(nth(3).text, "a-name-longer-t"));
 
     muse_power_t power = { .battery_pct = 80, .battery_mv = 3900 };
