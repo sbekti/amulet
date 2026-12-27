@@ -17,6 +17,33 @@ Both slots share settings, pairing and apps. Only these tools know the name: Sof
 that isn't running. From a development version they replace the stable one. From the stable version they write the other slot: name
 that one afterwards.
 
+## Amulet 1.15.0
+
+**Recovery looks and works like the rest of the charm**, in amber. Hold the right button at power-on, or let it come: if the charm keeps crashing,
+it opens by itself and puts the best way out first, such as Switch to Stable. Before, the screen stayed black. Touch works there, and so do
+the side buttons alone. It has no Wi-Fi or Bluetooth.
+
+**Bluetooth has a real switch.** A tap in Quick Settings turns it off or on, and a hold opens its page. Off lasts, also after a restart. Pair
+Phone, on that page, lets a phone pair for 10 minutes.
+
+**Rename a recording** in Recorder with its pencil. The date stays with it. If you go back to 1.14.0, it doesn't list recordings with a name over 13
+letters. They stay on the card.
+
+- **Software Update** calls the two versions Stable and Dev, and offers Switch to the other one whenever it can start.
+- **Settings:** back from a page that Quick Settings or the App Store opened returns to where you were. A pairing PIN stays on show. Power Off says
+  which alarm won't ring.
+- **After a crash** the alert names the version that crashed.
+- **While something records,** Music and Sampler say why they stay silent.
+- **Touch:** a swipe right closes the power menu and the volume card. Time bars are easier to grab.
+
+In the App Store, update:
+
+- **Recorder:** names as long as you like, and the delete question says which recording it means.
+- **Pomodoro:** a second tap on Skip no longer answers its own question. Reset before a phase starts clears the four marks.
+- **World Clock** opens a city from its dot. **Stopwatch** shows that its laps scroll.
+
+Pairing, settings and installed apps stay.
+
 ## Amulet 1.14.0
 
 **Swipe left or right on Home to open what you use most.** Hold an app, Activity, App Store or Settings in Apps, then turn on Home Swipe Left or
