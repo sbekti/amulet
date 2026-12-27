@@ -80,8 +80,7 @@ def test_a_failed_switch_goes_back_to_the_network(board):
     board.ui(text="Out of range").scroll_into_view()
 
 
-def test_spectrum_listens_and_gives_the_radio_back(board):
-    """Needs any Wi-Fi network in reach."""
+def open_spectrum(board):
     if "spectrum" not in {app["id"] for app in board.apps()}:
         pytest.skip("Spectrum isn't installed")
     board.reply(">app.run=spectrum", "app")
@@ -89,7 +88,26 @@ def test_spectrum_listens_and_gives_the_radio_back(board):
         board.ui(text="Start").tap()
     board.await_restart()
     board.ui(text="10 s ago").wait(30)
-    until(lambda: any(re.fullmatch(r"[1-9]\d* dB", i["text"]) for i in board.query()), 5, "a signal")
+
+
+def close_spectrum(board):
     board.swipe("home", settle=False)
     board.await_restart()
+
+
+def test_spectrum_listens_and_gives_the_radio_back(board):
+    """Needs any Wi-Fi network in reach."""
+    open_spectrum(board)
+    until(lambda: any(re.fullmatch(r"[1-9]\d* dB", i["text"]) for i in board.query()), 5, "a signal")
+    close_spectrum(board)
     until(board.online, ONLINE_S, "the charm online after closing it")
+
+
+def test_spectrum_asks_for_no_passcode_unless_it_locks(board, no_passcode):
+    passcode.set_code(board)
+    open_spectrum(board)
+    board.ask(">pass lock", "@pass on locked")
+    passcode.unlock(board)
+    board.ui(text="10 s ago").wait()
+    close_spectrum(board)
+    assert passcode.state(board).startswith("on unlocked")

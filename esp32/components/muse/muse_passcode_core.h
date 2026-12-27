@@ -24,7 +24,7 @@
  *     and the 4 digits, with the wrong count and the wait level;
  *   - when it locks: at screen-off, or 5 minutes after it, never during a
  *     Live call or a talk turn, and after 5 minutes without input where the
- *     screen stays on; a reboot starts locked;
+ *     screen stays on; a reboot starts locked (muse_passcode_keep_open aside);
  *   - Keep Unlocked Near iPhone: after a passcode entry, a lock that's due waits
  *     while the paired phone's authenticated link is up, for up to 4 hours
  *     from that entry and until 1 minute after the link drops; Lock Now, a

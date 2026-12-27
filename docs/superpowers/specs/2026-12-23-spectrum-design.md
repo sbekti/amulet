@@ -42,7 +42,9 @@ The ESP32-S3 has an undocumented debug path that copies the Wi-Fi receiver's raw
 - `start` makes a planned restart with a reason of its own (`muse_restart.c`), whose marker is checked and used up as it is read. So a crash, a hang
   or a power loss always ends in a normal start. One reset still opens the mode: `esp_restart()`'s own watchdog, when its last step stalls.
 - Radio mode keeps the board, charger, low-battery shutdown, passcode, buttons, screens and app runtime. It leaves out Wi-Fi, Bluetooth, Muse, voice and
-  Tailscale. SAFE mode and charging while off come first. With a passcode the charm starts locked, as after any restart.
+  Tailscale. SAFE mode and charging while off come first. An unlocked charm
+  stays unlocked through the restarts into the mode and out of it. It locks if it locked or its screen went off before, in Guest Mode, or when the
+  app closed itself. A locked one says "Tap to Unlock".
 - It never starts during an update or an update's trial, and naps wait while it runs.
 - Closing the app, for any reason, restarts normally. The charm refuses to start the mode in a call, while a song plays, while a timer runs, or with a voice
   note waiting.
@@ -99,6 +101,7 @@ Similar tools: [Gqrx](https://github.com/gqrx-sdr/gqrx) draws average, peak hold
 | A song plays | Stop the music first | Try Again |
 | A voice note waits | Connect your phone to send your voice note first | Try Again |
 | The radio fails | The radio isn't responding | Try Again |
+| Locked | Tap to Unlock | none: a tap opens the keypad |
 | Closing | Exiting... | none |
 
 ## Speed

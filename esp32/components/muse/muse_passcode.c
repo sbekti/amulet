@@ -66,6 +66,7 @@ static bool store(void)
 /* Publishes the flags and stores a changed record; under the mutex. */
 static void give(void)
 {
+    if (!s_p.rec.on || s_p.locked || s_p.guest || s_p.dark) muse_passcode_platform_keep(false);
     bool was = atomic_load(&s_locked);
     atomic_store(&s_on, s_p.rec.on != 0);
     atomic_store(&s_locked, s_p.locked && atomic_load(&s_supported));
@@ -91,10 +92,12 @@ void muse_passcode_init(void)
     } else {
         muse_pass_init(&s_p, got == MUSE_PASS_LOAD_OK ? &rec : NULL, now_ms());
     }
+    if (muse_passcode_platform_kept() && got == MUSE_PASS_LOAD_OK) s_p.locked = false;
     s_inited = true;
     mbedtls_platform_zeroize(&rec, sizeof(rec));
     ESP_LOGI(TAG, "passcode %s", s_p.unreadable ? "unreadable: locked at boot until a reset"
-                                 : s_p.rec.on   ? "on: locked at boot"
+                                 : s_p.locked   ? "on: locked at boot"
+                                 : s_p.rec.on   ? "on: kept unlocked"
                                                 : "off");
     give();
 }
@@ -226,6 +229,13 @@ void muse_passcode_lock_now(void)
 {
     take();
     muse_pass_lock_now(&s_p);
+    give();
+}
+
+void muse_passcode_keep_open(void)
+{
+    take();
+    muse_passcode_platform_keep(true);
     give();
 }
 

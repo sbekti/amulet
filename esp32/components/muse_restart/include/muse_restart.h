@@ -67,6 +67,7 @@ typedef enum {
     MUSE_RESTART_LINK_STALL, /* the BLE host's ATT path was dead: links whose own GATT request went unanswered
                               * (mg_link_answer.h). The one marked failure restart (muse_restart() below) */
     MUSE_RESTART_SPECTRUM,   /* into the Spectrum app's mode (muse_spectrum.h) */
+    MUSE_RESTART_SPECTRUM_EXIT,
     MUSE_RESTART_WHY_COUNT,
 } muse_restart_why_t;
 

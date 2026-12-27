@@ -24,7 +24,7 @@ The files are one walk through the charm, in this order:
 | `test_apps.py` | every installed app starts and closes as WebAssembly, a timer goes on at Home, the App Store downloads, Bounce keeps its controls, Doom gives its memory back |
 | `test_sound.py` | Recorder, Music, Sampler and screenshots work with the real sound and card, also at the same time as an alarm |
 | `test_sleep.py` | the screen dims, sleeps and wakes, an alarm rings in the dark, the lock and Guest Mode hold |
-| `test_restart.py` | a restart keeps everything, a failed Wi-Fi switch goes back, Spectrum gives the radio back. Needs the cable |
+| `test_restart.py` | a restart keeps everything, a failed Wi-Fi switch goes back, Spectrum gives the radio back and asks for no passcode. Needs the cable |
 
 ## Before and after
 

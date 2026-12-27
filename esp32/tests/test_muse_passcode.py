@@ -395,6 +395,9 @@ STORE_FAKES = {
     "mbedtls/platform_util.h": "#pragma once\n#include <stddef.h>\n"
                                "static inline void mbedtls_platform_zeroize(void *p, size_t n) { volatile unsigned char *q = p; "
                                "while (n--) *q++ = 0; }\n",
+    "muse_retained.h": "#pragma once\n#define MUSE_RETAINED_ATTR\n",
+    "esp_system.h": "#pragma once\ntypedef enum { ESP_RST_SW = 3, ESP_RST_PANIC = 4, ESP_RST_WDT = 7 } esp_reset_reason_t;\n"
+                    "esp_reset_reason_t esp_reset_reason(void);\n",
     "secure_random.h": "#pragma once\n#include <stdbool.h>\n#include <stddef.h>\n"
                        "static inline bool secure_random(void *b, size_t n) { unsigned char *p = b; "
                        "for (size_t i = 0; i < n; i++) p[i] = (unsigned char)(0x40 + i); return true; }\n",
@@ -416,7 +419,9 @@ STORE_HARNESS = r"""
 #include <string.h>
 #include "muse_passcode.h"
 #include "nvs.h"
+#include "esp_system.h"
 #include "esp_timer.h"
+#include "muse_restart.h"
 #include "psa/crypto.h"
 /* The store: one blob, or none, and the marker; what open and read answer (an error to inject). */
 static unsigned char blob[128];
@@ -425,6 +430,11 @@ static bool have_blob, have_mark;
 static esp_err_t open_err, get_err, set_err;
 static int sets, erases;
 static int64_t clock_us;
+/* How this boot began: an ordinary restart at first. */
+static muse_restart_why_t why = MUSE_RESTART_OTHER;
+static esp_reset_reason_t reset = ESP_RST_SW;
+bool muse_restart_boot_was(muse_restart_why_t w) { return w == why; }
+esp_reset_reason_t esp_reset_reason(void) { return reset; }
 int64_t esp_timer_get_time(void) { return clock_us; }
 int psa_hash_compute(int alg, const uint8_t *in, size_t n, uint8_t *out, size_t cap, size_t *got)
 {
@@ -496,6 +506,29 @@ static void boot(void)
     muse_passcode_set_supported(true);
 }
 
+static void restart(muse_restart_why_t w, esp_reset_reason_t r)
+{
+    why = w;
+    reset = r;
+    boot();
+    printf("%d", muse_passcode_locked());
+}
+
+/* Spectrum's restart, with what happens just before it. */
+static void spectrum(void (*before)(void))
+{
+    muse_passcode_check("1234");
+    muse_passcode_screen_on();
+    muse_passcode_keep_open();
+    if (before) before();
+    restart(MUSE_RESTART_SPECTRUM, ESP_RST_SW);
+}
+
+static void screen_off(void) { muse_passcode_screen_off(true); }   /* busy: dark, and not locked */
+static void off_and_on(void) { screen_off(); muse_passcode_screen_on(); }
+static void guest(void) { muse_passcode_guest_start(); }
+static void unreadable(void) { get_err = ESP_FAIL; }
+
 static void line(const char *what)
 {
     char st[64];
@@ -553,6 +586,27 @@ int main(int argc, char **argv)
         get_err = ESP_FAIL; boot(); line("boot");
         get_err = ESP_OK; muse_passcode_clear(); line("clear");
         boot(); line("after clear");
+    } else if (!strcmp(c, "keep")) {      /* locked after each restart: 1 */
+        boot(); muse_passcode_set("1234");
+        muse_passcode_keep_open(); restart(MUSE_RESTART_SPECTRUM, ESP_RST_SW);
+        muse_passcode_keep_open(); restart(MUSE_RESTART_SPECTRUM_EXIT, ESP_RST_SW);
+        muse_passcode_keep_open(); restart(MUSE_RESTART_SPECTRUM_EXIT, ESP_RST_WDT);
+        restart(MUSE_RESTART_SPECTRUM, ESP_RST_SW);   /* not asked for again */
+        muse_passcode_check("1234");
+        muse_passcode_keep_open(); restart(MUSE_RESTART_SPECTRUM, ESP_RST_PANIC);
+        muse_passcode_check("1234");
+        muse_passcode_keep_open(); restart(MUSE_RESTART_OTHER, ESP_RST_SW);
+        restart(MUSE_RESTART_SPECTRUM, ESP_RST_SW);   /* the note is gone */
+        printf("\n");
+    } else if (!strcmp(c, "keep-not")) {  /* what cancels it */
+        boot(); muse_passcode_set("1234");
+        spectrum(NULL);
+        spectrum(muse_passcode_lock_now);
+        spectrum(screen_off);
+        spectrum(off_and_on);
+        spectrum(guest);
+        spectrum(unreadable);
+        printf("\n");
     }
     return 0;
 }
@@ -571,6 +625,7 @@ class UnreadableStore(unittest.TestCase):
         cls.exe = d / "store"
         cc = shlex.split(os.environ.get("CC", "cc"))
         r = subprocess.run(cc + ["-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(d / "inc"), "-I", str(MUSE),
+                                 "-I", str(ROOT / "components" / "muse_restart" / "include"),
                                  str(d / "h.c"), str(MUSE / "muse_passcode_esp.c"), str(MUSE / "muse_passcode.c"),
                                  str(MUSE / "muse_passcode_core.c"), "-lm", "-o", str(cls.exe)],
                            capture_output=True, text=True)
@@ -619,6 +674,14 @@ class UnreadableStore(unittest.TestCase):
         self.assertTrue(out[2].startswith("off: off ") and out[2].endswith("blob=1"), out[2])
         self.assertEqual(out[3], "boot mark=0")
         self.assertTrue(out[4].startswith("dropped: off ") and " locked=0 " in out[4], out[4])
+
+    def test_spectrums_own_restarts_keep_it_unlocked_once(self):
+        # In, out, and out by esp_restart()'s watchdog. Then unasked, after a panic, another restart, and one after that.
+        self.assertEqual(self.run_case("keep"), ["0001111"])
+
+    def test_what_locks_before_spectrums_restart_cancels_it(self):
+        # Nothing; Lock Now; the screen off, or off and on again; Guest Mode; a record that can't be read.
+        self.assertEqual(self.run_case("keep-not"), ["011111"])
 
     def test_pass_clear_clears_an_unreadable_record_too(self):
         out = self.run_case("clear")

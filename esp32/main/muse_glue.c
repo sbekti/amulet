@@ -136,6 +136,7 @@ static const char *TAG = "link.muse";
 
 #define SPECTRUM_LOOK_MS 100
 #define SPECTRUM_OPENS_MS 15000   // else it was removed, or can't open
+#define SPECTRUM_LEFT_S 60        // idle longer than this, nobody closed it: it did so itself, after 5 minutes
 
 _Static_assert(MUSE_WIFI_SAVED_MAX >= WIFI_KNOWN_MAX, "room for every saved network");
 
@@ -1470,12 +1471,13 @@ void muse_glue_run_spectrum(void)
         if (open && !now) break;
         if (now) {
             // Under the app, for when it closes. Locked, the face is over it, and it waits.
-            muse_spectrum_cover(muse_passcode_locked() ? "Opening Spectrum..." : "Exiting...");
+            muse_spectrum_cover(muse_passcode_locked() ? "Tap to Unlock" : "Exiting...");
             open = true;
             waited = 0;
         }
     }
-    muse_restart_soon(MUSE_RESTART_OTHER);
+    if (muse_state_idle_secs() < SPECTRUM_LEFT_S) muse_passcode_keep_open();
+    muse_restart_soon(MUSE_RESTART_SPECTRUM_EXIT);
 }
 #endif
 

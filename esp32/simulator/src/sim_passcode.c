@@ -43,6 +43,16 @@ bool muse_passcode_platform_save(const muse_pass_rec_t *rec)
     return true;
 }
 
+void muse_passcode_platform_keep(bool open)
+{
+    (void)open;   /* the simulator doesn't restart */
+}
+
+bool muse_passcode_platform_kept(void)
+{
+    return false;
+}
+
 void muse_passcode_platform_locked(bool locked)
 {
     (void)locked;   /* no video view in the simulator */

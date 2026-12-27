@@ -90,8 +90,12 @@ static void leave(void *arg)
     (void)arg;
     s_ssids.count = 0;
     muse_spectrum_scan(keep_ssid);
-    if (can_start() && muse_spectrum_app_open()) muse_restart_soon(MUSE_RESTART_SPECTRUM);
-    else atomic_store(&s_leaving, false);
+    if (can_start() && muse_spectrum_app_open()) {
+        muse_passcode_keep_open();
+        muse_restart_soon(MUSE_RESTART_SPECTRUM);
+    } else {
+        atomic_store(&s_leaving, false);
+    }
     vTaskDelete(NULL);
 }
 

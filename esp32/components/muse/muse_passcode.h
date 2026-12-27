@@ -52,8 +52,8 @@ typedef enum {
 } muse_pass_why_t;
 
 #if MUSE_HOME_UI
-/* Loads the record (a passcode that's on starts locked: a reboot locks).
- * Once, before the UI starts. */
+/* Loads the record (a passcode that's on starts locked: a reboot locks,
+ * but for muse_passcode_keep_open). Once, before the UI starts. */
 void muse_passcode_init(void);
 
 /* The board shows the lock: the v1.0 home on a touch panel (muse_ui.c sets
@@ -93,6 +93,9 @@ void muse_passcode_set_lock_mode(muse_pass_lock_t mode);
 
 /* Any task: `pass lock` (bench). Nothing without a passcode. */
 void muse_passcode_lock_now(void);
+/* Any task, right before Spectrum's own restarts: an unlocked charm stays so through this one. Until then a lock, a dark
+ * screen or Guest Mode cancels it. */
+void muse_passcode_keep_open(void);
 /* Any task. False without a passcode or while locked. */
 bool muse_passcode_guest_start(void);
 /* Keep Unlocked Near iPhone (muse_passcode_core.h). LVGL task, each tick before muse_passcode_tick: the setting and
@@ -129,6 +132,10 @@ muse_pass_load_t muse_passcode_platform_load(muse_pass_rec_t *rec);
 bool muse_passcode_platform_save(const muse_pass_rec_t *rec);
 bool muse_passcode_platform_sha256(const uint8_t *data, size_t len, uint8_t out[32]);
 bool muse_passcode_platform_salt(uint8_t salt[MUSE_PASS_SALT_LEN]);
+/* ...the note that outlasts a restart, for muse_passcode_keep_open: set or erased, and whether it holds for this boot,
+ * asked once. */
+void muse_passcode_platform_keep(bool open);
+bool muse_passcode_platform_kept(void);
 /* ...and every lock change (locked or not, the board showing the lock):
  * the video view holds a UI stream or camera view while locked. */
 void muse_passcode_platform_locked(bool locked);

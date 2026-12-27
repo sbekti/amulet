@@ -26,9 +26,12 @@
 #include <string.h>
 
 #include "esp_log.h"
+#include "esp_system.h"
 #include "muse_chat.h"
 #include "muse_owner_keys.h"
 #include "muse_passcode.h"
+#include "muse_restart.h"
+#include "muse_retained.h"
 #if CONFIG_MUSE_VIDEO
 #include "muse_video.h"
 #endif
@@ -40,7 +43,10 @@
 #define KEY MUSE_SETTINGS_KEY_PASSCODE   /* an owner change erases it on every image (main/owner_data.c) */
 #define SET_KEY MUSE_SETTINGS_KEY_PASSCODE_SET   /* 1 while the stored record has a passcode on: one NVS dropped still reads as one */
 
+#define KEEP_MAGIC 0x4D4B4550u   /* "MKEP" */
+
 static const char *TAG = "muse_pass";
+static MUSE_RETAINED_ATTR uint32_t s_keep;
 
 /* NVS answers a record whose CRC fails as no key at all (and erases it), so the marker is what tells a dropped
  * passcode from none. Set after a record with a passcode on, erased before a record without one is written or the
@@ -96,6 +102,21 @@ muse_pass_load_t muse_passcode_platform_load(muse_pass_rec_t *rec)
     }
     ESP_LOGE(TAG, "load: %s: locked", err == ESP_ERR_NVS_NOT_FOUND ? "record gone" : esp_err_to_name(err));
     return MUSE_PASS_LOAD_UNREADABLE;
+}
+
+void muse_passcode_platform_keep(bool open)
+{
+    s_keep = open ? KEEP_MAGIC : 0;
+}
+
+/* Only by Spectrum's own restarts. esp_restart() can stall, and its own watchdog then ends them (main.c). */
+bool muse_passcode_platform_kept(void)
+{
+    bool kept = s_keep == KEEP_MAGIC;
+    s_keep = 0;
+    esp_reset_reason_t reset = esp_reset_reason();
+    return kept && (reset == ESP_RST_SW || reset == ESP_RST_WDT) &&
+           (muse_restart_boot_was(MUSE_RESTART_SPECTRUM) || muse_restart_boot_was(MUSE_RESTART_SPECTRUM_EXIT));
 }
 
 static bool is_default(const muse_pass_rec_t *rec)
