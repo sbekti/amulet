@@ -2002,6 +2002,15 @@ static void *app_task(void *arg)
 static bool post_req(const req_t *r);
 
 /* Apps in Settings, or one app or screen from the face (through muse_app_view.h). */
+static bool title_for_view(const char *id, char out[MUSE_APP_TITLE_MAX])
+{
+    _Static_assert(MUSE_APP_TITLE_MAX >= MUSE_APPS_NAME_MAX, "a title fits");
+    muse_apps_entry_t app;
+    if (!muse_apps_store_find(id, &app)) return false;
+    strlcpy(out, app.name, MUSE_APP_TITLE_MAX);
+    return true;
+}
+
 static void open_from_view(const char *app, bool from_left)
 {
 #if CONFIG_MUSE_APPS_NAV
@@ -2058,6 +2067,7 @@ void muse_apps_start(muse_apps_result_fn send_result)
     if (pthread_create(&t, NULL, app_task, NULL) == 0) {
         pthread_detach(t);
         muse_app_view_set_home(open_from_view);
+        muse_app_view_set_titles(title_for_view);
     } else {
         ESP_LOGE(TAG, "couldn't start the app task");
         vQueueDeleteWithCaps(s_reqs);   /* nobody would answer: requests are refused instead */

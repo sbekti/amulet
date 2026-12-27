@@ -142,6 +142,10 @@ void muse_app_view_set_nav(muse_app_view_nav_fn fn);
 #define MUSE_SCREEN_STORE "@store"
 #define MUSE_SCREEN_SETTINGS "@settings"
 void muse_app_view_set_home(void (*open)(const char *app, bool from_left));
+/* An installed app's name in the launcher; false if there's none with that ID. The runtime sets who knows it. Any task. */
+#define MUSE_APP_TITLE_MAX 48
+void muse_app_view_set_titles(bool (*title)(const char *id, char out[MUSE_APP_TITLE_MAX]));
+bool muse_app_view_title(const char *id, char out[MUSE_APP_TITLE_MAX]);
 bool muse_app_view_home(const char *app, bool from_left);
 
 /* A call or the video view is starting: closes the app first. */

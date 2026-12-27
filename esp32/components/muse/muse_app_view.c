@@ -495,6 +495,16 @@ bool muse_app_view_home(const char *app, bool from_left)
     return true;
 }
 
+static bool (*_Atomic s_title)(const char *id, char *out);
+
+void muse_app_view_set_titles(bool (*title)(const char *id, char out[MUSE_APP_TITLE_MAX])) { atomic_store(&s_title, title); }
+
+bool muse_app_view_title(const char *id, char out[MUSE_APP_TITLE_MAX])
+{
+    bool (*title)(const char *, char *) = atomic_load(&s_title);
+    return title && title(id, out);
+}
+
 void muse_app_view_preempt(int reason)
 {
     if (atomic_load(&s_open) && s_cbs.exit) {

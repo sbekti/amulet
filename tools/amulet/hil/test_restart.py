@@ -17,19 +17,28 @@ pytestmark = pytest.mark.usb
 
 def charging_current(board) -> int:
     board.go("settings/battery")
-    board.ui(text="Charging").scroll_into_view()
+    board.ui(text="Battery Percentage").scroll_into_view()
     return next(int(m[1]) for item in board.query() if (m := re.fullmatch(r"Up to (\d+) mA", item["text"])))
 
 
-def choose_current(board, ma: int):
+def used_today(board) -> list[str]:
+    """The last rows over Battery Saver. With the cable in, they stand still."""
     board.go("settings/battery")
-    board.ui(text="Charging").tap()
+    board.ui(text="Daily Usage").wait()
+    board.ui(text="Battery Saver").scroll_into_view()
+    return [item["text"] for item in board.query() if re.fullmatch(r"\d+%|\d+ min|\d+ h.*|Nothing yet", item["text"])]
+
+
+def choose_current(board, ma: int):
+    now = charging_current(board)
+    board.ui(text=f"Up to {now} mA").tap()   # "Charging" may also be the page's first line
     board.ui(text=f"{ma} mA").tap()
     board.swipe("back")
 
 
 def test_a_restart_keeps_everything(board, no_passcode):
     before, device, current = board.owners(), board.status()["device"], charging_current(board)
+    used = used_today(board)
     other = 300 if current == 100 else 100
     try:
         choose_current(board, other)
@@ -45,6 +54,7 @@ def test_a_restart_keeps_everything(board, no_passcode):
         after = board.status()["device"]
         assert after["fw"] == device["fw"] and after["wifi"]["ssid"] == device["wifi"]["ssid"]
         assert board.owners() == before and charging_current(board) == other
+        assert used and used_today(board) == used
     finally:
         passcode.turn_off(board)   # a locked charm refuses Settings
         choose_current(board, current)

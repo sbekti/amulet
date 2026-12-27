@@ -43,6 +43,7 @@
 
 #include "muse_audio.h"
 #include "muse_battery.h"
+#include "muse_battery_ui.h"
 #include "muse_ble.h"
 #include "muse_board.h"
 #include "muse_touch.h"
@@ -1342,7 +1343,7 @@ static void forget_controls(lv_obj_t *p);
 
 static lv_obj_t *s_confirm_parent, *s_saved_row, *s_proxy_row, *s_proxy_type, *s_forget_row;
 static lv_obj_t *s_add, *s_saved_page, *s_network, *s_advanced;
-static const page_t WIFI, SAVED_NETWORKS, SLEEP, MUSE, BATTERY, SOUND;
+static const page_t WIFI, SAVED_NETWORKS, SLEEP, MUSE, BATTERY, SOUND, DEV;
 static lv_obj_t *s_calibration;
 #if CONFIG_MUSE_MOTION_GESTURES && CONFIG_MUSE_BOARD_WAVESHARE_S3_216 && CONFIG_MUSE_CHARM_UI
 static lv_timer_t *s_level_timer;
@@ -4941,6 +4942,10 @@ static void build_usage(lv_obj_t *tile)
     lv_obj_t *list;
     s_usage = page(tile, "Usage Details", true, &list);
     s_batt_shown_us = 0;
+#if CONFIG_MUSE_CHARM_UI
+    s_batt_status = note(list, "");
+    s_batt_level = info_row(list, "Battery");
+#endif
     s_batt_drain = info_row(list, "Used");
     s_batt_full = info_row(list, "A Full Charge");
     s_batt_off = info_row(list, "Screen Off");
@@ -4952,7 +4957,7 @@ static void build_usage(lv_obj_t *tile)
     note(list, "Tracking starts when you unplug. Allow a few hours for a reliable estimate.");
 }
 
-static const page_t USAGE = { &s_usage, build_usage, &BATTERY };
+static const page_t USAGE = { &s_usage, build_usage, CHARM_OR(&DEV, &BATTERY) };
 
 #if CONFIG_MUSE_CHARM_UI
 const char *muse_settings_ui_charge_status(const muse_power_t *p)
@@ -5018,9 +5023,8 @@ static void build_battery_page(lv_obj_t *tile)
     lv_obj_t *list;
     s_battery = page(tile, "Battery", true, &list);
     s_batt_shown_us = 0;
-    s_batt_status = note(list, "");
-    s_batt_level = info_row(list, "Battery");
 #if CONFIG_MUSE_CHARM_UI
+    muse_battery_ui_build(list);
     s_saver_sw = switch_row(list, "Battery Saver", muse_battery_saver(), on_saver_sw);
     group(lv_obj_get_parent(s_saver_sw));
     s_saver_note = note(list, "");
@@ -5029,12 +5033,9 @@ static void build_battery_page(lv_obj_t *tile)
         row(list, NULL, "Charging", &s_charge_value, on_nav, (void *)&CHARGING);
     }
     switch_row(list, "Battery Percentage", muse_settings_battery_percent(), on_battery_percent_sw);
-#endif
-#if CONFIG_MUSE_CHARM_UI
-    lv_obj_t *since;
-    row(list, NULL, "Usage Details", &since, on_nav, (void *)&USAGE);
-    set_text(since, "Since you unplugged");
 #else
+    s_batt_status = note(list, "");
+    s_batt_level = info_row(list, "Battery");
     row(list, NULL, "Usage Details", NULL, on_nav, (void *)&USAGE);
 #endif
 }
@@ -5056,9 +5057,25 @@ static void tick_battery(void)
         return;
     }
     s_batt_shown_us = now;
+    muse_power_t p = muse_state_power();
+#if CONFIG_MUSE_CHARM_UI
+    if (s_current == s_battery) {
+        muse_battery_ui_update(&p, muse_settings_ui_charge_status(&p));
+        lv_obj_set_state(s_saver_sw, LV_STATE_CHECKED, muse_battery_saver());
+        lv_obj_t *button = lv_obj_get_parent(s_saver_sw);
+        if (p.usb != lv_obj_has_state(button, LV_STATE_DISABLED)) {
+            muse_charm_button_enable(button, !p.usb);
+            lv_obj_set_style_opa(s_saver_sw, p.usb ? LV_OPA_40 : LV_OPA_COVER, 0);
+        }
+        set_text(s_saver_note, p.usb ? "Works on battery only." : "");
+        if (s_charge_value) {
+            set_val(s_charge_value, "Up to %d mA", muse_board->charge_ma());
+        }
+        return;
+    }
+#endif
     muse_battery_t b;
     muse_battery_read(&b);
-    muse_power_t p = muse_state_power();
     char buf[96], t[SPAN_CAP];
 
     time_span(b.secs / 60, t);
@@ -5067,11 +5084,6 @@ static void tick_battery(void)
     } else {
         snprintf(buf, sizeof(buf), T(b.running ? "On battery for %s" : "Last run: %s on battery"), t);
     }
-#if CONFIG_MUSE_CHARM_UI
-    if (p.usb && p.battery_pct >= 0) {
-        strlcpy(buf, muse_settings_ui_charge_status(&p), sizeof(buf));
-    }
-#endif
     set_text(s_batt_status, buf);
 
     if (p.battery_pct < 0) {
@@ -5084,20 +5096,6 @@ static void tick_battery(void)
     }
     set_text(s_batt_level, buf);
     lv_obj_set_flag(row_card(s_batt_level), LV_OBJ_FLAG_HIDDEN, p.battery_pct < 0);
-#if CONFIG_MUSE_CHARM_UI
-    if (s_current == s_battery) {
-        lv_obj_set_state(s_saver_sw, LV_STATE_CHECKED, muse_battery_saver());
-        lv_obj_t *button = lv_obj_get_parent(s_saver_sw);
-        if (p.usb != lv_obj_has_state(button, LV_STATE_DISABLED)) {
-            muse_charm_button_enable(button, !p.usb);
-            lv_obj_set_style_opa(s_saver_sw, p.usb ? LV_OPA_40 : LV_OPA_COVER, 0);
-        }
-        set_text(s_saver_note, p.usb ? "Works on battery only." : "");
-        if (s_charge_value) {
-            set_val(s_charge_value, "Up to %d mA", muse_board->charge_ma());
-        }
-    }
-#endif
     if (s_current != s_usage) return;
 
     int used = b.pct_start - b.pct_now, rate10, full_h;
@@ -5442,6 +5440,9 @@ static void build_dev_page(lv_obj_t *tile)
     s_speech_sl = slider(list, "Speech Gain", 0, MUSE_SPEECH_GAIN_MAX / 3, muse_settings_speech_gain() / 3, &s_speech_val, on_speech_gain);
     set_val(s_speech_val, "%d dB", muse_settings_speech_gain());
     section(list, "Diagnostics");
+    lv_obj_t *since;
+    row(list, NULL, "Usage Details", &since, on_nav, (void *)&USAGE);
+    set_text(since, "Since you unplugged");
     row(list, NULL, "Usage History", &s_history_value, on_nav, (void *)&HISTORY);
     switch_row(list, "Fast Screen Updates", muse_settings_fast_screen(), on_fast_screen);
     note(list, "Sends to the screen at 80 MHz instead of 40. A change takes a restart.");

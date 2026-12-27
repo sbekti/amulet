@@ -166,7 +166,45 @@ bool muse_keep_first(muse_keep_t *out) { *out = kept; return kept.kind != MUSE_K
 int32_t muse_keep_ms(const muse_keep_t *k) { (void)k; return kept_ms; }
 static const char *song;
 bool muse_music_song(char *title, size_t cap) { if (song) snprintf(title, cap, "%s", song); return song; }
+#include "muse_app_view.h"
+#include "muse_battery_usage.h"
 static struct tm clock_now = {.tm_hour=9, .tm_min=41};
+static int live_speech_gain = -1;
+void muse_spk_dsp_set_gain(int db) { live_speech_gain = db; }
+static int speech_gain = 9;
+int muse_settings_speech_gain(void) { return speech_gain; }
+void muse_settings_set_speech_gain(int db) { speech_gain = db; }
+
+/* What the Battery page shows: a night, a charge, a morning with some games, and the week before. */
+static muse_usage_t battery_usage;
+void muse_battery_usage_read(muse_usage_t *out) { *out = battery_usage; }
+bool muse_app_view_title(const char *id, char out[MUSE_APP_TITLE_MAX])
+{
+    static const char *const APPS[][2] = { { "doom", "Doom" }, { "worldclock", "World Clock" }, { "music", "Music" } };
+    for (int i = 0; i < 3; i++) if (!strcmp(id, APPS[i][0])) return strcpy(out, APPS[i][1]), true;
+    return false;
+}
+static void use_battery(void)
+{
+    static const uint8_t WEEK[] = { 92, 118, 86, 0, 110, 106 };
+    static const struct { const char *id; int minutes, share; } USERS[] = {
+        { MUSE_USAGE_ASLEEP, 431, 5200 }, { "doom", 41, 14100 }, { MUSE_USAGE_MUSE, 12, 4400 }, { "worldclock", 2, 700 }, { MUSE_USAGE_HOME, 19, 5900 },
+        { "music", 75, 7600 }, { "gone-app", 3, 900 }, { "alarm", 1, 200 } };
+    battery_usage = (muse_usage_t){ .version = MUSE_USAGE_VERSION, .low = 64, .charged_to = 91, .charged_at = (uint32_t)time(NULL) - 43 * 60,
+                                    .half = (uint32_t)time(NULL) / 1800, .day = 20813 };
+    for (int i = 0; i < MUSE_USAGE_HALVES; i++) {
+        int level = i < 9 ? 70 - i * 4 : i < 27 ? 38 - (i - 9) / 4 : i < 38 ? 34 + (i - 27) * 5 : 91 - (i - 38) * 3;
+        battery_usage.level[(battery_usage.half + 1 + i) % MUSE_USAGE_HALVES] = i == 12 || i == 13 ? 0 : (uint8_t)((level + 1) | (i >= 27 && i < 38 ? 0x80 : 0));
+    }
+    for (int day = 0; day < 6; day++) for (int h = 0; h < 24; h++)
+        battery_usage.used[(20813 + 1 + day) % MUSE_USAGE_DAYS][h] = (uint8_t)(WEEK[day] * (h + 1) / 24 - WEEK[day] * h / 24);
+    for (int h = 0; h < 9; h++) battery_usage.used[20813 % MUSE_USAGE_DAYS][h] = h < 7 ? 1 : 16;
+    for (size_t i = 0; i < sizeof(USERS) / sizeof(USERS[0]); i++) {
+        strcpy(battery_usage.users[i].id, USERS[i].id);
+        battery_usage.users[i].ms = (uint32_t)USERS[i].minutes * 60000;
+        battery_usage.users[i].share = (uint32_t)USERS[i].share;
+    }
+}
 static int64_t clock_minute;
 static bool clock_24h = true;
 bool muse_clock_local(struct tm *out) { *out = clock_now; return true; }
@@ -1026,6 +1064,19 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
         lv_obj_update_layout(lv_obj_get_child(s_dev, 0));
         lv_obj_scroll_to_y(lv_obj_get_child(s_dev, 0), LV_COORD_MAX, LV_ANIM_OFF);
     }
+    else if (!strcmp(scenario, "developer-sound")) {
+        open_page(&DEV);
+        lv_slider_set_value(s_speech_sl, 4, LV_ANIM_OFF);
+        lv_obj_send_event(s_speech_sl, LV_EVENT_VALUE_CHANGED, NULL);
+        assert(live_speech_gain == 12 && speech_gain == 9);   /* heard, but saved only once the finger lifts */
+        lv_obj_send_event(s_speech_sl, LV_EVENT_PRESS_LOST, NULL);
+        assert(live_speech_gain == 9 && speech_gain == 9);
+        lv_slider_set_value(s_speech_sl, 2, LV_ANIM_OFF);
+        lv_obj_send_event(s_speech_sl, LV_EVENT_RELEASED, NULL);
+        assert(live_speech_gain == 6 && speech_gain == 6);
+        lv_obj_update_layout(s_dev);
+        lv_obj_scroll_to_view_recursive(find_label(s_dev, "Diagnostics"), LV_ANIM_OFF);
+    }
     else if (!strcmp(scenario, "history")) open_page(&HISTORY);
     else if (!strcmp(scenario, "developer-pairing")) {
         open_page(&DEV);
@@ -1047,19 +1098,31 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
             lv_obj_scroll_to_view_recursive(lv_obj_get_parent(s_act.app), LV_ANIM_OFF);
     }
     else if (!strncmp(scenario, "battery", 7)) {
-        power_now = (muse_power_t){.battery_pct=80, .battery_mv=4050, .usb=true, .charging=true};
-        if (!strcmp(scenario, "battery-hot")) power_now.charge_hot = true;
+        power_now = (muse_power_t){.battery_pct=64, .battery_mv=3840};
+        use_battery();
+        if (!strcmp(scenario, "battery-new")) {   /* the first minutes */
+            uint32_t half = battery_usage.half;
+            battery_usage = (muse_usage_t){ .version = MUSE_USAGE_VERSION, .half = half, .day = 20813 };
+            battery_usage.level[half % MUSE_USAGE_HALVES] = 64 + 1;
+        }
+        if (!strcmp(scenario, "battery-hot")) power_now.usb = power_now.charging = power_now.charge_hot = true;
         else if (!strcmp(scenario, "battery-full"))
-            power_now = (muse_power_t){.battery_pct=100, .battery_mv=4190, .usb=true, .charge_done=true};
+            power_now = (muse_power_t){.battery_pct=100, .battery_mv=4190, .usb=true, .charge_done=true}, battery_usage.charged_to = 100, battery_usage.charged_at = (uint32_t)time(NULL);
         else if (!strcmp(scenario, "battery-saver")) {
-            power_now = (muse_power_t){.battery_pct=64, .battery_mv=3840};
             open_page(&BATTERY);
             lv_obj_send_event(lv_obj_get_parent(s_saver_sw), LV_EVENT_CLICKED, NULL);
             assert(saver);
         }
         else if (!strcmp(scenario, "battery-low")) power_now = (muse_power_t){.battery_pct=18, .battery_mv=3610};
-        else assert(!strcmp(scenario, "battery"));
         open_page(&BATTERY);
+        static const char *const PARTS[][2] = { { "battery-days", "Daily Usage" }, { "battery-used", "Used Today" }, { "battery-saver", "Battery Saver" },
+                                                  { "battery-new", "Daily Usage" } };
+        for (int i = 0; i < 4; i++) {
+            if (strcmp(scenario, PARTS[i][0])) continue;
+            lv_obj_t *part = lv_obj_get_parent(find_label(s_battery, PARTS[i][1])), *list = lv_obj_get_parent(part);
+            lv_obj_update_layout(list);
+            lv_obj_scroll_to_y(list, lv_obj_get_y(part) - muse_charm_px(28), LV_ANIM_OFF);
+        }
     } else if (!strcmp(scenario, "alert")) {
         power_now = (muse_power_t){.battery_pct=15, .battery_mv=3590};
         saver = true;
