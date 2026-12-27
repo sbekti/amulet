@@ -5536,7 +5536,7 @@ static void alert_tick(void)
         muse_charm_alert("Screenshot Not Saved", problem, "OK", NULL, NULL, NULL);
         charging_at = 0;
     } else if (!s_rings && (problem = muse_recorder_problem())) {
-        muse_charm_alert(problem == MUSE_RECORDER_NOT_DELETED ? "Not Deleted" : "Recording Stopped", problem, "OK", NULL, NULL, NULL);
+        muse_charm_alert(!strcmp(problem, MUSE_RECORDER_NOT_DELETED) ? "Not Deleted" : "Recording Stopped", problem, "OK", NULL, NULL, NULL);
         charging_at = 0;
     } else if (!s_rings && muse_recorder_refused()) {
         muse_charm_alert("Recording", "Stop the recording first.", "OK", NULL, NULL, NULL);

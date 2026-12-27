@@ -55,6 +55,12 @@ uint32_t ulTaskNotifyTake(int clear, TickType_t wait)
     return 1;
 }
 
+static bool s_muted;
+static int s_volume_shown;
+bool muse_settings_speaker_on(void) { return !s_muted; }
+int muse_settings_volume(void) { return 50; }
+void muse_ui_show_volume(void) { s_volume_shown++; }
+
 static const capability_t *s_dev;
 bool capabilities_registry_register(const capability_t *dev) { s_dev = dev; return true; }
 void capabilities_registry_event(const capability_t *dev, int event) { CHECK(dev == s_dev && !event); s_events++; }
@@ -195,7 +201,9 @@ int main(int argc, char **argv)
     CHECK(!strcmp(listed(), "Recording_20261226-140501\t3\nRecording_20261226-140500\t41\n"));
 
     /* Playing. */
-    CHECK(call("play", "nothing", 0) < 0 && !call("play", "Recording_20261226-140500", 0));
+    s_muted = true;   /* it shows why nothing is heard */
+    CHECK(call("play", "nothing", 0) < 0 && !s_volume_shown && !call("play", "Recording_20261226-140500", 0) && s_volume_shown == 1);
+    s_muted = false;
     UNTIL(state() == PLAYING);
     CHECK(s_values[2] == 41);
     hear(3000);
@@ -215,7 +223,7 @@ int main(int argc, char **argv)
     UNTIL(seconds() < 1 && s_job->ring_len);
     hear(1000);
     CHECK(tone_of_last(500) == 300);
-    CHECK(!call("play", "Recording_20261226-140501", 0));   /* another */
+    CHECK(!call("play", "Recording_20261226-140500", 0) && !call("play", "Recording_20261226-140501", 0));   /* another, at once */
     UNTIL(state() == PLAYING && s_values[2] == 3);
 
     /* Record while it plays, and just as it seeks: the beginning stays. */
@@ -313,6 +321,15 @@ int main(int argc, char **argv)
     UNTIL((problem = muse_recorder_problem()));
     UNTIL(state() == READY && s_values[3] == -1);
     s_inserted = true;
+    open_app();
+    CHECK(strstr(listed(), "Recording_20261226-140502\t16\n") == s_list);
+    s_inserted = false;   /* it says so when it can't delete */
+    CHECK(!call("delete", "Recording_20261226-140502", 0));
+    UNTIL((problem = muse_recorder_problem()));
+    CHECK(!strcmp(problem, MUSE_RECORDER_NOT_DELETED));
+    s_inserted = true;
+    s_dev->stop(s_dev);
+    UNTIL(!s_tasks);
     open_app();
     CHECK(strstr(listed(), "Recording_20261226-140502\t16\n") == s_list);
     s_second = 3;

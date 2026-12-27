@@ -10,7 +10,8 @@ enum { START };
 /* Pages, in the order they are swiped through. */
 enum { NONE = -1, LIVE, DENSITY, CHANNELS, PAGES };
 /* A level is 1 dp wide: 312.5 kHz, from 2404.5 MHz. */
-enum { BINS = 240, WIFI = 13, ZIGBEE = 16, DENSITY_DB = 60, FIRST_KHZ = 2404500, BIN_HZ = 312500 };
+/* In dp. A level is 1 dp wide. */
+enum { SCREEN = 240, BINS = SCREEN, WIFI = 13, ZIGBEE = 16, DENSITY_DB = 60, FIRST_KHZ = 2404500, BIN_HZ = 312500 };
 enum { FPS = 30, HOLD_MS = 1000, FALL_DB = 20 /* a second */, LISTEN_MS = 10 * 1000, IDLE_MS = 5 * 60 * 1000, TICK = 1, TICK_MS = 500 };
 /* In dp. */
 enum { SIDE = 16, PLOT_TOP = 52, PLOT = 176, HANDLE = 10 };
@@ -196,19 +197,19 @@ static void make_live(void)
 {
     int live = pages[LIVE];
     marker.frequency = text(live, FONT_HEADLINE, MUSE_CHARM_ON_SURFACE, TEXT_ALIGN_LEFT, SIDE, 8, 120);
-    marker.level = text(live, FONT_HEADLINE, MUSE_CHARM_ON_SURFACE, TEXT_ALIGN_RIGHT, BINS - SIDE - 70, 8, 70);
+    marker.level = text(live, FONT_HEADLINE, MUSE_CHARM_ON_SURFACE, TEXT_ALIGN_RIGHT, SCREEN - SIDE - 70, 8, 70);
     marker.what = text(live, FONT_BODY, MUSE_CHARM_ON_SURFACE_VARIANT, TEXT_ALIGN_LEFT, SIDE, 31, 130);
-    marker.paused = text(live, FONT_BODY, MUSE_CHARM_PRIMARY, TEXT_ALIGN_RIGHT, BINS - SIDE - 56, 31, 56);
-    marker.trace = place(ui_create(W_PLOT, live), 0, PLOT_TOP, BINS, TRACE);
-    water.plot = place(ui_create(W_PLOT, live), 0, PLOT_TOP + WATER_TOP, BINS, WATER);
+    marker.paused = text(live, FONT_BODY, MUSE_CHARM_PRIMARY, TEXT_ALIGN_RIGHT, SCREEN - SIDE - 56, 31, 56);
+    marker.trace = place(ui_create(W_PLOT, live), 0, PLOT_TOP, SCREEN, TRACE);
+    water.plot = place(ui_create(W_PLOT, live), 0, PLOT_TOP + WATER_TOP, SCREEN, WATER);
     make_axis(live, AXIS_TOP);
     for (int i = 0; i < 2; i++) {
-        line[i] = box(live, 0, 0, BINS, 1, MUSE_CHARM_ON_BACKGROUND);
+        line[i] = box(live, 0, 0, SCREEN, 1, MUSE_CHARM_ON_BACKGROUND);
         ui_set(line[i], P_HEIGHT, 1);
         ui_set(line[i], P_BG_OPA, 50);
     }
-    for (int i = 0; i < 2; i++) scale[i] = tag(live, BINS - 42, 0, 38, i ? "40 dB" : "20 dB");
-    tag(live, BINS - 54, PLOT_TOP + WATER_TOP + WATER - 17, 50, "10 s ago");
+    for (int i = 0; i < 2; i++) scale[i] = tag(live, SCREEN - 42, 0, 38, i ? "40 dB" : "20 dB");
+    tag(live, SCREEN - 54, PLOT_TOP + WATER_TOP + WATER - 17, 50, "10 s ago");
     marker.line = box(live, 0, PLOT_TOP - HANDLE / 2, HANDLE, PLOT + HANDLE / 2, MUSE_CHARM_BACKGROUND);
     ui_set(marker.line, P_BG_OPA, 0);
     box(marker.line, HANDLE / 2, 0, 1, PLOT + HANDLE / 2, MUSE_CHARM_ON_BACKGROUND);
@@ -227,21 +228,21 @@ static void make_density(void)
     static unsigned char along[100];
     int parent = pages[DENSITY];
     ui_set_text(text(parent, FONT_HEADLINE, MUSE_CHARM_ON_SURFACE, TEXT_ALIGN_LEFT, SIDE, 8, 120), P_TEXT, "Density");
-    density.paused = text(parent, FONT_BODY, MUSE_CHARM_PRIMARY, TEXT_ALIGN_RIGHT, BINS - SIDE - 56, 13, 56);
+    density.paused = text(parent, FONT_BODY, MUSE_CHARM_PRIMARY, TEXT_ALIGN_RIGHT, SCREEN - SIDE - 56, 13, 56);
     ui_set_text(text(parent, FONT_SMALL, MUSE_CHARM_ON_SURFACE_VARIANT, TEXT_ALIGN_LEFT, SIDE, 35, 30), P_TEXT, "Rare");
     ui_set_text(text(parent, FONT_SMALL, MUSE_CHARM_ON_SURFACE_VARIANT, TEXT_ALIGN_LEFT, SIDE + 114, 35, 40), P_TEXT, "Often");
-    density.plot = place(ui_create(W_PLOT, parent), 0, PLOT_TOP + MAP_TOP, BINS, MAP);
+    density.plot = place(ui_create(W_PLOT, parent), 0, PLOT_TOP + MAP_TOP, SCREEN, MAP);
     int key = place(ui_create(W_PLOT, parent), SIDE + 32, 39, 75, 6);
     for (int i = 0; i < 100; i++) along[i] = (unsigned char)(1 + i * 13 / 10);
     ui_plot_levels(key, 100, along, sizeof along, density.colors, sizeof density.colors);
     make_axis(parent, PLOT_TOP + MAP_TOP + MAP + 4);
-    for (int db = 20; db <= 40; db += 20) tag(parent, BINS - 42, PLOT_TOP + MAP_TOP + MAP - 7 - db * MAP / DENSITY_DB, 38, db == 20 ? "20 dB" : "40 dB");
+    for (int db = 20; db <= 40; db += 20) tag(parent, SCREEN - 42, PLOT_TOP + MAP_TOP + MAP - 7 - db * MAP / DENSITY_DB, 38, db == 20 ? "20 dB" : "40 dB");
 }
 
 /* ---- Channels ---- */
 
 /* All of the band, 2400 to 2484 MHz, between margins of 8 dp: in pixels. */
-static int band_x(int khz) { return charm_px(8) + (khz - 2400000) / 100 * charm_px(BINS - 16) / 840; }
+static int band_x(int khz) { return charm_px(8) + (khz - 2400000) / 100 * charm_px(SCREEN - 16) / 840; }
 static int count(void) { return channels.zigbee ? ZIGBEE : WIFI; }
 static int name(int i) { return i + (channels.zigbee ? 11 : 1); }
 static int khz(int i) { return channels.zigbee ? 2405000 + 5000 * i : 2412000 + 5000 * i; }
@@ -338,7 +339,7 @@ static void draw_channels(void)
     cv_fill(channels.canvas, MUSE_CHARM_BACKGROUND);
     if (channels.zigbee || !channels.usage) draw_ssids(number);
     if (channels.zigbee || channels.usage) draw_bars(lit);
-    cv_rect(channels.canvas, 0, charm_px(BASE), charm_px(BINS), 2, 0, MUSE_CHARM_OUTLINE);
+    cv_rect(channels.canvas, 0, charm_px(BASE), charm_px(SCREEN), 2, 0, MUSE_CHARM_OUTLINE);
     if (number) show_number(channels.title, channels.picked[channels.zigbee] ? "Channel " : "Use channel ", number, "");
     else ui_set_text(channels.title, P_TEXT, "Listening...");
     if (paused) ui_set_text(channels.about, P_TEXT, "Paused");
@@ -370,9 +371,9 @@ static void set_radio(int zigbee)
 static void make_channels(void)
 {
     int parent = pages[CHANNELS];
-    channels.canvas = place(ui_create(W_CANVAS, parent), 0, PLOT_TOP, BINS, BASE + 1);
+    channels.canvas = place(ui_create(W_CANVAS, parent), 0, PLOT_TOP, SCREEN, BASE + 1);
     channels.title = text(parent, FONT_HEADLINE, MUSE_CHARM_ON_SURFACE, TEXT_ALIGN_LEFT, SIDE, 8, 146);
-    channels.about = text(parent, FONT_BODY, MUSE_CHARM_ON_SURFACE_VARIANT, TEXT_ALIGN_LEFT, SIDE, 31, BINS - 2 * SIDE);
+    channels.about = text(parent, FONT_BODY, MUSE_CHARM_ON_SURFACE_VARIANT, TEXT_ALIGN_LEFT, SIDE, 31, SCREEN - 2 * SIDE);
     ui_set(channels.about, P_HEIGHT, charm_px(18));
     ui_set(channels.about, P_LONG_MODE, LONG_DOTS);
     for (int i = 0; i < 4; i++) channels.number[i] = text(parent, FONT_BODY, MUSE_CHARM_ON_SURFACE_VARIANT, TEXT_ALIGN_CENTER, 0, NUMBERS_TOP, 30);
@@ -509,7 +510,7 @@ static void show_pages(void)
     ui_clean(UI_ROOT);
     make_palette();
     for (int i = 0; i < PAGES; i++) {
-        pages[i] = box(UI_ROOT, 0, 0, BINS, BINS, MUSE_CHARM_BACKGROUND);
+        pages[i] = box(UI_ROOT, 0, 0, SCREEN, SCREEN, MUSE_CHARM_BACKGROUND);
         ui_set(pages[i], P_BG_OPA, 0);
     }
     make_live();

@@ -51,8 +51,7 @@ static const char *date_text(char *to, const char *name, char *time)
     for (int i = 0; i < 3; i++) to[i] = months[(month - 1) * 3 + i];
     to[3] = ' ';
     charm_add_number(to + 4, number(name + 16, 2));
-    time = charm_time_of_day(time, minute);
-    charm_add_text(time, sys_info(INFO_CLOCK_24H) == 1 ? "" : minute < 12 * 60 ? " AM" : " PM");
+    charm_clock_text(time, minute, ' ');
     return to;
 }
 

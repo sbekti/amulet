@@ -1512,7 +1512,7 @@ static void show_keep(void)
         int n = s < 3600 ? 0 : snprintf(text, sizeof(text), "%d:", s / 3600);
         snprintf(text + n, sizeof(text) - n, n ? "%02d:%02d" : "%d:%02d", s / 60 % 60, s % 60);
     }
-    set_label(lv_obj_get_child(s_keep, 0), muse_recorder_seconds() >= 0 ? MUSE_CHARM_ICON_MIC : MUSE_CHARM_ICON_TIMER);
+    set_label(lv_obj_get_child(s_keep, 0), !strcmp(k.app, MUSE_RECORDER_APP) ? MUSE_CHARM_ICON_MIC : MUSE_CHARM_ICON_TIMER);
     set_label(lv_obj_get_child(s_keep, -1), text);
 }
 

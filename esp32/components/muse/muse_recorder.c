@@ -337,7 +337,7 @@ static bool play(job_t *j)
     }
     f_close(&j->file);
     lock();
-    if (!muse_recorder_on()) {
+    if (!muse_recorder_on() && s.wish != PLAY) {   /* another one may be about to play */
         s.mode = READY;
         s.stop = false;
     }

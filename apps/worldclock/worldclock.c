@@ -147,14 +147,9 @@ static int sun_over(sun_t sun, int of, int there)
 
 /* ---- Text ---- */
 
-/* "23:41", or "11:41" with AM or PM after the sign; without one, neither. */
 static char *add_clock(char *s, int at, char sign)
 {
-    s = charm_time_of_day(s, at % DAY);
-    *s = 0;
-    if (sys_info(INFO_CLOCK_24H) == 1 || !sign) return s;
-    *s++ = sign;
-    return charm_add_text(s, at % DAY < DAY / 2 ? "AM" : "PM");
+    return charm_clock_text(s, at % DAY, sign);
 }
 
 static char *add_weekday(char *s, int at)

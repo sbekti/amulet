@@ -501,7 +501,7 @@ bool muse_keep_first(muse_keep_t *out)
         if (k.kind == MUSE_KEEP_NONE || k.utc || k.state == SEEN) {
             continue;
         }
-        if (k.kind == MUSE_KEEP_ALARM) {
+        if (k.kind == MUSE_KEEP_ALARM) {   /* Home shows a snoozed one as a countdown to its next ring, and a missed one as over */
             bool over = k.at && k.at <= now;
             if (!over && !k.again && !k.tries) continue;
             k.kind = MUSE_KEEP_COUNTDOWN;

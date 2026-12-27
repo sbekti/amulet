@@ -195,6 +195,16 @@ static inline char *charm_time_of_day(char *s, int minutes)
     return charm_two_digits(s, minutes % 60);
 }
 
+/* "23:41", or "11:41" with AM or PM after the sign, such as a space or a line's end; without one, neither. Ends the string. */
+static inline char *charm_clock_text(char *s, int minutes, char sign)
+{
+    s = charm_time_of_day(s, minutes);
+    *s = 0;
+    if (sys_info(INFO_CLOCK_24H) == 1 || !sign) return s;
+    *s++ = sign;
+    return charm_add_text(s, minutes < 12 * 60 ? "AM" : "PM");
+}
+
 /* "MM:SS", or "HH:MM:SS" from an hour. Returns its end: up to 10 bytes, and the 0 is the caller's. */
 static inline char *charm_time(char *s, int seconds)
 {

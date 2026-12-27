@@ -22,8 +22,7 @@ static int days_of(int32_t alarm) { return alarm >> 16 & EVERY_DAY; }
 
 static const char *time_text(char *to, int32_t alarm)
 {
-    char *end = charm_time_of_day(to, minute_of(alarm));
-    charm_add_text(end, sys_info(INFO_CLOCK_24H) == 1 ? "" : minute_of(alarm) < 12 * 60 ? " AM" : " PM");
+    charm_clock_text(to, minute_of(alarm), ' ');
     return to;
 }
 

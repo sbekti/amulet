@@ -399,7 +399,7 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
     int tapped = charm_tap(type, a, b);
     int swiped = type == EV_GESTURE ? a : 0;
     int back = charm_back(type, a, button), forth = swiped == GESTURE_LEFT;
-    if (back && (shown == CLAUDE || (button && shown == CODEX))) {
+    if (back && (shown == CLAUDE || (button && shown == CODEX))) {   /* from Codex a swipe right is a page back, to Claude */
         sys_exit();
     } else if (back || swiped || button == BUTTON_PRIMARY || (tapped && tapped == name.button)) {
         int page = back ? shown - 1 : forth ? shown + 1 : !shown;
