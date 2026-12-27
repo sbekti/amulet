@@ -299,7 +299,7 @@ muse_chat_fail_t muse_chat_turn_failure(void) { return last_fail; }
  * 190-215) record or send their notes. */
 static bool toggle_records(void) { return scenario==164 || scenario==166; }
 static bool stop_at_note;
-static bool unit_note(void) { return (scenario>=167 && scenario<=169) || (scenario>=190 && scenario<=215) || scenario==217 || scenario==218 || scenario==89 || scenario==92; }
+static bool unit_note(void) { return (scenario>=167 && scenario<=169) || (scenario>=190 && scenario<=215) || scenario==217 || scenario==218 || scenario==380 || scenario==89 || scenario==92; }
 static bool (*turn_guard)(void);
 void muse_chat_turn_begin(void) {
     ++notes; note_begin_us=clock_us; last_fail=MUSE_CHAT_FAIL_NONE; turn_guard=NULL;
@@ -834,6 +834,39 @@ static mg_route_t route_press(mg_policy_t policy, bool client, bool wifi, bool q
 int main(int argc,char **argv) {
     assert(argc==2); scenario=atoi(argv[1]); s_queue=input_queue=&queue; ready=true;
     s_pre=calloc(PRE_CAP_CHUNKS,sizeof(*s_pre));
+    if(scenario==380) {
+#if HOLD_NOTES
+        /* A note too short for Muse to take is dropped with a hint, whether it
+         * failed or never went, and the next note goes live. */
+        clock_us=1000000;
+        for(int live=0;live<2;live++) {
+            s_rec=calloc(MAX_FRAMES,sizeof(*s_rec));
+            s_rec_n=NOTE_MIN_FRAMES-1; s_sent=live?s_rec_n:0; s_live=s_tried=live;
+            if(live) script(MUSE_CHAT_EV_ERROR,MUSE_CHAT_FAIL_RETRY,"DIDN'T CATCH THAT");
+            assert(!finish_note());
+            assert(!s_rec && !s_held_count && !strcmp(caption,"Hold to talk") && mode==MUSE_MODE_IDLE);
+        }
+        /* Cut short by the microphone: an error, never a tap (#311). */
+        s_rec=calloc(MAX_FRAMES,sizeof(*s_rec));
+        s_rec_n=NOTE_MIN_FRAMES-1; s_live=s_tried=false; s_capture_failed=true;
+        assert(!finish_note());
+        assert(!s_rec && !s_held_count && !strcmp(caption,"Microphone error, try again") && mode==MUSE_MODE_IDLE);
+        s_capture_failed=false;
+        int before=notes; size_t held; char why[96];
+        assert(can_record());
+        up_at_frame=frame+50;
+        assert(record(false,false,&held,why,sizeof(why)));
+        assert(s_live && notes==before+1);
+        drop_rec();
+        /* One just long enough is still saved. */
+        s_rec=calloc(MAX_FRAMES,sizeof(*s_rec));
+        s_rec_n=NOTE_MIN_FRAMES; s_live=s_tried=false;
+        assert(!finish_note());
+        assert(s_held_count==1 && s_held[0].frames==NOTE_MIN_FRAMES);
+        drop_oldest();
+#endif
+        free(s_pre); return 0;
+    }
 #if CONFIG_MUSE_RESEND_NOTES
     if(scenario>=210 && scenario<=218) {
         /* Notes that didn't send (CONFIG_MUSE_RESEND_NOTES): this build keeps
