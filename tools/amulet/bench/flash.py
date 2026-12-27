@@ -102,8 +102,10 @@ def booted(trial=None):
             os.close(board)
             board = None
         log += data
-        versions = re.findall(rb"App version: +(\S+)\s", log)
-        if versions and ((version := versions[-1].decode()) != trial or b"confirmed: this image stays" in log):
+        versions = re.findall(rb"App version: +(\S+)\s", log)   # early in the log, which USB can miss after a reset
+        confirmed = trial and b"confirmed: this image stays" in log
+        if confirmed or (versions and versions[-1].decode() != trial):
+            version = trial if confirmed else versions[-1].decode()
             print("Running", version, flush=True)
             return version
     print(f"The board didn't {'confirm' if trial else 'report'} a version within {BOOT_S} s", file=sys.stderr)
