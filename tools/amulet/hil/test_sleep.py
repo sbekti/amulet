@@ -68,7 +68,7 @@ def test_a_guest_cannot_talk_or_erase(board, no_passcode):
     passcode.set_code(board)
     board.swipe("down")
     board.ui(name="quick.lock").hold()
-    board.ui(text="Guest Mode on. Tap to end").wait()
+    until(lambda: board.ui(name="quick.lock").wait()["checked"], 5, "Guest Mode")
     try:
         board.open_app("Pomodoro")
         board.ask(f">key=talk,{HELD_MS}", "key talk released")

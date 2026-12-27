@@ -122,19 +122,31 @@ static void reopen(void)
     run(300);
 }
 
-/* Held, a pad takes the place of the one tapped next. */
+/* Held for 2 seconds, a pad takes the place of the one tapped next. */
 static void moves(void)
 {
-    int played = s_played;
+    int played = s_played + 1;
+    finger("DJ Horn", 1700);        /* a shorter hold plays, as a tap */
+    let_go();
+    assert(!shows("Move DJ Horn") && s_played == played);
+    clip_over(0);
+    run(1000);
+    assert(!shows("Move DJ Horn"));
+    finger("DJ Horn", 600);         /* nor is a scroll that begins late a hold */
+    for (int i = 0; i < 10; i++) s_finger.y -= 8, run(30);
+    run(2000);
+    for (int i = 0; i < 10; i++) s_finger.y += 8, run(30);
+    let_go();
+    assert(!shows("Move DJ Horn") && s_played == played);
     assert(before("DJ Horn", "Startup") && before("Startup", "Modem"));
-    finger("DJ Horn", 600);
+    finger("DJ Horn", 2300);
     see("Move DJ Horn");
     let_go();                       /* no tap on it */
     see("Move DJ Horn");
     assert(!s_flash.saves);
     key(GADGET_BUTTON_SECONDARY);   /* Back only gives up */
     assert(!s_exited && !shows("Move DJ Horn"));
-    finger("DJ Horn", 600);
+    finger("DJ Horn", 2300);
     let_go();
     tap("Modem");
     assert(!shows("Move DJ Horn") && s_flash.saves == 1 && s_played == played);
@@ -236,7 +248,7 @@ int main(int argc, char **argv)
     app_open();
     if (!strcmp(argv[1], "sampler-playing")) tap("Startup");
     if (!strcmp(argv[1], "sampler-move")) {
-        finger("Modem", 600);
+        finger("Modem", 2300);
         let_go();
     }
     if (!strcmp(argv[1], "sampler-muted")) {

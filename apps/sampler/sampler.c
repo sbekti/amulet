@@ -12,6 +12,7 @@ MANIFEST("{\"api\":\"1.11\",\"name\":\"" APP_ID "\",\"title\":\"Sampler\",\"icon
          "\"description\":\"Pads that play a horn, a rimshot and other short sounds.\"}");
 
 enum { COUNT = sizeof PADS / sizeof PADS[0], COLUMNS = 2, GAP = 4, PAD_W = 88, PAD_H = 64, MUTED = 1, MUTED_MS = 3000,
+       HOLD = 2, HOLD_MS = 2000 - 400 /* until UI_LONG_PRESSED */,
        PADS_MAX = 60 };
 
 /* The owner's order, by the pads' names: another build can have other pads. */
@@ -27,6 +28,7 @@ static int order[COUNT];        /* the pad in each place */
 static int playing = -1, op;    /* the lit pad and its sound */
 static int muted = -1;          /* the pad that says so */
 static int moving = -1, title;  /* the pad that a tap gives a new place, and what says so */
+static int list, held, held_at; /* the pad that may start to move, and where the list was then */
 static state_t state = {.version = 1}, saved;
 static int load_op, save_op;
 
@@ -112,7 +114,7 @@ static void restore(int size)
     for (int i = 0; i < COUNT; i++) set_place(i);
 }
 
-/* Held, a pad waits for a tap on the pad whose place it takes, as in the apps menu. -1: none does. */
+/* Held for 2 seconds, so that playing never does it, a pad waits for a tap on the pad whose place it takes, as in the apps menu. -1: none does. */
 static void move(int pad)
 {
     if (moving >= 0) {
@@ -150,7 +152,7 @@ static void add_pad(int box, int pad, int look, int pressed, int text)
     ui_set(a.button, P_WIDTH, charm_px(PAD_W));
     ui_set(a.button, P_HEIGHT, charm_px(PAD_H));
     ui_set(a.button, P_SCROLLABLE, 0);
-    ui_on(a.button, CHARM_TAP | UI_LONG_PRESSED);
+    ui_on(a.button, CHARM_TAP | UI_LONG_PRESSED | UI_RELEASED);
     icons[pad] = ui_create(PADS[pad].png ? W_IMAGE : W_PLOT, a.button);
     if (PADS[pad].png) {
         ui_image_set(icons[pad], PADS[pad].png, PADS[pad].png_size);
@@ -182,7 +184,8 @@ GADGET_EXPORT(on_start) void on_start(void)
     ui_style_set(text, P_TEXT_FONT, FONT_BODY);
     ui_style_set(text, P_TEXT_LETTER_SPACE, 1);
     ui_style_set(text, P_TEXT_COLOR, MUSE_CHARM_ON_SURFACE);
-    int list = charm_list("Sampler"), width = COLUMNS * (PAD_W + GAP) - GAP, rows = (COUNT + COLUMNS - 1) / COLUMNS;
+    int width = COLUMNS * (PAD_W + GAP) - GAP, rows = (COUNT + COLUMNS - 1) / COLUMNS;
+    list = charm_list("Sampler");
     int box = charm_box(0, width, rows * (PAD_H + GAP) - GAP);
     ui_set(list, P_WIDTH, charm_px(width));   /* a scroll redraws all of the list */
     ui_set_parent(box, list);
@@ -203,11 +206,18 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
     else if (type == EV_DONE && a == load_op) restore(b);
     else if (type == EV_DONE && a == op) light(-1);
     else if (type == EV_TIMER && a == MUTED) say_muted(-1);
+    else if (type == EV_TIMER && a == HOLD) {
+        if (ui_get(list, P_SCROLL_Y) == held_at) move(held);
+    } else if (type == EV_GESTURE || (type == EV_UI && b == UI_RELEASED)) sys_timer_stop(HOLD);
     else if (tapped || (type == EV_UI && b == UI_LONG_PRESSED)) {
         for (int i = 0; i < COUNT; i++) {
             if (pads[i].button != a) continue;
             if (tapped) tap(i);
-            else if (moving < 0 && !load_op) move(i);
+            else if (moving < 0 && !load_op) {
+                held = i;
+                held_at = ui_get(list, P_SCROLL_Y);
+                sys_timer(HOLD, HOLD_MS, 0);
+            }
         }
     }
 }

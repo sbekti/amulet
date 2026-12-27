@@ -1,7 +1,6 @@
 #include "muse_quick_ui.h"
 
 #include "muse_battery.h"
-#include "muse_ble.h"
 #include "muse_board.h"
 #include "muse_home.h"
 #include "muse_passcode.h"
@@ -43,14 +42,9 @@ static void on_button(lv_event_t *e)
     case WIFI:
         muse_settings_set_wifi_on(!muse_settings_wifi_on());
         break;
-    case BLUETOOTH: {
-        muse_ble_status_t link;
-        muse_ble_status(&link);
-        bool on = !muse_settings_bluetooth_on();
-        muse_settings_set_bluetooth_on(on);
-        if (!on && link.state == MUSE_BLE_CONNECTED) hint("Phone disconnected");
+    case BLUETOOTH:
+        muse_settings_set_bluetooth_on(!muse_settings_bluetooth_on());
         break;
-    }
     case SPEAKER:
         muse_vol_mute(!muse_vol_is_muted());
         break;
@@ -114,7 +108,7 @@ static void on_hold(lv_event_t *e)
             on_button(e);
             return;
         }
-        hint(muse_passcode_ui_guest_start() ? "Guest Mode on. Tap to end" : NO_PASSCODE);
+        if (!muse_passcode_ui_guest_start()) hint(NO_PASSCODE);
         muse_quick_ui_refresh();
         break;
     default:

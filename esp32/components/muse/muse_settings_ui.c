@@ -5075,7 +5075,7 @@ static void tick_battery(void)
             muse_charm_button_enable(button, !p.usb);
             lv_obj_set_style_opa(s_saver_sw, p.usb ? LV_OPA_40 : LV_OPA_COVER, 0);
         }
-        set_text(s_saver_note, p.usb ? "Works on battery only." : "Turns the screen off sooner, then Wi-Fi and Bluetooth.");
+        set_text(s_saver_note, p.usb ? "Works on battery only." : "");
         if (s_charge_value) {
             set_val(s_charge_value, "Up to %d mA", muse_board->charge_ma());
         }
@@ -6606,7 +6606,7 @@ static void tick_tailnet(void)
                   days > 1 ? "In %d days" : days == 1 ? "In %d day" : "Within a day", days);
     char text[48];
     snprintf(text, sizeof(text), "Only %d of %d devices fit.", state.devices, state.devices + state.left_out);
-    set_text(s_tailnet_note, state.help ? state.help : state.left_out > 0 ? text : state.enabled ? "Pauses when Wi-Fi sleeps." :
+    set_text(s_tailnet_note, state.help ? state.help : state.left_out > 0 ? text : state.enabled ? "" :
              "Connect to your private network over Wi-Fi.");
 }
 

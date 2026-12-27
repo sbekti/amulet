@@ -37,7 +37,7 @@ Pages to swipe between were turned down: a swipe right is Back on the charm.
 | A pad is tapped | It plays, and is lit until its sound ends |
 | The pad that plays is tapped | It starts again from the top |
 | Another pad is tapped | It cuts in at once |
-| A pad is held | It gets a ring, and the top says "Move" and its name. A tap on another pad gives it that place, and those between make room, as in the apps menu. Left button or a swipe right gives up |
+| A pad is held for 2 seconds | It gets a ring, and the top says "Move" and its name. A tap on another pad gives it that place, and those between make room, as in the apps menu. Left button or a swipe right gives up |
 | Right button | Stops the sound. Held, it talks to Muse |
 | Left, middle, or a swipe right | Back or Home, and the sound stops |
 | Music is playing | It waits during the sound, then goes on |
