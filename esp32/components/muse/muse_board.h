@@ -135,6 +135,9 @@ typedef struct {
      * (muse_audio_write). The ESP-Mosaico (its volume curve tops at DAC -5
      * dB, the amp's clip). false: audio reaches the codec as it comes. */
     bool speaker_speech_chain;
+    /* The chain only on Muse's speech, as the owner's Speech Gain and its limiter (muse_spk_dsp_set_gain). The device's own sounds
+     * reach the codec as they come. */
+    bool speaker_speech_gain;
     int avatar_px;          /* optional avatar canvas size; 0 uses the UI default */
 
     /* Power rails, buses, expanders. Runs first. */

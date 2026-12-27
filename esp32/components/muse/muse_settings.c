@@ -102,6 +102,8 @@ static atomic_bool s_standby_red = true;
 #if CONFIG_MUSE_CHARM_UI
 static atomic_bool s_battery_percent = true, s_battery_protect, s_ble_asleep, s_bluetooth = true;
 #define NAP_DEFAULT_S 60
+#define SPEECH_GAIN_DEFAULT 9
+static uint8_t s_speech_gain = SPEECH_GAIN_DEFAULT;
 static atomic_uchar s_nap_s = NAP_DEFAULT_S;
 static atomic_int s_history_kb = 64;
 static atomic_bool s_history_card;
@@ -272,6 +274,10 @@ esp_err_t muse_settings_init(void)
         s.speaker_on = b;
     }
     load_u8("mic_gain", &s.mic_gain);
+#if CONFIG_MUSE_CHARM_UI
+    load_u8("speech_gain", &s_speech_gain);
+    s_speech_gain = clampi(s_speech_gain, 0, MUSE_SPEECH_GAIN_MAX);
+#endif
 #if CONFIG_MUSE_BOARD_M5STACK_STOPWATCH_FAMILY && CONFIG_MUSE_REALTIME_VOICE
     if (nvs_get_u8(s_nvs, "voice_notes", &b) == ESP_OK) {
         atomic_store(&s_voice_notes, b != 0);
@@ -913,6 +919,16 @@ void muse_settings_set_mic_gain(int db)
     save_u8("mic_gain", s.mic_gain);
     notify(MUSE_SETTING_MIC_GAIN);
 }
+
+#if CONFIG_MUSE_CHARM_UI
+int muse_settings_speech_gain(void) { return s_speech_gain; }
+
+void muse_settings_set_speech_gain(int db)
+{
+    s_speech_gain = clampi(db, 0, MUSE_SPEECH_GAIN_MAX);
+    save_u8("speech_gain", s_speech_gain);
+}
+#endif
 
 #if CONFIG_MUSE_BRIGHTNESS_FLOOR
 void muse_settings_set_brightness_min(int pct)

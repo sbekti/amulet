@@ -56,6 +56,7 @@
 #include "muse_passcode.h"
 #include "muse_passcode_ui.h"
 #include "muse_settings.h"
+#include "muse_spk_dsp.h"
 #include "muse_motion.h"
 #if CONFIG_MUSE_AVATAR_SYNC
 #include "muse_avatar.h"
@@ -1420,6 +1421,9 @@ static void drop(lv_obj_t *p)
 #endif
 #if CONFIG_MUSE_APPS_NAV
     if (p == s_activity) activity_closed();
+#endif
+#if CONFIG_MUSE_CHARM_UI
+    if (p == s_dev) muse_spk_dsp_set_gain(muse_settings_speech_gain());   /* closed within a drag */
 #endif
     if (p == s_proxy) network_proxy_wipe(&s_proxy_edit, sizeof(s_proxy_edit));
     if (p == s_sleep) {
@@ -3659,6 +3663,19 @@ static void on_gain(lv_event_t *e)
     }
 }
 
+#if CONFIG_MUSE_CHARM_UI
+static lv_obj_t *s_speech_sl, *s_speech_val;
+
+static void on_speech_gain(lv_event_t *e)
+{
+    drag_lost(e, s_speech_sl, muse_settings_speech_gain() / 3);
+    int db = lv_slider_get_value(s_speech_sl) * 3;
+    set_val(s_speech_val, "%d dB", db);
+    muse_spk_dsp_set_gain(db);
+    if (slider_done(e)) muse_settings_set_speech_gain(db);
+}
+#endif
+
 static void on_bright(lv_event_t *e)
 {
     bool lost = drag_lost(e, s_bright_sl, muse_settings_brightness());
@@ -5421,6 +5438,9 @@ static void build_dev_page(lv_obj_t *tile)
     row(list, NULL, "Deep Sleep After", &s_nap_value, on_nav, (void *)&NAP);
     button(list, LV_SYMBOL_EYE_CLOSE " Deep Sleep Now", COLOR_ACCENT, on_nap_now, NULL);
     s_nap_note = note(list, "");
+    section(list, "Sound");
+    s_speech_sl = slider(list, "Speech Gain", 0, MUSE_SPEECH_GAIN_MAX / 3, muse_settings_speech_gain() / 3, &s_speech_val, on_speech_gain);
+    set_val(s_speech_val, "%d dB", muse_settings_speech_gain());
     section(list, "Diagnostics");
     row(list, NULL, "Usage History", &s_history_value, on_nav, (void *)&HISTORY);
     switch_row(list, "Fast Screen Updates", muse_settings_fast_screen(), on_fast_screen);

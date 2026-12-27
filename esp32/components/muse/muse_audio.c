@@ -247,6 +247,7 @@ static void speech_chain_init(void)
     if (s_chain) {
         memset(s_chain, 0, sizeof(*s_chain));
     }
+    if (muse_board->speaker_speech_gain) muse_spk_dsp_set_gain(muse_settings_speech_gain());
     bool on;
     muse_spk_dsp_config(NULL, &on, NULL);
     ESP_LOGI(TAG, "speaker speech chain %s%s", on ? "on" : "off (>spk.dsp)",
@@ -788,6 +789,17 @@ float muse_audio_level(const int16_t *mono, size_t frames)
     return l < 0 ? 0 : (l > 1 ? 1 : l);
 }
 
+/* The device's own sounds: through the chain, unless that is only for speech. */
+static esp_err_t write_sound(const int16_t *mono, size_t frames)
+{
+    return muse_board->speaker_speech_gain ? muse_audio_write_chained(mono, frames) : muse_audio_write(mono, frames);
+}
+
+static void write_sound_end(void)
+{
+    if (!muse_board->speaker_speech_gain) muse_audio_write_end();
+}
+
 void muse_audio_chirp(int rising)
 {
 #if CONFIG_MUSE_BOARD_WXM_WG1200
@@ -809,8 +821,8 @@ void muse_audio_chirp(int rising)
         float s = sinf(phase) + 0.3f * sinf(3.0f * phase);
         buf[i] = (int16_t)(s * env * 7000.0f);
     }
-    muse_audio_write(buf, N);
-    muse_audio_write_end();
+    write_sound(buf, N);
+    write_sound_end();
 }
 
 bool muse_audio_note(float hz, int ms, int volume)
@@ -831,9 +843,9 @@ bool muse_audio_note(float hz, int ms, int volume)
             buf[k] = (int16_t)((sinf(phase) + partial) * env * amp);
             phase += step;
         }
-        ok = muse_audio_write(buf, k) == ESP_OK && ok;
+        ok = write_sound(buf, k) == ESP_OK && ok;
     }
-    muse_audio_write_end();
+    write_sound_end();
     return ok;
 }
 
@@ -854,7 +866,7 @@ void muse_audio_notify(void)
             float v = sinf(phase) + 0.25f * sinf(2.0f * phase);
             buf[i] = (int16_t)(v * env * 6000.0f);
         }
-        muse_audio_write(buf, N);
+        write_sound(buf, N);
     }
 }
 #endif

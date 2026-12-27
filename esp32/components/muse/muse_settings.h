@@ -114,6 +114,13 @@ void muse_settings_set_token_observer(void (*cb)(bool stored));
 int muse_settings_volume(void);         /* 0..100 */
 bool muse_settings_speaker_on(void);    /* off: replies are shown, not played */
 int muse_settings_mic_gain(void);       /* dB, 0..MUSE_MIC_GAIN_MAX */
+#if CONFIG_MUSE_CHARM_UI
+#define MUSE_SPEECH_GAIN_MAX 12
+int muse_settings_speech_gain(void);    /* dB, for Muse's replies (muse_spk_dsp_set_gain) */
+void muse_settings_set_speech_gain(int db);
+#else
+static inline int muse_settings_speech_gain(void) { return 0; }
+#endif
 int muse_settings_brightness(void);     /* muse_settings_brightness_min()..100 */
 int muse_settings_sleep_s(void);        /* 0 = never */
 #if CONFIG_MUSE_APP_SPEAKER

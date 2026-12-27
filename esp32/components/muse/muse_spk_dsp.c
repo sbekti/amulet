@@ -444,6 +444,24 @@ void muse_spk_dsp_enable(bool on)
     save();
 }
 
+void muse_spk_dsp_set_gain(int db)
+{
+    muse_spk_dsp_cfg_t c;
+    muse_spk_dsp_defaults(&c);
+    /* The Waveshare S3 AMOLED 2.16, measured with its own microphones: at volume 100 its amplifier clips above -7 dBFS. A gain
+     * alone made speech 2 dB louder there, and these 5, with quiet words 9 dB louder and no more distortion than unchained. The
+     * makeup gives back what the compressor takes, so that each step is louder than none. */
+    c.hpf_hz = 500.0f;
+    c.makeup_db = 14.0f + (float)db;
+    c.ceil_db = -5.0f;
+    cfg_ready();
+    CFG_LOCK();
+    s_cfg = c;
+    s_enabled = db > 0;
+    s_gen += 2;
+    CFG_UNLOCK();
+}
+
 void muse_spk_chain_run(muse_spk_chain_t *c, int16_t *pcm, size_t n, int rate)
 {
     muse_spk_dsp_cfg_t cfg;

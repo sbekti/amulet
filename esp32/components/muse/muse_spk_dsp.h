@@ -117,6 +117,9 @@ void muse_spk_dsp_config(muse_spk_dsp_cfg_t *out, bool *enabled, uint32_t *gen);
 bool muse_spk_dsp_settings_ok(float hpf_hz, float thr_db, float ratio, float makeup_db);
 void muse_spk_dsp_set(const muse_spk_dsp_cfg_t *c);
 void muse_spk_dsp_enable(bool on);
+/* Louder speech by about that many dB, 0: the chain off. For a board with speaker_speech_gain, until the restart: its setting is
+ * muse_settings_speech_gain(). Heard at once, also within a reply. */
+void muse_spk_dsp_set_gain(int db);
 
 /*
  * One running chain under the shared settings (the player's, muse_audio's
