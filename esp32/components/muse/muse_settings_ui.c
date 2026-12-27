@@ -67,6 +67,7 @@
 #include "muse_text.h"
 #include "muse_type.h"
 #include "muse_tz.h"
+#include "muse_pixel.h"
 #include "muse_ui.h"
 #include "muse_home.h"
 #include "muse_vol_show.h"
@@ -1350,6 +1351,7 @@ static lv_timer_t *s_level_timer;
 #endif
 static lv_obj_t *s_apps_page, *s_timeout, *s_rotation, *s_gestures, *s_account, *s_usage;
 static lv_obj_t *s_rotation_row, *s_timeout_value, *s_rotation_value;
+static lv_obj_t *s_character, *s_character_value, *s_character_checks[2];
 #if CONFIG_MUSE_AMBIENT
 static const char *const STANDBY_NAMES[] = { "Off", "While Charging", "Always" };
 static lv_obj_t *s_standby, *s_standby_value, *s_standby_checks[MUSE_STANDBY_COUNT], *s_standby_bright, *s_standby_bright_val;
@@ -1376,7 +1378,7 @@ static char s_network_ssid[MUSE_SSID_MAX + 1];
 
 static lv_obj_t **const s_pages[] = { &s_wifi, &s_muse, &s_ble, &s_sound, &s_sleep, &s_battery, &s_confirm, &s_text,
                                  &s_talk, &s_aboutp, &s_dev, &s_tests, &s_vib, &s_passp, &s_pass_lockp,
-                                 &s_calibration, &s_apps_page, &s_timeout, &s_rotation, &s_gestures, &s_account, &s_usage,
+                                 &s_calibration, &s_apps_page, &s_timeout, &s_rotation, &s_gestures, &s_character, &s_account, &s_usage,
                                  &s_facep, &s_proxy, &s_add, &s_saved_page, &s_network, &s_advanced,
 #if CONFIG_MUSE_AMBIENT
                                  &s_standby,
@@ -4346,6 +4348,27 @@ static void build_gestures(lv_obj_t *tile)
 static const page_t GESTURES = { &s_gestures, build_gestures, &SLEEP };
 #endif
 
+static const char *const CHARACTER_NAMES[] = { "Jolly", "Custom" };
+
+static void on_character_choice(lv_event_t *e)
+{
+    bool original = (intptr_t)lv_event_get_user_data(e) == 0;
+    muse_settings_set_original_avatar(original);
+    muse_pixel_show_default(original);
+    tick_sleep();
+}
+
+static void build_character(lv_obj_t *tile)
+{
+    lv_obj_t *list;
+    s_character = page(tile, "Avatar", true, &list);
+    for (int i = 0; i < 2; i++) {
+        choice_row(list, CHARACTER_NAMES[i], &s_character_checks[i], on_character_choice, (void *)(intptr_t)i);
+    }
+}
+
+static const page_t CHARACTER = { &s_character, build_character, &SLEEP };
+
 static void build_sleep_page(lv_obj_t *tile)
 {
     lv_obj_t *list;
@@ -4367,6 +4390,7 @@ static void build_sleep_page(lv_obj_t *tile)
 #if CONFIG_MUSE_MOTION_GESTURES
     row(list, NULL, "Gestures", CHARM_OR(&s_gestures_value, NULL), on_nav, (void *)&GESTURES);
 #endif
+    if (muse_pixel_show_default) row(list, NULL, "Avatar", &s_character_value, on_nav, (void *)&CHARACTER);
 }
 
 static const char *sleep_name(int secs)
@@ -4403,6 +4427,11 @@ static void tick_sleep(void)
         if (on) set_val(s_gestures_value, "%d on", on);
         else set_text(s_gestures_value, "Off");
 #endif
+        if (muse_pixel_show_default) set_text(s_character_value, CHARACTER_NAMES[!muse_settings_original_avatar()]);
+        return;
+    }
+    if (s_current == s_character) {
+        for (int i = 0; i < 2; i++) set_check(s_character_checks[i], i == !muse_settings_original_avatar());
         return;
     }
 #if CONFIG_MUSE_AMBIENT
@@ -7116,7 +7145,7 @@ void muse_settings_ui_tick(bool visible)
 #endif
     } else if (s_current == s_rotation) {
         tick_rotation();
-    } else if (s_current == s_sleep || s_current == s_timeout) {
+    } else if (s_current == s_sleep || s_current == s_timeout || s_current == s_character) {
         tick_sleep();
 #if CONFIG_MUSE_AMBIENT
     } else if (s_current == s_standby) {
@@ -7394,7 +7423,7 @@ const char *muse_settings_ui_page_name(void)
     } names[] = {
         { s_home, "home" }, { s_wifi, "wifi" }, { s_add, "add" }, { s_saved_page, "saved" },
         { s_network, "network" }, { s_advanced, "advanced" }, { s_muse, "muse" }, { s_ble, "bluetooth" },
-        { s_rotation, "rotation" }, { s_gestures, "gestures" }, { s_timeout, "timeout" },
+        { s_rotation, "rotation" }, { s_gestures, "gestures" }, { s_character, "character" }, { s_timeout, "timeout" },
         { s_calibration, "motion" }, { s_apps_page, "apps" }, { s_account, "account" }, { s_usage, "usage" }, { s_sound, "sound" }, { s_sleep, "sleep" }, { s_battery, "battery" }, { s_confirm, "confirm" },
         { s_text, "text" }, { s_talk, "talk" }, { s_aboutp, "about" }, { s_dev, "developer" },
         { s_tests, "tests" }, { s_vib, "vibration" }, { s_passp, "passcode" }, { s_pass_lockp, "passcode_lock" },

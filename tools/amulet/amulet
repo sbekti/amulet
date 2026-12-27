@@ -5,7 +5,8 @@
 # [--wifi]: on a paired charm, amulet --wifi COMMAND does the same without the cable (WIRELESS.md).
 #
 # Build and install
-#   amulet build                       the signed app, without device credentials (firmware.py)
+#   amulet build                       the signed app, without device credentials (firmware.py). With your own character in
+#                                      ~/.local/share/amulet/avatar/muse_pixel.c, it is for your charm only: never share it
 #   amulet size                        image, XIP and ELF sizes of the last build
 #   amulet protect [ota_0|ota_1]       show or name the stable slot, which flash and ota never write
 #   amulet flash                       build, then install over USB into the other slot, and wait until it confirms itself
@@ -129,8 +130,14 @@ take_build() {
 # container with no network, as the release workflow does.
 build() {
     local b=$root/esp32/build-amulet
+    local avatar=$HOME/.local/share/amulet/avatar   # like sampler, outside the repository
     need_key
     take_build
+    if [ -r "$avatar/muse_pixel.c" ]; then
+        mkdir -p "$root/esp32/components/muse/avatar"   # else Docker makes it, as root
+        mounts+=(-v "$avatar:$root/esp32/components/muse/avatar:ro")
+        echo "With your own character, $avatar/muse_pixel.c: never share this build" >&2
+    fi
     run python ../tools/amulet/firmware.py >&2
     sign "$b" muse-gadget.bin amulet-s3-216.bin
     echo "$b/amulet-s3-216.bin"

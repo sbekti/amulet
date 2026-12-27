@@ -159,6 +159,8 @@ int muse_settings_text_size(void);
 /* The UI's size for a person who hasn't chosen one: what the screen showed
  * before the setting existed. Not saved. */
 void muse_settings_set_text_size_default(int size);
+bool muse_settings_original_avatar(void);   /* Display > Avatar: Jolly instead of the build's own; off by default */
+void muse_settings_set_original_avatar(bool on);
 #if CONFIG_MUSE_AMBIENT
 /* Display > Standby Clock: when the screen dims to a clock at its timeout instead of going dark. */
 enum { MUSE_STANDBY_OFF, MUSE_STANDBY_CHARGING, MUSE_STANDBY_ALWAYS, MUSE_STANDBY_COUNT };

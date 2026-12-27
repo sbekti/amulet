@@ -31,7 +31,7 @@ SETTINGS = {
     "tailnet-crowded": "Tailscale", "tailnet-more": "In 170 days", "tailnet-full": "Only 64 of 70 devices fit.",
     "tailnet-devices": "nas", "tailnet-networks": "192.168.100.0/24", "tailnet-dns": "corp.example.com",
     "passcode": "Enter Passcode", "passcode-choose": "Choose a Passcode", "passcode-wait": "Try again in 0:29", "passcode-forgot": "Hold to Erase (3 s)", "passcode-guest": "End Guest Mode", "passcode-guest-wait": "Try again in 0:29",
-    "page-microphone": "Mic Level", "page-sound": "Volume", "page-passcode": "Guest Mode", "page-bluetooth": "Phone", "page-system": "Software Update", "page-time": "Hour",
+    "page-microphone": "Mic Level", "page-sound": "Volume", "page-passcode": "Guest Mode", "page-character": "Jolly", "page-bluetooth": "Phone", "page-system": "Software Update", "page-time": "Hour",
     "home-countdown": "12:34", "home-stopwatch": "1:02:03", "home-over": "Focus Done",
     "home-music": "Morning Light", "home-music-long": "A Song With a Very Long Title", "home-music-timer": "12:34",
 }

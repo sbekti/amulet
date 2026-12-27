@@ -39,7 +39,8 @@ and `power run` refuse while another runs, and name it.
 - `hil NAME...`: only the tests of what changed, by any part of their name. Reserve `hil --release` for a release candidate.
 - `test-ui --update-goldens`: only for screens you have looked at.
 - `test-tools`: before committing a change in `tools/amulet`.
-- `clawd`, `sampler` and `bounce` build private art, recordings and a game: never commit or publish them.
+- `clawd`, `sampler` and `bounce` build private art, recordings and a game: never commit or publish them. The same goes for a `build` with the
+  owner's own character in it (`~/.local/share/amulet/avatar/muse_pixel.c`); it says so.
 
 There is one build (`esp32/build-amulet`), with the debugging tools in it. The version is `x.y.z` on the commit tagged `vx.y.z` and
 `x.y.z+gCOMMIT` anywhere else; nothing else differs. The charm takes commands only with **Developer** on (Settings) and its passcode

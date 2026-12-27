@@ -409,7 +409,7 @@ static const struct { const char *name; const page_t *page; } PAGES[] = {
     { "passcode-lock", &PASS_LOCK }, { "usage", &USAGE }, { "deepsleep", &NAP }, { "tests", &TESTS }, { "talk", &TALK },
     { "about", &ABOUT }, { "system", &SYSTEM }, { "datetime", &DATE_TIME }, { "syncfrom", &SYNC_FROM },
     { "timezone", &ZONES }, { "cities", &REGION }, { "date", &PICK_DATE }, { "time", &PICK_TIME }, { "reset", &RESET_OPTIONS },
-    { "homescreen", &FACE }, { "display", &SLEEP }, { "standby", &STANDBY }, { "gestures", &GESTURES }, { "motion", &CALIBRATION },
+    { "homescreen", &FACE }, { "display", &SLEEP }, { "standby", &STANDBY }, { "gestures", &GESTURES }, { "character", &CHARACTER }, { "motion", &CALIBRATION },
     { "battery", &BATTERY }, { "charging", &CHARGING }, { "developer", &DEV }, { "history", &HISTORY }, { "update", &UPDATE },
     { "tailscale", &TAILNET }, { "activity", &ACTIVITY },
 };
