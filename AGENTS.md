@@ -41,6 +41,7 @@ and `power run` refuse while another runs, and name it.
 - `test-tools`: before committing a change in `tools/amulet`.
 - `clawd`, `sampler` and `bounce` build private art, recordings and a game: never commit or publish them. The same goes for a `build` with the
   owner's own character in it (`~/.local/share/amulet/avatar/muse_pixel.c`); it says so.
+  `~/.local/share/amulet` can be a private repository of its own. After changing a file there, commit and push it there.
 
 There is one build (`esp32/build-amulet`), with the debugging tools in it. The version is `x.y.z` on the commit tagged `vx.y.z` and
 `x.y.z+gCOMMIT` anywhere else; nothing else differs. The charm takes commands only with **Developer** on (Settings) and its passcode
