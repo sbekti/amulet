@@ -17,6 +17,22 @@ Both slots share settings, pairing and apps. Only these tools know the name: Sof
 that isn't running. From a development version they replace the stable one. From the stable version they write the other slot: name
 that one afterwards.
 
+## Amulet 1.16.0
+
+**See where the battery went.** Settings > Battery now shows its level over the last 24 hours, how much each of the last 7 days used, and what used it today. The charm can't
+measure an app's power, so the shares are estimates from how long each ran. The charts start empty and fill up as you use the charm. They stay on the charm, and Muse can't
+read them.
+
+**Muse speaks louder**, at every volume, in replies and in calls. Quiet words gain the most. Music, alarms and apps sound as before. If you want more or less, set Speech Gain in
+Developer: 0 dB is Muse's voice as it was.
+
+- **Quick Settings, Battery and Tailscale** say less that you don't need to know.
+- **Usage Details**, for power work, moved from Battery to Developer.
+
+In the App Store, update **Sampler**: a pad moves only after you hold it for 2 seconds, so holding one while you play no longer does it.
+
+Pairing, settings and installed apps stay.
+
 ## Amulet 1.15.0
 
 **Recovery looks and works like the rest of the charm**, in amber. Hold the right button at power-on, or let it come: if the charm keeps crashing,
