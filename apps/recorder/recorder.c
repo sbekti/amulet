@@ -7,9 +7,9 @@ GADGET_MANIFEST("{\"api\":\"1.16\",\"name\":\"recorder\",\"title\":\"Recorder\",
 /* The device's readings, states and actions, in the order it describes them. */
 enum { STATE, SECONDS, LENGTH, RECORDINGS, LEVEL, READINGS };
 enum { IDLE, RECORDING, PAUSED, PLAYING, HELD };
-enum { RECORD, PAUSE, STOP, PLAY, SEEK, DELETE };
+enum { RECORD, PAUSE, STOP, PLAY, SEEK, DELETE, RENAME };
 enum { MESSAGE, LIST, LIVE, PLAYER, QUESTION };
-enum { TICK = 1, MAX = 50, NAME = 40, STEPS = 1000, SKIP_S = 10, RED = 0xff453a };   /* as the sign in the status bar */
+enum { TICK = 1, MAX = 50, NAME = 251, STEPS = 1000, SKIP_S = 10, RED = 0xff453a };   /* as the sign in the status bar */
 enum { COLUMNS = 120, WAVE_H = 100, WAVE_FPS = 30, GAP = -1 };   /* 4 seconds of sound: every other column is a bar */
 
 static int recorder, screen, asleep, seeking, read_op, stale;
@@ -24,7 +24,7 @@ static struct {
 static charm_row_style_t style;
 static charm_clock_t face;
 static charm_seek_t seek;
-static charm_action_t main_button, pause, replay, forward, remove, cancel;
+static charm_action_t main_button, pause, replay, forward, edit, remove, cancel;
 static int times, wave;
 static signed char levels[COLUMNS];   /* the newest last */
 static int loudest;   /* since the last bar */
@@ -55,14 +55,39 @@ static const char *date_text(char *to, const char *name, char *time)
     return to;
 }
 
+/* A recording's title and what is under it: its own name (after the date in the file's) over its date and time, or without one the
+ * date over the time. */
+static void name_text(const char *name, char *title, char *under)
+{
+    char date[NAME], time[12];
+    const char *shown = date_text(date, name, time), *own = name;
+    while (*own && *own != ' ') own++;
+    if (*time && *own) {
+        charm_add_text(title, own + 1);
+        charm_add_text(charm_add_text(charm_add_text(under, shown), ", "), time);
+    } else {
+        charm_add_text(title, shown);
+        charm_add_text(under, time);
+    }
+}
+
 /* ---- Screens ---- */
+
+/* A name on one line, however long it is. */
+static void name_label(int y, int width, int color, int long_mode, const char *name)
+{
+    int l = charm_lines(y, width, color);
+    ui_set(l, P_MAX_HEIGHT, ui_text_height(FONT_BODY, charm_px(width), "A"));
+    ui_set(l, P_LONG_MODE, long_mode);
+    ui_set_text(l, P_TEXT, name);
+}
 
 static void start(int next)
 {
     screen = next;
     seeking = wave = 0;
     sys_frame_rate(0);
-    main_button = pause = replay = forward = remove = cancel = (charm_action_t){0, 0};
+    main_button = pause = replay = forward = edit = remove = cancel = (charm_action_t){0, 0};
     ui_clean(UI_ROOT);
 }
 
@@ -142,7 +167,7 @@ static void show_live(void)
 /* As Voice Memos: the button, then the recordings under it. */
 static void show_list(void)
 {
-    char date[NAME], time[NAME];
+    char title[NAME], time[24];
     start(LIST);
     int list = charm_list("Recorder"), top = charm_shape(list, CHARM_LIST_WIDTH, 100, 0, MUSE_CHARM_BACKGROUND);
     main_button = red_button(0, 0);
@@ -151,8 +176,10 @@ static void show_list(void)
     ui_set(main_button.button, P_EVENT_BUBBLE, 1);
     ui_set(top, P_EVENT_BUBBLE, 1);
     for (int i = 0; i < count; i++) {
-        charm_action_t r = charm_row(list, style, date_text(date, recordings[i].name, time));
+        name_text(recordings[i].name, title, time);
+        charm_action_t r = charm_row(list, style, title);
         charm_row_detail(r, time);
+        ui_set(r.label, P_MAX_HEIGHT, ui_text_height(FONT_BODY, charm_px(CHARM_LIST_WIDTH), "A"));   /* the detail is under it */
         int length = charm_label(r.button, FONT_SMALL, 0);
         ui_align(length, ALIGN_RIGHT_MID, charm_px(-14), charm_px(11));
         ui_set(length, P_TEXT_COLOR, MUSE_CHARM_ON_SURFACE_VARIANT);
@@ -166,9 +193,10 @@ static void show_list(void)
 static void show_player(void)
 {
     if (screen != PLAYER) {
-        char date[NAME], time[NAME];
+        char title[NAME], time[24];
         start(PLAYER);
-        ui_set_text(charm_label(UI_ROOT, FONT_BODY, -92), P_TEXT, date_text(date, recordings[chosen].name, time));
+        name_text(recordings[chosen].name, title, time);
+        name_label(-92, 200, MUSE_CHARM_ON_SURFACE, LONG_SCROLL_CIRCULAR, title);
         int at = charm_label(UI_ROOT, FONT_BODY, -73);
         ui_set(at, P_TEXT_COLOR, MUSE_CHARM_ON_SURFACE_VARIANT);
         ui_set_text(at, P_TEXT, time);
@@ -180,7 +208,12 @@ static void show_player(void)
         main_button = charm_icon_action(0, 22, 72, 1);
         forward = charm_icon_action(68, 22, 52, 0);
         ui_set_text(forward.label, P_TEXT, MUSE_CHARM_ICON_FORWARD_10);
-        remove = charm_icon_action(0, 88, 48, 0);
+        int renames = dev_action(recorder, "rename") == RENAME;   /* else the firmware is older */
+        if (renames) {
+            edit = charm_icon_action(-34, 88, 48, 0);
+            ui_set_text(edit.label, P_TEXT, MUSE_CHARM_ICON_EDIT);
+        }
+        remove = charm_icon_action(renames ? 34 : 0, 88, 48, 0);
         ui_set_text(remove.label, P_TEXT, MUSE_CHARM_ICON_DELETE);
     }
     ui_set_text(main_button.label, P_TEXT, value(STATE) == PLAYING ? MUSE_CHARM_ICON_PAUSE : MUSE_CHARM_ICON_PLAY_ARROW);
@@ -189,12 +222,12 @@ static void show_player(void)
 
 static void show_question(void)
 {
-    char date[NAME], time[NAME], which[2 * NAME];
+    char title[NAME], under[24];
     start(QUESTION);
     ui_set_text(charm_lines(-54, 204, MUSE_CHARM_ON_SURFACE), P_TEXT, "Delete this recording?");
-    char *end = charm_add_text(which, date_text(date, recordings[chosen].name, time));
-    if (*time) charm_add_text(charm_add_text(end, ", "), time);
-    ui_set_text(charm_lines(-20, 204, MUSE_CHARM_ON_SURFACE_VARIANT), P_TEXT, which);
+    name_text(recordings[chosen].name, title, under);
+    name_label(*under ? -28 : -20, 204, MUSE_CHARM_ON_SURFACE_VARIANT, LONG_DOTS, title);
+    ui_set_text(charm_lines(-12, 204, MUSE_CHARM_ON_SURFACE_VARIANT), P_TEXT, under);
     cancel = charm_icon_action(-36, 44, 60, 0);
     ui_set_text(cancel.label, P_TEXT, MUSE_CHARM_ICON_CLOSE);
     main_button = charm_icon_action(36, 44, 60, 1);
@@ -298,6 +331,7 @@ static void tapped(int button)
     else if (button == pause.button) call(value(STATE) == RECORDING ? PAUSE : RECORD, "");
     else if (button == replay.button) go_to(now.v[SECONDS] - SKIP_S);
     else if (button == forward.button) go_to(now.v[SECONDS] + SKIP_S);
+    else if (button == edit.button) call(PAUSE, ""), call(RENAME, recordings[chosen].name);
     else if (button == remove.button) call(PAUSE, ""), show_question();
     else if (button == cancel.button) show_player();
     for (int i = 0; screen == LIST && i < count; i++) {

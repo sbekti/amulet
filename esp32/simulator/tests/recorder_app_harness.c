@@ -19,6 +19,7 @@ static uint32_t s_ready_at;
 static bool s_ready = true, s_open, s_guest;
 static char s_list[1100], s_asked[64];
 static int s_fps;
+static bool s_old;   /* firmware before 1.15 */
 static void *s_read_into;
 
 static void changed(void) { if (s_open) muse_apps_post(GADGET_EV_DEV_EVENT, 1, 0); }
@@ -34,11 +35,12 @@ int32_t dev_read(int32_t dev, void *out, int32_t size)
     memcpy(out, &r, sizeof(r));
     return 5;
 }
+int32_t dev_action(int32_t dev, const char *name) { assert(dev == 1 && !strcmp(name, "rename")); return s_old ? GADGET_ERR_NOT_FOUND : 6; }
 int32_t dev_call(int32_t dev, int32_t action, const void *params, int32_t len, const char *text)
 {
-    static const char *const NAMES[] = { "record", "pause", "stop", "play", "seek", "delete" };
+    static const char *const NAMES[] = { "record", "pause", "stop", "play", "seek", "delete", "rename" };
     float value = 0;
-    assert(dev == 1 && action >= 0 && action < 6 && len == (action == 4 ? 4 : 0));
+    assert(dev == 1 && action >= 0 && action < 7 && len == (action == 4 ? 4 : 0));
     if (len) memcpy(&value, params, sizeof(value));
     snprintf(s_asked, sizeof(s_asked), action == 4 ? "%s %.1f" : "%s", NAMES[action], value);
     if (*text) snprintf(s_asked, sizeof(s_asked), "%s %s", NAMES[action], text);
@@ -63,6 +65,8 @@ int32_t dev_call(int32_t dev, int32_t action, const void *params, int32_t len, c
         s_device[STATE] = PLAYING;
     } else if (action == 4) {
         s_device[SECONDS] = value;
+    } else if (action == 6) {   /* the keyboard takes the screen */
+        return 0;
     } else {
         char *at = strstr(s_list, text), *end = strchr(at, '\n') + 1;
         memmove(at, end, strlen(end) + 1);
@@ -214,10 +218,13 @@ static void flow(void)
     see(PLAY);
     key(GADGET_BUTTON_PRIMARY);
     asked("play");
+    tap(MUSE_CHARM_ICON_EDIT);
+    asked("rename Recording_20261226-091200");
     tap(DELETE);
     asked("pause");
     see("Delete this recording?");
-    see("Dec 26, 9:12 AM");
+    see("Dec 26");
+    see("9:12 AM");
     tap(CLOSE);
     see(MUSE_CHARM_ICON_FORWARD_10);
     tap(DELETE);
@@ -250,6 +257,8 @@ static void flow(void)
     view_close();
 }
 
+#define LONG "Interview with the neighbors about the new playground, the trees and the parking behind the school"
+
 static void scene(const char *name)
 {
     const char *of = name + 8;
@@ -257,6 +266,8 @@ static void scene(const char *name)
     have(TWO "Recording_20261224-080000\t3725\nRecording\t5\n", 4);
     if (!strcmp(of, "-empty")) have("", 0);
     if (!strcmp(of, "-no-card")) s_device[RECORDINGS] = -1;
+    if (!strncmp(of, "-named", 6)) have("Recording_20261226-091200 Team meeting\t38\nRecording_20261225-173045\t2530\n", 2);
+    if (!strncmp(of, "-long", 5)) have("Recording_20261226-091200 " LONG "\t38\nRecording_20261225-173045\t2530\n", 2);
     if (!strcmp(of, "-reading")) s_ready = false;
     open_app();
     if (!strcmp(of, "-more")) press(240, 400, 240, 120);
@@ -266,6 +277,9 @@ static void scene(const char *name)
         run(4000);
         if (!strcmp(of, "-paused")) tap(PAUSE);
     }
+    if (!strcmp(of, "-named-player")) tap("Team meeting"), run(1000);
+    if (!strcmp(of, "-long-player") || !strcmp(of, "-long-delete")) tap("Dec 26, 9:12 AM"), run(1000);
+    if (!strcmp(of, "-long-delete")) tap(DELETE);
     if (!strcmp(of, "-player") || !strcmp(of, "-delete")) {
         press(240, 400, 240, 200);
         tap("5:30 PM");

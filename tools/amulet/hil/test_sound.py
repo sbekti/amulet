@@ -5,7 +5,7 @@ import time
 import pytest
 
 from charm import until
-from fixtures import CHECK, DELETE, FOLDER, FORWARD_10, NEXT, PAUSE, PLAY, VOLUME
+from fixtures import CHECK, DELETE, DONE, EDIT, FOLDER, FORWARD_10, NEXT, PAUSE, PLAY, VOLUME
 from ring import ring_asleep
 
 CARD_S = 10
@@ -41,24 +41,31 @@ def record(board):
     board.ui(text="Recording").wait(CARD_S)
 
 
-def stop_and_delete(board):
-    """Stops the recording, finds it in the list, plays it and deletes it: that one or none."""
-    def rows():
-        return [item for item in board.query() if re.fullmatch(r"(\d\d:)?\d\d:\d\d", item["text"])]
+def lengths(board):
+    """What the list has of each recording, however it is named."""
+    return [item for item in board.query() if item["role"] == "button" and re.fullmatch(r"(\d\d:)?\d\d:\d\d", item["text"])]
 
+
+def stop_and_open(board) -> set[str]:
+    """Stops the recording and opens it from the list: that one or none, never the owner's. Returns the time it can show."""
     board.key("right")
     saved = board.expect(r"-(\d\d)(\d\d)\d\d(?:-\d+)?\.opus saved after (\d+) s, (\d+) ms lost", CARD_S)
     hour, minute, seconds, lost = map(int, saved.groups())
     assert seconds >= DARK_S and lost == 0
     times = {f"{hour:02}:{minute:02}", f"{hour % 12 or 12}:{minute:02} {'AM' if hour < 12 else 'PM'}"}
-    lengths = tuple(f" / {s // 60:02}:{s % 60:02}" for s in (seconds, seconds + 1))   # the list rounds
+    ends = tuple(f" / {s // 60:02}:{s % 60:02}" for s in (seconds, seconds + 1))   # the list rounds
     board.ui(text="Recorder").wait()
-    newest = min(until(rows, CARD_S, "the list"), key=lambda item: item["y"])
+    newest = min(until(lambda: lengths(board), CARD_S, "the list"), key=lambda item: item["y"])
     board.press(newest["x"], newest["y"])   # others can be as long
     board.ui(text=FORWARD_10).wait()
-    shown = [item["text"] for item in board.query()]   # never delete another
-    assert times & set(shown) and any(text.endswith(lengths) for text in shown), shown
+    shown = [item["text"] for item in board.query()]
+    assert times & set(shown) and any(text.endswith(ends) for text in shown), shown
     board.ui(text=PAUSE).wait(CARD_S)                   # it plays
+    return times
+
+
+def stop_and_delete(board):
+    times = stop_and_open(board)
     board.ui(text=DELETE).tap()
     board.ui(text=CHECK).tap()
     until(lambda: not times & {item["text"] for item in board.query() if item["role"] == "button"}, CARD_S, "it gone")
@@ -79,6 +86,24 @@ def test_a_recording_goes_on_in_the_dark(board, recorder):
     board.ui(name="home.timer").tap()
     board.ui(text="Recording").wait(CARD_S)
     stop_and_delete(board)
+
+
+def test_a_recording_gets_a_name(board, recorder):
+    record(board)
+    time.sleep(DARK_S)
+    times = stop_and_open(board)
+    date = next(item["text"] for item in board.query() if re.fullmatch(r"[A-Z][a-z]{2} \d+", item["text"]))
+    board.ui(text=EDIT).tap()
+    for key in "hil":
+        board.ui(text=key).tap()
+    board.ui(text=DONE).tap()
+    newest = min(until(lambda: lengths(board), CARD_S, "the list again"), key=lambda item: item["y"])
+    board.press(newest["x"], newest["y"])
+    board.ui(text="hil").wait()
+    assert any(board.ui(text=f"{date}, {at}").exists() for at in times), "another recording"
+    board.ui(text=DELETE).tap()
+    board.ui(text=CHECK).tap()
+    board.ui(text="hil").wait_gone(CARD_S)
 
 
 def test_an_alarm_rings_while_it_records(board, recorder):

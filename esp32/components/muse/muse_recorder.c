@@ -1,5 +1,6 @@
 #include "muse_recorder.h"
 
+#include <ctype.h>
 #include <math.h>
 #include <stdatomic.h>
 #include <stdio.h>
@@ -27,7 +28,8 @@
 static const char *TAG = "muse_recorder";
 
 #define FOLDER "Recordings"
-#define NAME_BYTES 40
+#define NAME_BYTES (FF_MAX_LFN - 5 + 1)   /* all that FAT32 takes before ".opus", and the 0 */
+#define PATH_BYTES (sizeof(FOLDER "/.opus") + NAME_BYTES)
 #define LISTED 50               /* with a list's rows on the screen, well under an app's 256 objects */
 #define PACKET 160              /* bytes for 20 ms: 64 kbit/s. At 32, high sounds are watery */
 #define SECOND OGG_OPUS_PAGE_BYTES(OGG_OPUS_PAGE_PACKETS, PACKET)   /* a page */
@@ -42,7 +44,7 @@ static const char *TAG = "muse_recorder";
 #define PSRAM (MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)
 
 typedef enum { READY, RECORDING, PAUSED, PLAYING, HELD } mode_t_;   /* HELD: playing, paused */
-typedef enum { NOTHING, LIST, RECORD, PLAY, DELETE } wish_t;
+typedef enum { NOTHING, LIST, RECORD, PLAY, DELETE, RENAME } wish_t;
 
 typedef struct {
     char name[NAME_BYTES];
@@ -76,7 +78,8 @@ static struct {
     mode_t_ mode;
     wish_t wish;
     bool stop;                  /* what is recorded, or about to be, or what plays: no more sound comes in or out */
-    char name[NAME_BYTES];      /* to play or delete */
+    char name[NAME_BYTES];      /* to play, delete or rename */
+    char new_name[NAME_BYTES];
     float seek;                 /* seconds; -1: nowhere */
     uint32_t samples;           /* recorded so far, or where it plays */
     float length;               /* of what plays, in seconds */
@@ -106,7 +109,7 @@ static void note_peak(const int16_t *pcm, size_t n)
 
 static uint32_t seconds_in(uint32_t bytes) { return bytes > OGG_OPUS_HEAD_BYTES ? (bytes - OGG_OPUS_HEAD_BYTES + SECOND / 2) / SECOND : 0; }
 
-static void path_of(const char *name, char path[MUSE_CARD_PATH]) { snprintf(path, MUSE_CARD_PATH, FOLDER "/%s.opus", name); }
+static void path_of(const char *name, char path[PATH_BYTES]) { snprintf(path, PATH_BYTES, FOLDER "/%s.opus", name); }
 
 /* The newest first: the names have the time in them. */
 static bool list(job_t *j)
@@ -296,7 +299,7 @@ static bool decode(job_t *j)
 /* s.name, until something else is wished for. False: it can't be read. */
 static bool play(job_t *j)
 {
-    char path[MUSE_CARD_PATH];
+    char path[PATH_BYTES];
     lock();
     path_of(s.name, path);
     unlock();
@@ -352,11 +355,12 @@ static void recorder_task(void *arg)
 {
     bool card = false;
     for (;;) {
-        char path[MUSE_CARD_PATH];
+        char path[PATH_BYTES], new_path[PATH_BYTES];
         lock();
         wish_t wish = s.wish;
         s.wish = NOTHING;
         path_of(s.name, path);
+        path_of(s.new_name, new_path);
         bool over = wish == NOTHING && !s.open;
         job_t *j = s_job;
         if (over) {
@@ -395,8 +399,10 @@ static void recorder_task(void *arg)
             unlock();
         } else if (ok && wish == DELETE) {
             ok = f_unlink(path) == FR_OK;
+        } else if (ok && wish == RENAME) {
+            ok = f_rename(path, new_path) == FR_OK;   /* never over another one */
         }
-        if (!ok && wish == DELETE) atomic_store(&s_problem, MUSE_RECORDER_NOT_DELETED);
+        if (!ok && (wish == DELETE || wish == RENAME)) atomic_store(&s_problem, MUSE_RECORDER_NOT_CHANGED);
         ok = list(j) && ok;
         if (!ok && card) {   /* another card may come */
             muse_card_close();
@@ -445,7 +451,48 @@ char *muse_recorder_text(size_t *len)
 
 /* ---- The device ---- */
 
-enum { DO_RECORD, DO_PAUSE, DO_STOP, DO_PLAY, DO_SEEK, DO_DELETE };
+enum { DO_RECORD, DO_PAUSE, DO_STOP, DO_PLAY, DO_SEEK, DO_DELETE, DO_RENAME };
+
+/* A person's own name goes after the date in the file's name, so the newest stay first: "Recording_20261226-140503 Interview". A
+ * file from elsewhere has no such date, and changes its whole name. */
+static size_t date_length(const char *name)
+{
+    size_t n = strlen("Recording_");
+    if (strncmp(name, "Recording_", n)) return 0;
+    for (; n < sizeof("Recording_20261226-140503") - 1; n++) {
+        if (n == 18 ? name[n] != '-' : !isdigit((unsigned char)name[n])) return 0;
+    }
+    if (name[n] == '-') do n++; while (isdigit((unsigned char)name[n]));   /* the second of that second */
+    return name[n] && name[n] != ' ' ? 0 : n;
+}
+
+static char s_renamed[NAME_BYTES];   /* while the keyboard asks, and the app is closed */
+
+static void rename_to(const char *text)
+{
+    while (*text == ' ') text++;
+    int length = (int)strlen(text), date = (int)date_length(s_renamed);
+    while (length && text[length - 1] == ' ') length--;
+    char new_name[NAME_BYTES];
+    snprintf(new_name, sizeof(new_name), "%.*s%s%.*s", date, s_renamed, date && length ? " " : "", length, text);
+    if (!new_name[0] || !strcmp(new_name, s_renamed)) return;
+    lock();   /* its task does so once the app opens it again: with that task's memory taken now, the app couldn't start */
+    if (!muse_recorder_on()) {
+        strcpy(s.name, s_renamed);
+        strcpy(s.new_name, new_name);
+        s.wish = RENAME;
+        s.ready = false;
+        if (s_task) xTaskNotifyGive(s_task);
+    }
+    unlock();
+}
+
+static void ask_name(const char *name)
+{
+    size_t date = date_length(name);
+    strcpy(s_renamed, name);
+    muse_ui_ask_name(MUSE_RECORDER_APP, "Recording Name", name + date + (date && name[date]), NAME_BYTES - 1 - (date ? date + 1 : 0), rename_to);
+}
 
 static int device_read(const capability_t *dev, float *values)
 {
@@ -516,7 +563,7 @@ static int device_call(const capability_t *dev, int action, const float *params,
         int i = 0;
         while (i < s.count && strcmp(s.listed[i].name, text)) i++;
         ok = ok && !on && i < s.count;
-        if (ok) {
+        if (ok && action != DO_RENAME) {
             snprintf(s.name, sizeof(s.name), "%s", text);
             s.wish = action == DO_PLAY ? PLAY : DELETE;
             s.stop = false;
@@ -530,6 +577,7 @@ static int device_call(const capability_t *dev, int action, const float *params,
     }
     if (ok) xTaskNotifyGive(s_task);
     unlock();
+    if (ok && action == DO_RENAME) ask_name(text);
     if (ok && action == DO_PLAY && muse_vol_is_muted()) muse_ui_show_volume();   /* why nothing is heard */
     if (ok) changed();
     return ok ? 0 : -1;
@@ -549,6 +597,7 @@ static const capability_action_t ACTIONS[] = {
     [DO_PLAY] = { "play", "Plays the recording with this name, or without one goes on.", NULL, 0, true },
     [DO_SEEK] = { "seek", "Goes to a place in what plays.", &FIELDS[1], 1, false },
     [DO_DELETE] = { "delete", "Deletes the recording with this name.", NULL, 0, true },
+    [DO_RENAME] = { "rename", "Asks for another name for the recording with this name, on the gadget's keyboard.", NULL, 0, true },
 };
 static const char *const EVENTS[] = { "changed" };
 static const capability_t s_device = {

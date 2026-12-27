@@ -71,7 +71,7 @@ CLAWDMETER = {
 SAMPLER = {"sampler": "DJ Horn", "sampler-playing": "Startup", "sampler-muted": "Muted", "sampler-end": "Whistle", "sampler-move": "Move Modem"}
 RECORDER = {
     "recorder": "9:12 AM", "recorder-more": "8:00 AM", "recorder-empty": "Recorder", "recorder-live": "Recording", "recorder-paused": "Paused",
-    "recorder-player": "5:30 PM", "recorder-delete": "Delete this recording?", "recorder-no-card": "Try Again", "recorder-reading": "Reading your card...",
+    "recorder-player": "5:30 PM", "recorder-named": "Team meeting", "recorder-named-player": "Team meeting", "recorder-long": "Dec 26, 9:12 AM", "recorder-long-player": "Dec 26, 9:12 AM", "recorder-long-delete": "Delete this recording?", "recorder-delete": "Delete this recording?", "recorder-no-card": "Try Again", "recorder-reading": "Reading your card...",
 }
 SPECTRUM = {
     "spectrum": "10 s ago", "spectrum-marker": "Wi-Fi channel 11", "spectrum-paused": "Paused", "spectrum-oven": "10 s ago", "spectrum-density": "Often",

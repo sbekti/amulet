@@ -5261,6 +5261,17 @@ bool muse_ui_next_alarm(char *out, size_t n)
 #endif
 
 #if CONFIG_MUSE_CHARM_UI && CONFIG_MUSE_BOARD_WAVESHARE_S3_216
+#if CONFIG_MUSE_APPS_ONLINE
+void muse_ui_ask_name(const char *app, const char *title, const char *name, int max_len, void (*done)(const char *name))
+{
+    muse_app_view_lock();
+    muse_ui_goto("settings");   /* before the app goes: never the face between */
+    muse_settings_ui_ask_name(app, title, name, max_len, done);
+    muse_app_view_leave(MUSE_CHARM_STAY);
+    muse_app_view_unlock();
+}
+#endif
+
 /* The input task posts the long-press time. Only LVGL owns the overlay. */
 #if CONFIG_MUSE_CHARM_OTA
 #include "muse_charm_update.h"
@@ -5536,7 +5547,7 @@ static void alert_tick(void)
         muse_charm_alert("Screenshot Not Saved", problem, "OK", NULL, NULL, NULL);
         charging_at = 0;
     } else if (!s_rings && (problem = muse_recorder_problem())) {
-        muse_charm_alert(!strcmp(problem, MUSE_RECORDER_NOT_DELETED) ? "Not Deleted" : "Recording Stopped", problem, "OK", NULL, NULL, NULL);
+        muse_charm_alert(!strcmp(problem, MUSE_RECORDER_NOT_CHANGED) ? "Not Changed" : "Recording Stopped", problem, "OK", NULL, NULL, NULL);
         charging_at = 0;
     } else if (!s_rings && muse_recorder_refused()) {
         muse_charm_alert("Recording", "Stop the recording first.", "OK", NULL, NULL, NULL);

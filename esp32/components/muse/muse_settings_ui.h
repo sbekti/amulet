@@ -59,6 +59,8 @@ void muse_settings_ui_open(const char *name);
 #if CONFIG_MUSE_APPS_ONLINE
 /* The keyboard for the computer that serves usage limits, then back to the app. */
 void muse_settings_ui_ask_usage_server(const char *app);
+/* The same for a file's name on the card: only characters that FAT32 takes can be typed. done gets it, unless the person goes back. */
+void muse_settings_ui_ask_name(const char *app, const char *title, const char *name, int max_len, void (*done)(const char *name));
 #endif
 /* About's "Last Reset" and Developer's Restart: the chip's reset reason and a
  * planned restart, or, with CONFIG_MUSE_SETTINGS_RESTART_HOOKS, the firmware's

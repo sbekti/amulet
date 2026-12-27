@@ -928,7 +928,7 @@ menu "Muse"
 
     config MUSE_RECORDER
         bool "Record speech to the microSD card"
-        depends on MUSE_MUSIC && MUSE_CLIP
+        depends on MUSE_MUSIC && MUSE_CLIP && MUSE_APPS_ONLINE
         default n
         help
             Registers the apps API's recorder device: Opus files at 64 kbit/s,

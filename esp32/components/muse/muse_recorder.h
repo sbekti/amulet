@@ -36,8 +36,8 @@ void muse_recorder_hurry(void);
 /* Saves what is recorded, before the power goes. Up to wait_ms. */
 void muse_recorder_finish(int wait_ms);
 
-/* Once for each recording that ended by itself: why, for an alert. Else NULL. */
-#define MUSE_RECORDER_NOT_DELETED "Try again. Your charm needs the card with this recording."
+/* Once for each recording that ended by itself, or couldn't be deleted or renamed: why, for an alert. Else NULL. */
+#define MUSE_RECORDER_NOT_CHANGED "Try again. Your charm needs the card with this recording."
 const char *muse_recorder_problem(void);
 
 /* The recordings, the newest first: a line each with the name and the length in seconds, in heap_caps memory the caller frees. NULL

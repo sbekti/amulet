@@ -60,6 +60,16 @@ static int s_volume_shown;
 bool muse_settings_speaker_on(void) { return !s_muted; }
 int muse_settings_volume(void) { return 50; }
 void muse_ui_show_volume(void) { s_volume_shown++; }
+static char s_asked[NAME_BYTES];
+static int s_longest;
+static void (*s_named)(const char *name);
+void muse_ui_ask_name(const char *app, const char *title, const char *name, int max_len, void (*done)(const char *name))
+{
+    CHECK(!strcmp(app, "recorder"));
+    s_longest = max_len;
+    snprintf(s_asked, sizeof(s_asked), "%s", name);
+    s_named = done;
+}
 
 static const capability_t *s_dev;
 bool capabilities_registry_register(const capability_t *dev) { s_dev = dev; return true; }
@@ -323,10 +333,43 @@ int main(int argc, char **argv)
     s_inserted = true;
     open_app();
     CHECK(strstr(listed(), "Recording_20261226-140502\t16\n") == s_list);
+    /* A name of its own comes after the date, while the app is closed. Another takes its place, and an empty one takes it away. */
+    static const char *const NAMES[][2] = { { " Team meeting ", "Recording_20261226-140502 Team meeting\t16\n" },
+                                            { "Doctor", "Recording_20261226-140502 Doctor\t16\n" }, { "", "Recording_20261226-140502\t16\n" } };
+    static const char *const BEFORE[] = { "", "Team meeting", "Doctor" };
+    for (int i = 0; i < 3; i++) {
+        char name[NAME_BYTES];
+        snprintf(name, sizeof(name), "%.*s", (int)strcspn(s_list, "\t"), s_list);
+        CHECK(!call("rename", name, 0) && !strcmp(s_asked, BEFORE[i]));
+        s_dev->stop(s_dev);
+        UNTIL(!s_tasks);
+        s_named(NAMES[i][0]);
+        CHECK(!s_tasks);
+        open_app();
+        CHECK(strstr(listed(), NAMES[i][1]) == s_list && !muse_recorder_problem());
+    }
+    /* As long as FAT32 allows: it is listed and can be asked for again. */
+    char longest[NAME_BYTES] = "";
+    CHECK(!call("rename", "Recording_20261226-140502", 0) && s_longest == 255 - 5 - 26);
+    memset(longest, 'x', s_longest);
+    s_dev->stop(s_dev);
+    UNTIL(!s_tasks);
+    s_named(longest);
+    open_app();
+    char full[2 * NAME_BYTES];
+    snprintf(full, sizeof(full), "Recording_20261226-140502 %s", longest);
+    CHECK(strstr(listed(), full) == s_list && !strncmp(s_list + strlen(full), "\t16\n", 4) && !muse_recorder_problem());
+    CHECK(!call("rename", full, 0) && !strcmp(s_asked, longest));
+    s_dev->stop(s_dev);
+    UNTIL(!s_tasks);
+    s_named("");
+    open_app();
+    CHECK(strstr(listed(), "Recording_20261226-140502\t16\n") == s_list && !muse_recorder_problem());
+    CHECK(date_length("Recording_20261226-140502-12 A") == 28 && !date_length("Recording_Interview") && !date_length("Recording_20261226-140502x"));
     s_inserted = false;   /* it says so when it can't delete */
     CHECK(!call("delete", "Recording_20261226-140502", 0));
     UNTIL((problem = muse_recorder_problem()));
-    CHECK(!strcmp(problem, MUSE_RECORDER_NOT_DELETED));
+    CHECK(!strcmp(problem, MUSE_RECORDER_NOT_CHANGED));
     s_inserted = true;
     s_dev->stop(s_dev);
     UNTIL(!s_tasks);

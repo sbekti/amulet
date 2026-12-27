@@ -1652,8 +1652,8 @@ static void close_text(void)
     lv_textarea_set_text(s_text_ta, "");   /* don't leave secrets in the widget */
 #if CONFIG_MUSE_APPS_ONLINE
     if (!s_text_back) {
-        show(s_home);
-        muse_ui_show_face();
+        show_from(s_home, MUSE_CHARM_STAY);   /* the app that comes needs the memory of a slide's picture */
+        muse_ui_close_panels(MUSE_CHARM_STAY);
         muse_app_view_home(s_text_app, false);
         return;
     }
@@ -1948,6 +1948,7 @@ static void open_text(const char *title, const char *initial, bool password, int
         build_text_page(s_tile);
     }
     set_text(s_text_title, title);
+    lv_textarea_set_accepted_chars(s_text_ta, NULL);
     lv_textarea_set_max_length(s_text_ta, max_len);
     lv_textarea_set_password_mode(s_text_ta, password);
     lv_textarea_set_text(s_text_ta, initial ? initial : "");
@@ -1976,6 +1977,13 @@ void muse_settings_ui_ask_usage_server(const char *app)
     strlcpy(s_text_app, app, sizeof(s_text_app));
     open_text("Computer Address", address, false, sizeof(address) - 1, "192.168.1.2", usage_server_done, NULL);
     lv_keyboard_set_mode(s_text_kb, LV_KEYBOARD_MODE_SPECIAL);   /* digits first */
+}
+
+void muse_settings_ui_ask_name(const char *app, const char *title, const char *name, int max_len, void (*done)(const char *name))
+{
+    strlcpy(s_text_app, app, sizeof(s_text_app));
+    open_text(title, name, false, max_len, NULL, done, NULL);
+    lv_textarea_set_accepted_chars(s_text_ta, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 !#$%&'()+,-.;=@[]^_`{}~");
 }
 #endif
 
