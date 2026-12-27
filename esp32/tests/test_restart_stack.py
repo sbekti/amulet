@@ -44,6 +44,7 @@ DIRECT = {
     ("main/charm.c", "resume_reset"): "main (8 KB) before startup",
     ("main/main.c", "app_main"): "main (8 KB) before startup",
     ("main/recovery.c", "charm_recovery"): "main (8 KB) before startup",
+    ("main/recovery.c", "recovery_task"): "its own (8 KB), in internal RAM",
 }
 # Where a plain esp_restart() may stay: restarts out of a failure, unmarked on purpose so a loop of them still
 # counts (muse_restart.h), and muse_restart()'s own. Every planned restart goes through muse_restart(); a failure

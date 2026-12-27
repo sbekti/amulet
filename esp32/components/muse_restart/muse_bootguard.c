@@ -330,9 +330,9 @@ bool muse_bootguard_reenable_from(bool trusted)
         if (muse_bootguard_rec_valid(&s_rec) && s_rec.lost) {
             ESP_LOGW(TAG, "safe.off from an unproven link: the loss count stays (%u lost)", (unsigned)s_rec.lost);
         }
-    } else if (muse_bootguard_rec_valid(&s_rec) && s_rec.lost) {
-        muse_bootguard_rec_stable(&s_rec);   /* the running-loss SAFE mode too */
-        was = true;
+    } else if (muse_bootguard_rec_valid(&s_rec)) {
+        was |= s_rec.lost;   /* the running-loss SAFE mode too */
+        muse_bootguard_rec_stable(&s_rec);
     }
     if (!record_gone) {
         ESP_LOGE(TAG, "Muse's keep-off record couldn't be erased: the next boot stays SAFE");

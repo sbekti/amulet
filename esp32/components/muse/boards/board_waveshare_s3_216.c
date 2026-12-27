@@ -232,8 +232,9 @@ static lv_display_t *display_start(lv_indev_t **touch)
     const bsp_display_cfg_t touch_cfg = {
         .touch_flags = { .swap_xy = 1, .mirror_y = 1 },
     };
-    if (bsp_touch_new(&touch_cfg, &s_tp) != ESP_OK) {
-        return NULL;
+    if (bsp_touch_new(&touch_cfg, &s_tp) != ESP_OK) {   /* the buttons still work */
+        ESP_LOGE(TAG, "no touch");
+        return esp_lv_adapter_start() == ESP_OK ? disp : NULL;
     }
 
     const esp_lv_adapter_touch_config_t tp_cfg = ESP_LV_ADAPTER_TOUCH_DEFAULT_CONFIG(disp, s_tp);

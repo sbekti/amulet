@@ -311,17 +311,27 @@ Back up flash privately. Check the board, partition table and active slot. An ol
 
 On a compatible dual-slot charm with rollback enabled, `amulet flash` writes the **signed** application over USB to the slot that isn't the stable one, and starts it as a trial. NVS and data partitions stay intact. Never flash the unsigned intermediate listed in `flash_args`.
 
-Screens and tools call a version **Stable** if it is a release (`x.y.z`), and **Dev** if it is a development build (`x.y.z+gCOMMIT`). Software Update and the Recovery Menu can switch to the version in the other slot (`ota_0` or `ota_1`) if it is whole, signed for this charm, and didn't fail to start before. It starts as a trial. Switching keeps current user data, so keep data formats backward compatible.
+Screens and tools call a version **Stable** if it is a release (`x.y.z`), and **Dev** if it is a development build (`x.y.z+gCOMMIT`). Software Update and Recovery can switch to the version in the other slot (`ota_0` or `ota_1`) if it is whole, signed for this charm, and didn't fail to start before. It starts as a trial. Switching keeps current user data, so keep data formats backward compatible.
 
-To enter recovery, hold the right button while powering on, then release it. Left moves up, middle selects and right moves down. The charm powers off after 2 minutes without a press. USB Recovery needs a computer. If the app cannot reach recovery, use the board's ROM download strap.
+To open Recovery, hold the right button while powering on, then release it. It also opens by itself when the charm kept crashing (the boot guard's SAFE mode), and then puts the best way out first: **Switch to Stable** if a Dev version failed, else **Start Normally**. Touch works there, and so do the buttons alone: right goes to the next row, middle chooses, left goes back. There is no Wi-Fi or Bluetooth in Recovery. The charm powers off after 2 minutes without input. USB Recovery needs a computer. If the app cannot reach Recovery, use the board's ROM download strap.
+
+### If the charm is lost or stolen
+
+A passcode keeps people out of its screen, not out of its flash: that isn't encrypted. Whoever connects it by USB can read the saved Wi-Fi passwords, the Muse and SDK tokens, the Tailscale key and the recordings on the card. So, from another device:
+
+1. Remove the charm in the Muse app, and revoke its SDK token.
+2. Remove it from your tailnet, if it uses Tailscale: [Machines](https://login.tailscale.com/admin/machines), then **Remove**.
+3. Change the passwords of the Wi-Fi networks it knew.
+
+Before you give a charm away, use **Factory Reset** and take the card out.
 
 ### Check recovery without changing firmware
 
 1. On a confirmed build, open **Settings → System → Restart**. Confirm **Restart** and immediately hold the right button through startup.
-2. Release it when **Recovery Menu** appears. Use the buttons here. Touch is disabled.
-3. Press right twice to highlight **Device Info**, then press middle. Check the running slot and battery. Press middle again for **Back**.
-4. With the first line highlighted (**Boot Stable** or **Boot Dev**), press middle. The charm should restart into the same version.
+2. Release it when **Recovery** appears.
+3. Tap **Device Info**. Check the version, slot and battery. Tap **OK**.
+4. With the right button go to **Start Normally**, and press the middle one. The charm should restart into the same version.
 
 ### Reset options
 
-**Reset Preferences** returns settings to their defaults. It keeps accounts, Wi-Fi networks, apps, files, calibration and the passcode. **Factory Reset** requires a three-second hold of the right button in recovery, or of **Hold to Erase** in Settings. It erases user data, the SDK token and the previous version. Keep power connected until the charm restarts. Provision the token again before pairing.
+**Reset Preferences** returns settings to their defaults. It keeps accounts, Wi-Fi networks, apps, files, calibration and the passcode. **Factory Reset** requires a three-second hold of **Hold to Erase**, in Settings and in Recovery. There the middle button can hold it too. It erases user data, the SDK token and the previous version. Keep power connected until the charm restarts. Provision the token again before pairing.

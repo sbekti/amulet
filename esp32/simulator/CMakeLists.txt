@@ -686,8 +686,26 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_simulator.py
     endif()
     add_test(NAME amulet_face_flow COMMAND amulet_face flow)
     set_tests_properties(amulet_face_flow PROPERTIES TIMEOUT 60)
+    # Recovery (main/recovery.c), which has nothing of the firmware but these.
+    add_executable(amulet_recovery tests/recovery_harness.c ${charm_fonts}
+        "${MUSE_COMPONENT_DIR}/muse_charm_scroll.c" "${MUSE_COMPONENT_DIR}/muse_charm_slide.c" "${MUSE_COMPONENT_DIR}/muse_charm_ui.c"
+        "${MUSE_COMPONENT_DIR}/muse_type.c" ${MUSE_TYPE_FONTS} "${MUSE_COMPONENT_DIR}/muse_ui_query.c" ../tests/link_fakes/cJSON.c)
+    target_include_directories(amulet_recovery BEFORE PRIVATE tests/recovery_fakes)
+    target_include_directories(amulet_recovery PRIVATE ${caption_includes} ../tests/link_fakes ../main
+        "${MUSE_COMPONENT_DIR}/../muse_restart/include")
+    target_compile_definitions(amulet_recovery PRIVATE _DEFAULT_SOURCE CONFIG_MUSE_CHARM_UI=1 CONFIG_MUSE_BOOTGUARD=1)
+    target_link_libraries(amulet_recovery PRIVATE ${MUSE_SIM_LVGL_TARGET} ${MUSE_SIM_SDL_TARGET} Threads::Threads m)
+    target_compile_options(amulet_recovery PRIVATE -Wall -Wextra -Werror -Wno-unused-parameter -Wno-unused-function
+        -Wno-missing-field-initializers -ffunction-sections -fdata-sections)
+    target_link_options(amulet_recovery PRIVATE -Wl,--gc-sections)
+    if(MUSE_SIM_SANITIZERS)
+        target_compile_options(amulet_recovery PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
+        target_link_options(amulet_recovery PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
+    endif()
+    add_test(NAME amulet_recovery_flow COMMAND amulet_recovery flow)
+    set_tests_properties(amulet_recovery_flow PROPERTIES TIMEOUT 60)
     # The charm's apps (apps/) with the firmware's app widgets, and their screens for amulet test-ui.
-    add_custom_target(amulet_screens DEPENDS amulet_apps amulet_face)   # what tools/amulet/test_ui.py runs
+    add_custom_target(amulet_screens DEPENDS amulet_apps amulet_face amulet_recovery)   # what tools/amulet/test_ui.py runs
     foreach(harness time_apps music_app clawdmeter_app sampler_app spectrum_app recorder_app)
         add_executable(amulet_${harness} tests/${harness}_harness.c ${charm_fonts}
             "${MUSE_COMPONENT_DIR}/fonts/charm/muse_font_charm_digit_480.c"

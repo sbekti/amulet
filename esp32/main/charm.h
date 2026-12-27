@@ -5,7 +5,6 @@
 
 void charm_boot(void);
 void charm_recovery(void);
-void charm_safe_screen(void);
 bool charm_request_reset(charm_action_t action);
 bool charm_select_other(void);
 bool charm_trial(void);

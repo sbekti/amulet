@@ -5941,6 +5941,9 @@ esp_err_t muse_ui_start(void)
     lv_display_t *disp = muse_board->display_start(&s_indev);
     muse_touch_attach(s_indev);   /* touches for a phone's app too (muse_touch.h) */
     muse_touch_set_shareable(touch_shareable);   /* only the face's */
+#if CONFIG_MUSE_CHARM_UI
+    if (!s_indev) disp = NULL;   /* only Recovery does without touch */
+#endif
     if (!disp) {
         ESP_LOGE(TAG, "display init failed");
         return ESP_FAIL;

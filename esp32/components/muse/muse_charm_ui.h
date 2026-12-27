@@ -90,6 +90,8 @@ const char *muse_charm_icon_for(int muse_icon);
 int muse_charm_list_width(void);
 /* A scrolling column below the fixed time, with a scroll indicator on the right. */
 lv_obj_t *muse_charm_list(lv_obj_t *parent);
+/* Only its column, for Recovery: nothing that needs the rest of the firmware. */
+lv_obj_t *muse_charm_column(lv_obj_t *parent);
 /* That indicator, at the right edge of a scrolling column's parent, for as long as the column has something to scroll. It goes
  * with the column. */
 void muse_charm_scroll_indicator(lv_obj_t *list, bool on);

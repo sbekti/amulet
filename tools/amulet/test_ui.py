@@ -82,6 +82,8 @@ SPECTRUM = {
 HARNESSES = {
     "amulet_settings": SETTINGS, "amulet_face": FACE, "amulet_apps": APPS, "amulet_time_apps": TIME_APPS, "amulet_music_app": MUSIC,
     "amulet_clawdmeter_app": CLAWDMETER, "amulet_sampler_app": SAMPLER, "amulet_spectrum_app": SPECTRUM,
+    "amulet_recovery": {"recovery": "Start Normally", "recovery-failed": "Switch to Stable", "recovery-failed-stable": "Start Normally",
+                        "recovery-more": "Power Off", "recovery-info": "Device Info", "recovery-erase": "Hold to Erase (3 s)"},
     "amulet_recorder_app": RECORDER,
 }
 HARNESS = {scene: harness for harness, scenes in HARNESSES.items() for scene in scenes}

@@ -402,7 +402,7 @@ int muse_charm_list_width(void)
     return muse_charm_px(216);   /* Wear's side margins, 5.2 %, on even pixels */
 }
 
-lv_obj_t *muse_charm_list(lv_obj_t *parent)
+lv_obj_t *muse_charm_column(lv_obj_t *parent)
 {
     lv_obj_t *list = lv_obj_create(parent);
     lv_obj_remove_style_all(list);
@@ -419,6 +419,12 @@ lv_obj_t *muse_charm_list(lv_obj_t *parent)
     lv_obj_set_flex_align(list, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_scroll_dir(list, LV_DIR_VER);
     lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_OFF);
+    return list;
+}
+
+lv_obj_t *muse_charm_list(lv_obj_t *parent)
+{
+    lv_obj_t *list = muse_charm_column(parent);
     muse_charm_top_bar(parent);
     muse_charm_scroll_indicator(list, true);
     muse_charm_scroll_picture(list);

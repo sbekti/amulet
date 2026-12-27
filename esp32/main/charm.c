@@ -10,6 +10,7 @@
 #include "freertos/task.h"
 #include "app.h"
 #include "muse_image_id.h"
+#include "muse_bootguard.h"
 #include "muse_restart.h"
 #include "muse_state.h"
 #include "ota.h"
@@ -65,6 +66,13 @@ bool charm_trial(void)
     esp_ota_img_states_t state;
     return esp_ota_get_state_partition(esp_ota_get_running_partition(), &state) != ESP_OK ||
            state != ESP_OTA_IMG_VALID;
+}
+
+/* The bootloader goes back to the other version at the next restart. */
+static bool pending(void)
+{
+    esp_ota_img_states_t state;
+    return esp_ota_get_state_partition(esp_ota_get_running_partition(), &state) == ESP_OK && state == ESP_OTA_IMG_PENDING_VERIFY;
 }
 
 static bool charm_image(uint8_t flags, const char *version)
@@ -148,10 +156,7 @@ void charm_boot(void)
     for (int tries = 1; nvs_flash_init() != ESP_OK || !resume_reset(); tries++) {
         ESP_LOGE("link.charm", "Storage or reset incomplete. Keeping apps and radios off.");
         vTaskDelay(pdMS_TO_TICKS(3000));
-        esp_ota_img_states_t state;
-        bool trial = esp_ota_get_state_partition(esp_ota_get_running_partition(), &state) == ESP_OK &&
-                     state == ESP_OTA_IMG_PENDING_VERIFY;
-        if (!trial) charm_recovery();
+        if (!pending()) charm_recovery();
         else if (tries == 3) muse_restart(MUSE_RESTART_OTHER);   /* the bootloader goes back to the other version */
     }
     esp_app_desc_t desc;
@@ -167,7 +172,9 @@ void charm_boot(void)
             charm_result(false, "The new version didn't start. This one is back.");
         }
     }
-    if (!charm_trial()) charm_recovery();
+    bool failed = muse_bootguard_mode() == MUSE_BOOT_SAFE;
+    if (failed && pending()) muse_restart(MUSE_RESTART_OTHER);
+    if (failed || !charm_trial()) charm_recovery();
 }
 
 bool charm_offer(bool install, const char *version, const uint8_t *sha, int64_t bytes, uint8_t flags)
