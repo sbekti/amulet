@@ -86,7 +86,7 @@ board says so with a flag of its own, because the Mosaico sends those through it
 ## Bounce
 
 - All 21 levels are open. The furthest level is still kept, so an older Bounce takes the saved game.
-- Options gets **Swipe Distance**, "3 of 5". It opens a page with a ball on a row of blocks, the distance in words, and a slider with − and +
+- Options gets **Swipe Distance**, "3" of 5 steps. It opens a page with a ball on a row of blocks, the distance in words, and a slider with − and +
   (Wear OS: [3 to 9 steps](https://developer.android.com/design/ui/wear/guides/components/sliders)). After each change the ball rolls as far as a
   quick swipe takes it in the game, by a table that `check.c` compares with the game.
 - The middle step is today's distance. The ends are at least 50 % less and more ([Xbox guideline 107](https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/107)).

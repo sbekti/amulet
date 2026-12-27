@@ -38,6 +38,7 @@ Found in its program, `Bounce.app`. The addresses in the source are offsets in t
 
 - It shows the whole screen, more of the level than the original's 176 x 168 pixels. "Wide View" in Options turns that off.
 - It continues in the middle of a level. High scores have no names.
+- All levels are open from the start. "Swipe Distance" in Options sets how far a quick swipe rolls the ball.
 - A finger rolls the ball by sliding and makes it jump by swiping up or tapping, and the right button jumps. The original used the phone's keys.
 - It draws its own menus, on blue or over the level that waits. The original used the phone's.
 - The original's hidden key codes are a list. Tap the title picture five times, then pause.

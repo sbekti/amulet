@@ -415,11 +415,16 @@ static void draw_camera(unsigned char *pixels, int stride)
 
 enum { SAVED_VERSION = 1, SCORES = 10, SCORE_LEVELS = 32, FIRST_LIVES = 3, SAVED_MOST = 256 };
 
+/* How far a quick swipe rolls the ball: for so many ticks, and so many tenths of a block, which check.c compares with the game. */
+enum { SWIPES = 5, SWIPE_MIDDLE = SWIPES / 2 };
+static const struct { unsigned char ticks, tenths; } swipes[SWIPES] = {{14, 8}, {18, 12}, {21, 17}, {25, 24}, {29, 32}};
+
 /* `game` is the unfinished level, or only its lives and score at the start of one. */
 typedef struct {
     int32_t version, scores[SCORES];                /* each its points * SCORE_LEVELS + the level, the best first */
-    int8_t quiet, narrow, reached;                  /* the sounds are off; the camera shows the original's view; the furthest level */
-    int8_t playing, level, unfinished, unused[2];   /* there is a game to continue, in this level; it is in the middle of it */
+    int8_t quiet, narrow, reached;                  /* the sounds are off; the camera shows the original's view; the furthest level, for older versions */
+    int8_t playing, level, unfinished;              /* there is a game to continue, in this level; it is in the middle of it */
+    int8_t swipe, unused;                           /* the Swipe Distance, from the one in the middle */
     game_t game;
 } saved_t;
 _Static_assert(sizeof(saved_t) <= SAVED_MOST, "state_local_save() takes no more");
@@ -436,7 +441,7 @@ static int is_valid(const saved_t *s, int size)
         int entry = s->scores[i];
         if (entry < 0 || entry / SCORE_LEVELS >= MAX_SCORE || entry % SCORE_LEVELS >= LEVELS || (i && entry > s->scores[i - 1])) return 0;
     }
-    return within(s->reached, 0, LEVELS - 1) && within(s->level, 0, s->reached) && within(s->game.lives, 0, MAX_LIVES) &&
+    return within(s->swipe, -SWIPE_MIDDLE, SWIPE_MIDDLE) && within(s->reached, 0, LEVELS - 1) && within(s->level, 0, s->reached) && within(s->game.lives, 0, MAX_LIVES) &&
            within(s->game.score, 0, MAX_SCORE - 1) && (!s->unfinished || is_game(&s->game));
 }
 
@@ -472,13 +477,13 @@ static void play_sound(void)
  * They have the look of the game: its letters on the blue of its title, or on the level that waits, darker. A draw_...() of each screen
  * draws it and says what can be tapped, so what is drawn and what is tapped can't differ. */
 
-static enum { TITLE, LEVEL_LIST, SCORE_LIST, OPTIONS, HELP, QUESTION, MESSAGE, PAUSED, CHEATS, PLAYING } screen;
+static enum { TITLE, LEVEL_LIST, SCORE_LIST, OPTIONS, SWIPE, HELP, QUESTION, MESSAGE, PAUSED, CHEATS, PLAYING } screen;
 static int level, in_game;                          /* in_game: a level is behind the screen, or plays */
 static int cheats_known;                            /* until the app closes */
 
 /* What an item does. */
 enum { GO_BACK, CONTINUE, RESUME, END_GAME, ASK_END_GAME, OPEN_TITLE, OPEN_LEVELS, OPEN_SCORES, OPEN_OPTIONS, OPEN_HELP,
-       OPEN_CHEATS, SWITCH_SOUND, SWITCH_VIEW, FIRST_CHEAT = 100, FIRST_LEVEL = 200 };
+       OPEN_CHEATS, OPEN_SWIPE, SWIPE_LESS, SWIPE_MORE, SWITCH_SOUND, SWITCH_VIEW, FIRST_CHEAT = 100, FIRST_LEVEL = 200 };
 enum { CHEAT_UNHURT, CHEAT_BIGGER, CHEAT_SMALLER, CHEAT_INVERSE, CHEAT_SPEED, CHEAT_JUMP, CHEAT_END, CHEAT_COUNT };
 
 enum { MOST_ITEMS = LEVELS, NO_ITEM = -1 };
@@ -598,8 +603,7 @@ static void draw_levels(void)
         char text[4];
         int x = (i < LAST_ROW ? LEFT : LAST_LEFT) + i % COLUMNS * X_STEP, y = TOP + i / COLUMNS * Y_STEP;
         charm_add_number(text, i + 1);
-        if (i <= saved.reached) add_panel(x, y, W, H, text, 0, FIRST_LEVEL + i);
-        else draw_text(&medium_font, x + W / 2, y + (H + LETTER_H) / 2, TEXT_MIDDLE, text, MENU_GRAY);
+        add_panel(x, y, W, H, text, 0, FIRST_LEVEL + i);
     }
 }
 
@@ -632,7 +636,41 @@ static void draw_options(void)
     add_heading("Options");
     add_row("Sound", on_or_off(!saved.quiet), SWITCH_SOUND);
     add_row("Wide View", on_or_off(!saved.narrow), SWITCH_VIEW);
+    char step[4];                                   /* there is no room for "3 of 5" */
+    charm_add_number(step, saved.swipe + SWIPE_MIDDLE + 1);
+    add_row("Swipe Distance", step, OPEN_SWIPE);
     add_row("Help", "", OPEN_HELP);
+}
+
+/* The ball rolls as far as a quick swipe takes it, each time that changes. */
+static int swipe_ms;                                /* since it started; it is there after SWIPE_MS */
+enum { SWIPE_MS = 600 };
+
+static void draw_swipe(void)
+{
+    enum { BOX_Y = LIST_Y - 2, BOX_H = 76, FLOOR = BOX_Y + 44, START = MARGIN + 28 };
+    enum { SLIDER_Y = BOX_Y + BOX_H + 30, INSET = PANEL_H + 4, STEP_W = (PANEL_W - 2 * INSET) / SWIPES, STEP_H = 8, SIGN = 12 };
+    const picture_t *ball = &pictures[PIC_BALL_16], *brick = &pictures[PIC_BRICK];
+    int step = saved.swipe + SWIPE_MIDDLE, tenths = swipes[step].tenths;
+    double left = 1.0 - (double)swipe_ms / SWIPE_MS;
+    add_heading("Swipe Distance");
+    fill_rounded(MARGIN, BOX_Y, PANEL_W, BOX_H, PANEL_H / 2, MENU_PANEL);
+    draw_pattern(brick, START - 8, FLOOR, PANEL_W - 2 * (START - 8 - MARGIN), brick->h, START - 8, FLOOR);
+    draw(ball, START + (int)(tenths * BLOCK / 10.0 * (1.0 - left * left)), FLOOR - ball->h);
+    char text[16], *end = charm_add_number(text, tenths / 10);
+    *end++ = '.';
+    charm_add_text(charm_add_number(end, tenths % 10), " blocks");
+    draw_text(&medium_font, SCREEN_W / 2, BOX_Y + BOX_H + 20, TEXT_MIDDLE, text, MENU_WHITE);
+
+    fill_rounded(MARGIN, SLIDER_Y, PANEL_W, PANEL_H, PANEL_H / 2, MENU_PANEL);
+    for (int i = 0; i < SWIPES; i++)
+        fill_rounded(MARGIN + INSET + i * STEP_W + 1, SLIDER_Y + (PANEL_H - STEP_H) / 2, STEP_W - 2, STEP_H, STEP_H / 2, i <= step ? MENU_WHITE : MENU_EDGE);
+    for (int more = 0; more < 2; more++) {
+        int x = more ? MARGIN + PANEL_W - PANEL_H : MARGIN, middle = SLIDER_Y + PANEL_H / 2;
+        int color = add_pill(x, SLIDER_Y, PANEL_H, PANEL_H, more ? SWIPE_MORE : SWIPE_LESS);
+        fill(x + (PANEL_H - SIGN) / 2, middle - 1, SIGN, 2, color);
+        if (more) fill(x + PANEL_H / 2 - 1, middle - SIGN / 2, 2, SIGN, color);
+    }
 }
 
 enum { ARROW_LEFT, ARROW_UP, ARROW_RIGHT, ARROW_DOWN };
@@ -734,7 +772,7 @@ static void draw_behind_menu(void)
 static void draw_menu(void)
 {
     static void (*const draw_screen[PLAYING])(void) = {
-        [TITLE] = draw_title, [LEVEL_LIST] = draw_levels, [SCORE_LIST] = draw_scores, [OPTIONS] = draw_options, [HELP] = draw_help,
+        [TITLE] = draw_title, [LEVEL_LIST] = draw_levels, [SCORE_LIST] = draw_scores, [OPTIONS] = draw_options, [SWIPE] = draw_swipe, [HELP] = draw_help,
         [QUESTION] = draw_dialog, [MESSAGE] = draw_dialog, [PAUSED] = draw_pause, [CHEATS] = draw_cheats};
     item_count = 0;
     draw_behind_menu();
@@ -745,11 +783,12 @@ static void draw_menu(void)
 static void open_menu(int which)
 {
     screen = which;
-    selected = which == LEVEL_LIST ? saved.reached : which == QUESTION ? CANCEL : 0;   /* two quick presses lose no game */
+    selected = which == LEVEL_LIST ? saved.level : which == SWIPE ? 1 : which == QUESTION ? CANCEL : 0;   /* two quick presses lose no game */
     pressed = NO_ITEM;
     if (which == TITLE || which == SCORE_LIST) in_game = 0;
+    swipe_ms = SWIPE_MS;
+    sys_frame_rate(0);
     if (!menu_plot) {
-        sys_frame_rate(0);
         sys_game_controls(0);
         ui_clean(UI_ROOT);
         menu_plot = doubled_plot(SCREEN_W, SCREEN_H, 0);
@@ -796,7 +835,6 @@ typedef struct {
 } spot_t;
 enum { SLIDE = 8, RISE = 20 };                      /* dp until a slide rolls the ball, and until a swipe up makes it jump */
 enum { TAP_MS = 250, RISE_MS = 300 };               /* the longest tap, and the longest from 8 dp up to 20: a thumb that creeps is slower */
-enum { PUSH_TICKS = 21 };                           /* a slide rolls at least so long, so a flick rolls the ball a block or two */
 static struct {
     enum { AWAY, RESTS, MOVED, STEERS } finger;     /* since it landed. One that landed before the level went on is AWAY */
     spot_t slide, rise;                             /* where its next slide and its next rise count from */
@@ -816,7 +854,7 @@ static void follow_finger(spot_t at)
     int sideways = __builtin_abs(at.x - controls.slide.x), upright = __builtin_abs(at.y - controls.slide.y);
     int way = at.x < controls.slide.x ? KEY_LEFT : KEY_RIGHT, slides = sideways >= step && means(sideways, upright);
     if (slides) {
-        if (way != controls.roll || controls.finger != STEERS) controls.push = PUSH_TICKS;
+        if (way != controls.roll || controls.finger != STEERS) controls.push = swipes[saved.swipe + SWIPE_MIDDLE].ticks;   /* at least so long */
         controls.roll = way;
         controls.finger = STEERS;
     } else if (controls.finger == RESTS && upright >= step) controls.finger = MOVED;
@@ -1058,6 +1096,14 @@ static void game_over(void)
 
 static void go_back(void);
 
+static void roll_preview(void)
+{
+    swipe_ms = 0;
+    draw_menu();
+    last_ms = sys_millis();
+    sys_frame_rate(MOST_FPS);
+}
+
 static void act(int does)
 {
     if (does >= FIRST_LEVEL) {
@@ -1081,6 +1127,16 @@ static void act(int does)
     case OPEN_OPTIONS: open_menu(OPTIONS); break;
     case OPEN_HELP: open_menu(HELP); break;
     case OPEN_CHEATS: open_menu(CHEATS); break;
+    case OPEN_SWIPE:
+        open_menu(SWIPE);
+        roll_preview();
+        break;
+    case SWIPE_LESS:
+    case SWIPE_MORE:
+        saved.swipe = (int8_t)maximum(-SWIPE_MIDDLE, minimum(SWIPE_MIDDLE, saved.swipe + (does == SWIPE_MORE ? 1 : -1)));
+        save();
+        roll_preview();
+        break;
     case SWITCH_SOUND:
         saved.quiet = !saved.quiet;
         if (saved.quiet) sound_stop();
@@ -1100,7 +1156,7 @@ static void go_back(void)
 {
     if (screen == TITLE) sys_exit();
     else if (screen == PAUSED) show_game();
-    else if (screen == HELP) open_menu(OPTIONS);
+    else if (screen == HELP || screen == SWIPE) open_menu(OPTIONS);
     else if (in_game && screen != MESSAGE) open_menu(PAUSED);
     else if (screen == QUESTION) open_menu(LEVEL_LIST);
     else open_menu(TITLE);
@@ -1184,11 +1240,17 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
 GADGET_EXPORT(on_frame) void on_frame(int32_t now)
 {
     enum { SECOND_MS = 1000, MOST_MS = 200 };       /* after a hitch the game goes on, and doesn't catch up */
-    if (screen != PLAYING) return;
+    if (screen != PLAYING && screen != SWIPE) return;
     int passed = (int)((uint32_t)now - (uint32_t)last_ms);
     if (passed < 0 || passed > MOST_MS) passed = MOST_MS;
-    ms_left += passed * TICK_HZ;
     last_ms = now;
+    if (screen == SWIPE) {
+        swipe_ms = minimum(swipe_ms + passed, SWIPE_MS);
+        draw_menu();
+        if (swipe_ms == SWIPE_MS) sys_frame_rate(0);
+        return;
+    }
+    ms_left += passed * TICK_HZ;
     follow_hints();
     MEASURE(PERF_TICKS, for (; ms_left >= SECOND_MS && lives >= 0 && !level_done; ms_left -= SECOND_MS) {
         keys_held = keys_now();

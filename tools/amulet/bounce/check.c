@@ -289,7 +289,16 @@ static void flicking(void)
             assert(!rolls() && went == first && went > BLOCK && went < 2 * BLOCK);
         }
     }
-    printf("a flick rolls the ball %.1f pixels\n", first);
+    for (int step = 0; step < SWIPES; step++) {     /* Swipe Distance shows how far that is */
+        saved.swipe = (int8_t)(step - SWIPE_MIDDLE);
+        rest();
+        double x = ball_x;
+        lands(120, 150);
+        on_event(EV_TOUCH_UP, charm_px(150), charm_px(150));
+        run(5000);
+        assert(fabs((ball_x - x) / BLOCK - swipes[step].tenths / 10.0) < 0.06);
+    }
+    saved.swipe = 0;
     rest();                                         /* one that only the lift shows */
     lands(120, 150);
     on_event(EV_TOUCH_UP, charm_px(150), charm_px(150));
@@ -297,11 +306,11 @@ static void flicking(void)
     rest();                                         /* and a turn */
     lands(120, 150), slides(20, 0, 66);
     on_event(EV_TOUCH_UP, charm_px(130), charm_px(150));
-    assert(controls.roll == KEY_LEFT && controls.push == PUSH_TICKS);
+    assert(controls.roll == KEY_LEFT && controls.push == swipes[SWIPE_MIDDLE].ticks);
     rest();                                         /* a second one the same way pushes again */
     lands(120, 150), slides(20, 0, 66), lifts();
     lands(120, 150), slides(20, 0, 66), lifts();
-    assert(controls.push > PUSH_TICKS / 2);
+    assert(controls.push > swipes[SWIPE_MIDDLE].ticks / 2);
     lands(120, 150);                                /* a finger that only rests doesn't keep it going, and a tap doesn't end it */
     int left = controls.push;
     lifts();
@@ -449,6 +458,21 @@ static void pausing(void)
     assert(flash.quiet && stops == 1);
     choose(SWITCH_VIEW);
     picture_of("menu-options");
+    assert(text_width(&medium_font, "Swipe Distance") + text_width(&medium_font, " 5") <= PANEL_W - 2 * 18);
+    choose(OPEN_SWIPE);
+    picture_of("menu-swipe");
+    choose(SWIPE_LESS);
+    assert(frame_rate && flash.swipe == -1);
+    run(1000);
+    assert(!frame_rate);
+    choose(SWIPE_MORE);
+    for (int i = 0; i < SWIPES; i++) button(BUTTON_PRIMARY);   /* it does what was chosen last */
+    assert(flash.swipe == SWIPE_MIDDLE);
+    picture_of("menu-swipe-farthest-start");
+    run(300);
+    button(BUTTON_SECONDARY);                       /* in the middle of its way */
+    assert(screen == OPTIONS && !frame_rate);
+    saved.swipe = 0;
     button(BUTTON_SECONDARY);
     button(BUTTON_SECONDARY);
     assert(screen == PLAYING && shown_w == VIEW_W);
@@ -520,15 +544,10 @@ static void losing(void)
 
 static void choosing_levels(void)
 {
-    flash.reached = 8;
+    flash.reached = flash.level = 0;                /* a new player can start with any of them */
     open_app();
     choose(OPEN_LEVELS);
     picture_of("menu-levels");
-    tap(300, 400);                                  /* a level not reached yet */
-    assert(screen == LEVEL_LIST && !has(FIRST_LEVEL + 9));
-    flash.reached = LEVELS - 1;
-    open_app();
-    choose(OPEN_LEVELS);
     choose(FIRST_LEVEL + LEVELS - 1);
     assert(screen == PLAYING && level == LEVELS - 1);
     finish_level();
