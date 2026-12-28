@@ -939,12 +939,7 @@ static void on_speaker(lv_event_t *e)
     if (call_controls_take()) {
         return;
     }
-#if CONFIG_MUSE_CHARM_UI
-    const lv_event_code_t opens = LV_EVENT_LONG_PRESSED;
-#else
-    const lv_event_code_t opens = LV_EVENT_SHORT_CLICKED;
-#endif
-    if (lv_event_get_code(e) == opens) {
+    if (lv_event_get_code(e) == LV_EVENT_SHORT_CLICKED) {
         slider_open();
     } else {
 #if CONFIG_MUSE_CHARM_UI
@@ -1245,6 +1240,9 @@ void muse_home_build(lv_obj_t *face, const muse_home_geom_t *g)
         muse_charm_fill(s_spk, false);
 #else
         s_spk = button_disc(s_root, -g->button_x, g->button_y, g->button_d, COLOR_SPEAKER);
+#endif
+#if LV_USE_OBJ_NAME
+        lv_obj_set_name_static(s_spk, "home.speaker");
 #endif
         s_spk_icon = button_icon(s_spk, MUSE_ICON_VOLUME_UP, 0xffffff);
         lv_obj_add_event_cb(s_spk, on_speaker, LV_EVENT_SHORT_CLICKED, NULL);
@@ -1693,7 +1691,7 @@ static bool status_bench_point(muse_touch_gesture_t *g);
 
 /* Bench (the console's tap=home.*): "status" (the Status page's connection
  * row), "speaker" (a tap opens the slider),
- * "speaker.hold" (the long press that mutes and unmutes; the two swapped on the charm), "slider<N>" (the
+ * "speaker.hold" (the long press that mutes and unmutes), "slider<N>" (the
  * open slider dragged to N). LVGL task. */
 bool muse_home_bench_point(const char *what, muse_touch_gesture_t *g)
 {

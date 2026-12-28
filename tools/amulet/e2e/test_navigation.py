@@ -58,6 +58,17 @@ def test_quick_settings_and_settings_over_an_app(board):
     board.close_app()
 
 
+def test_a_tap_and_a_hold_on_homes_speaker(board):
+    speaker, card = board.ui(name="home.speaker"), board.ui(name="home.volume")
+    before = board.user_settings()["speaker"]
+    for on in (not before, before):
+        speaker.tap()              # the slider, muted or not
+        card.wait()
+        board.close_card()
+        speaker.hold()
+        assert not card.exists() and board.user_settings()["speaker"] == on
+
+
 def test_a_tap_and_a_hold_in_quick_settings(board):
     speaker, bluetooth = board.ui(name="quick.speaker"), board.ui(name="quick.bluetooth")
     before = board.user_settings()["speaker"]
