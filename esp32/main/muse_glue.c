@@ -1492,7 +1492,7 @@ static void run_radio_loop(const char *app_id)
         if (open && !now) break;
         if (now) {
             // Under the app, for when it closes. Locked, the face is over it, and it waits.
-            muse_app_view_cover(muse_passcode_locked() ? "Tap to Unlock" : "Exiting...");
+            muse_charm_cover(muse_passcode_locked() ? "Tap to Unlock" : "Exiting...");
             open = true;
             waited = 0;
         }

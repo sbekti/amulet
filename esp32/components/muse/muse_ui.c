@@ -6172,10 +6172,10 @@ esp_err_t muse_ui_start(void)
         muse_menu_build(lv_screen_active(), s_w, s_h);
     }
 #if CONFIG_MUSE_SPECTRUM
-    if (muse_spectrum_mode()) muse_app_view_cover("Opening Spectrum...");
+    if (muse_spectrum_mode()) muse_charm_cover("Opening Spectrum...");
 #endif
 #if CONFIG_MUSE_RADIO
-    if (muse_radio_mode()) muse_app_view_cover("Opening...");
+    if (muse_radio_mode()) muse_charm_cover("Opening...");
 #endif
     build_overlays();
     s_frame_timer = lv_timer_create(frame_tick, muse_board->frame_ms, NULL);
