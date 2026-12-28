@@ -2549,16 +2549,20 @@ static void ui_scroll(const char *selector)
     fflush(stdout);
 }
 
-/* ui.idle=MS, on the LVGL task: answers once the UI settles (muse_ui_query_idle), checking each frame, or after MS. */
+/* ui.idle=MS, on the LVGL task: answers once the UI has settled (muse_ui_query_idle), checking each frame, or after MS. A
+ * key= or page= just before it reaches the screen some frames later, so it has to stay settled for a moment. */
+#define UI_STILL_US 50000
 static void ui_idle(const char *ms)
 {
-    static int64_t since, until;
+    static int64_t since, until, still;
     int64_t now = esp_timer_get_time();
     if (*ms) {
-        since = now;
+        since = still = now;
         until = now + (int64_t)atoi(ms) * 1000;
     }
-    if (muse_ui_query_idle()) {
+    bool idle = muse_ui_query_idle();
+    if (!idle) still = now;
+    if (idle && now - still >= UI_STILL_US) {
         printf("@ui.idle {\"ms\":%d}\n", (int)((now - since) / 1000));
     } else if (now >= until) {
         printf("@ui.idle {\"timeout\":true,\"animations\":%d,\"touch\":%s}\n", muse_ui_query_animations(),

@@ -187,9 +187,9 @@ bool muse_touch_press_wireless(void)
 bool muse_touch_bench_pressing(void)
 {
     portENTER_CRITICAL(&s_press_mux);
-    bool pressing = s_press.armed;
+    bool down = s_press.armed && esp_timer_get_time() - s_press.t0_us <= s_press.ms * 1000LL;
     portEXIT_CRITICAL(&s_press_mux);
-    return pressing;
+    return down || s_user_down;   /* until its lift has been read */
 }
 
 void muse_touch_attach(lv_indev_t *indev)
