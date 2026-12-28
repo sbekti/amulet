@@ -36,6 +36,7 @@ esp_err_t nvs_get_u8(nvs_handle_t h, const char *key, uint8_t *value) {
     *value=stored[i]; return ESP_OK;
 }
 esp_err_t nvs_get_u16(nvs_handle_t h,const char *key,uint16_t *v) { (void)h;(void)key;(void)v;return ESP_FAIL; }
+esp_err_t nvs_set_str(nvs_handle_t h, const char *key, const char *v) { (void)h; (void)key; (void)v; return ESP_FAIL; }
 esp_err_t nvs_get_str(nvs_handle_t h,const char *key,char *v,size_t *n) { (void)h;(void)key;(void)v;(void)n;return ESP_FAIL; }
 esp_err_t nvs_set_u8(nvs_handle_t h, const char *key, uint8_t value) {
     assert(h==1); int i=key_index(key); assert(i>=0);

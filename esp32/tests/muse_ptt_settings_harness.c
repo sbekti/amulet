@@ -56,6 +56,7 @@ esp_err_t nvs_erase_key(nvs_handle_t h,const char *key) {
 }
 void nvs_close(nvs_handle_t h) { assert(h==1); ++closes; }
 esp_err_t nvs_get_u16(nvs_handle_t h,const char *key,uint16_t *v) { (void)h;(void)key;(void)v;return ESP_FAIL; }
+esp_err_t nvs_set_str(nvs_handle_t h, const char *key, const char *v) { (void)h; (void)key; (void)v; return ESP_FAIL; }
 esp_err_t nvs_get_str(nvs_handle_t h,const char *key,char *v,size_t *n) { (void)h;(void)key;(void)v;(void)n;return ESP_FAIL; }
 esp_err_t nvs_set_u8(nvs_handle_t h,const char *key,uint8_t v) {
     assert(h==1);
