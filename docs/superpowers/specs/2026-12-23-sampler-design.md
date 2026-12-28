@@ -87,8 +87,9 @@ file is a pad, up to 30 s long. `pads.csv` beside them sets names, order, length
 32 pixels a side. That build stays outside the repository and has an ID of its own, `mysampler`, as the private Clawdmeter does.
 
 Only the pads on the screen exist, with two rows more on each side: 18 at most. A pad that scrolls away becomes the next to come, as in
-[RecyclerView](https://developer.android.com/develop/ui/views/layout/recyclerview). So more pads take no more memory than their sounds and pictures. While a finger
-is down or the list moves, `on_frame` puts the next row in place, about 1 ms a pad. The rest of the time it doesn't run.
+[RecyclerView](https://developer.android.com/develop/ui/views/layout/recyclerview). So more pads take no more memory than their sounds and pictures. From a touch
+until the list rests, `on_frame` puts the next row in place, about 1 ms a pad. The rest of the time it doesn't run. A touch that the charm takes
+away has no release, so it also stops after 10 seconds without movement.
 
 Sounds are `.opus` files, 16 kHz mono, the speaker's usual rate, so the codec needn't restart. They have no sound below 250 Hz, which the
 speaker can't play, and all are about as loud. The repository takes a recording only if it is CC0, with its source noted in the script.

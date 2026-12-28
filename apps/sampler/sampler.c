@@ -34,11 +34,12 @@ static int order[COUNT];        /* the pad in each place */
 static int playing = -1, op;    /* the lit pad and its sound */
 static int muted = -1;          /* the pad that says so */
 static int moving = -1, title;  /* the pad that a tap gives a new place, and what says so */
-static int list, box, pressed_at, held, held_at; /* the pad that may start to move, and where the list was then */
+static int list, box, held, held_at; /* the pad that may start to move, and where the list was then */
+static int at, down, still;     /* where the list is, whether a finger is on it, and for how many frames it hasn't moved */
 static state_t state = {.version = 1}, saved;
 static int load_op, save_op;
 
-/* The pad in that place, as it looks now. Sets only what differs: each call takes a third of a millisecond. */
+/* The pad in that place, as it looks now. Sets only what may differ: each call takes a third of a millisecond. */
 static void show(int place)
 {
     cell_t *c = &cells[place % CELLS];
@@ -63,7 +64,8 @@ static void show(int place)
 /* Keeps the rows on the screen, and the next ones on each side: a fast flick passes a row a frame. */
 static void scroll(void)
 {
-    int first = (ui_get(list, P_SCROLL_Y) - charm_px(TITLE_H)) / charm_px(PAD_H + GAP) - SPARE;
+    at = ui_get(list, P_SCROLL_Y);
+    int first = (at - charm_px(TITLE_H)) / charm_px(PAD_H + GAP) - SPARE;
     if (first > ROWS - ROWS_KEPT) first = ROWS - ROWS_KEPT;
     if (first < 0) first = 0;
     for (int place = first * COLUMNS; place < COUNT && place < first * COLUMNS + CELLS; place++) {
@@ -222,24 +224,26 @@ GADGET_EXPORT(on_start) void on_start(void)
     if (load_op < 0) restore(0);
 }
 
-/* While a finger is down or the list still moves. */
+/* From a touch until the list rests. A touch that the charm takes away has no release: 10 seconds then do. */
 GADGET_EXPORT(on_frame) void on_frame(int32_t now_ms)
 {
     (void)now_ms;
+    int before = at;
     scroll();
+    still = at == before ? still + 1 : 0;
+    if (still >= (down ? 300 : 4)) sys_frame_rate(0);
 }
 
 GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
 {
     int button = charm_button_up(type, a, b), tapped = charm_tap(type, a, b);
     charm_saved(&save_op, type, a, b);
-    if (type == EV_UI && b == UI_PRESSED) {
-        pressed_at = ui_get(list, P_SCROLL_Y);
+    if (type == EV_UI && (b == UI_PRESSED || b == UI_RELEASED)) {
+        down = b == UI_PRESSED;
+        still = 0;
         sys_frame_rate(30);
-    } else if (type == EV_UI && (b == UI_SCROLL_END || (b == UI_RELEASED && ui_get(list, P_SCROLL_Y) == pressed_at))) {
-        scroll();
-        sys_frame_rate(0);
     }
+    if (type == EV_UI && b == UI_SCROLL_END) scroll();
     if (button == BUTTON_PRIMARY) sound_stop();
     else if (charm_back(type, a, button)) {
         if (moving >= 0) move(-1);

@@ -35,11 +35,21 @@ static void flick(int x, int from, int to, int ms, int first)
         whole(first);
     }
     s_down = false;
-    for (int t = 0; t < 1500; t += 10) {
+}
+static void rest(int ms, int first)
+{
+    for (int t = 0; t < ms; t += 10) {
         run(10);
         whole(first);
     }
-    assert(!s_fps);   /* nothing runs once the list rests */
+}
+static void ends(int from, int to, int first)
+{
+    for (int i = 0; i < 9; i++) {
+        flick(150, from, to, 50, first);
+        rest(1500, first);
+        assert(!s_fps);   /* nothing runs once the list rests */
+    }
 }
 
 int main(void)
@@ -48,27 +58,51 @@ int main(void)
     assert(!s_fps);
     whole(1);
     for (int x = 150; x <= 240; x += 90) {   /* from a pad, and from between two */
-        for (int i = 0; i < 9; i++) flick(x, 440, 40, 50, 1);
-        assert(shows("Pad 41"));
-        for (int i = 0; i < 9; i++) flick(x, 40, 440, 50, 1);
-        assert(shows("Pad 1"));
+        for (int i = 0; i < 9; i++) flick(x, 440, 40, 50, 1), rest(1500, 1);
+        assert(shows("Pad 41") && !s_fps);
+        for (int i = 0; i < 9; i++) flick(x, 40, 440, 50, 1), rest(1500, 1);
+        assert(shows("Pad 1") && !s_fps);
     }
-    assert(!s_played);
+    for (int wait = 10; wait <= 400; wait += 30) {   /* a flick while the list springs back from its end, and one into a throw */
+        flick(150, 100, 440, 200, 1);
+        rest(wait, 1);
+        flick(150, 440, 40, 70, 1);
+        rest(wait, 1);
+        flick(150, 440, 40, 70, 1);
+        rest(1500, 1);
+        assert(!s_fps);
+        ends(40, 440, 1);
+    }
+    finger("Pad 1", 100);           /* the charm takes the touch away: no release comes */
+    lv_indev_wait_release(lv_indev_get_next(NULL));
+    assert(s_fps);
+    run(13000);                     /* 300 frames, 40 ms each here */
+    assert(!s_fps);
+    let_go();
+    clip_over(0);
+    run(500);
+    s_played = 0;
     tap("Pad 2");
     assert(s_played == 1 && !s_fps);
     int lit_color = color_by("Pad 2");
     assert(lit_color != color_by("Pad 1"));
-    for (int i = 0; i < 9; i++) flick(150, 440, 40, 50, 1);
+    ends(440, 40, 1);
     assert(color_by("Pad 41") != lit_color && color_by("Pad 40") != lit_color);   /* the light stays with its pad */
     finger("Pad 41", 2300);
     let_go();
     see("Move Pad 41");
-    for (int i = 0; i < 9; i++) flick(150, 40, 440, 50, 1);
+    ends(40, 440, 1);
     assert(color_by("Pad 2") == lit_color);
     tap("Pad 1");                   /* the last goes first */
     whole(PADS);
-    for (int i = 0; i < 9; i++) flick(150, 440, 40, 50, PADS);
-    assert(shows("Pad 40"));
+    ends(440, 40, PADS);
+    s_refuse = GADGET_ERR_DENIED;   /* what one pad says, no other says in its place */
+    tap("Pad 40");
+    see("Muted");
+    uint32_t said = s_now;
+    press(150, 40, 150, 440);
+    press(150, 40, 150, 440);
+    assert(s_now - said < 3000 && !shows("Muted") && !shows("Pad 40"));
     view_close();
     printf("ok\n");
     return 0;
