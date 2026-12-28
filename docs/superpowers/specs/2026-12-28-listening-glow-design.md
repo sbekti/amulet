@@ -28,49 +28,54 @@ there. What makes the glow fast enough also speeds up the screens the charm alre
 ## The glow
 
 It covers the 40 pixels along the panel's edge and follows its corners (radius 70). Two ribbons run around it in opposite directions, each lit
-in a warm, a white and a cool color, a little apart. A thin steady line marks the very edge. Buttons, icons and the time stay in front.
+in a warm, a white and a cool color, a little apart. A thin steady line marks the very edge. Buttons, icons and the time stay in front: a black
+pixel takes all of the light, and one whose brightest channel is a third or more takes none.
 
 | State | Edge of the screen |
 |---|---|
 | Muse listens, Home in front | The glow. Low and slow in silence, wider and brighter with the voice (`muse_state_level()`) |
 | The same with Reduce Motion | The glow, still |
-| Muse listens, another screen in front, or a call | The red ring, as today |
+| A press too short to talk | The glow comes and goes, as the ring does |
+| Quick Settings, a card, a menu, another screen or the lock over Home | The red ring, as today |
+| A call, an app that records, video | The red ring, as today |
+| Home slides in while Muse listens | The red ring until Home is in place |
 | No memory for the glow | The red ring |
-| Listening ends | The glow fades out in 150 ms |
+| Listening ends | The glow is gone with the next frame, as the ring is |
 
-The three buttons keep their jobs.
+The microphone never listens without one of the two. The three buttons keep their jobs.
 
 ## How it is drawn
 
-1. **No picture of the glow is kept.** For each of 450 places along the edge, one frame works out where the six lights are and how wide and
-   bright they are. A pixel's color is then six lookups in one curve, a sum, and one lookup that turns stacked light white. Neighbors along the
-   edge share it, 4 pixels at a time.
-2. **No map of the screen.** On the straight sides a pixel's place is its row and column. The four corners share one eighth of a corner.
-3. **What is under it is kept in tiles of 8 x 8 pixels, and only those that aren't black.** Of 1,092 tiles, 167 to 287 aren't on the eight
-   pictures of Home in the tests: 22 to 37 KB in place of 134. A black tile needs no blending either.
-   `on_flush_start()`, which paints the ring today, fills them from what LVGL draws, so a new minute or icon shows at once.
-4. **Straight to the panel** with `draw_frame`, as slides and lists do: the top, the bottom, and the two sides. LVGL draws nothing for a frame
-   of the glow.
-5. **Only what changed.** A part of the edge whose light is the same as in the last frame isn't sent.
-6. **Assembly last.** The sum and the blending get the chip's vector instructions, as `muse_yuv_pie.S` does for video, only if the measured
-   gain is 1 ms a frame or more. The C version stays as the reference that the tests compare with.
+1. **LVGL redraws the edge, and the glow is painted on what it drew.** `on_flush_start()` paints the ring that way today. Nothing under the
+   glow is kept, and a new minute or icon can't tear a hole in it. The work is done in LVGL's task, below the voice's priority.
+2. **The light is worked out along the edge, not for each pixel.** For each of 450 places a frame has two numbers for each ribbon: how far the
+   light reaches in and how bright it is. The three colors read the same numbers 12 places apart. A color is then six lookups in one curve,
+   a sum, and one lookup that turns stacked light white. Neighbors along the edge share it, 4 pixels at a time.
+3. **Corners share one table** of an eighth of a circle, and each is worked out once a frame.
+4. **Whole numbers only** once the tables are made, as the glow starts.
+5. **Its own timer**, since Home's runs at 25 fps.
 
 It is one file, `muse_glow.c`, with no LVGL in it, so the simulator and the host tests draw the same pixels as the charm.
+
+If the charm shows that LVGL's redraw is what keeps it from 60 fps, the next step is to send the edge without LVGL and keep what is under it in
+tiles of 8 x 8 pixels, only those that aren't black (22 to 37 KB). Vector instructions come last. Each stays only if it gains 1 ms a frame.
 
 ## Sending to the panel
 
 The charm sends a picture in pieces of 7,680 bytes. Each takes 0.19 ms on the wire, and then the wire waits about 0.075 ms (measured at
-40 MHz) until the next one starts: 60 times for a full screen. It waits on purpose. ESP-IDF's lock for the bus can lose a task that asks for
+40 MHz) until the next one starts: 60 times for a full screen. It waits on purpose. ESP-IDF's lock for the bus could lose a task that asks for
 the bus while a piece is on its way, and then the screen hangs.
 
-A task that already has the bus doesn't ask for it (`spi_bus_lock_acquire_start()` returns at once). So the sending task takes the bus once for
-a picture, with nothing on the wire, queues the pieces one after another, waits for the last, and gives the bus back. Giving it back matters:
-holding it keeps the chip's clock up and would cost battery.
+Queueing a transaction doesn't ask for the bus: `spi_device_queue_trans()` leaves it to the interrupt, which starts the next piece as one ends.
+`esp_lcd` asks for it with each piece, to send the command before the pixels. The panel therefore gets an `esp_lcd` IO of its own:
 
-`esp_lcd` takes and gives the bus for each piece, so the panel gets an `esp_lcd` IO of its own with the same functions. The panel's driver, LVGL
-and the slides don't change. Only this board uses it.
+- **Pixels:** one transaction with the command, the address and the pixels, queued. At most two are out, one for each buffer.
+- **Everything else:** collects what is out first, then sends with nothing on the wire, as now.
 
-Expected, not measured: 16 ms for a full screen becomes about 12. Slides, lists, video and the glow all gain.
+The bus is never held, so the chip can still sleep. The panel's driver, LVGL and the slides don't change. A board opts in; only this one does.
+A piece that never comes back is handled as today, and its buffer isn't used again until the driver returns it.
+
+Expected, not measured: 16 ms for a full screen becomes about 12.
 
 ## The rest of the UI
 
@@ -82,7 +87,6 @@ Most of the tricks are in use already: slides and lists go to the panel as pictu
 | Don't paint black behind an opaque picture | Yes, if Music's cover shows it: up to 9 ms a frame on a large picture, for a few lines |
 | Vector instructions in LVGL's fills and copies | No. Memory is the limit, not math: `-O2` gained 0.7 of 27.7 ms and took 128 KB of flash |
 | Drawing in internal memory | No. Wi-Fi and Bluetooth need it |
-| Tiles for the pictures of slides and lists | No. They are full of content, and freed after use |
 
 ## Limits
 
@@ -90,34 +94,34 @@ Most of the tricks are in use already: slides and lists go to the panel as pictu
 |---|---|---|
 | Flash | 4 KB | 2 KB |
 | Internal memory, always | 64 bytes | 100 bytes |
-| PSRAM while Muse listens | 52 KB: tiles 40, places 7, corner 3, curves 1 | 0 |
+| PSRAM while Muse listens | 12 KB | 0 |
 | PSRAM otherwise | 0 | 0 |
-| Processor, a frame of the glow | 8 ms | less than today |
 
 A milestone that passes a limit stops there until the owner decides.
 
 ## Approaches
 
-- **Compute each strip as it is sent (chosen).** The least memory.
-- **Keep the glow as a picture along the edge, 36 KB, and copy it out.** Simpler loops, but each pixel goes through slow memory twice more.
+- **Paint on what LVGL redraws (chosen).** The least memory and code, and always right about what is under it.
+- **Send the edge without LVGL.** Perhaps faster, but it keeps what is under the glow, and has to notice every change to it.
 - **Play a stored animation.** The least math, but hundreds of KB of flash, and it can't follow the voice.
-- **An LVGL widget.** The least code, but LVGL redraws everything under it each frame.
 
 ## Milestones
 
 | | Milestone | Done when |
 |---|---|---|
-| 1 | The glow in the simulator | The same look as the approved mockup, a reference picture, host tests for corners, tiles, a full tile store and no memory |
-| 2 | The glow on the charm | 30 fps or more, within the limits, a turn's audio complete |
-| 3 | Sending without gaps | `amulet fps` better on slides and lists, two hours of constant drawing without a lost piece, the same current asleep |
-| 4 | The glow at 60 fps | Measured part by part; assembly only where it gains 1 ms |
+| 1 | The glow in the simulator | The look of the approved mockup, a reference picture, host tests |
+| 2 | The glow on the charm | 30 fps or more, within the limits, no audio lost |
+| 3 | Sending without gaps | `amulet fps` better on slides and lists, the long test below, the same current asleep |
+| 4 | The glow at 60 fps | Measured part by part; a trick stays only if it gains 1 ms |
 | 5 | Opaque pictures | 3 ms a frame or more on Music's cover, else dropped |
 
-Milestone 3 can hang the screen if the reading of ESP-IDF is wrong, so it is a commit of its own that can be taken back alone.
+Milestone 3 is a commit of its own that can be taken back alone.
 
 ## Checks
 
 - Host tests and `amulet test-ui`: each state in the table, and the pixels of the C and the assembly version compared.
-- On the charm, medians of three before and after: `amulet fps`, `amulet mem`, `amulet size`. A device test for a voice turn on Home and one
-  for the red ring elsewhere.
+- On the charm, medians of three before and after: `amulet fps`, `amulet mem`, `amulet size`. A device test for the glow on Home and one for
+  the red ring elsewhere.
+- Lost audio and lost pieces are counted and readable from the console. Both stay 0 over many turns with the glow.
+- Sending: two hours of drawing mixed with turns, Wi-Fi traffic, brightness, rotation, sleep and waking.
 - By the owner: the look on the glass. A screenshot shows neither the glow's motion nor tearing.
