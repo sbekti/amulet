@@ -1439,13 +1439,17 @@ static void send_parts(void *arg)
     if (!wire_idle(0)) {
         return;
     }
+    muse_board_win_t before = { 0 };
     for (int i = 0, k = 0; i < j->count; i++, k ^= 1) {
         if (!take_chunk("a part", 0)) {
             return;
         }
         muse_board_win_t w = j->fill(s_chunk[k], i);
-        if (open_window(w.x, w.y, w.x + w.w, w.y + w.h) != ESP_OK ||
-            esp_lcd_panel_io_tx_color(s_io, QSPI_PIXELS(0x2C), s_chunk[k], (size_t)w.w * w.h * 2) != ESP_OK) {
+        /* A part right below the one before goes on in its window, which reaches to the bottom. */
+        bool on = w.x == before.x && w.w == before.w && w.y == before.y + before.h;
+        before = w;
+        if ((!on && open_window(w.x, w.y, w.x + w.w, s_rows) != ESP_OK) ||
+            esp_lcd_panel_io_tx_color(s_io, QSPI_PIXELS(on ? 0x3C : 0x2C), s_chunk[k], (size_t)w.w * w.h * 2) != ESP_OK) {
             s_lost_pieces++;
             s_redraw = true;
             xSemaphoreGive(s_chunk_free);

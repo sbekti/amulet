@@ -108,7 +108,7 @@ static void check_pixels(void)
     for (uint32_t ms = 16, k = 0; ms < 20000; ms += 16 + k * 37, k++) {
         muse_glow_step(ms, k % 3 ? 255 : 0, k % 7 == 6);
         int sent = send();
-        assert(sent > 20000 && sent <= 74000);
+        assert(sent == 74000);
         paint_whole();
         assert(!memcmp(whole, panel, sizeof(whole)));
         for (int i = 0; i < N * N; i++) assert(whole[i] == under[i] || boxed(i % N, i / N));
