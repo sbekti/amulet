@@ -25,6 +25,6 @@ void muse_glow_step(uint32_t ms, int level, bool over);
 /* All that it can light, to redraw for a step: box i, its ends exclusive. */
 void muse_glow_box(int i, int *x0, int *y0, int *x1, int *y1);
 
-/* Paints it on rows y to y + rows - 1, columns x to x + w - 1 of the screen (RGB565, `swapped` in the panel's byte
+/* Paints it on rows y to y + rows - 1, columns x to x + w - 1 of the screen (RGB565 in the panel's byte
  * order), stride bytes a row. Nothing while it is off. */
-void muse_glow_paint(uint8_t *pixels, int stride, int x, int y, int w, int rows, bool swapped);
+void muse_glow_paint(uint8_t *pixels, int stride, int x, int y, int w, int rows);

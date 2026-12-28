@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""The charm's glow (components/muse/muse_glow.c): the same pixels however LVGL cuts the screen up and in either byte
-order, nothing outside its boxes, what stays in front, and no memory."""
+"""The charm's glow (components/muse/muse_glow.c): the same pixels however LVGL cuts the screen up, nothing outside its
+boxes, what stays in front, and no memory."""
 
 import subprocess
 import sys
@@ -40,7 +40,7 @@ int main(void)
 {
     no_memory = 1;
     assert(!muse_glow_start() && !muse_glow_on());
-    muse_glow_paint((uint8_t *)whole, N * 2, 0, 0, N, N, false);
+    muse_glow_paint((uint8_t *)whole, N * 2, 0, 0, N, N);
     assert(!memcmp(whole, black, sizeof(whole)));
     no_memory = 0;
     assert(muse_glow_start() && muse_glow_start() && muse_glow_on() && blocks == 1);
@@ -48,26 +48,26 @@ int main(void)
     for (uint32_t ms = 0, step = 0; ms < 20000; ms += 16 + step * 97, step++) {
         muse_glow_step(ms, step % 3 ? 255 : 0, false);
         memset(whole, 0, sizeof(whole));
-        muse_glow_paint((uint8_t *)whole, N * 2, 0, 0, N, N, false);
+        muse_glow_paint((uint8_t *)whole, N * 2, 0, 0, N, N);
         for (int i = 0; i < N * N; i++) assert(!whole[i] || boxed(i % N, i / N));
         memset(parts, 0, sizeof(parts));
         int w = 34 + step % 5 * 38, h = 6 + step % 7 * 18;
         for (int y = 0; y < N; y += h) {
             for (int x = 0; x < N; x += w) {
                 int cols = x + w > N ? N - x : w, rows = y + h > N ? N - y : h;
-                muse_glow_paint((uint8_t *)&parts[y * N + x], N * 2, x, y, cols, rows, true);
+                muse_glow_paint((uint8_t *)&parts[y * N + x], N * 2, x, y, cols, rows);
             }
         }
-        for (int i = 0; i < N * N; i++) assert(whole[i] == __builtin_bswap16(parts[i]));
+        for (int i = 0; i < N * N; i++) assert(whole[i] == parts[i]);
     }
     assert(whole[N / 2] && whole[N * (N / 2)] && whole[N * (N / 2) + N - 1] && whole[N * (N - 1) + N / 2] && !whole[0]);
 
     /* White stays white behind it, and shows it when the light goes over. */
     memset(whole, 0xFF, sizeof(whole));
-    muse_glow_paint((uint8_t *)whole, N * 2, 0, 0, N, N, false);
+    muse_glow_paint((uint8_t *)whole, N * 2, 0, 0, N, N);
     for (int i = 0; i < N * N; i++) assert(whole[i] == 0xFFFF);
     muse_glow_step(20016, 255, true);
-    muse_glow_paint((uint8_t *)whole, N * 2, 0, 0, N, N, false);
+    muse_glow_paint((uint8_t *)whole, N * 2, 0, 0, N, N);
     int changed = 0;
     for (int i = 0; i < N; i++) changed += whole[i] != 0xFFFF;
     assert(changed > N / 2);

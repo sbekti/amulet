@@ -1020,7 +1020,7 @@ static void send_frame(void *arg)
         j->fill(s_chunk[k], (int)row, y - j->y1, h, j->arg);
         /* The microphone's sign over every picture drawn straight to the panel. */
 #if CONFIG_MUSE_CHARM_UI
-        muse_glow_paint(s_chunk[k], (int)row, j->x1, y, j->x2 - j->x1, h, true);
+        muse_glow_paint(s_chunk[k], (int)row, j->x1, y, j->x2 - j->x1, h);
 #else
         muse_mic_ring_apply_as(ring, s_chunk[k], (int)row, j->x1, y, j->x2 - j->x1, h);
 #endif

@@ -441,7 +441,9 @@ static void paint_over(uint8_t *pixels, uint32_t stride, const lv_area_t *area, 
 {
     int w = lv_area_get_width(area);
 #if CONFIG_MUSE_CHARM_UI
-    muse_glow_paint(pixels, (int)stride, area->x1, area->y1, w, lv_area_get_height(area), swapped);
+    if (!swapped) lv_draw_sw_rgb565_swap(pixels, lv_area_get_size(area));   /* a screenshot's: the glow knows the panel's order */
+    muse_glow_paint(pixels, (int)stride, area->x1, area->y1, w, lv_area_get_height(area));
+    if (!swapped) lv_draw_sw_rgb565_swap(pixels, lv_area_get_size(area));
 #endif
     if (muse_turn_dot_shown() != MUSE_TURN_DOT_OFF) {
         muse_turn_dot_paint(pixels, (int)stride, area->x1, area->y1, w, lv_area_get_height(area), swapped);
