@@ -71,6 +71,7 @@ static const int16_t g_pads[] = {G_BLOCK, 35, 35, 75, 75, 20, G_BLOCK, 130, 35, 
 static const int16_t g_tomato[] = {G_RING, 120, 140, 78, G_LINE, 3, 80, 105, 120, 62, 160, 105, G_LINE, 2, 120, 112, 128, 25, G_END};
 static const int16_t g_planet[] = {G_DOT, 105, 120, 52, G_LINE, 7, 134, 15, 160, 42, 175, 85, 178, 120, 175, 155, 160, 198, 134, 225, G_END};
 static const int16_t g_marine[] = {G_BOX, 45, 25, 150, 190, 45, G_LINE, 5, 45, 85, 85, 65, 120, 80, 155, 65, 195, 85, G_LINE, 2, 75, 105, 108, 120, G_LINE, 2, 165, 105, 132, 120, G_LINE, 2, 92, 175, 148, 175, G_END};
+static const int16_t g_skull[] = {G_BOX, 38, 22, 164, 152, 76, G_RING, 86, 102, 18, G_RING, 154, 102, 18, G_DOT, 120, 130, 8, G_LINE, 3, 62, 160, 178, 160, G_LINE, 2, 92, 160, 92, 205, G_LINE, 2, 120, 160, 120, 208, G_LINE, 2, 148, 160, 148, 205, G_END};
 
 #define GLYPH(id, ...) {.name = #id, .strokes = g_##id, .symbol = __VA_ARGS__}
 #else   /* its strokes would only take flash */
@@ -91,7 +92,7 @@ const muse_apps_glyph_t muse_apps_glyphs[] = {
     GLYPH(home, "\xEE\xA2\x8A"),       GLYPH(pin, "\xEE\x95\x9F"),        GLYPH(camera, "\xEE\x90\x92"),
     GLYPH(flag, "\xEE\x85\x93"),       GLYPH(wind, "\xEE\xBF\x98"),       GLYPH(calculator, "\xEE\xA9\x9F"),
     GLYPH(pads, "\xEE\xA6\xB0"),       GLYPH(tomato, "\xEF\xA3\xB4"),     GLYPH(planet, "\xEF\xA3\xB5"),
-    GLYPH(marine, "\xEF\xA3\xB6"),
+    GLYPH(marine, "\xEF\xA3\xB6"),     GLYPH(skull, "\xEF\xA3\xB7"),
 };
 const int muse_apps_glyph_count = sizeof(muse_apps_glyphs) / sizeof(muse_apps_glyphs[0]);
 
@@ -100,7 +101,7 @@ const muse_apps_color_t muse_apps_colors[] = {
     {"green", 0x34B865, 0xFFFFFF},  {"mint", 0x3CC7B0, 0xFFFFFF},   {"teal", 0x2A9BB8, 0xFFFFFF},
     {"blue", 0x3478F6, 0xFFFFFF},   {"indigo", 0x5856D6, 0xFFFFFF}, {"purple", 0xA05AE0, 0xFFFFFF},
     {"pink", 0xE84A7F, 0xFFFFFF},   {"brown", 0xA2845E, 0xFFFFFF},  {"gray", 0x6E6E76, 0xFFFFFF},
-    {"maroon", 0x961C18, 0xFFFFFF},
+    {"maroon", 0x961C18, 0xFFFFFF}, {"black", 0x000000, 0xFFFFFF},
 };
 const int muse_apps_color_count = sizeof(muse_apps_colors) / sizeof(muse_apps_colors[0]);
 
