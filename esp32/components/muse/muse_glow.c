@@ -69,21 +69,21 @@ typedef struct {
 
 static glow_t *g;
 
-/* A color as one number, with room between its parts for a sum. No part is above FULL, so that DITHER fits on top. */
-#define PACK(r, g, b) ((uint32_t)(r) | (uint32_t)(b) << 13 | (uint32_t)(g) << 22)
+/* A color as one number: 10 bits for each part, which take a sum of four. No part is above FULL, so that DITHER fits on
+ * top of the sum. */
+#define PACK(r, g, b) ((uint32_t)(r) | (uint32_t)(b) << 10 | (uint32_t)(g) << 20)
 #define FULL 248
 /* The panel takes 5 or 6 bits of each part. The rest is spread over neighbors and over two steps, in quarters. */
-#define DITHER(quarters) PACK(2 * (quarters), (quarters), 2 * (quarters))
+#define DITHER(quarters) PACK(8 * (quarters), 4 * (quarters), 8 * (quarters))
 
-/* In the panel's byte order. */
+/* A sum of four colors for the panel, in its byte order. */
 static inline uint32_t panel(uint32_t c)
 {
-    return (c & 0xF8) | (c >> 8 & 0x1F00) | c >> 27 | (c >> 11 & 0xE000);
+    return (c >> 2 & 0xF8) | (c >> 7 & 0x1F00) | (c >> 27 & 7) | (c >> 11 & 0xE000);
 }
 
 static inline uint32_t pixels(uint32_t c)
 {
-    c += g->odd ? DITHER(1) : 0;
     return panel(c) | panel(c + DITHER(2)) << 16;
 }
 
@@ -249,7 +249,7 @@ static void spread(void)
     g->window = -1;
     g->plain_lit = (uint8_t)light(TALK, g->plain);
     for (int d = 0; d < g->plain_lit; d++) {
-        g->plain[d] = pixels(g->plain[d]);
+        g->plain[d] = pixels(4 * g->plain[d]);
     }
 }
 
@@ -321,34 +321,30 @@ static void prepare(int i)
     g->window = (int8_t)i;
     int side = (i - 4) / 4, part = (i - 4) % 4, count = i < 4 ? ARC : parts_places(part);
     int place = i < 4 ? i * (SIDE + ARC) + SIDE : side * (SIDE + ARC) + (side < 2 ? part * PART : SIDE - part * PART - count);
-    uint32_t node[2][DEPTH];
-    int lit[2], at = -1, a = 0;   /* node[a] is the light at node `at`, the other one the next's */
-    for (int j = 0; j < count; j++, place++) {
-        if (place / 4 != at) {
-            if (at < 0) {
-                lit[a] = light(place / 4, node[a]);
-            } else {
-                a ^= 1;
-            }
-            at = place / 4;
-            lit[a ^ 1] = light((at + 1) % NODES, node[a ^ 1]);
-        }
-        int k = i < 4 || side < 2 ? j : count - 1 - j, most = lit[0] > lit[1] ? lit[0] : lit[1];
-        const uint32_t *from = node[a], *to = node[a ^ 1];
-        uint32_t *beam = g->beams[k];
-        int part_of = place % 4;
+    uint32_t node[2][DEPTH], dither = g->odd ? DITHER(1) : 0;
+    int lit[2], a = 0;   /* node[a] is the light at the last node, the other one at the next */
+    lit[1] = light(place / 4, node[1]);
+    /* Along x or down from the first of them on. The left side's and the bottom's go the other way. */
+    int k = i < 4 || side < 2 ? 0 : count - 1, step = k ? -1 : 1;
+    for (int left = count; left > 0;) {
+        a ^= 1;
+        lit[a ^ 1] = light((place / 4 + 1) % NODES, node[a ^ 1]);
+        int quarter = place % 4, places = 4 - quarter < left ? 4 - quarter : left, most = lit[0] > lit[1] ? lit[0] : lit[1];
         for (int d = 0; d < most; d++) {
-            uint32_t color = from[d];
-            if (part_of) {
-                uint32_t half = mean(color, to[d]);
-                color = part_of == 2 ? half : mean(half, part_of == 1 ? color : to[d]);
+            uint32_t from = node[a][d], more = node[a ^ 1][d] - from, color = 4 * from + quarter * more + dither;
+            uint32_t *beam = &g->beams[k][d];
+            for (int j = 0; j < places; j++, color += more, beam += step * DEPTH) {
+                *beam = pixels(color);
             }
-            beam[d] = pixels(color);
         }
-        if (i < 4) {
-            memset(&beam[most], 0, (DEPTH - most) * sizeof(*beam));   /* a corner looks there too */
+        for (int j = 0; j < places; j++, k += step) {
+            g->lit[k] = (uint8_t)most;
+            if (i < 4) {
+                memset(&g->beams[k][most], 0, (DEPTH - most) * sizeof(uint32_t));   /* a corner looks there too */
+            }
         }
-        g->lit[k] = (uint8_t)most;
+        place += places;
+        left -= places;
     }
 }
 
