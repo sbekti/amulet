@@ -937,6 +937,13 @@ static void check_keyboard(void)
     type_key("1#"); type_key(" "); type_key("1"); type_key("2"); type_key(" ");   /* a space after a symbol: letters */
     type_key("g");
     assert(!strcmp(lv_textarea_get_text(s_text_ta), "AbCDef 12 g"));
+    lv_textarea_set_text(s_text_ta, "x");
+    type_key("ABC"); type_key(LV_SYMBOL_BACKSPACE); type_key("abc"); type_key("h");   /* no double tap */
+    type_key("ABC"); type_key("abc"); type_key("1#"); type_key("1"); type_key("abc"); type_key("I");   /* caps lock lasts */
+    assert(!strcmp(lv_textarea_get_text(s_text_ta), "h1I"));
+    close_text();
+    open_text("Name", "", false, 32, NULL, NULL, s_current);
+    type_key("1#"); type_key("abc"); type_key("j");             /* but not into the next field */
     close_text();
 }
 

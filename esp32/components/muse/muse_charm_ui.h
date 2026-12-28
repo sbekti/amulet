@@ -196,3 +196,5 @@ void muse_charm_charging(int pct, bool charging, const char *status);
 /* An lv_keyboard with a phone's layout (muse_charm_keys.h) in Wear's tonal keys, done in Primary. Wear has no
  * keyboard element of its own. The caller sizes it; every key grows with it. */
 lv_obj_t *muse_charm_keyboard(lv_obj_t *parent);
+/* For each field, before it types: on PAGE, with no caps lock from the field before. */
+void muse_charm_keyboard_start(lv_obj_t *kb, lv_keyboard_mode_t page);

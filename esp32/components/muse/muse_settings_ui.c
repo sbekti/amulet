@@ -1963,7 +1963,11 @@ static void open_text(const char *title, const char *initial, bool password, int
     if (s_text_kp) {
         muse_keypad_reset(s_text_kp, password);
     } else {
+#if CONFIG_MUSE_CHARM_UI
+        muse_charm_keyboard_start(s_text_kb, LV_KEYBOARD_MODE_TEXT_LOWER);
+#else
         lv_keyboard_set_mode(s_text_kb, LV_KEYBOARD_MODE_TEXT_LOWER);
+#endif
         fit_show_button(password);
     }
     s_text_done = done;
@@ -1983,7 +1987,7 @@ void muse_settings_ui_ask_usage_server(const char *app)
     muse_settings_usage_server(address);
     strlcpy(s_text_app, app, sizeof(s_text_app));
     open_text("Computer Address", address, false, sizeof(address) - 1, "192.168.1.2", usage_server_done, NULL);
-    lv_keyboard_set_mode(s_text_kb, LV_KEYBOARD_MODE_SPECIAL);   /* digits first */
+    muse_charm_keyboard_start(s_text_kb, LV_KEYBOARD_MODE_SPECIAL);   /* digits first */
 }
 
 void muse_settings_ui_ask_name(const char *app, const char *title, const char *name, int max_len, void (*done)(const char *name))

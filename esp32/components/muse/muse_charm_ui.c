@@ -958,11 +958,22 @@ lv_obj_t *muse_charm_slider(lv_obj_t *list, int lo, int hi, int value, int steps
 
 /* ---- Keyboard ---- */
 
-/* As on a phone (Android's KeyboardState.java): a tap of shift is for the next character, two are caps lock, and a space
- * after a symbol goes back to the letters. One keyboard shows at a time. */
+/* As on a phone (Android's KeyboardState.java): a tap of shift is for the next character, two are caps lock, which lasts
+ * through the symbols, and a space after a symbol goes back to the letters. One keyboard shows at a time. */
 #define DOUBLE_TAP_MS 400   /* from one release to the next */
 static bool s_caps_lock, s_symbol_typed;
 static uint32_t s_shift_at;
+
+void muse_charm_keyboard_start(lv_obj_t *kb, lv_keyboard_mode_t page)
+{
+    s_caps_lock = s_symbol_typed = false;
+    lv_keyboard_set_mode(kb, page);
+}
+
+static void letters(lv_obj_t *kb)
+{
+    lv_keyboard_set_mode(kb, s_caps_lock ? LV_KEYBOARD_MODE_TEXT_UPPER : LV_KEYBOARD_MODE_TEXT_LOWER);
+}
 
 static void on_key(lv_event_t *e)
 {
@@ -970,23 +981,25 @@ static void on_key(lv_event_t *e)
     const char *key = lv_buttonmatrix_get_button_text(kb, lv_buttonmatrix_get_selected_button(kb));
     lv_keyboard_mode_t page = lv_keyboard_get_mode(kb);
     lv_keyboard_def_event_cb(e);   /* types it, or changes the page */
-    if (!key || !strcmp(key, LV_SYMBOL_OK) || !strcmp(key, LV_SYMBOL_BACKSPACE)) {
+    if (!key || !strcmp(key, LV_SYMBOL_OK)) {
         return;
     }
-    if (!strcmp(key, "1#")) {
+    if (!strcmp(key, LV_SYMBOL_BACKSPACE)) {
+        s_shift_at = lv_tick_get() - DOUBLE_TAP_MS;   /* shift again is a first tap */
+    } else if (!strcmp(key, "1#")) {
         s_symbol_typed = false;
     } else if (!strcmp(key, "ABC")) {
         s_caps_lock = false;
         s_shift_at = lv_tick_get();
     } else if (!strcmp(key, "abc")) {
-        if (page == LV_KEYBOARD_MODE_TEXT_UPPER && !s_caps_lock && lv_tick_elaps(s_shift_at) < DOUBLE_TAP_MS) {
-            s_caps_lock = true;
-            lv_keyboard_set_mode(kb, LV_KEYBOARD_MODE_TEXT_UPPER);
+        if (page == LV_KEYBOARD_MODE_TEXT_UPPER) {
+            s_caps_lock = !s_caps_lock && lv_tick_elaps(s_shift_at) < DOUBLE_TAP_MS;
         }
+        letters(kb);
     } else if (page == LV_KEYBOARD_MODE_SPECIAL && *key != ' ') {
         s_symbol_typed = true;
     } else if (page == LV_KEYBOARD_MODE_SPECIAL ? s_symbol_typed : page == LV_KEYBOARD_MODE_TEXT_UPPER && !s_caps_lock) {
-        lv_keyboard_set_mode(kb, LV_KEYBOARD_MODE_TEXT_LOWER);
+        letters(kb);
     }
 }
 
