@@ -778,7 +778,18 @@ static void send_band_pieces(const band_t *b, int *k)
     /* LVGL sends no more until this band is done, so nothing is still
      * counting down. */
     s_chunks_out = (b->y2 - b->y1 + rows - 1) / rows;
-    bool open = false;   /* the window takes the next piece */
+    bool open = false, first = true;   /* the window takes the next piece; it is the window's first */
+    if (s_queued) {
+        /* Before anything is copied: this takes back every piece that the IO still has, also one that was given up. */
+        open = open_window(b->x1, b->y1, b->x2, b->y2) == ESP_OK;
+        if (!open) {
+            s_chunks_out = 0;
+            s_lost_pieces++;
+            s_redraw = true;
+            band_failed(b->gen);
+            return;
+        }
+    }
     for (int y = b->y1; y < b->y2; y += rows) {
         int h = b->y2 - y < rows ? b->y2 - y : rows;
         SEND_AT("waiting for a free buffer");
@@ -811,19 +822,23 @@ static void send_band_pieces(const band_t *b, int *k)
         if (s_one_window) {
             err = open ? ESP_OK : open_window(b->x1, y, b->x2, b->y2);
             if (err == ESP_OK) {
-                err = esp_lcd_panel_io_tx_color(s_io, QSPI_PIXELS(open ? 0x3C : 0x2C), s_chunk[*k], h * row);
+                err = esp_lcd_panel_io_tx_color(s_io, QSPI_PIXELS(first ? 0x2C : 0x3C), s_chunk[*k], h * row);
             }
             open = err == ESP_OK;
+            first = !open;
         } else {
             err = esp_lcd_panel_draw_bitmap(s_panel, b->x1, y, b->x2, y + h, s_chunk[*k]);
         }
         if (err != ESP_OK) {
+            s_lost_pieces++;
+            s_redraw = true;
             xSemaphoreGive(s_chunk_free);
             if (chunk_done()) {
                 band_failed(b->gen);
             }
+        } else {
+            *k ^= 1;   /* the other one is free, or will be first */
         }
-        *k ^= 1;
     }
     if (s_queued) {
         wire_idle(0);   /* a lost one is noticed here, before LVGL gives the band up */
@@ -988,11 +1003,11 @@ static void send_frame(void *arg)
     if ((size_t)rows * row > s_chunk_bytes) {
         rows = (int)(s_chunk_bytes / row) & ~1;
     }
+#if !CONFIG_MUSE_CHARM_UI
     /* The mic ring as it is now, for the whole picture: a capture starting or
      * stopping mid-picture left it on only part of the screen (the rows
      * after the change) until the next picture, which on a still stream might
      * not come for a while (muse_video draws the last one again then). */
-#if !CONFIG_MUSE_CHARM_UI
     bool ring = muse_mic_ring_on();
 #endif
     bool ok = open_window(j->x1, j->y1, j->x2, j->y2) == ESP_OK;
@@ -1041,7 +1056,7 @@ static void send_frame(void *arg)
             xSemaphoreGive(s_chunk_free);
             ok = false;
         }
-        k ^= 1;
+        k ^= 1;   /* (after a failure the loop ends) */
     }
     /* Both buffers back: the caller's picture is no longer read. */
     if (!wire_idle(0)) {

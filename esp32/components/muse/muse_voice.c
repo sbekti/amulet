@@ -597,6 +597,14 @@ static void pre_put(void)
  * the mic ring on) the pre-roll. Idle reads keep nothing: the gadget never
  * holds audio from before a press, when its ring was off (the ring
  * shows whenever the mic captures). */
+/* A chunk recorded for Muse: how loud it is, for the face and for the microphone's sign. */
+static void mic_heard(const int16_t *chunk)
+{
+    float level = muse_audio_level(chunk, MUSE_AUDIO_CHUNK);
+    muse_state_set_level(level);
+    muse_mic_ring_set_level(level);
+}
+
 static void idle_capture(bool keep)
 {
     AT("idle mic read");
@@ -1138,7 +1146,7 @@ static bool record(bool seeded, bool barge_in, size_t *held, char *why, size_t c
             s_capture_failed = !released;
             break;
         }
-        muse_state_set_level(muse_audio_level(s_chunk, MUSE_AUDIO_CHUNK));
+        mic_heard(s_chunk);
         muse_wakeword_on_audio(s_chunk, MUSE_AUDIO_CHUNK);   /* live endpointing feed */
 #if MUSE_LOW_MEM
         if (s_pre_fill) {
@@ -1636,7 +1644,7 @@ static toggle_t toggle_gate(bool barge_in)
             continue;
         }
         pre_put();
-        muse_state_set_level(muse_audio_level(s_chunk, MUSE_AUDIO_CHUNK));
+        mic_heard(s_chunk);
         captured += MUSE_AUDIO_CHUNK;
     }
     if (result != TOGGLE_RECORD) {
@@ -2453,6 +2461,7 @@ static void run_call(bool ptt, size_t waking_chunks)
         if (aec_mic) show_mic = true;   /* the listening meter stays responsive */
 #endif
         float mic_level = show_mic ? muse_audio_level(s_chunk, MUSE_AUDIO_CHUNK) : 0;
+        muse_mic_ring_set_level(mic_level);
         if (s_monitor) s_monitor_db = show_mic ? muse_audio_dbfs(s_chunk, MUSE_AUDIO_CHUNK) : -100.0f;
         bool flushed = false;
         size_t n = 0;
@@ -2844,7 +2853,7 @@ static early_t record_until_phone(void)
             vTaskDelay(pdMS_TO_TICKS(20));
             continue;
         }
-        muse_state_set_level(muse_audio_level(e.pcm + e.frames, MUSE_AUDIO_CHUNK));
+        mic_heard(e.pcm + e.frames);
         e.frames += MUSE_AUDIO_CHUNK;
     }
     muse_mic_ring_set(false);
@@ -2881,6 +2890,7 @@ static void mg_turn(mg_route_t route, bool from_client, bool barge_in, bool wake
         muse_state_set_caption(ble ? "" : "Recording for later");
     }
     if (!mg_voice_begin(route, from_client)) {
+        muse_mic_ring_set(false);   /* the hold turned it on */
         if (ble) go_idle("Open Muse app");
         else go_failed("Couldn't record");
         return;
@@ -2926,7 +2936,7 @@ static void mg_turn(mg_route_t route, bool from_client, bool barge_in, bool wake
         if (shut) {
             memset(s_chunk, 0, sizeof(s_chunk));
         } else {
-            muse_state_set_level(muse_audio_level(s_chunk, MUSE_AUDIO_CHUNK));
+            mic_heard(s_chunk);
         }
         held += MUSE_AUDIO_CHUNK;
         if (!mg_voice_audio(s_chunk, MUSE_AUDIO_CHUNK)) {

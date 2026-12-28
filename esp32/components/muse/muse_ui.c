@@ -466,7 +466,12 @@ static void paint_over(uint8_t *pixels, uint32_t stride, const lv_area_t *area, 
 
 static void on_flush_start(lv_event_t *e)
 {
-    if (!muse_mic_ring_on() && muse_turn_dot_shown() == MUSE_TURN_DOT_OFF) {
+#if CONFIG_MUSE_CHARM_UI
+    bool sign = muse_glow_on();
+#else
+    bool sign = muse_mic_ring_on();
+#endif
+    if (!sign && muse_turn_dot_shown() == MUSE_TURN_DOT_OFF) {
         return;
     }
     lv_display_t *disp = lv_event_get_target(e);
@@ -3467,7 +3472,7 @@ void muse_ui_fps_report(void)
     uint32_t n = s_frames.frames;
     printf("@fps {\"frames\":%lu,\"fps\":%.1f,\"worst_gap_ms\":%.1f,\"frame_ms\":%.1f,\"max_ms\":%.1f,"
            "\"wait_ms\":%.1f,\"kpx\":%.0f,\"large_fps\":%.1f,\"large_gap_ms\":%.1f,\"last_large_ms\":%.1f,"
-           "\"first_large_ms\":%.1f,\"large_frames\":%lu,\"large_kpx\":%.1f,\"slow_gaps\":%lu,\"longest_gap_ms\":%.1f,\"lost\":%lu}\n",
+           "\"first_large_ms\":%.1f,\"large_frames\":%lu,\"large_kpx\":%.1f,\"slow_gaps\":%lu,\"longest_gap_ms\":%.1f,\"lost\":%lu,\"mic_lost\":%lu}\n",
            (unsigned long)n, s_frames.gaps ? s_frames.gaps * 1e6f / (float)s_frames.gap_us : 0,
            s_frames.max_gap_us / 1000.0f, n ? s_frames.total_us / 1000.0f / n : 0, s_frames.max_us / 1000.0f,
            n ? s_frames.total_wait_us / 1000.0f / n : 0, n ? s_frames.px / 1000.0f / n : 0,
@@ -3476,7 +3481,8 @@ void muse_ui_fps_report(void)
            s_frames.first_large_us / 1000.0f, (unsigned long)s_frames.large_frames,
            s_frames.large_frames ? s_frames.large_px / 1000.0f / s_frames.large_frames : 0,
            (unsigned long)s_frames.slow_gaps, s_frames.longest_gap_us / 1000.0f,
-           (unsigned long)(muse_board->panel_lost ? muse_board->panel_lost() : 0));
+           (unsigned long)(muse_board->panel_lost ? muse_board->panel_lost() : 0),
+           (unsigned long)(muse_board->mic_lost ? muse_board->mic_lost() : 0));
     memset(&s_frames, 0, sizeof(s_frames));
     muse_board->display_unlock();
 }
@@ -3969,11 +3975,9 @@ static void build_overlays(void)
 }
 
 #if CONFIG_MUSE_CHARM_UI
-#define GLOW_MS 16
 #define GLOW_STILL_MS 4200   /* a moment when all of the edge is lit */
 #define GLOW_STILL_LEVEL 80
 
-static lv_timer_t *s_glow_timer;
 static uint32_t s_glow_since;
 static bool s_glow_still, s_glow_over;
 
@@ -3986,37 +3990,57 @@ static void invalidate_glow(void)
     }
 }
 
-/* Still with Reduce Motion, and in a call, which can last. */
-static void glow_tick(lv_timer_t *timer)
+static uint32_t glow_ms(void)
 {
-    (void)timer;
-    bool still = muse_settings_reduce_motion() || muse_voice_in_call() || muse_call_active();
-    bool over = !s_avatar_up || !muse_charm_on_top(lv_screen_active());   /* only Home keeps its buttons in front */
-    if (still && s_glow_still && over == s_glow_over) {
-        return;
-    }
-    s_glow_still = still;
-    s_glow_over = over;
-    muse_glow_step(still ? GLOW_STILL_MS : lv_tick_elaps(s_glow_since),
-                   still ? GLOW_STILL_LEVEL : (int)(muse_state_level() * 255), over);
-    invalidate_glow();
+    return (uint32_t)(esp_timer_get_time() / 1000) - s_glow_since;
 }
 
-/* Shows the glow for as long as the microphone is on. Without memory for it, it tries again. LVGL's task. */
-static void glow_sync(void)
+/* Turns the glow on or off with the microphone. True if it changed. Without memory for it, it is tried again. */
+static bool glow_follow(void)
 {
     if (muse_mic_ring_on() == muse_glow_on()) {
-        return;
+        return false;
     }
     if (muse_glow_on()) {
         muse_glow_stop();
-        lv_timer_pause(s_glow_timer);
+        return true;
+    }
+    s_glow_since += glow_ms();
+    s_glow_still = false;
+    return muse_glow_start();
+}
+
+/* Its next light: a moving one unless Reduce Motion is on. False if it stays as it was. */
+static bool glow_step(bool over)
+{
+    bool still = muse_settings_reduce_motion();
+    if (still && s_glow_still && over == s_glow_over) {
+        return false;
+    }
+    s_glow_still = still;
+    s_glow_over = over;
+    muse_glow_step(still ? GLOW_STILL_MS : glow_ms(), still ? GLOW_STILL_LEVEL : (int)(muse_mic_ring_level() * 255), over);
+    return true;
+}
+
+/* LVGL's task, about once a refresh. */
+static void glow_sync(void)
+{
+    bool changed = glow_follow();
+    if (!changed && (!muse_glow_on() || muse_ui_dark() || muse_charm_sliding() || muse_charm_scrolling())) {
+        return;   /* a slide's and a list's pictures come without LVGL, with the light as it is */
+    }
+    bool over = !s_avatar_up || !muse_charm_on_top(lv_screen_active());   /* only Home keeps its buttons in front */
+    if (!muse_glow_on() || glow_step(over)) {
         invalidate_glow();
-    } else if (muse_glow_start()) {
-        s_glow_since = lv_tick_get();
-        s_glow_still = false;
-        lv_timer_resume(s_glow_timer);
-        glow_tick(NULL);
+    }
+}
+
+void muse_ui_glow_held(void)
+{
+    glow_follow();
+    if (muse_glow_on()) {
+        glow_step(true);
     }
 }
 #else
@@ -6091,10 +6115,6 @@ esp_err_t muse_ui_start(void)
 #endif
     build_overlays();
     s_frame_timer = lv_timer_create(frame_tick, muse_board->frame_ms, NULL);
-#if CONFIG_MUSE_CHARM_UI
-    s_glow_timer = lv_timer_create(glow_tick, GLOW_MS, NULL);
-    lv_timer_pause(s_glow_timer);
-#endif
     lv_timer_create(mode_watch, MODE_WATCH_MS, NULL);
     muse_perf_start(disp, s_indev);
 #if CONFIG_MUSE_MIRROR

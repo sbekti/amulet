@@ -35,6 +35,8 @@ void muse_ui_page_name(char *buf, size_t n);
 
 /* From any task: the screen has gone dark for sleep (and not yet woken). */
 bool muse_ui_dark(void);
+/* The microphone's glow for a picture drawn while LVGL is held (a native app's), before each one. */
+void muse_ui_glow_held(void);
 /* What the screen shows, for apps (EV_SCREEN's values): dark, lit, or the always-on dim state. */
 enum { MUSE_UI_SCREEN_DARK = 0, MUSE_UI_SCREEN_LIT = 1, MUSE_UI_SCREEN_DIM = 2 };
 int muse_ui_screen(void);

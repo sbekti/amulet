@@ -205,9 +205,16 @@ static void listen_on_home(void)
 {
     muse_mic_ring_set(true);
     muse_state_set_mode(MUSE_MODE_LISTENING);
-    muse_state_set_level(0.6f);
+    muse_mic_ring_set_level(0.6f);
     run(3000);
     assert(muse_glow_on() && s_avatar_up);
+}
+
+static int lit(void)
+{
+    int n = 0;
+    for (int i = 0; i < SIZE * 40; i++) n += s_frame[i] != 0;
+    return n;
 }
 
 /* The microphone's sign: on Home, over another screen, when something under it changes, and gone without a trace. */
@@ -224,6 +231,20 @@ static void check_glow(void)
     listen_on_home();
     assert(s_frame[edge] && s_frame[face] == color);
     assert(!s_glow_over);
+
+    /* In a call the microphone can be on while Muse speaks: the light is low then, and still moves. */
+    int loud = lit();
+    muse_state_set_mode(MUSE_MODE_SPEAKING);
+    muse_state_set_level(1);
+    muse_mic_ring_set_level(0);
+    run(3000);
+    assert(lit() < loud * 3 / 4);
+    memcpy(still, s_frame, sizeof(still));
+    run(200);
+    assert(memcmp(still, s_frame, SIZE * 8 * sizeof(uint16_t)));
+    muse_state_set_mode(MUSE_MODE_LISTENING);
+    muse_mic_ring_set_level(0.6f);
+    run(8000);
 
     /* Another screen in front: the light goes over it. */
     lv_obj_t *page = lv_obj_create(lv_layer_top());

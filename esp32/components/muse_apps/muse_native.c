@@ -446,6 +446,13 @@ static const char *get_data(const muse_native_header_t *h, const void *data, con
 
 /* ---- Running ---- */
 
+static void host_draw(int x1, int y1, int x2, int y2, int rows, void (*fill)(uint8_t *dst, int stride, int row, int rows, void *arg),
+                      void *arg)
+{
+    muse_ui_glow_held();
+    muse_board->draw_frame(x1, y1, x2, y2, rows, fill, arg);
+}
+
 /* With the screen, the second core and full speed to itself. */
 static const char *play(muse_native_entry_t entry, const uint8_t *data, size_t data_bytes)
 {
@@ -456,7 +463,7 @@ static const char *play(muse_native_entry_t entry, const uint8_t *data, size_t d
         .sem_take = host_sem_take, .sem_give = host_sem_give, .sem_count = host_sem_count,
         .task = host_task, .self = host_self, .data = data, .data_bytes = (data_bytes + SECTOR - 1) & ~(SECTOR - 1),
         .flash_enter = host_flash_enter, .flash_leave = host_flash_leave, .data_write = host_data_write,
-        .draw = muse_board->draw_frame, .text = host_text, .buttons = host_buttons, .touches = host_touches, .sound = muse_clip_set_source,
+        .draw = host_draw, .text = host_text, .buttons = host_buttons, .touches = host_touches, .sound = muse_clip_set_source,
         .stopping = host_stopping,
     };
     const char *error = NULL;

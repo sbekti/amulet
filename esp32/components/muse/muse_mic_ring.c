@@ -25,6 +25,7 @@ static bool s_ring_round;
 static volatile int s_ring_corner;     /* a rectangle's visible corner radius (the console can tune it) */
 static atomic_bool s_ring_on;
 static atomic_uint s_ring_gen;
+static volatile float s_ring_level;
 static void (*volatile s_ring_listener)(bool on);
 /* Each row's hole [i0, i1), worked out once per shape (PERFORMANCE.md: no
  * sqrt per row per frame): 2 x height int16, -1 = no hole (all ring). NULL
@@ -70,6 +71,7 @@ void muse_mic_ring_set(bool on)
     if (atomic_exchange(&s_ring_on, on) == on) {
         return;
     }
+    s_ring_level = 0;
     atomic_fetch_add(&s_ring_gen, 1);
     void (*fn)(bool) = s_ring_listener;
     if (fn) {
@@ -80,6 +82,16 @@ void muse_mic_ring_set(bool on)
 bool muse_mic_ring_on(void)
 {
     return atomic_load(&s_ring_on);
+}
+
+void muse_mic_ring_set_level(float level)
+{
+    s_ring_level = level;
+}
+
+float muse_mic_ring_level(void)
+{
+    return muse_mic_ring_on() ? s_ring_level : 0;
 }
 
 uint32_t muse_mic_ring_generation(void)

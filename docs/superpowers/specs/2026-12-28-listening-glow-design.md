@@ -37,7 +37,7 @@ in a warm, a white and a cool color, a little apart. A thin steady line marks th
 | Muse listens, Home in front | The glow, low and slow in silence, wider and brighter with the voice (`muse_state_level()`). Buttons, icons and the time stay in front: a black pixel takes all of the light, one whose brightest channel is a third or more takes none |
 | Anything over Home, another screen, an app | The glow over it, so that a bright screen can't hide that the microphone is on |
 | A slide or a scrolling list, which LVGL doesn't draw | The same |
-| A call | The glow, still: a call can last, and moving light takes power |
+| A call | The same as in a turn. It swells with the owner's voice only, not with Muse's |
 | Reduce Motion | The glow, still |
 | A press too short to talk | The glow comes and goes, as the ring did |
 | The microphone goes off | Gone with the next frame |

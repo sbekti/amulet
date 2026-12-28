@@ -187,6 +187,11 @@ static void on_display(lv_event_t *e)
     }
 }
 
+bool muse_charm_scrolling(void)
+{
+    return s.list != NULL;
+}
+
 static void start(lv_obj_t *list)
 {
     lv_area_t window;

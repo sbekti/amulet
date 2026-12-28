@@ -552,6 +552,10 @@ elseif(CONFIG_MUSE_ENABLED)
     endif()
 endif()
 
+if(CONFIG_MUSE_CHARM_UI)
+    set_source_files_properties("muse_glow.c" PROPERTIES COMPILE_OPTIONS "-O2")   # each pixel of the edge, each frame
+endif()
+
 if(CONFIG_MUSE_SPECTRUM)
     set_source_files_properties("muse_fft.c" "muse_spectrum_dsp.c" PROPERTIES COMPILE_OPTIONS "-O2")   # the more it hears
     target_linker_script(${COMPONENT_LIB} INTERFACE "muse_spectrum.ld")

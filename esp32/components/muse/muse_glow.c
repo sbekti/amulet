@@ -16,6 +16,7 @@
 #define ROWS 50                               /* the boxes: at the top and bottom, */
 #define COLUMNS 48                            /* and beside them, with the rest of the corners' light */
 #define EIGHTH (CORNER * (CORNER + 1) / 2)
+#define BELL 153                              /* beyond it the light rounds to nothing */
 
 enum { WARM, WHITE, COOL, COLORS };
 enum { RIBBONS = 2 };
@@ -24,7 +25,7 @@ typedef struct { uint8_t r, g, b; } rgb_t;
 
 typedef struct {
     /* Made once, by muse_glow_start(). */
-    uint8_t bell[256];             /* light by the distance from a ribbon's middle, 64 to a width */
+    uint8_t bell[BELL];            /* light by the distance from a ribbon's middle, 64 to a width */
     uint8_t tone[512];             /* the sum of the lights, by twos: too much of them turns white */
     uint8_t wave[256], swell[256]; /* a sine from 0 to 255, and one with narrow crests */
     uint16_t narrow[256];          /* 2048 / a ribbon's width, by its reach */
@@ -60,11 +61,13 @@ bool muse_glow_start(void)
     }
     memset(g, 0, sizeof(*g));
     for (int i = 0; i < 256; i++) {
-        float width_of = i / 64.0f, up = 0.5f + 0.5f * sinf(i * (float)M_PI / 128);
-        g->bell[i] = (uint8_t)lroundf(255 * expf(-1.1f * width_of * width_of));
+        float up = 0.5f + 0.5f * sinf(i * (float)M_PI / 128);
         g->wave[i] = (uint8_t)lroundf(255 * up);
         g->swell[i] = (uint8_t)lroundf(255 * powf(up, 1.6f));
         g->narrow[i] = (uint16_t)lroundf(2048 / (2.2f + 0.3f * i / 8));
+    }
+    for (int i = 0; i < BELL; i++) {
+        g->bell[i] = (uint8_t)lroundf(255 * expf(-1.1f * i * i / 4096));
     }
     for (int i = 0; i < 512; i++) {
         g->tone[i] = (uint8_t)lroundf(255 * (1 - expf(-i / 63.75f)));
@@ -109,6 +112,7 @@ void muse_glow_step(uint32_t ms, int level, bool over)
 {
     g->over = over;
     uint32_t passed = ms - g->ms;
+    passed = passed > 1000 ? 1000 : passed;   /* also from a moving light to the still one, whose time is fixed */
     g->ms = ms;
     int32_t to = level << 16;
     g->level = toward(g->level, to, passed, to > g->level ? 16 : 6);
@@ -151,13 +155,13 @@ static int light(int place, rgb_t out[DEPTH])
         for (int r = 0; r < RIBBONS; r++) {
             int reach = g->reach[r][p], bright = g->bright[r][p], narrow = g->narrow[reach];
             int middle = (20 + reach) * LIGHT[c].deep >> 8;
-            int half = (256 << 8) / narrow;   /* where the bell ends */
+            int half = (BELL << 8) / narrow;   /* where the bell ends */
             int from = (middle - half) / 8, to = (middle + half) / 8 + 1;
             from = from < 0 ? 0 : from;
             to = to > DEPTH ? DEPTH : to;
             for (int d = from; d < to; d++) {
                 int off = abs(d * 8 + 4 - middle) * narrow >> 8;
-                if (off < 256) {
+                if (off < BELL) {
                     sum[c][d] += g->bell[off] * bright >> 8;
                 }
             }

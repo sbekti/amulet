@@ -113,6 +113,8 @@ bool muse_charm_sliding(void);
 bool muse_charm_on_top(lv_obj_t *screen);
 /* While the list scrolls, its rows come from a picture, without LVGL. If it can't, LVGL draws them. */
 void muse_charm_scroll_picture(lv_obj_t *list);
+/* A list's rows come from its picture now. */
+bool muse_charm_scrolling(void);
 /* Draws widgets into pixels, which hold area of the display. As lv_snapshot, which doesn't know the panel's byte order. */
 void muse_charm_draw(lv_obj_t *const *objects, int count, lv_draw_buf_t *pixels, const lv_area_t *area);
 #else

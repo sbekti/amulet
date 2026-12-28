@@ -64,6 +64,10 @@ void muse_mic_ring_set(bool on);
 bool muse_mic_ring_on(void);
 uint32_t muse_mic_ring_generation(void);   /* changes on every on/off */
 
+/* How loud the microphone hears its owner, 0 to 1, from the loop that reads it. muse_state_level() can be Muse's voice. */
+void muse_mic_ring_set_level(float level);
+float muse_mic_ring_level(void);   /* 0 while it is off */
+
 /* One listener (the video view), called on the setting task right after a
  * change: it must not block. */
 void muse_mic_ring_set_listener(void (*fn)(bool on));

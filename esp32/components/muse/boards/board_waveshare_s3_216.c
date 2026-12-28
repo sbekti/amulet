@@ -45,6 +45,7 @@
 #include "muse_board.h"
 #include "muse_lcd_bands.h"
 #include "muse_mem.h"
+#include "muse_mic_ring.h"
 #include "muse_pmu.h"
 #include "muse_qspi_io.h"
 #include "muse_settings.h"
@@ -180,12 +181,12 @@ static esp_err_t panel_new(void)
     uint8_t *black = heap_caps_calloc(1, LCD_CHUNK_BYTES, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
     if (black) {
         for (int y = 0; y < BSP_LCD_V_RES; y += 8) {
-            esp_lcd_panel_draw_bitmap(s_panel, 0, y, BSP_LCD_H_RES, y + 8, black);
+            ESP_RETURN_ON_ERROR(esp_lcd_panel_draw_bitmap(s_panel, 0, y, BSP_LCD_H_RES, y + 8, black), TAG, "black");
         }
     }
     /* Brightness as the BSP sets it, until the UI sets its own; a command waits for the queued rows. */
-    esp_lcd_panel_io_tx_param(s_io, (0x02 << 24) | (0x51 << 8), (uint8_t[]){ 0xFF }, 1);
-    free(black);
+    ESP_RETURN_ON_ERROR(esp_lcd_panel_io_tx_param(s_io, (0x02 << 24) | (0x51 << 8), (uint8_t[]){ 0xFF }, 1), TAG, "brightness");
+    free(black);   /* (never while the panel may still read it: the errors above keep it) */
     return esp_lcd_panel_disp_on_off(s_panel, true);
 }
 
@@ -442,6 +443,20 @@ static bool speaker_power(bool on)
     return ok;
 }
 
+static volatile uint32_t s_mic_lost;
+
+static bool on_mic_full(i2s_chan_handle_t rx, i2s_event_data_t *event, void *ctx)
+{
+    (void)rx, (void)event, (void)ctx;
+    s_mic_lost += muse_mic_ring_on();
+    return false;
+}
+
+static uint32_t mic_lost(void)
+{
+    return s_mic_lost;
+}
+
 /*
  * The BSP's bsp_audio_codec_speaker_init() / _microphone_init(), less the
  * ES8311 driver's amp pin: the driver turns the amp on the moment the DAC
@@ -474,6 +489,8 @@ static esp_err_t audio_init(esp_codec_dev_handle_t *spk, esp_codec_dev_handle_t 
     };
     ESP_RETURN_ON_ERROR(i2s_channel_init_std_mode(tx, &std_cfg), TAG, "i2s tx");
     ESP_RETURN_ON_ERROR(i2s_channel_init_std_mode(rx, &std_cfg), TAG, "i2s rx");
+    ESP_RETURN_ON_ERROR(i2s_channel_register_event_callback(rx, &(i2s_event_callbacks_t){ .on_recv_q_ovf = on_mic_full }, NULL),
+                        TAG, "i2s rx count");
     muse_audio_attach_tx(tx);   /* a barge-in clears its DMA (muse_audio_tx.h); before enable, or ESP-IDF refuses */
     ESP_RETURN_ON_ERROR(i2s_channel_enable(tx), TAG, "i2s tx on");
     ESP_RETURN_ON_ERROR(i2s_channel_enable(rx), TAG, "i2s rx on");
@@ -608,6 +625,7 @@ static muse_board_t s_board = {
     .set_rotation = set_rotation,
     .draw_frame = muse_lcd_bands_frame,
     .panel_lost = muse_lcd_bands_lost,
+    .mic_lost = mic_lost,
     .touch_points = touch_points,
     .set_brightness = set_brightness,
     .safe_display_off = safe_display_off,
