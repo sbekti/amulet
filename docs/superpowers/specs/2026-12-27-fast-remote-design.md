@@ -75,18 +75,21 @@ refused when the control is covered or disabled.
 ## Checks
 
 - Host and simulator tests: each word's answers, the switch, and that a slide doesn't start with Reduce Motion on.
-- On the charm: the table above, measured again. Expected, as an estimate: a tap that opens a page in about 0.25 s, and any text in one round trip.
+- On the charm, measured again over Wi-Fi: a command and its reply 45 ms, any text set in 50 ms, a tap that opens a page about 0.3 s with
+  Reduce Motion, with the screen's own work in it. The e2e tests take 157 s instead of 316, with two more tests.
 
-## After this
+## The e2e tests' route
 
-1. The keyboard (shift, held letters, space on the symbols page) gets a design of its own.
-2. The device tests' route. It is a shortest route with waits, but for 26 tests an order by hand is enough:
-   - Keep the order that already follows the screens, and return to Home only when the next test needs it.
-   - Read and restore the owner's settings once for each run, not three times for each test. Set the volume once, without its card.
-   - Overlap the waits: set the alarm, test other things, and come back when it rings.
-   - Stop the run when the charm has restarted by itself, and say so.
+It is a shortest route with waits, but for 28 tests an order by hand is enough. They already follow the screens. What was slow was between
+them:
 
-   The price is that a test can then fail because of the one before it. A failed test therefore resets everything before the next one.
+- The owner's settings are read and put back once for each run. Each test leaves the charm as the next one needs it.
+- An alarm test moves the charm's clock to just before the alarm, and the sleep test sets a 3 s timeout. Both waits stay real, only shorter.
+- Back closes the volume's card, and an app's start is known from the reply that starts it.
+- A crash of the charm ends the run and says so.
+
+Left as it is: Wi-Fi sleeps between beacons, as the ESP32-S3 has to while Bluetooth is on. That is most of a reply's 45 ms. Without
+Bluetooth the tests would be faster, but no longer show how the charm is used.
 
 Sources: [Playwright](https://playwright.dev/docs/input), [UI Automator](https://developer.android.com/reference/androidx/test/uiautomator/UiObject2),
 [Espresso](https://developer.android.com/training/testing/espresso/setup), [Playwright's checks](https://playwright.dev/docs/actionability) and
