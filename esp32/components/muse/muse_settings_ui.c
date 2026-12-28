@@ -4375,6 +4375,13 @@ static void build_character(lv_obj_t *tile)
 
 static const page_t CHARACTER = { &s_character, build_character, &SLEEP };
 
+#if CONFIG_MUSE_CHARM_UI
+static void on_reduce_motion_sw(lv_event_t *e)
+{
+    muse_settings_set_reduce_motion(lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED));
+}
+#endif
+
 static void build_sleep_page(lv_obj_t *tile)
 {
     lv_obj_t *list;
@@ -4399,6 +4406,9 @@ static void build_sleep_page(lv_obj_t *tile)
     if (muse_pixel_avatar_name && muse_pixel_select_avatar && muse_pixel_avatar_name(1)) {
         row(list, NULL, "Avatar", &s_character_value, on_nav, (void *)&CHARACTER);
     }
+#if CONFIG_MUSE_CHARM_UI
+    switch_row(list, "Reduce Motion", muse_settings_reduce_motion(), on_reduce_motion_sw);
+#endif
 }
 
 static const char *sleep_name(int secs)

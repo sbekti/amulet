@@ -29,7 +29,8 @@ The files are one walk through the charm, in this order:
 ## Before and after
 
 Leave the charm alone during a run. Each test starts awake on the face, with no app open. Afterwards the `board` fixture puts back
-volume, speaker, microphone, brightness, sleep, Standby Clock, alarms and Home swipes. What is missing (an app, a card, automatic
+volume, speaker, microphone, brightness, sleep, Standby Clock, alarms and Home swipes. Reduce Motion is on for the whole run, but for
+a test that asks for `slides`. What is missing (an app, a card, automatic
 sleep, a charm without a passcode) skips a test. Look at the skips too: `~/.cache/amulet/hil/report.xml`.
 
 A test that fails leaves its log, a screenshot and what was on the screen in `~/.cache/amulet/hil/logs`. If a recorder test fails,

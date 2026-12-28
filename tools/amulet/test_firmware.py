@@ -115,7 +115,7 @@ class FirmwareTest(unittest.TestCase):
                 item = dict(text="Custom Update Server", x=0, y=0, w=9, h=9, **state)
                 self.answer = {">wake": "@wake", ">ui.idle=3000": '@ui.idle {"ms":1}', ">page=face": "mg.bench: page face",
                                ">page=settings/developer": "mg.bench: page settings/developer"}.get(
-                    line, '@ui.tap {"ok":true}' if ".tap" in line else "@ui " + json.dumps(dict(w=480, h=480, items=[item])))
+                    line, '@ui.tap {"ok":true,"why":""}' if ".tap" in line else '@ui.scroll {"ok":true}' if ".scroll" in line else "@ui " + json.dumps(dict(w=480, h=480, items=[item])))
 
             def expect(self, pattern, timeout):
                 return re.search(pattern, self.answer + "\n")

@@ -4995,7 +4995,7 @@ static volatile bool s_snapshot;
  * takes it). */
 static atomic_int s_run_state;
 static void (*s_run_fn)(const char *arg);
-static char s_run_arg[48];
+static char s_run_arg[256];   /* ui.set='s longest text, a proxy's name, and more */
 
 bool muse_ui_run_in_lvgl(void (*fn)(const char *arg), const char *arg)
 {

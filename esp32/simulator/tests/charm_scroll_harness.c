@@ -36,6 +36,7 @@ static void draw_frame(int x1, int y1, int x2, int y2, int rows,
 static muse_board_t s_board = { .width = SIZE, .height = SIZE, .draw_frame = draw_frame };
 const muse_board_t *muse_board = &s_board;
 int muse_charm_px(int dp) { return 2 * dp; }
+bool muse_settings_reduce_motion(void) { return false; }
 
 static uint32_t s_now;
 static uint32_t now(void) { return s_now; }

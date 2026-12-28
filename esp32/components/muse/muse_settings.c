@@ -95,6 +95,9 @@ static int s_brightness_min = 10;   /* muse_settings_set_brightness_min */
 /* StopWatch samples this at the next press, never during an active call. */
 static atomic_bool s_voice_notes;
 static atomic_bool s_keep_unlocked;   /* Keep Unlocked Near iPhone */
+#if CONFIG_MUSE_CHARM_UI
+static atomic_bool s_reduce_motion;
+#endif
 static atomic_int s_character;
 #if CONFIG_MUSE_AMBIENT
 static atomic_uchar s_standby = MUSE_STANDBY_CHARGING;
@@ -259,6 +262,9 @@ esp_err_t muse_settings_init(void)
     if (nvs_get_u8(s_nvs, "tap_sound", &b) == ESP_OK) atomic_store(&s_tap_sound, b != 0);
 #endif
     if (nvs_get_u8(s_nvs, "keep_unlock", &b) == ESP_OK) atomic_store(&s_keep_unlocked, b != 0);
+#if CONFIG_MUSE_CHARM_UI
+    if (nvs_get_u8(s_nvs, "less_motion", &b) == ESP_OK) atomic_store(&s_reduce_motion, b != 0);
+#endif
 #if CONFIG_MUSE_BOARD_WAVESHARE_S3_216
     if (nvs_get_u8(s_nvs, "tap_wake", &b) == ESP_OK) atomic_store(&s_tap_wake, b != 0);
 #endif
@@ -699,6 +705,15 @@ void muse_settings_set_keep_unlocked(bool on)
     atomic_store(&s_keep_unlocked, on);
     save_u8("keep_unlock", on);
 }
+
+#if CONFIG_MUSE_CHARM_UI
+bool muse_settings_reduce_motion(void) { return atomic_load(&s_reduce_motion); }
+void muse_settings_set_reduce_motion(bool on)
+{
+    atomic_store(&s_reduce_motion, on);
+    save_u8("less_motion", on);
+}
+#endif
 
 #if CONFIG_MUSE_MOTION_GESTURES
 void muse_settings_read_level(int16_t xy[2])

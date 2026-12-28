@@ -34,6 +34,15 @@ def test_the_side_buttons(board):
     until(lambda: board.screen() == "awake", 3, "the screen on")
 
 
+def test_screens_slide_in(board, slides):
+    board.open_settings()
+    board.ui(text="Sound").tap()
+    board.key("left")
+    board.ui(text="Sound").wait()
+    board.key("middle")
+    assert board.page() == "face"
+
+
 def test_quick_settings_and_settings_over_an_app(board):
     board.open_app("Pomodoro")
     board.ui(text=PLAY).tap()

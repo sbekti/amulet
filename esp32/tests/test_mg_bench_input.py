@@ -227,7 +227,7 @@ int main(void) {
     char first[64]; strcpy(first, got); int after = calls;
     int c = muse_ui_run_in_lvgl(fn, "page=x");              /* free again */
     run_posted(); run_posted();                             /* nothing twice */
-    char lng[60]; memset(lng, 'x', 59); lng[59] = 0;
+    char lng[300]; memset(lng, 'x', 299); lng[299] = 0;
     int d = muse_ui_run_in_lvgl(fn, lng);                   /* too long */
     int e = muse_ui_run_in_lvgl(NULL, "x");
     printf("%d %d %d %d %d %d %d %d %s %s\\n", a, b, c, d, e, before, after, calls, first, got);

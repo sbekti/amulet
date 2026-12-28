@@ -17,6 +17,8 @@ bool muse_ui_query_scroll(const char *selector);
 /* Scrolls the first match into view and gives its centre. NULL, or why a tap there wouldn't reach it: "missing",
  * "disabled" or "covered". */
 const char *muse_ui_query_tap(const char *selector, int *x, int *y);
+/* Replaces the text of the field on the screen, within its limits. False: no field shows. */
+bool muse_ui_query_set_text(const char *text);
 /* Animations that end (a slide, a scroll's throw) still running. A cursor's blink or an avatar's loop never ends, so
  * it doesn't count. */
 int muse_ui_query_animations(void);

@@ -39,8 +39,8 @@
 #   amulet [--wifi] log [SECS]         the log for SECS (10); over Wi-Fi, what came before it first
 #   amulet [--wifi] heap               the next heartbeat: internal, DMA and PSRAM free
 #   amulet [--wifi] shot OUT.png       the screen as LVGL drew it
-#   amulet [--wifi] ui [tap|scroll TEXT]   what is on the screen, or a tap on TEXT, from anywhere in its list. name=NAME for a
-#                                      control's name
+#   amulet [--wifi] ui [STEP WHAT]...  what is on the screen, after these steps: tap, hold, scroll, wait or gone with a
+#                                      TEXT or name=NAME, set TEXT, key left|middle|right, swipe and go PAGE
 #   amulet [--wifi] tap CONTROL        input through the console, as are the next two
 #   amulet [--wifi] press X,Y[,X2,Y2,MS]
 #   amulet [--wifi] key NAME[,MS]

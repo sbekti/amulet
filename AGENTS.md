@@ -65,6 +65,7 @@ Lines starting with `>` are commands (`esp32/components/muse/muse_input.c`); a s
   restart. `>tailnet.relay?`: the seconds left, and the relays connected to.
 - `>history=N`: the usage history from event N on, 32 at a time. `amulet history` reads all of it.
 - `>swipes?`, `>swipe.left=ID`, `>swipe.right=ID`: what a swipe on Home opens: an app's ID, `@settings`, `@activity`, `@store`, or nothing.
+- `>reduce_motion?`, `>reduce_motion=0|1`: Reduce Motion (Settings > Display): screens open in place instead of sliding in.
 - `>alarms?`, `>alarms=N,N`: the app Alarm's, as `sys_alarms` has them (`esp32/components/muse_apps/sdk/gadget.h`).
 - `>chime=N`: one of the charm's sounds, by its place in `muse_sound_t` (`esp32/components/muse/muse_voice.h`).
 - `>restart`: a planned restart. The port survives it.
@@ -73,8 +74,11 @@ Lines starting with `>` are commands (`esp32/components/muse/muse_input.c`); a s
 - `>ui?text=TEXT`, `>ui?name=NAME`, `>ui?`: `@ui {"w","h","items":[...]}`, each visible label, key or
   named widget, topmost first, with its box and the tapped widget's name, role, `checked` and `enabled`
   (`esp32/components/muse/muse_ui_query.h`).
-- `>ui.tap=text=TEXT` or `>ui.tap=name=NAME`: a finger's tap on the first match, scrolled into view first. If it can't arrive,
-  `why` is `missing`, `covered`, `disabled` or `asleep`. `>ui.scroll=`: only the scrolling. From the shell: `amulet ui`.
+- `>ui.tap=text=TEXT` or `>ui.tap=name=NAME`: a finger's tap on the first match, scrolled into view first. It waits up to 5 s until the tap
+  can arrive, and answers once the screen has settled after it. `why` is `missing`, `covered`, `disabled`, `moving` or `asleep` if it
+  didn't arrive, `unsettled` if the screen didn't settle. `>ui.scroll=`: only the scrolling.
+- `>ui.wait=`, `>ui.gone=`: `>ui?`'s answer once a match shows, or none does, or after 5 s.
+- `>ui.set=TEXT`: the text of the field on the screen, all at once; without TEXT it clears it. It skips the keyboard.
 - `>ui.idle[=MS]`: answers `@ui.idle {"ms":N}` once no slide or scroll runs and nothing touches the screen, or
   `{"timeout":true,...}` with what kept it busy.
 - `>press=X,Y[,X2,Y2,MS]`: a raw touch, for gestures. Prefer the words above for anything on the screen.
@@ -94,17 +98,23 @@ Give a new icon-only control a name with `lv_obj_set_name_static()`.
 
 ## Driving the UI and writing tests
 
+From the shell, put several steps in one `amulet ui`. It goes through one link, stops at a step that fails, and prints what is on the
+screen then, ten times sooner than a screenshot:
+
+    amulet --wifi ui go settings/display tap "Reduce Motion" key left wait "Display"
+
 Tests and scripts use `tools/amulet/bench/charm.py`, never a layout's coordinates or a fixed sleep:
 
 ```python
 board.ui(text="Sound").tap()
 board.ui(name="quick.speaker").wait()
 board.ui(text="Time Zone").tap()   # from anywhere in its list
+board.set("Cafe")                  # the text field on the screen
 board.swipe("back")            # also next, up, down, home, nudge: computed from the screen size
 until(lambda: board.screen() == "asleep", 45, "the screen sleeping")
 ```
 
-Every action waits for `>ui.idle`. Keep a `time.sleep` only when its length is the behavior under test (a button
+Every action returns once the screen has settled. Keep a `time.sleep` only when its length is the behavior under test (a button
 hold, a keypad's lockout), and name the constant. The console loses nothing, so a test never asks twice: a missing
 answer is a bug to find. To know what shows, ask `board.page()`.
 

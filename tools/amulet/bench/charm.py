@@ -6,6 +6,7 @@ waits for the UI to settle (>ui.idle) before it returns, so nothing sleeps for a
     charm.ui(text="Sound").tap()
     charm.ui(name="quick.wifi").wait()["checked"]
     charm.ui(text="Add Network").tap()   # from anywhere in its list
+    charm.set("Cafe")   # the text field on the screen
     charm.swipe("up")
 """
 import json
@@ -17,6 +18,8 @@ TAP_MS = 80   # MUSE_TOUCH_TAP_MS
 SWIPE_MS = 300
 HOLD_MS = 800   # LVGL calls it held from 400
 SCROLL_MS = 600
+LOOK_S = 12  # more than the charm looks for by itself (UI_WAIT_MS), twice for a tap: before it and after
+KEYS = {"left": "aux", "middle": "power", "right": "talk,100"}
 
 
 def until(condition, timeout: float, what: str, every: float = 0.25):
@@ -55,8 +58,8 @@ class Charm:
         r = self.reply(f">ui.idle={timeout_ms}", "ui.idle", timeout_ms / 1000 + 2)
         assert not r.get("timeout"), f"the UI didn't settle within {timeout_ms} ms"
 
-    def query(self, selector: str = "") -> list[dict]:
-        r = self.reply(f">ui?{selector}", "ui")
+    def query(self, selector: str = "", word: str = "ui?") -> list[dict]:
+        r = self.reply(f">{word}{selector}", "ui", LOOK_S)
         self._size = (r["w"], r["h"])
         return r["items"]
 
@@ -113,6 +116,20 @@ class Charm:
         self.ask(f">page={page}", rf"mg.bench: page {re.escape(page)}\r?\n")
         self.idle()
 
+    def set(self, text: str):
+        """The text of the field on the screen, all at once. "" clears it. A test of the keyboard taps its keys."""
+        r = self.reply(f">ui.set={text}", "ui.set")
+        assert r["ok"], f"set: {r['why']}"
+
+    def wake(self):
+        self.ask(">wake", "@wake")
+        self.idle()
+
+    def key(self, button: str):
+        """A press of a side button: left (Back), middle (Home) or right (the screen's main action)."""
+        self.ask(f">key={KEYS[button]}", f"key {KEYS[button]} pressed")
+        self.idle()
+
     def page(self) -> str:
         """What shows: face, quick, settings, settings/<page>, or passcode/locked|keypad|wait|forgot."""
         return self.ask(">page?", r"@page (\S+)\r?\n").group(1)
@@ -144,24 +161,20 @@ class Element:
     def wait(self, timeout: float = 5) -> dict:
         """The first match, once one shows."""
         end = time.monotonic() + timeout
-        while not (found := self.find()):
+        while not (found := self.charm.query(self.selector, "ui.wait=")):
             assert time.monotonic() < end, f"{self} never showed"
-            self.charm.idle()
         return found[0]
 
     def wait_gone(self, timeout: float = 5):
         end = time.monotonic() + timeout
-        while self.find():
+        while self.charm.query(self.selector, "ui.gone="):
             assert time.monotonic() < end, f"{self} stayed on the screen"
-            self.charm.idle()
 
-    def tap(self, timeout: float = 5):
-        """A finger's tap, once it can arrive: the charm scrolls its list to it, and says why if a tap wouldn't reach it."""
-        end = time.monotonic() + timeout
-        while not (r := self.charm.reply(f">ui.tap={self.selector}", "ui.tap"))["ok"] and time.monotonic() < end:
-            self.charm.idle()
-        assert r["ok"], f"tap {self}: {r.get('why')}"
-        self.charm.idle()
+    def tap(self):
+        """A finger's tap, once it can arrive: the charm scrolls its list to it, and answers once the screen has settled,
+        or says why a tap wouldn't reach it."""
+        r = self.charm.reply(f">ui.tap={self.selector}", "ui.tap", LOOK_S)
+        assert not r["why"], f"tap {self}: {r['why']}"
 
     def hold(self, ms: int = HOLD_MS):
         """A long press: an app's options."""
@@ -178,8 +191,8 @@ class Element:
         return self
 
     def drag_into_view(self, direction: str = "up", tries: int = 12) -> "Element":
-        """The same with a finger, for scrolling itself and for firmware before 1.15: a third of a screen at a time (up
-        moves the list on) until this shows, and back the other way once the list stops moving."""
+        """The same with a finger, to test scrolling itself: a third of a screen at a time (up moves the list on) until this
+        shows, and back the other way once the list stops moving."""
         seen = None
         for _ in range(tries):
             if self.exists():

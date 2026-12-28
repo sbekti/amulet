@@ -2463,16 +2463,84 @@ static void print_page(const char *arg)
     fflush(stdout);
 }
 
-/* ui.tap=SELECTOR, on the LVGL task: a finger's tap on the first match, scrolled into view first. */
-static void ui_tap(const char *selector)
+/* ui.tap=, ui.wait= and ui.gone= look again on each frame, for this long. LVGL task, one at a time. */
+#define UI_WAIT_MS 5000
+static int64_t s_ui_since;
+
+static bool ui_again(void (*fn)(const char *), const char *arg)
+{
+    return esp_timer_get_time() - s_ui_since < UI_WAIT_MS * 1000LL && muse_ui_run_in_lvgl(fn, arg);
+}
+
+static int ui_waited_ms(void)
+{
+    return (int)((esp_timer_get_time() - s_ui_since) / 1000);
+}
+
+static void ui_tapped(const char *arg)
+{
+    bool idle = muse_ui_query_idle();
+    if (!idle && ui_again(ui_tapped, arg)) return;
+    printf("@ui.tap {\"ok\":true,\"why\":\"%s\",\"ms\":%d}\n", idle ? "" : "unsettled", ui_waited_ms());
+    fflush(stdout);
+}
+
+static void ui_try_tap(const char *selector)
 {
     int x, y;
-    const char *why = muse_ui_query_tap(selector, &x, &y);
-    if (!why) {
-        muse_touch_press(x, y, x, y, MUSE_TOUCH_TAP_MS);
-        ESP_LOGI(BENCH_XY_TAG, "ui.tap at %d,%d", x, y);
+    const char *why = muse_ui_query_idle() ? muse_ui_query_tap(selector, &x, &y) : "moving";
+    if (why) {
+        if (ui_again(ui_try_tap, selector)) return;
+        printf("@ui.tap {\"ok\":false,\"why\":\"%s\",\"ms\":%d}\n", why, ui_waited_ms());
+        fflush(stdout);
+        return;
     }
-    printf("@ui.tap {\"ok\":%s,\"why\":\"%s\"}\n", why ? "false" : "true", why ? why : "");
+    muse_touch_press(x, y, x, y, MUSE_TOUCH_TAP_MS);
+    ESP_LOGI(BENCH_XY_TAG, "ui.tap at %d,%d", x, y);
+    s_ui_since = esp_timer_get_time();
+    ui_tapped("");
+}
+
+/* ui.tap=SELECTOR, on the LVGL task: a finger's tap on the first match, scrolled into view first, once the screen is
+ * still and the tap would reach it. Answers once the screen has settled after it. */
+static void ui_tap(const char *selector)
+{
+    s_ui_since = esp_timer_get_time();
+    ui_try_tap(selector);
+}
+
+/* ui.wait=SELECTOR and ui.gone=SELECTOR, on the LVGL task: ui?'s answer, once a match shows or none does. */
+static void ui_look(const char *selector)
+{
+    int x, y;
+    if (!muse_ui_query_point(selector, &x, &y) && ui_again(ui_look, selector)) return;
+    muse_ui_query_print(selector);
+}
+
+static void ui_look_gone(const char *selector)
+{
+    int x, y;
+    if (muse_ui_query_point(selector, &x, &y) && ui_again(ui_look_gone, selector)) return;
+    muse_ui_query_print(selector);
+}
+
+static void ui_wait(const char *selector)
+{
+    s_ui_since = esp_timer_get_time();
+    ui_look(selector);
+}
+
+static void ui_gone(const char *selector)
+{
+    s_ui_since = esp_timer_get_time();
+    ui_look_gone(selector);
+}
+
+/* ui.set=TEXT, on the LVGL task. Never logged: it may be a password. */
+static void ui_set(const char *text)
+{
+    bool ok = muse_ui_query_set_text(text);
+    printf("@ui.set {\"ok\":%s,\"why\":\"%s\"}\n", ok ? "true" : "false", ok ? "" : "missing");
     fflush(stdout);
 }
 
@@ -2504,7 +2572,7 @@ static void ui_idle(const char *ms)
     fflush(stdout);
 }
 
-/* ui?, ui.tap=, ui.scroll= and ui.idle share the one LVGL-task slot with tap=; a caller retries on @ui.busy. */
+/* The ui words share the one LVGL-task slot with tap=; a caller retries on @ui.busy. */
 static void ui_post(void (*fn)(const char *), const char *arg)
 {
     if (!muse_ui_run_in_lvgl(fn, arg)) {
@@ -2750,6 +2818,19 @@ static bool console_command(char *line, bool whole)
     if (!strncmp(line, "ui.scroll=", 10)) {
         muse_state_poke();
         ui_post(ui_scroll, line + 10);
+        return true;
+    }
+    if (!strncmp(line, "ui.wait=", 8)) {
+        ui_post(ui_wait, line + 8);
+        return true;
+    }
+    if (!strncmp(line, "ui.gone=", 8)) {
+        ui_post(ui_gone, line + 8);
+        return true;
+    }
+    if (!strncmp(line, "ui.set=", 7)) {
+        muse_state_poke();
+        ui_post(ui_set, line + 7);
         return true;
     }
     if (!strncmp(line, "ui.idle", 7)) {
@@ -3214,6 +3295,13 @@ static bool console_command(char *line, bool whole)
     }
 #endif
 #if CONFIG_MUSE_CHARM_UI
+    /* reduce_motion?, reduce_motion=0|1 */
+    if (!strcmp(line, "reduce_motion?") || !strcmp(line, "reduce_motion=0") || !strcmp(line, "reduce_motion=1")) {
+        if (line[13] == '=') muse_settings_set_reduce_motion(line[14] == '1');
+        printf("@reduce_motion {\"on\":%s}\n", muse_settings_reduce_motion() ? "true" : "false");
+        fflush(stdout);
+        return true;
+    }
     /* alarms?, alarms=N,N...: the app Alarm's, as sys_alarms has them */
     if (!strcmp(line, "alarms?") || !strncmp(line, "alarms=", 7)) {
         int32_t alarms[MUSE_KEEP_ALARMS];

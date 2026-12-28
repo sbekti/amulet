@@ -11,7 +11,7 @@ HARNESS = r"""
 
 int main(void)
 {
-    static const char *const debug[] = { "", "ui?", "log.recent", "sdk_token=x", "wifi.forget", "setup.reset", "update.arm",
+    static const char *const debug[] = { "", "ui?", "ui.tap=text=x", "ui.wait=text=x", "ui.set=x", "reduce_motion=1", "log.recent", "sdk_token=x", "wifi.forget", "setup.reset", "update.arm",
                                          "pass clear", "page=settings", "statusx", "wake.on", "tap=pass.reset",
                                          "tap=pass.forgot", "tap=pass.11", "tap=pass." };
     static const char *const keypad[] = { "wake", "wake?", "page?", "pass", "ui.idle", "ui.idle=3000", "tap=pass.0", "tap=pass.9" };

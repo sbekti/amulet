@@ -218,6 +218,9 @@ void muse_settings_set_standby_brightness(int pct) { standby_brightness = pct; }
 static bool standby_red = true;
 bool muse_settings_standby_red(void) { return standby_red; }
 void muse_settings_set_standby_red(bool on) { standby_red = on; }
+static bool reduce_motion;
+bool muse_settings_reduce_motion(void) { return reduce_motion; }
+void muse_settings_set_reduce_motion(bool on) { reduce_motion = on; }
 bool muse_clock_automatic(void) { return true; }
 bool muse_clock_auto_zone(void) { return true; }
 bool muse_clock_zone_from_phone(void) { return false; }
@@ -900,6 +903,12 @@ static void check_queries(void)
     assert(!strcmp(muse_ui_query_tap("text=System", &x, &y), "disabled"));
     lv_obj_remove_state(row, LV_STATE_DISABLED);
     assert(muse_ui_query_scroll("text=Settings"));
+
+    assert(!muse_ui_query_set_text("No field here"));
+    open_text("Name", "Old", false, 8, NULL, NULL, s_current);
+    assert(muse_ui_query_set_text("Longer than 8") && !strcmp(lv_textarea_get_text(s_text_ta), "Longer t"));
+    assert(muse_ui_query_set_text("") && !*lv_textarea_get_text(s_text_ta));
+    close_text();
 }
 
 /* Off, the page keeps only what needs no Bluetooth. */

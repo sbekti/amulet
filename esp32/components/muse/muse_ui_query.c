@@ -225,6 +225,32 @@ const char *muse_ui_query_tap(const char *selector, int *x, int *y)
     return NULL;
 }
 
+/* The topmost text field that shows, or NULL. */
+static lv_obj_t *field_in(lv_obj_t *obj)
+{
+    if (lv_obj_is_hidden(obj)) {
+        return NULL;
+    }
+    if (lv_obj_has_class(obj, &lv_textarea_class)) {
+        return lv_obj_is_visible(obj) ? obj : NULL;
+    }
+    lv_obj_t *field = NULL;
+    for (int32_t i = (int32_t)lv_obj_get_child_count(obj) - 1; i >= 0 && !field; i--) {
+        field = field_in(lv_obj_get_child(obj, i));
+    }
+    return field;
+}
+
+bool muse_ui_query_set_text(const char *text)
+{
+    lv_obj_t *field = field_in(lv_screen_active());
+    if (!field) {
+        return false;
+    }
+    lv_textarea_set_text(field, text);
+    return true;
+}
+
 int muse_ui_query_animations(void)
 {
     int n = 0;

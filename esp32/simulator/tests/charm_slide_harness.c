@@ -34,6 +34,8 @@ static void draw_frame(int x1, int y1, int x2, int y2, int rows,
 static muse_board_t s_board = { .width = SIZE, .height = SIZE, .draw_frame = draw_frame };
 const muse_board_t *muse_board = &s_board;
 int muse_charm_px(int dp) { return 2 * dp; }
+static bool s_reduce_motion;
+bool muse_settings_reduce_motion(void) { return s_reduce_motion; }
 
 static uint32_t s_now;
 static uint32_t now(void) { return s_now; }
@@ -194,6 +196,11 @@ int main(void)
     assert(s_frames == 1);
     run(300);
     assert(!memcmp(s_panel, s_rest, sizeof s_rest));
+
+    s_reduce_motion = true;
+    muse_charm_slide_in(o, MUSE_CHARM_OPEN);
+    assert_held(false);
+    s_reduce_motion = false;
 
     /* Under something else, hidden, without a direct way to the panel: it only shows. */
     slide(under, MUSE_CHARM_OPEN);

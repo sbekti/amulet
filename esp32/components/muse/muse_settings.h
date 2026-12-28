@@ -127,6 +127,10 @@ int muse_settings_sleep_s(void);        /* 0 = never */
 bool muse_settings_tap_sound(void);     /* a mallet note on each tap of a control; off by default */
 void muse_settings_set_tap_sound(bool on);
 #endif
+#if CONFIG_MUSE_CHARM_UI
+bool muse_settings_reduce_motion(void);   /* screens open in place (muse_charm_slide_in); off by default */
+void muse_settings_set_reduce_motion(bool on);
+#endif
 /* Keep Unlocked Near iPhone (muse_passcode_core.h): off by default. */
 bool muse_settings_keep_unlocked(void);
 void muse_settings_set_keep_unlocked(bool on);

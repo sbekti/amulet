@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "muse_board.h"
+#include "muse_settings.h"
 #include "muse_ui.h"
 
 #include "src/core/lv_obj_draw_private.h"     /* a widget's extra draw size */
@@ -259,7 +260,7 @@ void muse_charm_slide_in(lv_obj_t *screen, muse_charm_move_t move)
     if (s_screen) {
         lv_anim_delete(s_screen, step);
     }
-    if (move == MUSE_CHARM_STAY) {
+    if (move == MUSE_CHARM_STAY || muse_settings_reduce_motion()) {
         return;
     }
     s_screen = screen;

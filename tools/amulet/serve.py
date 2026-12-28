@@ -8,7 +8,7 @@ import threading
 import time
 
 sys.path.insert(0, str(Path(__file__).parent / "bench"))
-from charm import Charm  # noqa: E402
+from charm import Charm, until  # noqa: E402
 from firmware import ASSET  # noqa: E402
 from link import Link, wireless_query  # noqa: E402
 
@@ -47,11 +47,11 @@ def custom_server(on):
         charm.ask(">wake", "@wake")
         charm.idle()
         charm.go("settings/developer")
-        switch = charm.ui(text="Custom Update Server").drag_into_view()
-        was = switch.wait()["checked"]
+        switch = charm.ui(text="Custom Update Server").scroll_into_view()
+        was = switch.find()[0]["checked"]
         if was != on:
             switch.tap()
-            assert switch.wait()["checked"] == on, "Custom Update Server didn't switch"
+            until(lambda: switch.find()[0]["checked"] == on, 5, "Custom Update Server switching")
         charm.go("face")
         return was
     finally:
@@ -82,7 +82,7 @@ def run_stable(stable, query):
         charm.ask(">wake", "@wake")
         charm.idle()
         charm.go("settings/system")
-        charm.ui(text="Software Update").drag_into_view().tap()
+        charm.ui(text="Software Update").tap()
         charm.tap("set.update.switch")
         charm.send(">ui.tap=text=Restart")
     finally:

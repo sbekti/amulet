@@ -18,7 +18,6 @@ LOGS = CACHE / "hil/logs"
 HEARTBEAT = (r"hb t=\d+s .*?wifi=(\w+) ws=(\w+) raw=(\w+) .*?"
              r"int=(\d+)K/(\d+)K min=(\d+)K .*?dma=(\d+)K/(\d+)K")
 USER_SETTINGS = ("volume", "speaker", "mic_gain", "brightness", "sleep")
-KEYS = {"left": "aux", "middle": "power", "right": "talk,100"}
 APP_START_S = 5   # a large app takes most of a second
 CARD_S = 10       # the volume card closes by itself
 
@@ -56,15 +55,6 @@ class Board(Charm):
 
     def screen(self) -> str:
         return self.ask(">wake?", r"screen (awake|asleep|dark)").group(1)
-
-    def wake(self):
-        self.ask(">wake", "@wake")
-        self.idle()
-
-    def key(self, button: str):
-        """A press of a side button: left (Back), middle (Home) or right (the screen's main action)."""
-        self.ask(f">key={KEYS[button]}", f"key {KEYS[button]} pressed")
-        self.idle()
 
     def sleep(self):
         """The screen off, with the middle button."""
@@ -167,6 +157,21 @@ def pytest_runtest_makereport(item, call):
     return report
 
 
+@pytest.fixture(scope="session", autouse=True)
+def reduce_motion(request):
+    """No slides during a run, but where a test asks for them (slides). Afterwards as the owner has it."""
+    def switch(line: str) -> bool:
+        link = Link(request.config.getoption("link"))
+        try:
+            return Charm(link.send, link.expect).reply(line, "reduce_motion")["on"]
+        finally:
+            link.close()
+    was = switch(">reduce_motion?")
+    switch(">reduce_motion=1")
+    yield
+    switch(f">reduce_motion={int(was)}")
+
+
 @pytest.fixture
 def link(request):
     """The console, and what the charm said during the test in LOGS."""
@@ -192,6 +197,14 @@ def board(link):
         board.reply(">app.stop", "app")
         board.go("face")
         board.restore(before)
+
+
+@pytest.fixture
+def slides(board):
+    """Screens slide in, as without Reduce Motion."""
+    board.reply(">reduce_motion=0", "reduce_motion")
+    yield
+    board.reply(">reduce_motion=1", "reduce_motion")
 
 
 @pytest.fixture

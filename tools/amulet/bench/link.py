@@ -4,11 +4,14 @@
   link.py usb|wifi console LINE [--until REGEX] [--secs N]
   link.py usb|wifi log SECS
   link.py usb|wifi shot OUT.png
-  link.py usb|wifi ui [tap|scroll TEXT|name=NAME]
+  link.py usb|wifi ui [STEP WHAT]...
   link.py usb|wifi install APP.wasm ID NAME
 
 console sends LINE and prints what the charm logs until it has been quiet for 0.3 s, or with --until only
 the first line matching REGEX (exit 1 if none comes within --secs).
+
+ui does its steps one after the other, stops at one that fails, and prints what is on the screen then: tap, hold, scroll,
+wait or gone with a TEXT or name=NAME, set TEXT (the text field), key left|middle|right, swipe and go PAGE (charm.py).
 """
 import argparse
 import json
@@ -22,6 +25,7 @@ from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parents[3] / "esp32/tools/muse"))
 from snap import decode_snapshot  # noqa: E402
+from charm import Charm  # noqa: E402
 from fixtures import install  # noqa: E402
 
 QUIET_S = 0.3
@@ -135,6 +139,30 @@ def wireless_query(line, tag):
         link.close()
 
 
+def drive(charm: Charm, steps: list[str]):
+    """Does STEPS, a verb and its target each, and prints the screen. Returns what went wrong, if anything did."""
+    def ui(target):
+        return charm.ui(name=target[5:]) if target.startswith("name=") else charm.ui(text=target)
+
+    verbs = {"tap": lambda t: ui(t).tap(), "hold": lambda t: ui(t).hold(), "scroll": lambda t: ui(t).scroll_into_view(),
+             "wait": lambda t: ui(t).wait(), "gone": lambda t: ui(t).wait_gone(),
+             "set": charm.set, "key": charm.key, "swipe": charm.swipe, "go": charm.go}
+    if len(steps) % 2 or not verbs.keys() >= set(steps[::2]):
+        return f"Each step is one of {', '.join(verbs)}, and its target."
+    failed = None
+    if steps:
+        charm.wake()
+    for verb, target in zip(steps[::2], steps[1::2]):
+        try:
+            verbs[verb](target)
+        except (AssertionError, KeyError, TimeoutError) as error:
+            failed = f"{verb} {'' if verb == 'set' else target}: {error}"
+            break
+    for item in reversed(charm.query()):
+        print(f"{item['x']:4} {item['y']:4} {item['w']:4} {item['h']:4}  {item['text']!r:32} {item['name']}")
+    return failed
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("link", choices=CONSOLE)
@@ -145,9 +173,7 @@ def main():
     c.add_argument("--secs", type=float, default=10)
     sub.add_parser("log").add_argument("secs", type=float)
     sub.add_parser("shot").add_argument("out", type=Path)
-    u = sub.add_parser("ui")
-    u.add_argument("action", nargs="?", choices=("tap", "scroll"))
-    u.add_argument("target", nargs="?")
+    sub.add_parser("ui").add_argument("steps", nargs="*")
     i = sub.add_parser("install")
     i.add_argument("wasm", type=Path)
     i.add_argument("id")
@@ -160,13 +186,8 @@ def main():
     elif a.cmd == "shot":
         link.shot(a.out)
         print(a.out)
-    elif a.cmd == "ui" and a.action:
-        selector = a.target if a.target.startswith("name=") else f"text={a.target}"
-        reply = link.ask(f">ui.{a.action}={selector}", f"ui.{a.action}")
-        return 0 if reply["ok"] else f"{a.target}: {reply.get('why', 'missing')}"
     elif a.cmd == "ui":
-        for item in reversed(link.ask(">ui?", "ui")["items"]):
-            print(f"{item['x']:4} {item['y']:4} {item['w']:4} {item['h']:4}  {item['text']!r:32} {item['name']}")
+        return drive(Charm(link.send, link.expect), a.steps)
     elif a.cmd == "log":
         if link.wifi:
             link.send(">log.recent")   # what came before, as logcat shows it

@@ -450,7 +450,7 @@ static void session(esp_tls_t *tls, uint32_t vpn)
             fd_set read;
             FD_ZERO(&read);
             FD_SET(fd, &read);
-            struct timeval timeout = { .tv_usec = bytes ? 0 : 50000 };
+            struct timeval timeout = { .tv_usec = bytes ? 0 : 10000 };
             int ready = select(fd + 1, &read, NULL, NULL, &timeout);
             if (ready < 0) return;
             if (!ready) continue;
