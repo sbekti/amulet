@@ -17,6 +17,20 @@ Both slots share settings, pairing and apps. Only these tools know the name: Sof
 that isn't running. From a development version they replace the stable one. From the stable version they write the other slot: name
 that one afterwards.
 
+## Amulet 1.17.0
+
+**The keyboard works like a phone's.** One tap of shift is for one capital, and two quick taps are caps lock. Before, every tap was caps lock.
+
+- A key that you hold types once. Backspace still repeats.
+- On the symbols page, a space after a symbol goes back to the letters. Caps lock lasts until you turn it off.
+
+**Reduce Motion**, a new switch in Settings > Display: pages, Quick Settings and apps open in place instead of sliding in.
+
+For work on the charm from a computer, with Developer on: commands answer sooner, a tap waits until it can arrive, a text field is filled in one step, and
+`amulet --wifi update` installs the published version. See `amulet help`.
+
+Pairing, settings and installed apps stay.
+
 ## Amulet 1.16.2
 
 **Spectrum no longer asks for your passcode if the charm is already unlocked.** It restarts the charm to open and to close, and each restart locked it.
