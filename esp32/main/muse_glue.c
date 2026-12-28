@@ -134,8 +134,8 @@ static const char *TAG = "link.muse";
 #define AWAY_FRESH_US (10LL * 1000 * 1000)   // a look this recent that found none stands
 #define SCAN_MAX MUSE_WIFI_SCAN_MAX
 
-#define SPECTRUM_LOOK_MS 100
-#define SPECTRUM_OPENS_MS 15000   // else it was removed, or can't open
+#define RADIO_LOOK_MS 100
+#define RADIO_OPENS_MS 15000   // else it was removed, or can't open
 #define SPECTRUM_LEFT_S 60        // idle longer than this, nobody closed it: it did so itself, after 5 minutes
 
 _Static_assert(MUSE_WIFI_SAVED_MAX >= WIFI_KNOWN_MAX, "room for every saved network");
@@ -1444,10 +1444,18 @@ const char *muse_chat_node_id(void) {
 }
 
 #if CONFIG_MUSE_SPECTRUM
-bool muse_spectrum_updating(void)
+/* A restart would harm an update in progress: Link is busy, an OTA owns the
+ * flash, or a rollback is pending. Every radio mode asks this before it
+ * restarts the charm into the mode. */
+static bool radio_mode_updating(void)
 {
     bool trial;   // charm_trial() maps flash, which an app's task mustn't
     return charm_busy() || ota_owner() != OTA_OWNER_NONE || app_image_rollback_pending(&trial) != ESP_OK || trial;
+}
+
+bool muse_spectrum_updating(void)
+{
+    return radio_mode_updating();
 }
 
 bool muse_spectrum_app_open(void)
@@ -1465,8 +1473,8 @@ void muse_spectrum_scan(void (*each)(int8_t rssi, uint8_t channel, const char *s
 void muse_glue_run_spectrum(void)
 {
     bool open = false;
-    for (int waited = 0; waited < SPECTRUM_OPENS_MS; waited += SPECTRUM_LOOK_MS) {
-        vTaskDelay(pdMS_TO_TICKS(SPECTRUM_LOOK_MS));
+    for (int waited = 0; waited < RADIO_OPENS_MS; waited += RADIO_LOOK_MS) {
+        vTaskDelay(pdMS_TO_TICKS(RADIO_LOOK_MS));
         bool now = muse_spectrum_app_open();
         if (open && !now) break;
         if (now) {
