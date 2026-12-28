@@ -38,6 +38,8 @@ int muse_radio_channels(muse_radio_channels_t *out);
  * uses (muse_glue.c), not a radio-only condition. */
 bool muse_radio_updating(void);
 bool muse_radio_app_open(void);
+/* The app now in front, for the run loop (muse_glue.c). */
+void muse_radio_running_id(char *out, size_t cap);
 bool muse_radio_scan(void (*each)(const muse_radio_net_t *net));
 #else
 static inline bool muse_radio_mode(void) { return false; }

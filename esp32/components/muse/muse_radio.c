@@ -19,7 +19,6 @@
 #include "host/ble_hs.h"
 #include "host/util/util.h"
 
-#include "muse_apps.h"
 #include "muse_keep.h"
 #include "muse_music.h"
 #include "muse_passcode.h"
@@ -164,7 +163,7 @@ static void leave(void *arg)
         vTaskDelete(NULL);
     }
     s_saved.magic = SAVED_MAGIC;
-    muse_apps_running_id(s_saved.app, sizeof s_saved.app);
+    muse_radio_running_id(s_saved.app, sizeof s_saved.app);
     if (can_start() && muse_radio_app_open()) muse_restart_soon(MUSE_RESTART_RADIO);
     else atomic_store(&s_leaving, false);
     vTaskDelete(NULL);

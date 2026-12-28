@@ -1544,6 +1544,11 @@ bool muse_radio_app_open(void)
     return radio_app_open(muse_radio_app_id());
 }
 
+void muse_radio_running_id(char *out, size_t cap)
+{
+    muse_apps_running_id(out, cap);
+}
+
 static void (*s_radio_each)(const muse_radio_net_t *net);
 
 static void radio_ap(const wifi_ap_record_t *ap)
