@@ -39,6 +39,9 @@
 #if CONFIG_MUSE_SPECTRUM
 #include "muse_spectrum.h"
 #endif
+#if CONFIG_MUSE_RADIO
+#include "muse_radio.h"
+#endif
 
 static const char *TAG = "muse_apps_files";
 
@@ -400,6 +403,31 @@ int32_t gadget_file_read(wasm_exec_env_t env, const char *path, int32_t offset, 
         if (op >= 0) {
             int n = density ? muse_spectrum_read_density(*density) : GADGET_ERR_NO_MEMORY;
             muse_apps_op_finish(op, n < (int)buf_size ? n : (int)buf_size, density, n > 0 ? n : 0);
+        }
+        return op;
+    }
+#endif
+#if CONFIG_MUSE_RADIO
+    /* Bulk lists a device read cannot carry: its six floats hold state and
+     * counters, not 24 networks or per-channel counts. Virtual files, as
+     * /spectrum/density does, gated on the same device name. */
+    if (path && !strcmp(path, "/radio/networks") && offset == 0 && muse_apps_device_allowed(MUSE_RADIO_APP)) {
+        int32_t op = muse_apps_op_begin(env, buf, buf_size);
+        if (op >= 0) {
+            size_t want = sizeof(muse_radio_net_t) * MUSE_RADIO_NETS;
+            muse_radio_net_t *nets = malloc(want ? want : 1);
+            int n = nets ? muse_radio_nets(nets, MUSE_RADIO_NETS) : GADGET_ERR_NO_MEMORY;
+            size_t len = n > 0 ? (size_t)n * sizeof(muse_radio_net_t) : 0;
+            muse_apps_op_finish(op, n >= 0 ? (int32_t)(len < buf_size ? len : buf_size) : n, nets, n >= 0 ? len : 0);
+        }
+        return op;
+    }
+    if (path && !strcmp(path, "/radio/channels") && offset == 0 && muse_apps_device_allowed(MUSE_RADIO_APP)) {
+        int32_t op = muse_apps_op_begin(env, buf, buf_size);
+        if (op >= 0) {
+            muse_radio_channels_t *ch = malloc(sizeof *ch);
+            int n = ch ? muse_radio_channels(ch) : GADGET_ERR_NO_MEMORY;
+            muse_apps_op_finish(op, n > 0 ? (int32_t)((size_t)n < buf_size ? (size_t)n : buf_size) : n, ch, n > 0 ? (size_t)n : 0);
         }
         return op;
     }
