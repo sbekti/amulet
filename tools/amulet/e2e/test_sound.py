@@ -94,16 +94,16 @@ def test_a_recording_gets_a_name(board, recorder):
     times = stop_and_open(board)
     date = next(item["text"] for item in board.query() if re.fullmatch(r"[A-Z][a-z]{2} \d+", item["text"]))
     board.ui(text=EDIT).tap()
-    for key in "hil":
+    for key in "test":
         board.ui(text=key).tap()
     board.ui(text=DONE).tap()
     newest = min(until(lambda: lengths(board), CARD_S, "the list again"), key=lambda item: item["y"])
     board.press(newest["x"], newest["y"])
-    board.ui(text="hil").wait()
+    board.ui(text="test").wait()
     assert any(board.ui(text=f"{date}, {at}").exists() for at in times), "another recording"
     board.ui(text=DELETE).tap()
     board.ui(text=CHECK).tap()
-    board.ui(text="hil").wait_gone(CARD_S)
+    board.ui(text="test").wait_gone(CARD_S)
 
 
 def test_an_alarm_rings_while_it_records(board, recorder):

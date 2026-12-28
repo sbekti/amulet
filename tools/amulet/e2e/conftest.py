@@ -1,4 +1,4 @@
-"""The board under test, for amulet hil: the charm's console, with Developer on, as muse_input.c reads it."""
+"""The board under test, for amulet e2e: the charm's console, with Developer on, as muse_input.c reads it."""
 import json
 import re
 import sys
@@ -14,12 +14,13 @@ import passcode  # noqa: E402
 from charm import Charm, until  # noqa: E402
 from link import CACHE, CONSOLE, Link  # noqa: E402
 
-LOGS = CACHE / "hil/logs"
+LOGS = CACHE / "e2e/logs"
 HEARTBEAT = (r"hb t=\d+s .*?wifi=(\w+) ws=(\w+) raw=(\w+) .*?"
              r"int=(\d+)K/(\d+)K min=(\d+)K .*?dma=(\d+)K/(\d+)K")
 USER_SETTINGS = ("volume", "speaker", "mic_gain", "brightness", "sleep")
 APP_START_S = 5   # a large app takes most of a second
 CARD_S = 10       # the volume card closes by itself
+QUIET = 1         # percent. At 0, Sampler refuses to play
 
 
 class Board(Charm):
@@ -193,6 +194,9 @@ def board(link):
     board.go("face")
     before = board.owners()
     try:
+        board.send(f">volume={QUIET}")
+        board.idle()
+        board.ui(name="home.volume").wait_gone(CARD_S)
         yield board
     finally:
         board.wake()

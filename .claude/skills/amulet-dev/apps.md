@@ -119,7 +119,7 @@ slow, profile before you change anything.
 2. A walk through every state (`flow`) in a harness, `esp32/simulator/tests/NAME_app_harness.c` on `charm_app_sim.h`, and in the list of harnesses in
    `esp32/simulator/CMakeLists.txt`.
 3. Its screens in `HARNESSES` in `tools/amulet/test_ui.py`, one for each state, with reviewed pictures.
-4. Nothing for the device tests: they start every installed app. Add one only for what needs the real charm (`tools/amulet/hil/README.md`).
+4. Nothing for the device tests: they start every installed app. Add one only for what needs the real charm (`tools/amulet/e2e/README.md`).
 5. Its name in the app list in `AGENTS.md`.
 
 ## Bar pass for an app
@@ -133,5 +133,5 @@ slow, profile before you change anything.
 - [ ] No timer, frame or read goes on for nothing, with the screen on, dim or off.
 - [ ] Only what changed is redrawn. What moves reaches 30 fps on the charm.
 - [ ] Memory while open and size are within the design's limits. After closing, `amulet mem` is as before.
-- [ ] `flow` passes, also with the sanitizers (`-DMUSE_SIM_SANITIZERS=ON`), and so do `test-ui` and `hil`.
+- [ ] `flow` passes, also with the sanitizers (`-DMUSE_SIM_SANITIZERS=ON`), and so do `test-ui` and `e2e`.
 - [ ] Nothing is left that could be shorter without being harder to read.

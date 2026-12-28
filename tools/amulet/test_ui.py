@@ -11,7 +11,7 @@ from bench.charm import Charm
 
 TOOLS = Path(__file__).resolve().parent
 BUILD = TOOLS.parents[1] / "esp32/simulator/build"
-GOLDENS = TOOLS / "hil/goldens"
+GOLDENS = TOOLS / "e2e/goldens"
 SETTINGS = {
     "settings": "Settings", "settings-charm": "Home Screen", "wifi": "Known Networks", "wifi-more": "Scan Again", "wifi-joining": "Connecting...", "wifi-failed": "Wrong password", "wifi-refused": "Wrong password",
     "wifi-off": "Advanced", "wifi-network": "Connect", "wifi-connected": "IP Address", "wifi-open": "None", "wifi-proxy": "SOCKS5", "page-advanced": "MAC Address", "page-saved": "Studio",

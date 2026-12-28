@@ -4,7 +4,7 @@ import hashlib
 from contextlib import contextmanager
 from pathlib import Path
 
-BUILD = Path(__file__).resolve().parents[1] / "hil" / "build"
+BUILD = Path(__file__).resolve().parents[1] / "e2e" / "build"
 
 # The icons that apps' buttons show, and the keyboard's Done key
 PLAY, PAUSE, NEXT, VOLUME, FOLDER = "\ue037", "\ue034", "\ue044", "\ue050", "\ue2c7"

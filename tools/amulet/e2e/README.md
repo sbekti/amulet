@@ -2,11 +2,11 @@
 
 ```sh
 tools/amulet/amulet test-ui wifi      # screens, on this computer
-tools/amulet/amulet hil navigation    # the charm itself
+tools/amulet/amulet e2e navigation    # the charm itself
 ```
 
-Both list their choices when called without arguments. `hil` takes any part of a file's or a test's name: `hil sound`,
-`hil recording`, `hil alarm bounce`. `amulet --wifi hil NAME` runs without the cable and skips what needs it: a restart, a lock or
+Both list their choices when called without arguments. `e2e` takes any part of a file's or a test's name: `e2e sound`,
+`e2e recording`, `e2e alarm bounce`. `amulet --wifi e2e NAME` runs without the cable and skips what needs it: a restart, a lock or
 another network ends the Wi-Fi session.
 
 ## What belongs here
@@ -28,12 +28,12 @@ The files are one walk through the charm, in this order:
 
 ## Before and after
 
-Leave the charm alone during a run. Each test starts awake on the face, with no app open. Afterwards the `board` fixture puts back
-volume, speaker, microphone, brightness, sleep, Standby Clock, alarms and Home swipes. Reduce Motion is on for the whole run, but for
-a test that asks for `slides`. What is missing (an app, a card, automatic
-sleep, a charm without a passcode) skips a test. Look at the skips too: `~/.cache/amulet/hil/report.xml`.
+Leave the charm alone during a run. Each test starts awake on the face, with no app open, the volume at 1% and Reduce Motion on, but
+for a test that asks for `slides`. Only alarms are louder: they ring at a volume of their own. Afterwards the fixtures put back volume,
+speaker, microphone, brightness, sleep, Standby Clock, Reduce Motion, alarms and Home swipes. What is missing (an app, a card, automatic
+sleep, a charm without a passcode) skips a test. Look at the skips too: `~/.cache/amulet/e2e/report.xml`.
 
-A test that fails leaves its log, a screenshot and what was on the screen in `~/.cache/amulet/hil/logs`. If a recorder test fails,
+A test that fails leaves its log, a screenshot and what was on the screen in `~/.cache/amulet/e2e/logs`. If a recorder test fails,
 look for its recording on the card.
 
 ## Writing one
@@ -48,6 +48,6 @@ look for its recording on the card.
 
 ## Release candidate
 
-Run `amulet test-ui --release` and `amulet hil --release`. On the actual glass, review changed screens for clipping, readability and
+Run `amulet test-ui --release` and `amulet e2e --release`. On the actual glass, review changed screens for clipping, readability and
 accidental taps. Check a full timer phase and its chime when timing or audio changes. Follow the [update and recovery
 guide](../OTA.md) separately for a signed update, first boot, and the physical recovery buttons.

@@ -33,10 +33,10 @@ Python runs it without saving it. Nothing toggles DTR or RTS, so connecting neve
 Run from the repository root as `tools/amulet/amulet COMMAND`. **`amulet help` lists every command**, and which work over
 Wi-Fi with `amulet --wifi COMMAND`. When you add or change one, change it there: nothing else lists them.
 
-One command at a time drives the charm. `flash`, `ota`, `backup`, `hil`, `fps`, `--install`, `power start`
+One command at a time drives the charm. `flash`, `ota`, `backup`, `e2e`, `fps`, `--install`, `power start`
 and `power run` refuse while another runs, and name it.
 
-- `hil NAME...`: only the tests of what changed, by any part of their name. Reserve `hil --release` for a release candidate.
+- `e2e NAME...`: only the tests of what changed, by any part of their name. Reserve `e2e --release` for a release candidate.
 - `test-ui --update-goldens`: only for screens you have looked at.
 - `test-tools`: before committing a change in `tools/amulet`.
 - `clawd`, `sampler` and `bounce` build private art, recordings and a game: never commit or publish them. The same goes for a `build` with the
@@ -120,7 +120,7 @@ Every action returns once the screen has settled. Keep a `time.sleep` only when 
 hold, a keypad's lockout), and name the constant. The console loses nothing, so a test never asks twice: a missing
 answer is a bug to find. To know what shows, ask `board.page()`.
 
-Follow [the hardware QA plan](tools/amulet/hil/README.md). No app installs, demo apps or screenshot tours in device tests.
+Follow [the hardware QA plan](tools/amulet/e2e/README.md). No app installs, demo apps or screenshot tours in device tests.
 The `board` fixture checks the original settings.
 
 Host tests: `amulet test PATTERN`. To run many quickly, run the modules six at a time in one container:
@@ -136,7 +136,7 @@ Never run host tests during a firmware build: both rewrite `esp32/managed_compon
 - Custom Update Server off once an update is done: the App Store uses that server too.
 - A face-down `>motion.accel` mutes the speaker (Flip to Mute) until a face-up reading.
 - Settings closes 30 s after the last input, 5 minutes with text typed on its keyboard or a PIN on show. A tap on a sleeping screen is refused: `>wake` first.
-- Ask the owner not to touch the charm during `amulet hil`: a real touch fails the settings check.
+- Ask the owner not to touch the charm during `amulet e2e`: a real touch fails the settings check.
 
 ## Ask the owner first
 

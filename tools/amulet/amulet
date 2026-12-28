@@ -16,7 +16,7 @@
 #   amulet backup                      the board's whole flash, kept privately here. It holds credentials
 #
 # Apps
-#   amulet [--wifi] app SRC.c [--install]   a WebAssembly app, to tools/amulet/hil/build/, and onto the charm
+#   amulet [--wifi] app SRC.c [--install]   a WebAssembly app, to tools/amulet/e2e/build/, and onto the charm
 #   amulet apps [--serve]              every app in apps/ and the App Store's list, to build/apps/; --serve offers
 #                                      them on port 8080 to the charm's Custom Update Server
 #   amulet [--wifi] clawd [--install]    Clawdmeter with the official characters, as an app of its own (clawd)
@@ -32,7 +32,7 @@
 #   amulet test-tools                  these tools' own tests, about 20 s
 #   amulet test-ui SCREEN...|--release   compare named 480 px screens, or all and run the simulator's own tests.
 #                                      --update-goldens with reviewed names
-#   amulet [--wifi] hil NAME...|--release   device tests with that in their file's or own name (hil lists them), or every one
+#   amulet [--wifi] e2e NAME...|--release   device tests with that in their file's or own name (e2e lists them), or every one
 #   amulet [--wifi] fps [--daily|--full]   frame rates with the installed apps. Only --full installs others for a while
 #
 # Drive and read the charm
@@ -243,7 +243,7 @@ transport=usb
 if [[ ${1:-} == --wifi ]]; then
     shift
     transport=wifi
-    [[ " $(help | sed -n 's/^  amulet \[*--wifi\]* \([a-z]*\).*/\1/p' | tr '\n' ' ')" == *" ${1:-} "* ]] || usage
+    [[ " $(help | sed -n 's/^  amulet \[*--wifi\]* \([^ ]*\).*/\1/p' | tr '\n' ' ')" == *" ${1:-} "* ]] || usage
 fi
 cmd=${1:-}
 [ $# -gt 0 ] && shift
@@ -322,7 +322,7 @@ idf) run idf.py "$@" ;;
 app)
     [ $# -eq 1 ] || { [ $# -eq 2 ] && [ "$2" = --install ]; } || usage
     src=$(realpath "$1")
-    out=$root/tools/amulet/hil/build
+    out=$root/tools/amulet/e2e/build
     mkdir -p "$out"
     sdk_python components/muse_apps/sdk/build.py "$src" -o "$out/$(basename "${src%.c}").wasm"
     if [ "${2:-}" = --install ]; then
@@ -416,10 +416,10 @@ fps | history | mem)
     [[ $transport == wifi || ($cmd == history && -f $file) ]] || link
     python3 "$bench/$cmd.py" "$transport" "$@"
     ;;
-hil)
-    tests=("$root"/tools/amulet/hil/test_{smoke,navigation,apps,sound,sleep,restart}.py)   # one walk through the charm
+e2e)
+    tests=("$root"/tools/amulet/e2e/test_{smoke,navigation,apps,sound,sleep,restart}.py)   # one walk through the charm
     if [ "$#" -eq 0 ]; then
-        echo 'Usage: amulet hil NAME... | --release   NAME: any part of a file or test name'
+        echo 'Usage: amulet e2e NAME... | --release   NAME: any part of a file or test name'
         sed -n 's/^def \(test_[a-z_]*\).*/  \1/p; s/^"""\(.*\)/\n\1/p' "${tests[@]}" | sed 's/"""$//'
         exit 0
     fi
@@ -430,9 +430,9 @@ hil)
     fi
     take_charm
     [[ $transport == wifi ]] || link
-    mkdir -p "$cache"/{hil,usb,wireless} "$home/.cache/amulet"   # or Docker makes them, as root
+    mkdir -p "$cache"/{e2e,usb,wireless} "$home/.cache/amulet"   # or Docker makes them, as root
     mounts+=(-v "$cache:/home/amulet/.cache/amulet")   # the consoles' sockets, and the logs
-    run python -m pytest "${tests[@]}" --link "$transport" --junitxml /home/amulet/.cache/amulet/hil/report.xml -v --tb=short
+    run python -m pytest "${tests[@]}" --link "$transport" --junitxml /home/amulet/.cache/amulet/e2e/report.xml -v --tb=short
     ;;
 shot) [ $# -eq 1 ] || usage; console shot "$1" ;;
 ui) console ui "$@" ;;

@@ -49,7 +49,7 @@ tools/amulet/amulet --wifi console '>guard?'
 tools/amulet/amulet --wifi console '>wake'
 tools/amulet/amulet --wifi shot /tmp/charm.png
 tools/amulet/amulet --wifi log 10
-tools/amulet/amulet --wifi hil sound display ota
+tools/amulet/amulet --wifi e2e sound display ota
 ```
 
 Save a complete idle sample with `amulet --wifi mem --json > idle.json`. Repeat the workload
