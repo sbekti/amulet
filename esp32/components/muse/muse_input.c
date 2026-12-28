@@ -59,7 +59,6 @@
 #include "muse_audio.h"
 #include "muse_battery.h"
 #include "muse_battery_usage.h"
-#include "muse_spectrum.h"
 #include "muse_ble.h"
 #include "muse_board.h"
 #include "muse_charged.h"

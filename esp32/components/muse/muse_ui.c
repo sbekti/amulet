@@ -5721,7 +5721,7 @@ static void alert_tick(void)
         bool muse = blocked == MUSE_PASS_WHY_TALK || blocked == MUSE_PASS_WHY_CALL || blocked == MUSE_PASS_WHY_PHONE_CALL;
         muse_charm_alert(muse ? "Muse Is Off" : "Not Available", "Guest Mode is on.", "OK", NULL, NULL, NULL);
         charging_at = 0;
-    } else if (!s_rings && !muse_spectrum_mode() && muse_state_mode(NULL) != MUSE_MODE_LISTENING && muse_keep_due(&over)) {
+    } else if (!s_rings && !muse_restart_radio_mode() && muse_state_mode(NULL) != MUSE_MODE_LISTENING && muse_keep_due(&over)) {
         /* (It couldn't be heard there, nor while the phone uses the microphones.) */
         strlcpy(s_over_app, over.app, sizeof(s_over_app));
         s_alarm = over.kind == MUSE_KEEP_ALARM;

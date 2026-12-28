@@ -44,7 +44,6 @@
 #include "muse_clock.h"
 #include "muse_character.h"
 #include "muse_settings.h"
-#include "muse_spectrum.h"
 #include "muse_state.h"
 #include "muse_text.h"
 #include "muse_ui.h"

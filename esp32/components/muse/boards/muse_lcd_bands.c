@@ -20,9 +20,6 @@
 #include "muse_glow_task.h"
 #endif
 #include "muse_mic_ring.h"
-#if CONFIG_MUSE_SPECTRUM
-#include "muse_spectrum.h"
-#endif
 #include "muse_restart.h"
 #include "muse_turn_dot.h"
 
