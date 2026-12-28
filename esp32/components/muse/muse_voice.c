@@ -593,12 +593,20 @@ static void pre_put(void)
     s_pre_fill = s_pre_fill < PRE_CAP_CHUNKS ? s_pre_fill + 1 : PRE_CAP_CHUNKS;
 }
 
+/* A chunk's part of the way from a quiet room to a raised voice at arm's length, as the charm's microphones hear them, for
+ * its glow. muse_audio_level() is for sounds as loud as Muse's own voice. */
+#define SIGN_QUIET_DB -66
+#define SIGN_LOUD_DB -48
+static float sign_level(const int16_t *chunk)
+{
+    return (muse_audio_dbfs(chunk, MUSE_AUDIO_CHUNK) - SIGN_QUIET_DB) / (SIGN_LOUD_DB - SIGN_QUIET_DB);
+}
+
 /* A chunk recorded for Muse: how loud it is, for the face and for the microphone's sign. */
 static void mic_heard(const int16_t *chunk)
 {
-    float level = muse_audio_level(chunk, MUSE_AUDIO_CHUNK);
-    muse_state_set_level(level);
-    muse_mic_ring_set_level(level);
+    muse_state_set_level(muse_audio_level(chunk, MUSE_AUDIO_CHUNK));
+    muse_mic_ring_set_level(sign_level(chunk));
 }
 
 /* One 20 ms read: the settings mic meter, and with keep (a press is held,
@@ -623,7 +631,7 @@ static void idle_capture(bool keep)
     }
     muse_wakeword_on_audio(s_chunk, MUSE_AUDIO_CHUNK);   /* wake tap: copy and return */
     if (keep) {
-        muse_mic_ring_set_level(muse_audio_level(s_chunk, MUSE_AUDIO_CHUNK));   /* the sign is on already */
+        muse_mic_ring_set_level(sign_level(s_chunk));   /* the sign is on already */
         pre_put();
     }
 }
@@ -2462,7 +2470,7 @@ static void run_call(bool ptt, size_t waking_chunks)
         if (aec_mic) show_mic = true;   /* the listening meter stays responsive */
 #endif
         float mic_level = show_mic ? muse_audio_level(s_chunk, MUSE_AUDIO_CHUNK) : 0;
-        muse_mic_ring_set_level(mic_level);
+        muse_mic_ring_set_level(show_mic ? sign_level(s_chunk) : 0);
         if (s_monitor) s_monitor_db = show_mic ? muse_audio_dbfs(s_chunk, MUSE_AUDIO_CHUNK) : -100.0f;
         bool flushed = false;
         size_t n = 0;
