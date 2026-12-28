@@ -14,6 +14,8 @@
 
 #define STACK 2560
 #define PERIOD_MS 16
+#define PRIORITY (MUSE_UI_PRIORITY - 1)
+#define TURNS 4   /* a frame goes to the panel in so many, and LVGL's pictures between them */
 #define STOP -1
 
 /* Two tasks: `glow` starts each frame and waits while the panel's task sends it, `glow_paint` draws its parts for that. */
@@ -23,6 +25,7 @@ static SemaphoreHandle_t s_frame;     /* held from a frame's start until the pan
 static SemaphoreHandle_t s_painted, s_gone;
 static atomic_bool s_run, s_over, s_leave;
 static atomic_uint s_frames;
+static int s_first;   /* part of this turn */
 static struct {
     uint8_t *dst;
     int part;
@@ -60,7 +63,7 @@ static void paint_task(void *arg)
 static muse_board_win_t paint(uint8_t *dst, int part)
 {
     s_job.dst = dst;
-    s_job.part = part;
+    s_job.part = s_first + part;
     xTaskNotifyGive(s_paint);
     xSemaphoreTake(s_painted, portMAX_DELAY);
     return s_job.window;
@@ -75,7 +78,9 @@ static void draw(void)
     }
     muse_glow_task_unlock();
     if (kept) {
-        muse_board->draw_parts(MUSE_GLOW_PARTS, paint);
+        for (s_first = 0; s_first < MUSE_GLOW_PARTS; s_first += MUSE_GLOW_PARTS / TURNS) {
+            muse_board->draw_parts(MUSE_GLOW_PARTS / TURNS, paint);
+        }
         atomic_fetch_add(&s_frames, 1);
     }
 }
@@ -103,7 +108,7 @@ static void glow_task(void *arg)
 
 static bool start(TaskFunction_t run, const char *name, TaskHandle_t *task)
 {
-    if (xTaskCreatePinnedToCoreWithCaps(run, name, STACK, NULL, MUSE_UI_PRIORITY, task, !MUSE_UI_CORE, MUSE_BIG_CAPS) == pdPASS) {
+    if (xTaskCreatePinnedToCoreWithCaps(run, name, STACK, NULL, PRIORITY, task, !MUSE_UI_CORE, MUSE_BIG_CAPS) == pdPASS) {
         return true;
     }
     *task = NULL;
