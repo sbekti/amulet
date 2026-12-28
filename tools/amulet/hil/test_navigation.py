@@ -81,6 +81,17 @@ def test_a_tap_and_a_hold_in_quick_settings(board):
     assert board.page() == "settings/bluetooth"
 
 
+def test_the_keyboard(board):
+    board.go("settings/wifi")
+    board.ui(text="Add Network").tap()
+    for key in ("ABC", "A", "b", "1#", "2", " "):   # one capital, and letters again after a symbol and a space
+        board.ui(text=key).tap()
+    board.ui(text="c").hold()                        # once, however long
+    board.ui(text="Ab2 c").wait()
+    board.set("")
+    board.ui(text="Ab2 c").wait_gone()
+
+
 def test_the_apps_list(board):
     first = board.ui(text=board.apps()[0]["name"])
     board.swipe("up")

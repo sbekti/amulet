@@ -25,6 +25,7 @@ static void page(const char *const *keys, const lv_buttonmatrix_ctrl_t *ctrl, si
         }
         done += !strcmp(*keys, LV_SYMBOL_OK);
         backspace += !strcmp(*keys, LV_SYMBOL_BACKSPACE);
+        assert(ctrl[key] & (LV_BUTTONMATRIX_CTRL_NO_REPEAT | LV_BUTTONMATRIX_CTRL_HIDDEN) || !strcmp(*keys, LV_SYMBOL_BACKSPACE));
         key++;
     }
     assert(key == ctrls);

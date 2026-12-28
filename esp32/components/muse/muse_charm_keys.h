@@ -8,10 +8,12 @@
 
 #include "lvgl.h"
 
+#define KEY LV_BUTTONMATRIX_CTRL_NO_REPEAT                           /* types once, however long it is held */
 #define KEY_CONTROL LV_KEYBOARD_CTRL_BUTTON_FLAGS                    /* changes the page, or done */
 #define KEY_BACKSPACE LV_BUTTONMATRIX_CTRL_CHECKED                   /* repeats while held */
 #define KEY_INSET (LV_BUTTONMATRIX_CTRL_HIDDEN | 1)                  /* half a key, at each end of a nine-key row and of the bottom one, clear of the glass's corners */
-#define KEY_ROW_10 2, 2, 2, 2, 2, 2, 2, 2, 2, 2
+#define KEY_ROW_7 KEY | 2, KEY | 2, KEY | 2, KEY | 2, KEY | 2, KEY | 2, KEY | 2
+#define KEY_ROW_10 KEY_ROW_7, KEY | 2, KEY | 2, KEY | 2
 
 static const char *const MUSE_CHARM_KEYS_LOWER[] = {
     "q", "w", "e", "r", "t", "y", "u", "i", "o", "p", "\n",
@@ -29,9 +31,9 @@ static const char *const MUSE_CHARM_KEYS_UPPER[] = {
 
 static const lv_buttonmatrix_ctrl_t MUSE_CHARM_KEYS_LETTERS_CTRL[] = {
     KEY_ROW_10,
-    KEY_INSET, 2, 2, 2, 2, 2, 2, 2, 2, 2, KEY_INSET,
-    KEY_CONTROL | 3, 2, 2, 2, 2, 2, 2, 2, KEY_BACKSPACE | 3,
-    KEY_INSET, KEY_CONTROL | 3, 2, 8, 2, KEY_CONTROL | 3, KEY_INSET,
+    KEY_INSET, KEY_ROW_7, KEY | 2, KEY | 2, KEY_INSET,
+    KEY_CONTROL | 3, KEY_ROW_7, KEY_BACKSPACE | 3,
+    KEY_INSET, KEY_CONTROL | 3, KEY | 2, KEY | 8, KEY | 2, KEY_CONTROL | 3, KEY_INSET,
 };
 
 static const char *const MUSE_CHARM_KEYS_SYMBOLS[] = {
@@ -47,5 +49,5 @@ static const lv_buttonmatrix_ctrl_t MUSE_CHARM_KEYS_SYMBOLS_CTRL[] = {
     KEY_ROW_10,
     KEY_ROW_10,
     KEY_ROW_10,
-    KEY_INSET, KEY_CONTROL | 3, 2, 5, 2, KEY_BACKSPACE | 3, KEY_CONTROL | 3, KEY_INSET,
+    KEY_INSET, KEY_CONTROL | 3, KEY | 2, KEY | 5, KEY | 2, KEY_BACKSPACE | 3, KEY_CONTROL | 3, KEY_INSET,
 };

@@ -16,7 +16,7 @@ SETTINGS = {
     "settings": "Settings", "settings-charm": "Home Screen", "wifi": "Known Networks", "wifi-more": "Scan Again", "wifi-joining": "Connecting...", "wifi-failed": "Wrong password", "wifi-refused": "Wrong password",
     "wifi-off": "Advanced", "wifi-network": "Connect", "wifi-connected": "IP Address", "wifi-open": "None", "wifi-proxy": "SOCKS5", "page-advanced": "MAC Address", "page-saved": "Studio",
     "wifi-trust": "CA Fingerprint", "display": "Brightness",
-    "developer": "Updates", "developer-pairing": "012 345", "developer-more": "Restart", "developer-sound": "6 dB", "history": "256 KB", "computer-address": "Computer Address",
+    "developer": "Updates", "developer-pairing": "012 345", "developer-more": "Restart", "developer-sound": "6 dB", "history": "256 KB", "keyboard-shift": "Name", "keyboard-caps": "Name", "computer-address": "Computer Address",
     "reset": "Cancel", "reset-factory": "Hold to Erase (3 s)", "reset-pairing": "Hold to Erase (3 s)", "available": "Download & Install",
     "download": "Downloading 42%", "verify": "Verifying update...", "current": "Up to date",
     "failed": "Wi-Fi Settings", "activity": "31%", "activity-more": "Pomodoro, 108 KB",

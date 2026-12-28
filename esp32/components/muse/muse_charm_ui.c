@@ -958,6 +958,38 @@ lv_obj_t *muse_charm_slider(lv_obj_t *list, int lo, int hi, int value, int steps
 
 /* ---- Keyboard ---- */
 
+/* As on a phone (Android's KeyboardState.java): a tap of shift is for the next character, two are caps lock, and a space
+ * after a symbol goes back to the letters. One keyboard shows at a time. */
+#define DOUBLE_TAP_MS 400   /* from one release to the next */
+static bool s_caps_lock, s_symbol_typed;
+static uint32_t s_shift_at;
+
+static void on_key(lv_event_t *e)
+{
+    lv_obj_t *kb = lv_event_get_current_target(e);
+    const char *key = lv_buttonmatrix_get_button_text(kb, lv_buttonmatrix_get_selected_button(kb));
+    lv_keyboard_mode_t page = lv_keyboard_get_mode(kb);
+    lv_keyboard_def_event_cb(e);   /* types it, or changes the page */
+    if (!key || !strcmp(key, LV_SYMBOL_OK) || !strcmp(key, LV_SYMBOL_BACKSPACE)) {
+        return;
+    }
+    if (!strcmp(key, "1#")) {
+        s_symbol_typed = false;
+    } else if (!strcmp(key, "ABC")) {
+        s_caps_lock = false;
+        s_shift_at = lv_tick_get();
+    } else if (!strcmp(key, "abc")) {
+        if (page == LV_KEYBOARD_MODE_TEXT_UPPER && !s_caps_lock && lv_tick_elaps(s_shift_at) < DOUBLE_TAP_MS) {
+            s_caps_lock = true;
+            lv_keyboard_set_mode(kb, LV_KEYBOARD_MODE_TEXT_UPPER);
+        }
+    } else if (page == LV_KEYBOARD_MODE_SPECIAL && *key != ' ') {
+        s_symbol_typed = true;
+    } else if (page == LV_KEYBOARD_MODE_SPECIAL ? s_symbol_typed : page == LV_KEYBOARD_MODE_TEXT_UPPER && !s_caps_lock) {
+        lv_keyboard_set_mode(kb, LV_KEYBOARD_MODE_TEXT_LOWER);
+    }
+}
+
 /* The Material icon a key shows, in place of the text LVGL's keyboard knows it by, or NULL for its text. */
 static const char *key_icon(lv_obj_t *kb, const char *key)
 {
@@ -967,11 +999,11 @@ static const char *key_icon(lv_obj_t *kb, const char *key)
     if (!strcmp(key, LV_SYMBOL_BACKSPACE)) {
         return MUSE_CHARM_ICON_BACKSPACE;
     }
-    bool caps = !strcmp(key, "ABC") || (!strcmp(key, "abc") && lv_keyboard_get_mode(kb) == LV_KEYBOARD_MODE_TEXT_UPPER);
-    return caps ? MUSE_CHARM_ICON_KEYBOARD_CAPSLOCK : NULL;
+    bool shift = !strcmp(key, "ABC") || (!strcmp(key, "abc") && lv_keyboard_get_mode(kb) == LV_KEYBOARD_MODE_TEXT_UPPER);
+    return shift ? MUSE_CHARM_ICON_KEYBOARD_CAPSLOCK : NULL;
 }
 
-/* Draws those icons; done is in Primary, and caps lock while it's on. */
+/* Draws those icons; done is in Primary, and so is caps lock while it's on. Shift for one character shows in the letters. */
 static void on_key_draw(lv_event_t *e)
 {
     lv_obj_t *kb = lv_event_get_current_target(e);
@@ -995,7 +1027,7 @@ static void on_key_draw(lv_event_t *e)
         return;
     }
     bool pressed = lv_color_eq(fill->color, lv_color_hex(MUSE_CHARM_PRIMARY));
-    bool on = !strcmp(key, LV_SYMBOL_OK) || !strcmp(key, "abc");
+    bool on = !strcmp(key, LV_SYMBOL_OK) || (!strcmp(key, "abc") && s_caps_lock);
     if (on) {
         fill->color = lv_color_hex(pressed ? MUSE_CHARM_PRIMARY_DIM : MUSE_CHARM_PRIMARY);
     }
@@ -1027,6 +1059,8 @@ lv_obj_t *muse_charm_keyboard(lv_obj_t *parent)
     lv_obj_set_style_bg_color(kb, lv_color_hex(MUSE_CHARM_SURFACE), LV_PART_ITEMS);
     lv_obj_set_style_bg_color(kb, lv_color_hex(MUSE_CHARM_SURFACE_HIGH), LV_PART_ITEMS | LV_STATE_CHECKED);
     lv_obj_set_style_bg_color(kb, lv_color_hex(MUSE_CHARM_PRIMARY), LV_PART_ITEMS | LV_STATE_PRESSED);
+    lv_obj_remove_event_cb(kb, lv_keyboard_def_event_cb);
+    lv_obj_add_event_cb(kb, on_key, LV_EVENT_VALUE_CHANGED, NULL);
     lv_obj_add_flag(kb, LV_OBJ_FLAG_SEND_DRAW_TASK_EVENTS);
     lv_obj_add_event_cb(kb, on_key_draw, LV_EVENT_DRAW_TASK_ADDED, NULL);
     return kb;

@@ -911,6 +911,35 @@ static void check_queries(void)
     close_text();
 }
 
+static void type_key(const char *key)
+{
+    const char *const *map = lv_buttonmatrix_get_map(s_text_kb);
+    for (uint32_t i = 0; *map[0]; map++) {
+        if (!strcmp(*map, "\n")) continue;
+        if (!strcmp(*map, key) && !lv_buttonmatrix_has_button_ctrl(s_text_kb, i, LV_BUTTONMATRIX_CTRL_HIDDEN)) {
+            lv_buttonmatrix_set_selected_button(s_text_kb, i);
+            lv_obj_send_event(s_text_kb, LV_EVENT_VALUE_CHANGED, NULL);
+            return;
+        }
+        i++;
+    }
+    assert(!"no such key on this page");
+}
+
+/* Shift, caps lock and the symbols page, as on a phone. */
+static void check_keyboard(void)
+{
+    open_text("Name", "", false, 32, NULL, NULL, s_current);
+    type_key("ABC"); type_key("A"); type_key("b");            /* one capital */
+    type_key("ABC"); type_key("abc"); type_key("C"); type_key("D");   /* two taps: caps lock */
+    type_key("abc"); type_key("e");                             /* one ends it */
+    type_key("ABC"); lv_tick_inc(500); type_key("abc"); type_key("f");   /* two slow ones: on, and off */
+    type_key("1#"); type_key(" "); type_key("1"); type_key("2"); type_key(" ");   /* a space after a symbol: letters */
+    type_key("g");
+    assert(!strcmp(lv_textarea_get_text(s_text_ta), "AbCDef 12 g"));
+    close_text();
+}
+
 /* Off, the page keeps only what needs no Bluetooth. */
 static void check_bluetooth_page(void)
 {
@@ -1062,6 +1091,12 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
         }
     }
     else if (!strncmp(scenario, "wifi", 4)) show_wifi_scene(scenario);
+    else if (!strncmp(scenario, "keyboard-", 9)) {
+        open_text("Name", "Amulet", false, 32, NULL, NULL, s_current);
+        type_key("ABC");
+        if (!strcmp(scenario, "keyboard-caps")) type_key("abc");
+        else assert(!strcmp(scenario, "keyboard-shift"));
+    }
     else if (!strcmp(scenario, "computer-address")) {
         face_expected = true;   /* under the app that comes back */
         muse_settings_ui_ask_usage_server("clawdmeter");
@@ -1288,6 +1323,7 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
     screenshot(path);
     if (!strcmp(scenario, "settings")) {
         check_queries();
+        check_keyboard();
         on_power_row(NULL);
         assert(find_label(s_confirm, "Your 07:00 alarm won't ring."));
         go_back();
