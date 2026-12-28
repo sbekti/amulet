@@ -80,6 +80,7 @@
 #include "muse_app_view.h"
 #endif
 #include "muse_battery.h"
+#include "muse_charm_ui.h"
 #include "muse_board.h"
 #include "muse_history.h"
 #include "muse_input.h"
