@@ -6169,7 +6169,7 @@ esp_err_t muse_ui_start(void)
         muse_menu_build(lv_screen_active(), s_w, s_h);
     }
 #if CONFIG_MUSE_SPECTRUM
-    if (muse_spectrum_mode()) muse_spectrum_cover("Opening Spectrum...");
+    if (muse_spectrum_mode()) muse_app_view_cover("Opening Spectrum...");
 #endif
     build_overlays();
     s_frame_timer = lv_timer_create(frame_tick, muse_board->frame_ms, NULL);

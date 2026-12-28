@@ -23,8 +23,6 @@ bool muse_spectrum_mode(void);
 void muse_spectrum_register(void);
 /* In the mode: starts the radio, and listens until the restart. */
 void muse_spectrum_listen(void);
-/* In the mode: what the whole screen says without the app over it. */
-void muse_spectrum_cover(const char *text);
 /* What was heard since the last time. 0: nothing yet. Negative: the radio doesn't work. */
 int muse_spectrum_read(muse_spectrum_sweep_t *sweep);
 /* The networks heard just before the restart into the mode, the strongest first. */

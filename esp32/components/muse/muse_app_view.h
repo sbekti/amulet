@@ -80,6 +80,8 @@ bool muse_app_view_is_open(void);
 /* LVGL's lock, for building under the root from the app's task. */
 void muse_app_view_lock(void);
 void muse_app_view_unlock(void);
+/* A full-screen label under an app, for a radio mode's wait. */
+void muse_app_view_cover(const char *text);
 /* The root, with the lock held; NULL while closed. */
 lv_obj_t *muse_app_view_root(void);
 
