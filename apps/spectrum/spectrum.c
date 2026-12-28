@@ -1,7 +1,7 @@
 /* The 2.4 GHz band, live. The gadget listens (its "spectrum" device), which takes a restart and its radio: it is offline until this closes. */
 #include "../../esp32/components/muse_apps/sdk/charm.h"
 
-GADGET_MANIFEST("{\"api\":\"1.11\",\"name\":\"spectrum\",\"title\":\"Spectrum\",\"icon\":\"chart\",\"color\":\"blue\","
+GADGET_MANIFEST("{\"api\":\"1.11\",\"name\":\"spectrum\",\"title\":\"Spectrum\",\"icon\":\"antenna\",\"color\":\"blue\","
                 "\"description\":\"See Wi-Fi, Bluetooth and microwaves on the air.\",\"requires\":[\"spectrum\"]}");
 
 /* The spectrum device's state, and its action. */

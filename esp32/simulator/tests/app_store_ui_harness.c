@@ -155,7 +155,7 @@ bool muse_apps_store_move(const char *id, int to)
 }
 
 static const muse_apps_online_t LISTED[] = {
-    {{"clawdmeter", "Clawdmeter", NEW, 4553, "chart", "orange", false}, "Preview Claude and Codex usage limits with sample data.", true},
+    {{"clawdmeter", "Clawdmeter", NEW, 4553, "usage", "orange", false}, "Preview Claude and Codex usage limits with sample data.", true},
     {{"pomodoro", "Pomodoro", NEW, 6281, "tomato", "red", false}, "Focus for 25 minutes, then take a break.", true},
     {{"weather", "Weather for the Next Seven Days", NEW, 48000, "cloud", "blue", false},
      "Hour by hour where you are, and what the week ahead will bring", true},
@@ -277,7 +277,7 @@ static void nine_apps(void)
     installed("timer", "Timer", "clock", "yellow", OLD);
     installed("stopwatch", "Stopwatch", "timer", "mint", OLD);
     installed("music", "Music", "music", "pink", OLD);
-    installed("clawdmeter", "Clawdmeter", "chart", "orange", OLD);
+    installed("clawdmeter", "Clawdmeter", "usage", "orange", OLD);
     installed("calculator", "Calculator", "calculator", "indigo", OLD);
     installed("sampler", "Sampler", "pads", "purple", OLD);
 }
