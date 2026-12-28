@@ -13,7 +13,7 @@
 #define SIDE ((SIZE - 2 * CORNER) / ACROSS)   /* places on a straight side */
 #define ARC 28                                /* and around a corner */
 #define PLACES (4 * (SIDE + ARC))             /* clockwise from the top's left end */
-#define NODES (PLACES / 2)                    /* every other place is worked out, the ones between are their mean */
+#define NODES (PLACES / 4)                    /* every fourth place is worked out, the others from these */
 #define EIGHTH (CORNER * (CORNER + 1) / 2)
 
 /* The edge in windows: the corners, clockwise from the top right, then each side in four parts. */
@@ -24,7 +24,7 @@
 #define MARGIN 60                             /* which a ribbon's last sample can reach */
 #define REACHES 199                           /* eighths of a pixel, from 0 */
 
-#define TALK 41                               /* the node at the Talk button, on the top edge */
+#define TALK 20                               /* the node at the Talk button, on the top edge */
 #define PAST 64                               /* the voice of the last half second, 8 ms each */
 
 #define TILE 8
@@ -45,6 +45,7 @@ typedef struct {
     uint8_t tone[512];             /* the sum of the lights, by twos: too much of them turns white */
     uint8_t wave[256], crest[256]; /* a sine from 0 to 255, and one with narrow crests */
     uint16_t narrow[REACHES];      /* 2048 / a ribbon's width, by its reach */
+    uint8_t wide[CORNER];          /* how many pixels of a corner's row show, from its center's column */
     uint16_t spot[EIGHTH];         /* a corner's pixel: its place * 128 + how far in, in halves */
     /* Of this step. */
     uint8_t reach[RIBBONS][NODES], bright[RIBBONS][NODES];
@@ -71,7 +72,7 @@ static glow_t *g;
 #define PACK(r, g, b) ((uint32_t)(r) | (uint32_t)(b) << 13 | (uint32_t)(g) << 22)
 #define FULL 248
 #define MORE(n) PACK(n, (n) / 2, n)
-static const uint32_t SPREAD[4][2] = { { MORE(0), MORE(4) }, { MORE(6), MORE(2) }, { MORE(1), MORE(5) }, { MORE(7), MORE(3) } };
+static const uint32_t SPREAD[2][2] = { { MORE(0), MORE(4) }, { MORE(6), MORE(2) } };
 
 /* In the panel's byte order. */
 static inline uint16_t panel(uint32_t c)
@@ -86,9 +87,9 @@ static inline uint32_t mean(uint32_t a, uint32_t b)
 
 /* What each color of a ribbon is made of, how many nodes ahead it runs, and how deep, in 256ths. */
 static const struct { int16_t r, g, b, ahead, deep; } LIGHT[COLORS] = {
-    [WARM] = { 270, 84, 8, NODES - 6, 205 },
+    [WARM] = { 270, 84, 8, NODES - 3, 205 },
     [WHITE] = { 150, 190, 165, 0, 256 },
-    [COOL] = { 10, 66, 330, 6, 312 },
+    [COOL] = { 10, 66, 330, 3, 312 },
 };
 
 /* What moves a ribbon: crests around the edge, 65536ths of a turn a second, and where it starts. */
@@ -129,6 +130,9 @@ __attribute__((cold)) bool muse_glow_start(void)
             int half = in < 0 || in >= DEPTH ? 2 * DEPTH : in < 0.5f ? 0 : (int)lroundf(2 * in - 1);
             g->spot[i] = (uint16_t)((int)(atan2f(x + 0.5f, y + 0.5f) * (ARC * 2 / (float)M_PI)) * 128 + half);
         }
+    }
+    for (int y = 0; y < CORNER; y++) {
+        g->wide[y] = (uint8_t)lroundf(sqrtf(CORNER * CORNER - (y + 0.5f) * (y + 0.5f)));
     }
     g->window = -1;
     return true;
@@ -222,8 +226,7 @@ static void spread(void)
     for (int n = 0; n < NODES; n++) {
         int away = abs(n - TALK);
         away = away > NODES / 2 ? NODES - away : away;
-        int slot = g->now - away / 2, voice = g->past[slot & (PAST - 1)];   /* it takes 4 ms from node to node */
-        voice = away & 1 ? (voice + g->past[(slot - 1) & (PAST - 1)]) / 2 : voice;
+        int voice = g->past[(g->now - away) & (PAST - 1)];   /* 8 ms from node to node */
         int far = 32 + (voice * 167 >> 8), strong = (150 + (voice * 105 >> 8)) * power >> 8;
         int one = 158 * g->crest[at[REACH_1A] >> 8] + 97 * g->wave[at[REACH_1B] >> 8];
         int two = 153 * g->crest[at[REACH_2A] >> 8] + 102 * g->wave[at[REACH_2B] >> 8];
@@ -305,23 +308,29 @@ static void prepare(int i)
         return;
     }
     g->window = (int8_t)i;
-    uint32_t node[2][DEPTH];
-    int lit[2], of[2] = { -1, -1 };
     int side = (i - 4) / 4, part = (i - 4) % 4, count = i < 4 ? ARC : parts_places(part);
-    for (int k = 0; k < count; k++) {
-        int along = part * PART + k;
-        int place = i < 4 ? i * (SIDE + ARC) + SIDE + k : side * (SIDE + ARC) + (side < 2 ? along : SIDE - 1 - along);
-        int at[2] = { place / 2, (place + 1) / 2 % NODES };
-        for (int j = 0; j < 2; j++) {   /* neighbors are never both even */
-            if (of[at[j] % 2] != at[j]) {
-                of[at[j] % 2] = at[j];
-                lit[at[j] % 2] = light(at[j], node[at[j] % 2]);
+    int place = i < 4 ? i * (SIDE + ARC) + SIDE : side * (SIDE + ARC) + (side < 2 ? part * PART : SIDE - part * PART - count);
+    uint32_t node[2][DEPTH];
+    int lit[2], at = -1, a = 0;   /* node[a] is the light at node `at`, the other one the next's */
+    for (int j = 0; j < count; j++, place++) {
+        if (place / 4 != at) {
+            if (at < 0) {
+                lit[a] = light(place / 4, node[a]);
+            } else {
+                a ^= 1;
             }
+            at = place / 4;
+            lit[a ^ 1] = light((at + 1) % NODES, node[a ^ 1]);
         }
-        const uint32_t *a = node[at[0] % 2], *b = node[at[1] % 2];
-        int most = lit[at[0] % 2] > lit[at[1] % 2] ? lit[at[0] % 2] : lit[at[1] % 2];
-        for (int d = 0; d < DEPTH; d++) {
-            g->beams[k][d] = d < most ? mean(a[d], b[d]) : 0;
+        int k = i < 4 || side < 2 ? j : count - 1 - j, most = lit[0] > lit[1] ? lit[0] : lit[1];
+        const uint32_t *from = node[a], *to = node[a ^ 1];
+        uint32_t *beam = g->beams[k];
+        for (int d = 0; d < most; d++) {
+            uint32_t half = mean(from[d], to[d]);
+            beam[d] = place % 4 == 0 ? from[d] : place % 4 == 1 ? mean(from[d], half) : place % 4 == 2 ? half : mean(half, to[d]);
+        }
+        if (most < DEPTH) {
+            beam[most] = 0;   /* a corner's last pixel looks at it */
         }
         g->lit[k] = (uint8_t)most;
     }
@@ -384,10 +393,11 @@ static inline uint16_t *row_of(const canvas_t *c, int y)
 
 static __attribute__((noinline)) void paint_part(const canvas_t *c, int i, rect_t r)
 {
-    int side = (i - 4) / 4, from = CORNER + (i - 4) % 4 * PART * ACROSS;
+    int side = (i - 4) / 4, from = CORNER + (i - 4) % 4 * PART * ACROSS, shown = -1;
+    uint16_t ready[2][DEPTH];
     for (int y = r.y0; y < r.y1; y++) {
         uint16_t *at = row_of(c, y);
-        const uint32_t *more = SPREAD[y & 3];
+        const uint32_t *more = SPREAD[y & 1];
         if (side % 2 == 0) {
             int d = side ? SIZE - 1 - y : y;
             for (int x = r.x0, end; x < r.x1; x = end) {
@@ -408,16 +418,19 @@ static __attribute__((noinline)) void paint_part(const canvas_t *c, int i, rect_
             }
         } else {
             int k = (y - from) / ACROSS * c->step, lit = c->lit[k];
-            const uint32_t *beam = &c->beams[k * DEPTH];
-            int x = r.x0, end = r.x1;
-            if (side == 1) {
-                for (x = x < SIZE - lit ? SIZE - lit : x; x < end; x++) {
-                    put(&at[x], beam[SIZE - 1 - x], more[x & 1]);
+            if (k != shown) {   /* its rows are alike by twos */
+                shown = k;
+                for (int d = 0; d < lit; d++) {
+                    uint32_t light = c->beams[k * DEPTH + d];
+                    ready[0][d] = panel(light + SPREAD[0][d & 1]);
+                    ready[1][d] = panel(light + SPREAD[1][d & 1]);
                 }
-            } else {
-                for (end = end > lit ? lit : end; x < end; x++) {
-                    put(&at[x], beam[x], more[x & 1]);
-                }
+            }
+            uint16_t *edge = side == 1 ? &at[SIZE - 1] : at;
+            int step = side == 1 ? -1 : 1, d = side == 1 ? SIZE - r.x1 : r.x0, end = side == 1 ? SIZE - r.x0 : r.x1;
+            for (end = end > lit ? lit : end; d < end; d++) {
+                uint16_t *to = &edge[d * step];
+                *to = *to ? on_picture(*to, c->beams[k * DEPTH + d], SPREAD[y & 1][d & 1]) : ready[y & 1][d];
             }
         }
     }
@@ -426,20 +439,24 @@ static __attribute__((noinline)) void paint_part(const canvas_t *c, int i, rect_
 static __attribute__((noinline)) void paint_corner(const canvas_t *c, int i, rect_t r)
 {
     bool right = i < 2, bottom = i == 1 || i == 2;
+    int most = 0;
+    for (int k = 0; k < ARC; k++) {
+        most = c->lit[k * c->step] > most ? c->lit[k * c->step] : most;
+    }
     for (int y = r.y0; y < r.y1; y++) {
         int v = bottom ? y - (SIZE - CORNER) : CORNER - 1 - y;
         uint16_t *at = row_of(c, y);
-        for (int x = r.x0; x < r.x1; x++) {
-            int u = right ? x - (SIZE - CORNER) : CORNER - 1 - x;
+        for (int u = g->wide[v] - 1; u >= 0; u--) {   /* from the outside in */
             bool steep = u <= v;   /* nearer to the vertical through the corner's center */
-            int e = steep ? v * (v + 1) / 2 + u : u * (u + 1) / 2 + v, in = g->spot[e] % 128, arc = g->spot[e] / 128;
-            if (in == 2 * DEPTH) {
-                continue;
+            int spot = g->spot[steep ? v * (v + 1) / 2 + u : u * (u + 1) / 2 + v], in = spot & 127, arc = spot >> 7;
+            if (in / 2 >= most) {
+                break;
             }
+            int x = right ? SIZE - CORNER + u : CORNER - 1 - u;
             int k = (steep == (right != bottom) ? arc : ARC - 1 - arc) * c->step;
-            if (in / 2 < c->lit[k]) {
-                const uint32_t *a = &c->beams[k * DEPTH + in / 2], *b = in & 1 && in < 2 * DEPTH - 1 ? a + 1 : a;
-                put(&at[x], mean(*a, *b), SPREAD[y & 3][x & 1]);
+            if (in / 2 < c->lit[k] && x >= r.x0 && x < r.x1) {
+                const uint32_t *a = &c->beams[k * DEPTH + in / 2];
+                put(&at[x], in & 1 && in < 2 * DEPTH - 1 ? mean(a[0], a[1]) : a[0], SPREAD[y & 1][x & 1]);
             }
         }
     }
