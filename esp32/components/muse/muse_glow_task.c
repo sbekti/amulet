@@ -78,7 +78,7 @@ static void draw(void)
     }
     muse_glow_task_unlock();
     if (kept) {
-        for (s_first = 0; s_first < MUSE_GLOW_PARTS; s_first += MUSE_GLOW_PARTS / TURNS) {
+        for (s_first = 0; s_first < MUSE_GLOW_PARTS && !muse_glow_covered(); s_first += MUSE_GLOW_PARTS / TURNS) {
             muse_board->draw_parts(MUSE_GLOW_PARTS / TURNS, paint);
         }
         atomic_fetch_add(&s_frames, 1);

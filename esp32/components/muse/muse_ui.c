@@ -3984,6 +3984,7 @@ static void build_overlays(void)
 #if CONFIG_MUSE_CHARM_UI
 static bool s_glow_drawn;   /* LVGL has drawn all of the edge, and nothing else drew there since */
 static bool s_glow_over, s_glow_still;   /* how it was drawn then */
+static uint8_t s_glow_full;   /* redraws since what is under it didn't fit: about 30 a second */
 
 static void invalidate_glow(void)
 {
@@ -4039,7 +4040,8 @@ static void glow_sync(void)
     }
     bool over = !s_avatar_up || !muse_charm_on_top(lv_screen_active());   /* only Home keeps its buttons in front */
     bool still = muse_settings_reduce_motion();
-    if (s_glow_drawn && still && s_glow_still && over == s_glow_over && muse_glow_kept()) {
+    s_glow_drawn &= !muse_glow_covered();
+    if (s_glow_drawn && still && s_glow_still && over == s_glow_over) {
         return;
     }
     if (s_glow_drawn && !still && muse_glow_task_run(over)) {
@@ -4048,7 +4050,11 @@ static void glow_sync(void)
     }
     muse_glow_task_pause();
     glow_step(over, still);
-    muse_glow_forget();
+    bool full = s_glow_drawn && !muse_glow_kept();
+    s_glow_full = full ? (s_glow_full + 1) % 32 : 0;
+    if (!s_glow_full) {   /* a try that doesn't fit costs some milliseconds */
+        muse_glow_forget();
+    }
     invalidate_glow();
     lv_refr_now(NULL);
     s_glow_drawn = !others;

@@ -561,6 +561,11 @@ void muse_glow_forget(void)
     }
 }
 
+bool muse_glow_covered(void)
+{
+    return g && g->gone;
+}
+
 bool muse_glow_kept(void)
 {
     return g && !g->full && !g->gone;

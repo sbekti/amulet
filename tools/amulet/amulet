@@ -432,7 +432,7 @@ fps | history | mem)
     python3 "$bench/$cmd.py" "$transport" "$@"
     ;;
 e2e)
-    tests=("$root"/tools/amulet/e2e/test_{smoke,navigation,apps,sound,sleep,restart}.py)   # one walk through the charm
+    tests=("$root"/tools/amulet/e2e/test_{smoke,navigation,glow,apps,sound,sleep,restart}.py)   # one walk through the charm
     if [ "$#" -eq 0 ]; then
         echo 'Usage: amulet e2e NAME... | --release   NAME: any part of a file or test name'
         sed -n 's/^def \(test_[a-z_]*\).*/  \1/p; s/^"""\(.*\)/\n\1/p' "${tests[@]}" | sed 's/"""$//'

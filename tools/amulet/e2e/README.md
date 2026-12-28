@@ -21,6 +21,7 @@ The files are one walk through the charm, in this order:
 | --- | --- |
 | `test_smoke.py` | the charm is online, on its face, with enough memory |
 | `test_navigation.py` | buttons, swipes, taps, holds and turning the charm go where they should, over an app too, and Bluetooth's switch turns off its radio |
+| `test_glow.py` | the glow follows a voice at full speed, the avatar beside it doesn't slow down, and no piece of the screen is lost |
 | `test_apps.py` | every installed app starts and closes as WebAssembly, a timer goes on at Home, the App Store downloads, Bounce keeps its controls, Doom gives its memory back |
 | `test_sound.py` | Recorder, Music, Sampler and screenshots work with the real sound and card, also at the same time as an alarm |
 | `test_sleep.py` | the screen dims, sleeps and wakes, an alarm rings in the dark, the lock and Guest Mode hold |

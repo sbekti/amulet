@@ -9,8 +9,8 @@
  * The edge goes to the panel without LVGL, in windows. For that the glow keeps what LVGL drew under it, in tiles, and
  * only those that aren't black. Where that doesn't fit, LVGL draws the edge each time and the glow is painted on it.
  *
- * All of its memory is taken from muse_glow_start() on and given back by muse_glow_stop(). From one
- * task at a time (muse_glow_task.h).
+ * All of its memory is taken from muse_glow_start() on and given back by muse_glow_stop(). From one task at a time
+ * (muse_glow_task.h).
  */
 
 #include <stdbool.h>
@@ -41,8 +41,10 @@ void muse_glow_box(int i, int *x0, int *y0, int *x1, int *y1);
 void muse_glow_forget(void);
 /* Keeps what LVGL drew there. */
 void muse_glow_keep(const uint8_t *pixels, int stride, int x, int y, int w, int rows);
-/* It fits, and no other picture went over it (muse_glow_paint_plain), so muse_glow_render() can draw. */
+/* It fits, and nothing went over it, so muse_glow_render() can draw. */
 bool muse_glow_kept(void);
+/* Another picture went over it (muse_glow_paint_plain): LVGL has to draw all of the boxes again. */
+bool muse_glow_covered(void);
 /* Paints the light on what LVGL drew. */
 void muse_glow_paint(uint8_t *pixels, int stride, int x, int y, int w, int rows);
 

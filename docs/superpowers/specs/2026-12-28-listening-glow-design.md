@@ -5,10 +5,10 @@ replaces it everywhere on the charm. What makes the glow fast enough also speeds
 
 ## Goals
 
-- The glow runs at 60 fps on Home while Muse listens, and never below 30.
+- The glow runs at 60 fps on Home while Muse listens, and at about 30 where LVGL has to redraw it.
 - One sign for the microphone, not two: the ring's drawing is no longer part of the charm's firmware.
 - The voice turn stays as it is: no lost audio, no later start, and the avatar as smooth as before.
-- It takes next to nothing: see Limits. Nothing stays in memory once Muse stops listening.
+- It takes little: see Limits. Its PSRAM is free again once Muse stops listening.
 - Every screen sends its pixels to the panel faster, without more memory.
 
 ## Non-goals
@@ -30,13 +30,16 @@ replaces it everywhere on the charm. What makes the glow fast enough also speeds
 ## The glow
 
 It covers the 40 pixels along the panel's edge and follows its corners (radius 70). Two ribbons run around it in opposite directions, each lit
-in a warm, a white and a cool color, a little apart. A thin steady line marks the very edge.
+in a warm, a white and a cool color, a little apart. The warm one reaches the edge.
+
+A voice is a wave in it. The glow keeps the last half second of the voice's loudness. What is said raises the crests at the Talk button first
+and runs around both sides, 16 pixels in 8 ms, so it meets at the far corner 0.45 s later. The ribbons run up to twice as fast meanwhile.
 
 | State | Edge of the screen |
 |---|---|
-| Muse listens, Home in front | The glow, low and slow in silence, wider and brighter with the voice (`muse_state_level()`). Buttons, icons and the time stay in front: a black pixel takes all of the light, one whose brightest channel is a third or more takes none |
+| Muse listens, Home in front | The glow, low and slow in silence, wider and brighter with the voice (`muse_mic_ring_level()`, the microphone's own). Buttons, icons and the time stay in front: a black pixel takes all of the light, one whose brightest channel is a third or more takes none |
 | Anything over Home, another screen, an app | The glow over it, so that a bright screen can't hide that the microphone is on |
-| A slide or a scrolling list, which LVGL doesn't draw | The same |
+| A slide, a scrolling list or a native app, which LVGL doesn't draw | A light that is the same all around |
 | A call | The same as in a turn. It swells with the owner's voice only, not with Muse's |
 | Reduce Motion | The glow, still |
 | A press too short to talk | The glow comes and goes, as the ring did |
@@ -47,19 +50,19 @@ The three buttons keep their jobs.
 
 ## How it is drawn
 
-1. **LVGL redraws the edge, and the glow is painted on what it drew.** `on_flush_start()` painted the ring that way. Nothing under the
-   glow is kept, and a new minute or icon can't tear a hole in it. The work is done in LVGL's task, below the voice's priority.
-2. **The light is worked out along the edge, not for each pixel.** For each of 450 places a frame has two numbers for each ribbon: how far the
-   light reaches in and how bright it is. The three colors read the same numbers 12 places apart. A color is then six lookups in one curve,
-   a sum, and one lookup that turns stacked light white. Neighbors along the edge share it, 4 pixels at a time.
-3. **Corners share one table** of an eighth of a circle, and each is worked out once a frame.
-4. **Whole numbers only** once the tables are made, as the glow starts.
-5. **Its own timer**, since Home's runs at 25 fps.
+1. **LVGL draws the edge once, then the glow goes to the panel without it.** What LVGL drew there is kept in tiles of 8 x 8 pixels, only those
+   that aren't black. Whatever LVGL redraws later updates its tiles on the way to the panel (`on_flush_start()`).
+2. **Where it doesn't fit, LVGL redraws the edge each time** and the glow is painted on it: long lists with buttons, at about 30 fps.
+3. **It has its own pace and core** (`muse_glow_task.c`): 60 frames a second on the core that the voice doesn't use, below LVGL's priority.
+   A frame goes to the panel in four turns, so that the avatar's pictures get in between and stay at 25 fps.
+4. **The light is worked out along the edge, not for each pixel.** For each of 113 places, 16 pixels apart, a frame has two numbers for each
+   ribbon: how far the light reaches in and how bright it is. The light between two places is blended from theirs, every 4 pixels.
+5. **It becomes the panel's pixels once**, two for each depth, the second a little brighter to spread what 16 bits can't show. Painting on
+   black, which most of the edge is, only copies them.
+6. **Corners share one table** of an eighth of a circle.
+7. **Whole numbers only** once the tables are made, as the glow starts.
 
-It is one file, `muse_glow.c`, with no LVGL in it, so the simulator and the host tests draw the same pixels as the charm.
-
-If the charm shows that LVGL's redraw is what keeps it from 60 fps, the next step is to send the edge without LVGL and keep what is under it in
-tiles of 8 x 8 pixels, only those that aren't black (22 to 37 KB). Vector instructions come last. Each stays only if it gains 1 ms a frame.
+`muse_glow.c` has no LVGL in it, so the simulator and the host tests draw the same pixels as the charm. There is no assembly: C reached the goal.
 
 ## Sending to the panel
 
@@ -76,7 +79,7 @@ Queueing a transaction doesn't ask for the bus: `spi_device_queue_trans()` leave
 The bus is never held, so the chip can still sleep. The panel's driver, LVGL and the slides don't change. A board opts in; only this one does.
 A piece that never comes back is handled as today, and its buffer isn't used again until the driver returns it.
 
-Expected, not measured: 16 ms for a full screen becomes about 12.
+Measured: every moving scene of `amulet fps` got 2 to 21 % faster.
 
 ## The rest of the UI
 
@@ -85,7 +88,7 @@ Most of the tricks are in use already: slides and lists go to the panel as pictu
 | Trick | Decision |
 |---|---|
 | Send pieces without gaps | Yes, for every screen |
-| Don't paint black behind an opaque picture | Yes, if Music's cover shows it: up to 9 ms a frame on a large picture, for a few lines |
+| Don't paint black behind an opaque picture | Not part of this. Perhaps up to 9 ms a frame on a large picture, such as Music's cover: measure it first |
 | Vector instructions in LVGL's fills and copies | No. Memory is the limit, not math: `-O2` gained 0.7 of 27.7 ms and took 128 KB of flash |
 | Drawing in internal memory | No. Wi-Fi and Bluetooth need it |
 
@@ -93,17 +96,17 @@ Most of the tricks are in use already: slides and lists go to the panel as pictu
 
 | | Glow | Sending |
 |---|---|---|
-| Flash | 4 KB | 2 KB |
-| Internal memory, always | 0 | 100 bytes |
-| PSRAM while Muse listens | 12 KB | 0 |
+| Flash | 9 KB | 1 KB |
+| Internal memory, always | 0.4 KB, from the first time on | 100 bytes |
+| PSRAM while the microphone is on | 50 KB | 0 |
 | PSRAM otherwise | 0 | 0 |
 
-A milestone that passes a limit stops there until the owner decides.
+A change that passes a limit stops there until the owner decides.
 
 ## Approaches
 
-- **Paint on what LVGL redraws (chosen).** The least memory and code, and always right about what is under it.
-- **Send the edge without LVGL.** Perhaps faster, but it keeps what is under the glow, and has to notice every change to it.
+- **Send the edge without LVGL (chosen).** 60 fps, for up to 40 KB while the microphone is on. It has to notice every change under it.
+- **Paint on what LVGL redraws.** The least memory and code, but 18 to 23 fps on the charm. It is still there for what doesn't fit.
 - **Play a stored animation.** The least math, but hundreds of KB of flash, and it can't follow the voice.
 
 ## Milestones
@@ -114,15 +117,15 @@ A milestone that passes a limit stops there until the owner decides.
 | 2 | The glow on the charm | 30 fps or more, within the limits, no audio lost |
 | 3 | Sending without gaps | `amulet fps` better on slides and lists, the long test below, the same current asleep |
 | 4 | The glow at 60 fps | Measured part by part; a trick stays only if it gains 1 ms |
-| 5 | Opaque pictures | 3 ms a frame or more on Music's cover, else dropped |
 
 Milestone 3 is a commit of its own that can be taken back alone.
 
 ## Checks
 
-- Host tests and `amulet test-ui`: each state in the table, and the pixels of the C and the assembly version compared.
-- On the charm, medians of three before and after: `amulet fps`, `amulet mem`, `amulet size`. A device test for the glow on Home and one
-  over another screen.
+- Host tests and `amulet test-ui`: each state in the table, and the edge sent without LVGL compared with LVGL's, pixel for pixel. Real speech has to
+  show as a wave: near the Talk button soon after the voice, at the far corner 0.45 s later.
+- On the charm, medians of three before and after: `amulet fps`, `amulet mem`, `amulet size`. `amulet e2e glow`, on Home and over
+  a list, with the loudness of real speech (`>ring=1`, `>ring.level=N`).
 - Lost audio and lost pieces are counted and readable from the console. Both stay 0 over many turns with the glow.
 - Sending: two hours of drawing mixed with turns, Wi-Fi traffic, brightness, rotation, sleep and waking.
 - By the owner: the look on the glass. A screenshot shows neither the glow's motion nor tearing.
