@@ -3467,7 +3467,7 @@ void muse_ui_fps_report(void)
     uint32_t n = s_frames.frames;
     printf("@fps {\"frames\":%lu,\"fps\":%.1f,\"worst_gap_ms\":%.1f,\"frame_ms\":%.1f,\"max_ms\":%.1f,"
            "\"wait_ms\":%.1f,\"kpx\":%.0f,\"large_fps\":%.1f,\"large_gap_ms\":%.1f,\"last_large_ms\":%.1f,"
-           "\"first_large_ms\":%.1f,\"large_frames\":%lu,\"large_kpx\":%.1f,\"slow_gaps\":%lu,\"longest_gap_ms\":%.1f}\n",
+           "\"first_large_ms\":%.1f,\"large_frames\":%lu,\"large_kpx\":%.1f,\"slow_gaps\":%lu,\"longest_gap_ms\":%.1f,\"lost\":%lu}\n",
            (unsigned long)n, s_frames.gaps ? s_frames.gaps * 1e6f / (float)s_frames.gap_us : 0,
            s_frames.max_gap_us / 1000.0f, n ? s_frames.total_us / 1000.0f / n : 0, s_frames.max_us / 1000.0f,
            n ? s_frames.total_wait_us / 1000.0f / n : 0, n ? s_frames.px / 1000.0f / n : 0,
@@ -3475,7 +3475,8 @@ void muse_ui_fps_report(void)
            s_frames.max_large_gap_us / 1000.0f, s_frames.last_large_us / 1000.0f,
            s_frames.first_large_us / 1000.0f, (unsigned long)s_frames.large_frames,
            s_frames.large_frames ? s_frames.large_px / 1000.0f / s_frames.large_frames : 0,
-           (unsigned long)s_frames.slow_gaps, s_frames.longest_gap_us / 1000.0f);
+           (unsigned long)s_frames.slow_gaps, s_frames.longest_gap_us / 1000.0f,
+           (unsigned long)(muse_board->panel_lost ? muse_board->panel_lost() : 0));
     memset(&s_frames, 0, sizeof(s_frames));
     muse_board->display_unlock();
 }

@@ -46,6 +46,7 @@
 #include "muse_lcd_bands.h"
 #include "muse_mem.h"
 #include "muse_pmu.h"
+#include "muse_qspi_io.h"
 #include "muse_settings.h"
 #include "muse_state.h"
 #include "pcf85063.h"
@@ -152,17 +153,15 @@ static esp_err_t panel_new(void)
     const spi_bus_config_t bus = CO5300_PANEL_BUS_QSPI_CONFIG(BSP_LCD_PCLK, BSP_LCD_DATA0, BSP_LCD_DATA1,
                                                               BSP_LCD_DATA2, BSP_LCD_DATA3, LCD_CHUNK_BYTES);
     ESP_RETURN_ON_ERROR(spi_bus_initialize(BSP_LCD_SPI_NUM, &bus, SPI_DMA_CH_AUTO), TAG, "spi bus");
-    esp_lcd_panel_io_spi_config_t io_cfg = CO5300_PANEL_IO_QSPI_CONFIG(BSP_LCD_CS, NULL, NULL);
-    io_cfg.trans_queue_depth = 3;
+    int hz = 40 * 1000 * 1000;
 #if CONFIG_MUSE_CHARM_UI
     /* The CO5300's datasheet allows 50 MHz (6.4), and the chip divides its 80 MHz clock by whole numbers. */
     if (muse_settings_fast_screen()) {
-        io_cfg.pclk_hz = 80 * 1000 * 1000;
+        hz = 80 * 1000 * 1000;
     }
 #endif
-    ESP_LOGI(TAG, "panel clock: %u MHz", io_cfg.pclk_hz / 1000000);
-    ESP_RETURN_ON_ERROR(esp_lcd_new_panel_io_spi((esp_lcd_spi_bus_handle_t)BSP_LCD_SPI_NUM, &io_cfg, &s_io),
-                        TAG, "panel io");
+    ESP_LOGI(TAG, "panel clock: %d MHz", hz / 1000000);
+    ESP_RETURN_ON_ERROR(muse_qspi_io_new(BSP_LCD_SPI_NUM, BSP_LCD_CS, hz, &s_io), TAG, "panel io");
     co5300_vendor_config_t vendor_cfg = {
         .init_cmds = LCD_INIT,
         .init_cmds_size = sizeof(LCD_INIT) / sizeof(LCD_INIT[0]),
@@ -221,6 +220,7 @@ static lv_display_t *display_start(lv_indev_t **touch)
         .tear_avoid_mode = ESP_LV_ADAPTER_TEAR_AVOID_MODE_NONE,
     };
     muse_lcd_bands_one_window();
+    muse_lcd_bands_queue_pieces();
     lv_display_t *disp = muse_lcd_bands_register(disp_cfg, DRAW_BUF_LINES, LCD_CHUNK_BYTES);
     if (!disp) {
         return NULL;
@@ -607,6 +607,7 @@ static muse_board_t s_board = {
     .display_unlock = esp_lv_adapter_unlock,
     .set_rotation = set_rotation,
     .draw_frame = muse_lcd_bands_frame,
+    .panel_lost = muse_lcd_bands_lost,
     .touch_points = touch_points,
     .set_brightness = set_brightness,
     .safe_display_off = safe_display_off,

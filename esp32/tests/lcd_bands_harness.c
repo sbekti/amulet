@@ -401,6 +401,9 @@ static void setup(void)
         printf("register failed\n");
         exit(1);
     }
+#ifdef QUEUED
+    muse_lcd_bands_queue_pieces();
+#endif
 }
 
 /* TE's edges at their own times up to now (a 16.8 ms refresh, high 600 us of it from s_te_next). */

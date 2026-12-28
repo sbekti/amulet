@@ -59,6 +59,10 @@ lv_display_t *muse_lcd_bands_register(esp_lv_adapter_display_config_t cfg, int l
  */
 void muse_lcd_bands_one_window(void);
 
+/* For a panel IO that only queues a piece (muse_qspi_io.h): the next one is handed over while one is on the wire. Call it
+ * before the first band. */
+void muse_lcd_bands_queue_pieces(void);
+
 /*
  * Runs fn(arg) on the task that sends, between bands, and returns once it
  * has. Any other use of the panel or its IO once registered goes through
@@ -121,6 +125,9 @@ void muse_lcd_bands_windows(int x0, int y0, const muse_board_win_t *win, int n, 
 /* muse_board_t.panel_writes: bumped by every band LVGL sends and every muse_lcd_bands_run (frames and
  * windows included). */
 uint32_t muse_lcd_bands_writes(void);
+
+/* Pieces and bands given up since the start: 0 unless something is wrong. */
+uint32_t muse_lcd_bands_lost(void);
 
 /* The send task's stack never used yet, in bytes (0: not started): muse_board_t.panel_stack_free. */
 uint32_t muse_lcd_bands_stack_free(void);

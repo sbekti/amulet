@@ -212,6 +212,8 @@ typedef struct {
     void (*draw_windows)(int x0, int y0, const muse_board_win_t *win, int n, int rows,
                          void (*fill)(uint8_t *dst, int stride, int x, int y, int w, int rows, void *arg), void *arg);
     uint32_t (*panel_writes)(void);
+    /* Pieces and bands that the panel's send task gave up since the start; NULL: not counted. */
+    uint32_t (*panel_lost)(void);
     /* The stack the panel's own send task never used yet, in bytes (the 2 s av video line's spanel=); NULL: the
      * panel has no task of its own (its writes run on the video's show task). */
     uint32_t (*panel_stack_free)(void);

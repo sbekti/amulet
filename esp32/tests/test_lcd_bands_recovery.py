@@ -37,12 +37,16 @@ def fields(line):
 
 
 class LcdBandsRecoveryTest(unittest.TestCase):
+    FLAGS = []
+    ON_THE_WIRE = (1, 0, 1)   # B once it is sent: busy, ended, pieces
+    IN_FLIGHT = 3             # when piece_lost gives up
+
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
         cls.exe = Path(cls.tmp.name) / "lcd_bands"
         subprocess.run(["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-Werror=vla", "-Wno-unused-function",
-                        "-Wno-unused-parameter", "-I", str(TESTS / "lcd_bands_fakes"), "-o", str(cls.exe),
+                        "-Wno-unused-parameter", *cls.FLAGS, "-I", str(TESTS / "lcd_bands_fakes"), "-o", str(cls.exe),
                         str(TESTS / "lcd_bands_harness.c"), "-pthread"], check=True)
 
     @classmethod
@@ -53,7 +57,7 @@ class LcdBandsRecoveryTest(unittest.TestCase):
         exe = Path(self.tmp.name) / "lcd_bands_video"
         if not exe.exists():
             subprocess.run(["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-Werror=vla", "-Wno-unused-function",
-                            "-Wno-unused-parameter", "-DCONFIG_MUSE_VIDEO=1", "-I", str(TESTS / "lcd_bands_fakes"),
+                            "-Wno-unused-parameter", *self.FLAGS, "-DCONFIG_MUSE_VIDEO=1", "-I", str(TESTS / "lcd_bands_fakes"),
                             "-o", str(exe), str(TESTS / "lcd_bands_harness.c"), "-pthread"], check=True)
         e = dict(os.environ, **{k: str(v) for k, v in env.items()})
         r = subprocess.run([str(exe), case, str(frames)], capture_output=True, text=True, timeout=60, env=e)
@@ -142,7 +146,7 @@ class LcdBandsRecoveryTest(unittest.TestCase):
         # A's last piece still on the wire when LVGL, its flush wait timed out, queues B (one piece): A's late done
         # doesn't end B; B ends with its own piece. A given up before it was taken isn't read at all.
         lines, _ = self.run_case("stale")
-        self.assertEqual((lines["stale1"]["busy"], lines["stale1"]["flush_ready"], lines["stale1"]["sent"]), (1, 0, 1))
+        self.assertEqual((lines["stale1"]["busy"], lines["stale1"]["flush_ready"], lines["stale1"]["sent"]), self.ON_THE_WIRE)
         self.assertEqual((lines["stale2"]["busy"], lines["stale2"]["flush_ready"]), (0, 1))
         self.assertEqual(lines["stale3"]["sent"], 0)
         self.assertEqual((lines["stale4"]["sent"], lines["stale4"]["busy"]), (1, 0))
@@ -182,7 +186,7 @@ class LcdBandsRecoveryTest(unittest.TestCase):
         # ends no band and takes nothing off the count it is clearing.
         self.assertEqual(lines["settle"]["delivered"], 1)
         self.assertEqual(lines["settle"]["ended"], 0)
-        self.assertEqual(lines["settle"]["out"], 3)  # the 3 in flight piece_lost gives up
+        self.assertEqual(lines["settle"]["out"], self.IN_FLIGHT)
         self.assertEqual(lines["late"]["free"], 2)   # never more than two
         self.assertEqual(lines["late"]["flush_ready"], 1)
         self.assertEqual(lines["next"]["flush_ready"], 2)
@@ -205,6 +209,14 @@ class LcdBandsRecoveryTest(unittest.TestCase):
         self.assertEqual(lines["frame2"]["free"], 2)
         self.assertEqual(lines["frame2"]["lost_pieces"], 1)
         self.assertIn("a piece's done never came back", log)
+
+
+class QueuedPieces(LcdBandsRecoveryTest):
+    """The same with a panel IO that takes a piece while one is on the wire (boards/muse_qspi_io.c). A band's pieces are
+    all back before the next is looked at."""
+    FLAGS = ["-DQUEUED"]
+    ON_THE_WIRE = (0, 1, 1)
+    IN_FLIGHT = 1
 
 
 if __name__ == "__main__":

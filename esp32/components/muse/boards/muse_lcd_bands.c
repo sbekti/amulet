@@ -179,7 +179,8 @@ static bool IRAM_ATTR on_chunk_sent(esp_lcd_panel_io_handle_t io, esp_lcd_panel_
  * lock bit set, no acquiring device, the bus idle, the waiter never woken),
  * and the send task, the video and the UI hang for good. Acquiring only
  * with nothing in flight never takes that path. It costs the gap between
- * pieces (the next one is filled while the last is on the wire either way).
+ * pieces (the next one is filled while the last is on the wire either way),
+ * except with an IO that queues a piece without the lock (s_queued).
  */
 /*
  * LVGL's band is given up (its last piece failed to go out, or a piece was
@@ -721,11 +722,16 @@ static void te_band(int y1, int y2, size_t bytes)
 #define QSPI_CMD(c) ((0x02 << 24) | ((c) << 8))
 #define QSPI_PIXELS(c) ((0x32 << 24) | ((c) << 8))
 
-static bool s_one_window;
+static bool s_one_window, s_queued;
 
 void muse_lcd_bands_one_window(void)
 {
     s_one_window = true;
+}
+
+void muse_lcd_bands_queue_pieces(void)
+{
+    s_queued = true;
 }
 
 /* The panel's window, (x1, y1)-(x2, y2) with the end exclusive: Memory Write (2Ch) starts it, Write Continue (3Ch) goes on. */
@@ -797,7 +803,7 @@ static void send_band_pieces(const band_t *b, int *k)
             xSemaphoreGive(s_chunk_free);
             return;
         }
-        if (!wire_idle(1)) {
+        if (!s_queued && !wire_idle(1)) {
             return;
         }
         SEND_AT("handing a piece to the panel");
@@ -819,6 +825,9 @@ static void send_band_pieces(const band_t *b, int *k)
         }
         *k ^= 1;
     }
+    if (s_queued) {
+        wire_idle(0);   /* a lost one is noticed here, before LVGL gives the band up */
+    }
 }
 
 /*
@@ -834,6 +843,11 @@ static void send_band_pieces(const band_t *b, int *k)
  */
 #define LCD_SEND_STACK 4096
 static TaskHandle_t s_send_task;
+
+uint32_t muse_lcd_bands_lost(void)
+{
+    return s_lost_pieces + s_lost_flushes;
+}
 
 uint32_t muse_lcd_bands_stack_free(void)
 {
@@ -1000,7 +1014,7 @@ static void send_frame(void *arg)
 #if CONFIG_MUSE_VIDEO
         muse_video_piece_sent(s_chunk[k], (int)row, j->x1, y, j->x2 - j->x1, h);   /* the shadow compare's model */
 #endif
-        if (!wire_idle(1)) {
+        if (!s_queued && !wire_idle(1)) {
             return;
         }
         if (chase && y == j->y1) {
