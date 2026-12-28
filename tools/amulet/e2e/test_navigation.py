@@ -8,6 +8,7 @@ from charm import until
 from fixtures import BLUETOOTH_ON, PAUSE, PLAY
 
 RADIO_S = 10
+ONLINE_S = 90
 REST_S = 0.5   # REST_MS in muse_apps_grid.c: sooner than that, a drag down is another flick through the grid
 EDGE_DOWN = {0: (0, 1000, 0), 1: (-1000, 0, 0), 2: (0, -1000, 0), 3: (1000, 0, 0)}
 TILT_S = 0.6   # past MUSE_ORIENT_HOLD_MS, at the input task's 100 ms polls
@@ -184,3 +185,4 @@ def test_a_restart_keeps_the_turn(board, rotation):
     tilt(board, *EDGE_DOWN[1])
     board.restart()
     assert rotation() == {"auto": True, "turn": 1}
+    until(board.online, ONLINE_S, "the charm online")   # joining would slow down the tests after this one
