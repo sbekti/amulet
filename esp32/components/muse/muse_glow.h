@@ -9,12 +9,14 @@
  * The edge goes to the panel without LVGL, in windows. For that the glow keeps what LVGL drew under it, in tiles, and
  * only those that aren't black. Where that doesn't fit, LVGL draws the edge each time and the glow is painted on it.
  *
- * All of its memory is taken from muse_glow_start() on and given back by muse_glow_stop(). LVGL's task only, but for
- * muse_glow_paint_sent().
+ * All of its memory is taken from muse_glow_start() on and given back by muse_glow_stop(). Everything here is
+ * LVGL's task's, or another's while LVGL's waits for it.
  */
 
 #include <stdbool.h>
 #include <stdint.h>
+
+#include "muse_board_win.h"
 
 #define MUSE_GLOW_BOXES 4
 
@@ -38,14 +40,17 @@ void muse_glow_box(int i, int *x0, int *y0, int *x1, int *y1);
 void muse_glow_forget(void);
 /* Keeps what LVGL drew there. */
 void muse_glow_keep(const uint8_t *pixels, int stride, int x, int y, int w, int rows);
-/* It fits, so muse_glow_send() can draw. */
+/* It fits, so muse_glow_render() can draw. */
 bool muse_glow_kept(void);
 /* Paints the light on what LVGL drew. */
 void muse_glow_paint(uint8_t *pixels, int stride, int x, int y, int w, int rows);
 
-typedef void (*muse_glow_fill_t)(uint8_t *dst, int stride, int row, int rows, void *arg);
-/* Draws the edge with muse_board_t.draw_frame. How many pixels it sent. */
-int muse_glow_send(void (*draw)(int x1, int y1, int x2, int y2, int rows, muse_glow_fill_t fill, void *arg));
-/* The light on a picture that goes to the panel without LVGL, on the send task. On muse_glow_send()'s it is the glow. On
- * another's, such as a slide's, it is the same all around, which takes hardly any time. */
-void muse_glow_paint_sent(uint8_t *pixels, int stride, int x, int y, int w, int rows);
+/* The edge, ready for the panel: parts 0 to MUSE_GLOW_PARTS - 1, in this order for each step. Draws one into dst, which
+ * has room for MUSE_GLOW_PART_BYTES. Its window. */
+#define MUSE_GLOW_PARTS 24
+#define MUSE_GLOW_PART_BYTES (88 * 40 * 2)
+muse_board_win_t muse_glow_render(uint8_t *dst, int part);
+
+/* For another's picture that goes to the panel without LVGL, such as a slide's: a light that is the same all around and
+ * takes hardly any time. The send task's. */
+void muse_glow_paint_plain(uint8_t *pixels, int stride, int x, int y, int w, int rows);

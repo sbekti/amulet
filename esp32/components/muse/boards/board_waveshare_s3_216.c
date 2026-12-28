@@ -624,6 +624,7 @@ static muse_board_t s_board = {
     .display_unlock = esp_lv_adapter_unlock,
     .set_rotation = set_rotation,
     .draw_frame = muse_lcd_bands_frame,
+    .draw_parts = muse_lcd_bands_parts,
     .panel_lost = muse_lcd_bands_lost,
     .mic_lost = mic_lost,
     .touch_points = touch_points,

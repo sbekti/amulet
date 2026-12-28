@@ -106,6 +106,14 @@ void muse_lcd_bands_video_met(uint32_t *frames, uint32_t *met, uint32_t *groups,
  * writes the panel's memory directly. */
 void muse_lcd_bands_set_gap(int x, int y);
 typedef void (*muse_lcd_fill_fn)(uint8_t *dst, int stride, int row, int rows, void *arg);
+/*
+ * muse_board_t.draw_parts: `count` small windows, one after the other, without LVGL. fill(dst, i) draws the i-th into dst,
+ * which holds chunk_bytes, and returns where it goes (even edges). Only with muse_lcd_bands_queue_pieces(). Otherwise as
+ * muse_lcd_bands_frame.
+ */
+typedef muse_board_win_t (*muse_lcd_part_fn)(uint8_t *dst, int i);
+void muse_lcd_bands_parts(int count, muse_lcd_part_fn fill);
+
 void muse_lcd_bands_frame(int x1, int y1, int x2, int y2, int rows, muse_lcd_fill_fn fill, void *arg);
 
 /*

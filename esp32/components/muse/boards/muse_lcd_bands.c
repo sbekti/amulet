@@ -1020,7 +1020,7 @@ static void send_frame(void *arg)
         j->fill(s_chunk[k], (int)row, y - j->y1, h, j->arg);
         /* The microphone's sign over every picture drawn straight to the panel. */
 #if CONFIG_MUSE_CHARM_UI
-        muse_glow_paint_sent(s_chunk[k], (int)row, j->x1, y, j->x2 - j->x1, h);
+        muse_glow_paint_plain(s_chunk[k], (int)row, j->x1, y, j->x2 - j->x1, h);
 #else
         muse_mic_ring_apply_as(ring, s_chunk[k], (int)row, j->x1, y, j->x2 - j->x1, h);
 #endif
@@ -1425,6 +1425,39 @@ void muse_lcd_bands_set_te(int gpio)
         ESP_LOGI(TAG, "tearing effect on GPIO%d: the scan taken to start %d us before TE's falling edge, each band "
                  "behind the scan at its own first row (measured on %s)", gpio, s_te_lead, s_te_glass);
     }
+}
+
+typedef struct {
+    int count;
+    muse_lcd_part_fn fill;
+} parts_job_t;
+
+/* On the send task: each part is filled while the one before is on the wire. */
+static void send_parts(void *arg)
+{
+    const parts_job_t *j = arg;
+    if (!wire_idle(0)) {
+        return;
+    }
+    for (int i = 0, k = 0; i < j->count; i++, k ^= 1) {
+        if (!take_chunk("a part", 0)) {
+            return;
+        }
+        muse_board_win_t w = j->fill(s_chunk[k], i);
+        if (open_window(w.x, w.y, w.x + w.w, w.y + w.h) != ESP_OK ||
+            esp_lcd_panel_io_tx_color(s_io, QSPI_PIXELS(0x2C), s_chunk[k], (size_t)w.w * w.h * 2) != ESP_OK) {
+            s_lost_pieces++;
+            s_redraw = true;
+            xSemaphoreGive(s_chunk_free);
+            break;
+        }
+    }
+    wire_idle(0);
+}
+
+void muse_lcd_bands_parts(int count, muse_lcd_part_fn fill)
+{
+    muse_lcd_bands_run(send_parts, &(parts_job_t){ count, fill });
 }
 
 void muse_lcd_bands_frame(int x1, int y1, int x2, int y2, int rows, muse_lcd_fill_fn fill, void *arg)

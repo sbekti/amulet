@@ -67,20 +67,20 @@ static void redraw(int x0, int y0, int x1, int y1, int w, int h)
     }
 }
 
-/* As boards/muse_lcd_bands.c's frames: pieces that fit its buffer, with the light on them. */
-static void draw(int x1, int y1, int x2, int y2, int rows, muse_glow_fill_t fill, void *arg)
+/* As boards/muse_lcd_bands.c's parts. How many pixels. */
+static int send(void)
 {
-    static uint16_t piece[7680 / 2];
-    int w = x2 - x1, most = 7680 / (w * 2) & ~1;
-    assert(!((x1 | y1 | x2 | y2) & 1));
-    rows = rows > most ? most : rows;
-    for (int y = y1; y < y2; y += rows) {
-        int h = y + rows > y2 ? y2 - y : rows;
-        memset(piece, 0x5A, sizeof(piece));
-        fill((uint8_t *)piece, w * 2, y - y1, h, arg);
-        muse_glow_paint_sent((uint8_t *)piece, w * 2, x1, y, w, h);
-        for (int r = 0; r < h; r++) memcpy(&panel[(y + r) * N + x1], &piece[r * w], w * 2);
+    static uint16_t part[MUSE_GLOW_PART_BYTES / 2 + 8];
+    int sent = 0;
+    for (int i = 0; i < MUSE_GLOW_PARTS; i++) {
+        memset(part, 0x5A, sizeof(part));
+        muse_board_win_t w = muse_glow_render((uint8_t *)part, i);
+        assert(!((w.x | w.y | w.w | w.h) & 1) && w.w > 0 && w.h > 0 && w.x >= 0 && w.y >= 0 && w.x + w.w <= N && w.y + w.h <= N);
+        assert(w.w * w.h * 2 <= MUSE_GLOW_PART_BYTES && part[MUSE_GLOW_PART_BYTES / 2] == 0x5A5A);
+        for (int r = 0; r < w.h; r++) memcpy(&panel[(w.y + r) * N + w.x], &part[r * w.w], w.w * 2);
+        sent += w.w * w.h;
     }
+    return sent;
 }
 
 static void blob(int x0, int y0, int w, int h, uint16_t color)
@@ -107,8 +107,8 @@ static void check_pixels(void)
     assert(muse_glow_kept());
     for (uint32_t ms = 16, k = 0; ms < 20000; ms += 16 + k * 37, k++) {
         muse_glow_step(ms, k % 3 ? 255 : 0, k % 7 == 6);
-        int sent = muse_glow_send(draw);
-        assert(sent > 30000 && sent <= 74000);
+        int sent = send();
+        assert(sent > 20000 && sent <= 74000);
         paint_whole();
         assert(!memcmp(whole, panel, sizeof(whole)));
         for (int i = 0; i < N * N; i++) assert(whole[i] == under[i] || boxed(i % N, i / N));
@@ -120,7 +120,7 @@ static void check_pixels(void)
     }
     /* The same all around on another's picture, such as a slide's. */
     memset(panel, 0, sizeof(panel));
-    muse_glow_paint_sent((uint8_t *)panel, N * 2, 0, 0, N, N);
+    muse_glow_paint_plain((uint8_t *)panel, N * 2, 0, 0, N, N);
     assert(panel[N / 2] && panel[N * (N / 2)] && panel[N * (N / 2) + N - 1] && panel[N * (N - 1) + N / 2] && !panel[N * (N / 2) + N / 2]);
 
     /* Bright pixels stay as they are in front of it, and show it when it goes over them. More of them than it keeps: LVGL

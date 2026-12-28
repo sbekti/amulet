@@ -21,6 +21,7 @@
 #include "muse_mic_ring.h"
 #if CONFIG_MUSE_CHARM_UI
 #include "muse_glow.h"
+#include "muse_glow_task.h"
 #endif
 #include "muse_touch.h"
 #include "muse_turn_dot.h"
@@ -3386,6 +3387,8 @@ bool muse_ui_touch_swiped(void)
 
 /* ---- The frame meter (muse_ui_fps_report), on the UI task ---- */
 
+static uint32_t s_glow_frames;   /* the glow's, which are no refresh of LVGL's */
+
 #if CONFIG_MUSE_BENCH_IMAGE
 #define MOTION_GAP_US 100000   /* frames further apart than this: the screen was still between them */
 
@@ -3476,7 +3479,7 @@ void muse_ui_fps_report(void)
     uint32_t n = s_frames.frames;
     printf("@fps {\"frames\":%lu,\"fps\":%.1f,\"worst_gap_ms\":%.1f,\"frame_ms\":%.1f,\"max_ms\":%.1f,"
            "\"wait_ms\":%.1f,\"kpx\":%.0f,\"large_fps\":%.1f,\"large_gap_ms\":%.1f,\"last_large_ms\":%.1f,"
-           "\"first_large_ms\":%.1f,\"large_frames\":%lu,\"large_kpx\":%.1f,\"slow_gaps\":%lu,\"longest_gap_ms\":%.1f,\"lost\":%lu,\"mic_lost\":%lu}\n",
+           "\"first_large_ms\":%.1f,\"large_frames\":%lu,\"large_kpx\":%.1f,\"slow_gaps\":%lu,\"longest_gap_ms\":%.1f,\"lost\":%lu,\"mic_lost\":%lu,\"glow\":%lu}\n",
            (unsigned long)n, s_frames.gaps ? s_frames.gaps * 1e6f / (float)s_frames.gap_us : 0,
            s_frames.max_gap_us / 1000.0f, n ? s_frames.total_us / 1000.0f / n : 0, s_frames.max_us / 1000.0f,
            n ? s_frames.total_wait_us / 1000.0f / n : 0, n ? s_frames.px / 1000.0f / n : 0,
@@ -3486,7 +3489,8 @@ void muse_ui_fps_report(void)
            s_frames.large_frames ? s_frames.large_px / 1000.0f / s_frames.large_frames : 0,
            (unsigned long)s_frames.slow_gaps, s_frames.longest_gap_us / 1000.0f,
            (unsigned long)(muse_board->panel_lost ? muse_board->panel_lost() : 0),
-           (unsigned long)(muse_board->mic_lost ? muse_board->mic_lost() : 0));
+           (unsigned long)(muse_board->mic_lost ? muse_board->mic_lost() : 0), (unsigned long)s_glow_frames);
+    s_glow_frames = 0;
     memset(&s_frames, 0, sizeof(s_frames));
     muse_board->display_unlock();
 }
@@ -4004,12 +4008,17 @@ static bool glow_follow(void)
         return false;
     }
     if (muse_glow_on()) {
+        muse_glow_task_stop();
         muse_glow_stop();
         return true;
     }
     s_glow_since += glow_ms();
     s_glow_still = false;
-    return muse_glow_start();
+    if (!muse_glow_start()) {
+        return false;
+    }
+    muse_glow_task_start();
+    return true;
 }
 
 /* Its next light: a moving one unless Reduce Motion is on. False if it stays as it was. */
@@ -4046,9 +4055,9 @@ static void glow_sync(void)
     if (s_glow_drawn && !stepped) {
         return;
     }
-    if (s_glow_drawn && muse_glow_kept() && muse_board->draw_frame) {
-        muse_ui_fps_begin();
-        muse_ui_fps_end(muse_glow_send(muse_board->draw_frame));
+    if (s_glow_drawn && muse_glow_kept() && muse_board->draw_parts) {
+        muse_board->draw_parts(MUSE_GLOW_PARTS, muse_glow_task_render);
+        s_glow_frames++;
         return;
     }
     muse_glow_forget();
