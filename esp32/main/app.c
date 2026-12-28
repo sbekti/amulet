@@ -151,6 +151,9 @@
 #include "muse_recorder.h"
 #include "muse_input.h"
 #include "muse_spectrum.h"
+#if CONFIG_MUSE_RADIO
+#include "muse_radio.h"
+#endif
 #include "muse_wakeword_glue.h"
 #include "muse_settings.h"
 #include "muse_passcode.h"
@@ -3082,8 +3085,8 @@ static esp_err_t running_image_rollback_pending(bool *pending) {
     return ESP_OK;
 }
 
-#if CONFIG_HOMEHUB_DAILY_WAKE || CONFIG_MUSE_SPECTRUM
-// The daily wake's deep sleep and Spectrum's restart wait while the bootloader could still roll the running image back,
+#if CONFIG_HOMEHUB_DAILY_WAKE || CONFIG_MUSE_SPECTRUM || CONFIG_MUSE_RADIO
+// The daily wake's deep sleep and a radio mode's restart wait while the bootloader could still roll the running image back,
 // and while that can't be told.
 esp_err_t app_image_rollback_pending(bool *pending) {
     return running_image_rollback_pending(pending);
@@ -7205,6 +7208,13 @@ void app_run(void) {
     if (muse_spectrum_mode()) {   // before Wi-Fi: the radio is the analyzer's
         muse_bootguard_arm();
         muse_glue_run_spectrum();
+        return;
+    }
+#endif
+#if CONFIG_MUSE_RADIO
+    if (muse_radio_mode()) {   // before Wi-Fi: the radio is that app's
+        muse_bootguard_arm();
+        muse_glue_run_radio();
         return;
     }
 #endif
