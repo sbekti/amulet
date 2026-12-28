@@ -21,7 +21,7 @@ const char *muse_native_run(uint8_t *app, size_t len, const char *title, bool (*
 
 /* On a task with a stack in any memory: a signed module that isn't an app, made ready to call. NULL, or its memory for
  * heap_caps_free(). It keeps nothing of `package`, which it changes. */
-void *muse_native_load(uint8_t *package, size_t len, uint32_t magic, uint32_t api, void **entry);
+void *muse_native_load(uint8_t *package, size_t len, const char *section, uint32_t magic, uint32_t api, void **entry);
 
 /* A button of the app's view (muse_app_view.h). Any task. */
 void muse_native_button(int button, bool down);

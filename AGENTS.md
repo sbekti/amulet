@@ -39,8 +39,8 @@ and `power run` refuse while another runs, and name it.
 - `e2e NAME...`: only the tests of what changed, by any part of their name. Reserve `e2e --release` for a release candidate.
 - `test-ui --update-goldens`: only for screens you have looked at.
 - `test-tools`: before committing a change in `tools/amulet`.
-- `clawd`, `sampler` and `bounce` build private art, recordings and a game: never commit or publish them. The same goes for a `build` with the
-  owner's own character in it (`~/.local/share/amulet/avatar/muse_pixel.c`); it says so.
+- `clawd`, `sampler`, `bounce` and `avatar` build private art, recordings and a game: never commit or publish them.
+- After changing `muse_pose_t`, `muse_mode_t` or `esp32/components/muse/muse_character.h`, raise `MUSE_CHARACTER_API` and run `avatar --install` again.
   `~/.local/share/amulet` can be a private repository of its own. After changing a file there, commit and push it there.
 
 There is one build (`esp32/build-amulet`), with the debugging tools in it. The version is `x.y.z` on the commit tagged `vx.y.z` and
@@ -88,7 +88,7 @@ Lines starting with `>` are commands (`esp32/components/muse/muse_input.c`); a s
 - `>key=aux`: left, Back. `>key=power`: middle, Home (on Home, the screen off); `power,hold`: held. `>key=screenshot`: both, a picture on the
   microSD card. `>key=talk[,MS]`: right, held for MS (400):
   on Home it starts a voice turn, elsewhere from 500 ms.
-- `>app.status|list|stop|launcher`, `>app.run=ID`, `>app.press=talk|second,down|up`, `>app.logs`: apps.
+- `>app.status|list|stop|launcher` (`list` has the installed avatars apart, under `avatars`), `>app.run=ID`, `>app.press=talk|second,down|up`, `>app.logs`: apps.
 - `>motion`, `>motion.accel=X,Y,Z` (3 s, the screen's upright frame), `>ambient`, `>pass`, `>pass lock`,
   `>pass clear` (USB only), `>fps`. `>standby=0|1|2`: Standby Clock Off, While Charging, Always; `>ambient` has it, and its brightness (`clock`). A locked charm takes only what opens and types on the keypad.
 - The heartbeat `hb t=…` comes every 5 s (60 s while unpaired) with link state and memory.
@@ -143,7 +143,7 @@ Never run host tests during a firmware build: both rewrite `esp32/managed_compon
 - Factory Reset, Reset Preferences, erasing flash, or `amulet backup` (backups hold credentials; keep them private).
 - Pushing, tagging or releasing (`v*` tags publish to every charm through GitHub's latest release), and the Publish Apps
   workflow, which publishes every app in `apps/`.
-- Anything with `~/.config/amulet/signing.pem` beyond signing a build.
+- Anything with `~/.config/amulet/signing.pem` beyond signing a build, Doom or an avatar.
 - Flashing a charm that was set up from other firmware: the first gadget build can wipe its pairing.
 
 ## Where things are

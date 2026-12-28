@@ -1,6 +1,6 @@
 /*
  * Muse's characters: the built-in one (muse_pixel.h) and those installed as packages of type "avatar"
- * (muse_apps/muse_apps_character.c, docs/superpowers/specs/2026-12-27-avatar-packages-design.md).
+ * (muse_apps/muse_apps_character.c, docs/superpowers/specs/2026-12-28-avatar-packages-design.md).
  *
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -13,6 +13,8 @@
 
 /* ---- What a package and the firmware know of each other ---- */
 
+/* The package's section with the signed module. Not a native app's: removing one of those erases the data beside it. */
+#define MUSE_CHARACTER_SECTION "gadget.avatar"
 #define MUSE_CHARACTER_MAGIC 0x5641544Du   /* "MTAV", in a muse_native_header_t */
 /* Raise it with any change to the structs here, to muse_pose_t or to muse_mode_t. */
 #define MUSE_CHARACTER_API 1

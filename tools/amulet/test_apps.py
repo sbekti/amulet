@@ -4,7 +4,8 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from apps import MAX_APPS, SIGNATURE, catalog, entry, native
+from apps import MAX_APPS, SIGNATURE, catalog, entry, native, read_module
+from avatar.build import pack
 
 MANIFEST = {"api": "1.7", "name": "timer", "title": "Timer", "description": "Count down.", "icon": "timer",
             "color": "red"}
@@ -32,6 +33,15 @@ class AppsTest(unittest.TestCase):
                        {"icon": "rocket"}, {"color": "beige"}):
             with self.subTest(change=change), self.assertRaises(SystemExit):
                 entry("timer", module(MANIFEST | change))
+
+    def test_removing_an_avatar_never_erases_a_native_apps_data(self):
+        with tempfile.TemporaryDirectory() as out:
+            (Path(out) / "beaver.signed").write_bytes(b"signed")
+            pack(Path(out))
+            sections = read_module((Path(out) / "beaver.wasm").read_bytes())[2]
+        self.assertEqual(json.loads(sections["gadget.manifest"])["type"], "avatar")
+        self.assertEqual(sections["gadget.avatar"], b"signed")
+        self.assertNotIn("gadget.native", sections)   # the charm erases Doom's data with any app that has one
 
     def test_catalog_keeps_to_the_charms_limits(self):
         app = entry("timer", module(MANIFEST))

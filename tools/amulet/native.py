@@ -58,12 +58,12 @@ def leb(n):
     return bytes([*out, n])
 
 
-def pack(signed, manifest, out):
+def pack(signed, manifest, out, section_name="gadget.native"):
     """A WebAssembly module without code: the App Store and the charm take it as any app."""
     def section(name, content):
         body = leb(len(name)) + name.encode() + content
         return b"\0" + leb(len(body)) + body
 
     out.write_bytes(b"\0asm\1\0\0\0" + section("gadget.manifest", json.dumps(manifest).encode())
-                    + section("gadget.native", signed.read_bytes()))
+                    + section(section_name, signed.read_bytes()))
     print(f"{out.name}: {out.stat().st_size} bytes")

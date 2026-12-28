@@ -68,7 +68,7 @@ void muse_apps_character_load(void)
         char err[160] = "";
         void *entry = NULL, *module = NULL;
         if (!muse_apps_catalog_read(e.id, &package, &len, err, sizeof(err))) {
-            module = muse_native_load(package, len, MUSE_CHARACTER_MAGIC, MUSE_CHARACTER_API, &entry);
+            module = muse_native_load(package, len, MUSE_CHARACTER_SECTION, MUSE_CHARACTER_MAGIC, MUSE_CHARACTER_API, &entry);
         }
         free(package);
         if (module) {

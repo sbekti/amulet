@@ -38,7 +38,8 @@ def link(sources, out):
 def pack(out):
     for signed in sorted(out.glob("*.signed")):
         name = signed.stem
-        native.pack(signed, {"type": "avatar", "name": name, "title": name.capitalize()}, out / f"{name}.wasm")
+        native.pack(signed, {"type": "avatar", "name": name, "title": name.capitalize()}, out / f"{name}.wasm",
+                    "gadget.avatar")
 
 
 if __name__ == "__main__":

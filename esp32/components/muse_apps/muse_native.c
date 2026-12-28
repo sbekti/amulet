@@ -378,9 +378,9 @@ static bool verify(const uint8_t *module, size_t len, map_job_t *job)
     return !mbedtls_md(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), module, signed_len, job->digest) && map(job);
 }
 
-void *muse_native_load(uint8_t *package, size_t len, uint32_t magic, uint32_t api, void **entry)
+void *muse_native_load(uint8_t *package, size_t len, const char *section, uint32_t magic, uint32_t api, void **entry)
 {
-    const uint8_t *found = muse_native_find(package, len, &len);
+    const uint8_t *found = muse_apps_find_section(package, len, section, &len);
     if (!found) return NULL;
     memmove(package, found, len);   /* aligned, which a section isn't */
     const muse_native_header_t *h = header(package, len, magic, api, 0);
