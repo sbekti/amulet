@@ -163,3 +163,13 @@ def test_the_screen_turns_with_the_charm(board, rotation):
     board.tap("set.rot.2")      # and a tap lands on a turned screen
     tilt(board, *EDGE_DOWN[0])
     assert rotation() == {"auto": False, "turn": 2}
+
+
+@pytest.mark.usb
+def test_a_restart_keeps_the_turn(board, rotation):
+    """The charm lies flat, where its sensor can't tell the turn."""
+    rotation.choose("0")        # saved, and not what Auto turns to
+    rotation.choose("auto")
+    tilt(board, *EDGE_DOWN[1])
+    board.restart()
+    assert rotation() == {"auto": True, "turn": 1}

@@ -798,6 +798,19 @@ int muse_ui_rotation(void)
 #if CONFIG_MUSE_AUTO_ROTATE
 static atomic_int s_turn_requested = -1;
 
+/* The turn on show, for the next start: Auto can't tell it while the charm lies flat. RTC memory outlasts a restart.
+ * TURN_MAGIC tells it from what a loss of power leaves there. */
+#define TURN_MAGIC 0x5455524Cu   /* its two lowest bits are the turn's */
+static RTC_NOINIT_ATTR uint32_t s_turn_kept;
+
+static int turn_at_start(void)
+{
+    if (!muse_settings_rotation_auto() || (s_turn_kept & ~3u) != TURN_MAGIC) {
+        s_turn_kept = TURN_MAGIC | (uint32_t)muse_settings_rotation();
+    }
+    return (int)(s_turn_kept & 3);
+}
+
 #if CONFIG_MUSE_CHARM_UI
 static void glow_drop(void);
 #endif
@@ -811,6 +824,7 @@ bool muse_ui_set_rotation_live(int quarter_turns)
         return false;
     }
     s_rotation = quarter_turns;
+    s_turn_kept = TURN_MAGIC | (uint32_t)quarter_turns;
     /* The panel shows its memory turned until the next frame: draw all of it again. */
     lv_obj_invalidate(lv_screen_active());
     return true;
@@ -6136,8 +6150,13 @@ esp_err_t muse_ui_start(void)
     muse_board->display_lock(-1);
     lvgl_file_decoders_out();
     /* Under the lock: LVGL's task already reads touch. */
-    if (muse_board->set_rotation && muse_board->set_rotation(muse_settings_rotation())) {
-        s_rotation = muse_settings_rotation();
+#if CONFIG_MUSE_AUTO_ROTATE
+    int turn = turn_at_start();
+#else
+    int turn = muse_settings_rotation();
+#endif
+    if (muse_board->set_rotation && muse_board->set_rotation(turn)) {
+        s_rotation = turn;
     }
     place_rim_hints();
     /* Until someone picks a Text size, replies keep the size they had before

@@ -167,7 +167,7 @@ class StopWatchRotationTest(unittest.TestCase):
         start = (ROOT / "components/muse/muse_ui.c").read_text()
         start = start[start.index("esp_err_t muse_ui_start(void)"):]
         lock = start.index("muse_board->display_lock(-1);")
-        self.assertLess(lock, start.index("muse_board->set_rotation(muse_settings_rotation())"))
+        self.assertLess(lock, start.index("muse_board->set_rotation(turn)"))
         self.assertLess(lock, start.index("place_rim_hints();"))
 
     def test_the_simulator_names_the_keys_as_the_board_does(self):
