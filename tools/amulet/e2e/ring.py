@@ -5,7 +5,7 @@ import time
 from charm import until
 
 ON = 1 << 24
-RINGS_S = 10
+RINGS_S = 130   # by itself, if the charm takes no time from a computer
 AHEAD_S = 2   # how long before its minute the alarm waits
 RING_S = 6   # RING_MS: from one sound to the next
 ZONE_MIN = 15   # time zones are this far apart

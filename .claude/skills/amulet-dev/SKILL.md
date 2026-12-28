@@ -78,7 +78,7 @@ Uncommitted files in the main checkout are someone's work. Leave them there, and
    | App | `amulet --wifi app apps/NAME/NAME.c --install` | `amulet app apps/NAME/NAME.c --install` |
 
    Both write only the development slot, and `amulet stable` goes back to the version in the other (`amulet protect` names it).
-   `amulet --wifi ota` switches Custom Update Server by itself, once the owner has entered this computer's address there.
+   `amulet --wifi ota` switches Custom Update Server by itself. `amulet --wifi update` installs the published version.
 3. Run `e2e NAME`, take a `shot` of each changed screen, and compare `mem`, and `size` for firmware, with the design's
    limits. Install an app before running its device test. An app that the owner asked for stays on the charm.
 

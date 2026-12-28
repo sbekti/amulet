@@ -2557,11 +2557,12 @@ static void ui_idle(const char *ms)
     static int64_t since, until, still;
     int64_t now = esp_timer_get_time();
     if (*ms) {
-        since = still = now;
+        since = now;
+        still = 0;
         until = now + (int64_t)atoi(ms) * 1000;
     }
     bool idle = muse_ui_query_idle();
-    if (!idle) still = now;
+    if (!idle || !still) still = idle ? now : 0;
     if (idle && now - still >= UI_STILL_US) {
         printf("@ui.idle {\"ms\":%d}\n", (int)((now - since) / 1000));
     } else if (now >= until) {

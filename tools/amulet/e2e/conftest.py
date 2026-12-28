@@ -2,6 +2,7 @@
 import json
 import re
 import sys
+import time
 from contextlib import contextmanager, suppress
 from pathlib import Path
 
@@ -100,8 +101,8 @@ class Board(Charm):
 
     def rest(self):
         """Awake on the face, with no app open."""
-        self.wake()   # a screen that was asleep refuses pages for a moment
-        self.reply(">app.stop", "app")
+        self.reply(">app.stop", "app")   # first: a native app pauses the screen's words
+        self.wake()                      # a screen that was asleep refuses pages for a moment
         self.go("face")
 
     def close_card(self):
@@ -205,6 +206,7 @@ def run(request):
     finally:
         with connected(request.config) as board:
             board.rest()
+            board.ask(f">clock={int(time.time())}", "@clock set")   # an alarm's test may have ended halfway
             board.restore(owners)
 
 
