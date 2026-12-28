@@ -68,6 +68,7 @@ typedef enum {
                               * (mg_link_answer.h). The one marked failure restart (muse_restart() below) */
     MUSE_RESTART_SPECTRUM,   /* into the Spectrum app's mode (muse_spectrum.h) */
     MUSE_RESTART_SPECTRUM_EXIT,
+    MUSE_RESTART_RADIO,   /* into a radio app's mode (muse_radio.h) */
     MUSE_RESTART_WHY_COUNT,
 } muse_restart_why_t;
 
@@ -262,7 +263,7 @@ void muse_faultlog_dump(const char *tag);
 static inline bool muse_restart_radio_mode(void)
 {
 #ifdef ESP_PLATFORM
-    return muse_restart_boot_was(MUSE_RESTART_SPECTRUM);
+    return muse_restart_boot_was(MUSE_RESTART_SPECTRUM) || muse_restart_boot_was(MUSE_RESTART_RADIO);
 #else
     /* The host never boots into a radio mode. */
     return false;
