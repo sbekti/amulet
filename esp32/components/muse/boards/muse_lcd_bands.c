@@ -17,6 +17,7 @@
 #include "muse_lcd_bands.h"
 #if CONFIG_MUSE_CHARM_UI
 #include "muse_glow.h"
+#include "muse_glow_task.h"
 #endif
 #include "muse_mic_ring.h"
 #if CONFIG_MUSE_SPECTRUM
@@ -1020,7 +1021,9 @@ static void send_frame(void *arg)
         j->fill(s_chunk[k], (int)row, y - j->y1, h, j->arg);
         /* The microphone's sign over every picture drawn straight to the panel. */
 #if CONFIG_MUSE_CHARM_UI
+        muse_glow_task_lock();   /* a frame of the glow's can be on its way still */
         muse_glow_paint_plain(s_chunk[k], (int)row, j->x1, y, j->x2 - j->x1, h);
+        muse_glow_task_unlock();
 #else
         muse_mic_ring_apply_as(ring, s_chunk[k], (int)row, j->x1, y, j->x2 - j->x1, h);
 #endif
@@ -1057,6 +1060,10 @@ static void send_frame(void *arg)
             ok = false;
         }
         k ^= 1;   /* (after a failure the loop ends) */
+    }
+    if (!ok) {
+        s_lost_pieces++;
+        s_redraw = true;
     }
     /* Both buffers back: the caller's picture is no longer read. */
     if (!wire_idle(0)) {
@@ -1436,7 +1443,10 @@ typedef struct {
 static void send_parts(void *arg)
 {
     const parts_job_t *j = arg;
-    if (!wire_idle(0)) {
+    /* Before anything is painted, as in send_band_pieces(): it takes back every piece that the IO still has. */
+    if (open_window(0, 0, 2, 2) != ESP_OK) {
+        s_lost_pieces++;
+        s_redraw = true;
         return;
     }
     muse_board_win_t before = { 0 };
@@ -1445,6 +1455,10 @@ static void send_parts(void *arg)
             return;
         }
         muse_board_win_t w = j->fill(s_chunk[k], i);
+        if (!w.w) {
+            xSemaphoreGive(s_chunk_free);
+            break;
+        }
         /* A part right below the one before goes on in its window, which reaches to the bottom. */
         bool on = w.x == before.x && w.w == before.w && w.y == before.y + before.h;
         before = w;

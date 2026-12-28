@@ -378,6 +378,14 @@ static void fill(uint8_t *dst, int stride, int row, int rows, void *arg)
     (void)dst; (void)stride; (void)row; (void)rows; (void)arg;
 }
 
+/* "parts" */
+static muse_board_win_t part(uint8_t *dst, int i)
+{
+    static const muse_board_win_t WHERE[5] = { { 0, 0, W, 8 }, { 0, 8, W, 8 }, { 0, 100, W, 8 }, { 0 }, { 0, 200, W, 8 } };
+    memset(dst, i + 1, (size_t)WHERE[i].w * WHERE[i].h * 2);
+    return WHERE[i];
+}
+
 /* "vstale": a fill that takes 80 us a row (a whole 466-row frame in 37.3 ms, past a refresh and a scan). */
 static void slow_fill(uint8_t *dst, int stride, int row, int rows, void *arg)
 {
@@ -714,6 +722,19 @@ int main(int argc, char **argv)
             }
             printf("%s wait=%ld windows=%d right=%d wrong=%d flush_ready=%d\n", refused ? "refused" : "whole", wait,
                    s_windows, right, wrong, s_flush_ready);
+        }
+    } else if (!strcmp(t, "parts")) {
+        /* Two parts below each other, one elsewhere, and an end asked for by the fourth. Then a refused one, then after a
+         * piece that never came back. */
+        parts_job_t j = { 5, part };
+        for (int refused = 0; refused < 2; refused++) {
+            memset(s_glass, 0, sizeof s_glass);
+            s_windows = 0, s_fail_tx = refused, s_fail_after = 1;
+            send_parts(&j);
+            wire_drain();
+            printf("%s windows=%d first=%d second=%d third=%d free=%u lost_pieces=%u\n", refused ? "refused" : "whole", s_windows,
+                   s_glass[0] == 1 && s_glass[7] == 1, s_glass[8] == 2 && s_glass[15] == 2, s_glass[100] == 3,
+                   (unsigned)uxSemaphoreGetCount(s_chunk_free), (unsigned)s_lost_pieces);
         }
     } else if (!strcmp(t, "frame")) {
         s_lose_piece = 1;

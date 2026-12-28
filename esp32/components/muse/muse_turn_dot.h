@@ -21,17 +21,17 @@
  * turn can start from that doesn't show the Muse avatar (Status, Settings
  * and its pages, the button menu, a picture Muse drew, the phone camera, UI
  * streams), one small breathing dot at the same spot, top
- * center just inside the red mic ring, clear of the time and the ring:
+ * center just inside the microphone's sign (the red mic ring, or the charm's glow), clear of the time and the sign:
  *   - thinking (stop_mic until the reply's first audio or subtitle):
  *     #E07BFF, breathing every 1.6 s;
  *   - responding (reply audio or subtitles playing): #6FF0BF, every 0.96 s.
- * Nothing at listening (the ring says it), nothing outside a turn,
+ * Nothing at listening (that sign says it), nothing outside a turn,
  * never text, and nothing during a realtime voice call (its screens stay
  * as the call has them). It follows
  * muse_state's mode, which every turn sets (the Wi-Fi voice loops, a
  * musegadgets client's assistant_state), so BLE and Wi-Fi turns show alike.
  *
- * Drawn the way the mic ring is: painted into
+ * Drawn the way the mic's sign is: painted into
  * whatever goes to the panel, never an LVGL object. muse_ui.c paints it at
  * LV_EVENT_FLUSH_START and invalidates only its box when its look changes
  * (at most 12.5 times a second); boards/muse_lcd_bands.c paints it on every

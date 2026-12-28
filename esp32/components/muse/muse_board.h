@@ -191,8 +191,8 @@ typedef struct {
      */
     void (*draw_frame)(int x1, int y1, int x2, int y2, int rows,
                        void (*fill)(uint8_t *dst, int stride, int row, int rows, void *arg), void *arg);
-    /* As draw_frame, for `count` windows of at most 7,680 bytes: fill(dst, i) draws the i-th and returns where it goes. NULL:
-     * none. */
+    /* As draw_frame, for `count` windows of at most 7,680 bytes: fill(dst, i) draws the i-th and returns where it goes, or
+     * an empty one to end it. NULL: none. */
     void (*draw_parts)(int count, muse_board_win_t (*fill)(uint8_t *dst, int i));
     /* Columns a draw_frame window has to start and end on: a power of two,
      * 4 on the SPD2010 (SenseCAP Watcher). 0: 2, any even column. */

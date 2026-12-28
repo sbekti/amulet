@@ -1,6 +1,7 @@
 #include "muse_glow.h"
 
 #include <math.h>
+#include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -24,7 +25,7 @@
 #define MARGIN 60                             /* which a ribbon's last sample can reach */
 #define REACHES 199                           /* eighths of a pixel, from 0 */
 
-#define TALK 20                               /* the node at the Talk button, on the top edge */
+#define TALK 20                               /* the node at the Talk button, which is on the top edge of an upright screen */
 #define PAST 64                               /* the voice of the last half second, 8 ms each */
 
 #define TILE 8
@@ -51,6 +52,7 @@ typedef struct {
     uint8_t reach[RIBBONS][NODES], bright[RIBBONS][NODES];
     uint8_t past[PAST], now;       /* the voice, smoothed */
     bool over;
+    uint8_t talk;                  /* the node at the Talk button */
     uint32_t ms, flow;             /* the time; how far the ribbons have run */
     int32_t level, power;          /* 16.16: the voice, smoothed; the fade in */
     /* The light of the window at hand, or of all the edge alike (plain). A place's from the edge inward, each as two pixels
@@ -62,8 +64,8 @@ typedef struct {
     /* What is under it: a tile's number from 1, or 0 for a black one. */
     uint8_t *chunk[CHUNKS];
     uint16_t used, free;           /* tiles ever taken; the first one given back, which holds the next */
-    bool full;                     /* there was no room for one */
-    volatile bool gone;            /* another picture is on the panel */
+    atomic_bool full;              /* there was no room for one */
+    atomic_bool gone;              /* another picture is on the panel */
     uint16_t tile[KEPT];
 } glow_t;
 
@@ -107,7 +109,7 @@ static const struct { int8_t crests; int16_t speed; uint16_t from; } WAVE[WAVES]
     [BRIGHT_1] = { 1, -11474, 6258 }, [BRIGHT_2] = { 2, 13560, 37551 },
 };
 
-__attribute__((cold)) bool muse_glow_start(uint32_t ms)
+__attribute__((cold)) bool muse_glow_start(uint32_t ms, int quarter_turns)
 {
     if (g) {
         return true;
@@ -143,6 +145,7 @@ __attribute__((cold)) bool muse_glow_start(uint32_t ms)
     }
     g->window = -1;
     g->ms = ms;
+    g->talk = (uint8_t)((TALK + quarter_turns * NODES / 4) % NODES);
     return true;
 }
 
@@ -232,7 +235,7 @@ static void spread(void)
     }
     int power = g->power >> 16;
     for (int n = 0; n < NODES; n++) {
-        int away = abs(n - TALK);
+        int away = abs(n - g->talk);
         away = away > NODES / 2 ? NODES - away : away;
         int voice = g->past[(g->now - away) & (PAST - 1)];   /* 8 ms from node to node */
         int far = 32 + (voice * 167 >> 8), strong = (150 + (voice * 105 >> 8)) * power >> 8;
@@ -247,7 +250,7 @@ static void spread(void)
         }
     }
     g->window = -1;
-    g->plain_lit = (uint8_t)light(TALK, g->plain);
+    g->plain_lit = (uint8_t)light(g->talk, g->plain);
     for (int d = 0; d < g->plain_lit; d++) {
         g->plain[d] = pixels(4 * g->plain[d]);
     }
@@ -650,6 +653,9 @@ static void put_under(uint8_t *dst, int stride, rect_t w)
 
 muse_board_win_t muse_glow_render(uint8_t *dst, int part)
 {
+    if (!muse_glow_kept()) {
+        return (muse_board_win_t){ 0 };
+    }
     int i = part < 8 ? part / 2 : part - 4;   /* a corner comes in two halves */
     prepare(i);
     rect_t w = window(i);

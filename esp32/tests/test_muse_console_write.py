@@ -160,8 +160,8 @@ static void muse_charm_draw(lv_obj_t *const *o,int n,lv_draw_buf_t *b,const lv_a
     if(locks!=!usb||n!=3||o[0]!=&screen||o[1]!=&top||o[2]!=&sys||a->x2!=149||a->y2!=1)exit(2);
     memset(b->data,1,600);drawn++;
 }
-static void paint_over(uint8_t *p,uint32_t stride,const lv_area_t *a,bool swapped) {
-    if(!p[0]||stride!=300||a->x2!=149||swapped)exit(3);
+static void paint_over(uint8_t *p,uint32_t stride,const lv_area_t *a,bool swapped,bool keep) {
+    if(!p[0]||stride!=300||a->x2!=149||swapped||keep)exit(3);
     painted++;
 }
 static int mbedtls_base64_encode(unsigned char *b,size_t cap,size_t *out,const unsigned char *p,size_t n) {

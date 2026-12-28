@@ -443,12 +443,13 @@ static void paint_over(uint8_t *pixels, uint32_t stride, const lv_area_t *area, 
 {
     int w = lv_area_get_width(area);
 #if CONFIG_MUSE_CHARM_UI
-    if (!swapped) lv_draw_sw_rgb565_swap(pixels, lv_area_get_size(area));   /* a screenshot's: the glow knows the panel's order */
+    bool swap = muse_glow_on() && !swapped;   /* a screenshot's: the glow knows the panel's order */
+    if (swap) lv_draw_sw_rgb565_swap(pixels, lv_area_get_size(area));
     muse_glow_task_lock();
     if (keep) muse_glow_keep(pixels, (int)stride, area->x1, area->y1, w, lv_area_get_height(area));
     muse_glow_paint(pixels, (int)stride, area->x1, area->y1, w, lv_area_get_height(area));
     muse_glow_task_unlock();
-    if (!swapped) lv_draw_sw_rgb565_swap(pixels, lv_area_get_size(area));
+    if (swap) lv_draw_sw_rgb565_swap(pixels, lv_area_get_size(area));
 #endif
     if (muse_turn_dot_shown() != MUSE_TURN_DOT_OFF) {
         muse_turn_dot_paint(pixels, (int)stride, area->x1, area->y1, w, lv_area_get_height(area), swapped);
@@ -796,8 +797,15 @@ int muse_ui_rotation(void)
 #if CONFIG_MUSE_AUTO_ROTATE
 static atomic_int s_turn_requested = -1;
 
+#if CONFIG_MUSE_CHARM_UI
+static void glow_drop(void);
+#endif
+
 bool muse_ui_set_rotation_live(int quarter_turns)
 {
+#if CONFIG_MUSE_CHARM_UI
+    glow_drop();   /* its light comes from the Talk button, which is on another edge then */
+#endif
     if (!muse_board->set_rotation || !muse_board->set_rotation(quarter_turns)) {
         return false;
     }
@@ -3477,6 +3485,11 @@ void muse_ui_fps_report(void)
 {
     muse_board->display_lock(-1);   /* the meter is the UI task's */
     uint32_t n = s_frames.frames;
+#if CONFIG_MUSE_CHARM_UI
+    unsigned long glow = muse_glow_task_frames();
+#else
+    unsigned long glow = 0;
+#endif
     printf("@fps {\"frames\":%lu,\"fps\":%.1f,\"worst_gap_ms\":%.1f,\"frame_ms\":%.1f,\"max_ms\":%.1f,"
            "\"wait_ms\":%.1f,\"kpx\":%.0f,\"large_fps\":%.1f,\"large_gap_ms\":%.1f,\"last_large_ms\":%.1f,"
            "\"first_large_ms\":%.1f,\"large_frames\":%lu,\"large_kpx\":%.1f,\"slow_gaps\":%lu,\"longest_gap_ms\":%.1f,\"lost\":%lu,\"mic_lost\":%lu,\"glow\":%lu}\n",
@@ -3489,7 +3502,7 @@ void muse_ui_fps_report(void)
            s_frames.large_frames ? s_frames.large_px / 1000.0f / s_frames.large_frames : 0,
            (unsigned long)s_frames.slow_gaps, s_frames.longest_gap_us / 1000.0f,
            (unsigned long)(muse_board->panel_lost ? muse_board->panel_lost() : 0),
-           (unsigned long)(muse_board->mic_lost ? muse_board->mic_lost() : 0), (unsigned long)muse_glow_task_frames());
+           (unsigned long)(muse_board->mic_lost ? muse_board->mic_lost() : 0), glow);
     memset(&s_frames, 0, sizeof(s_frames));
     muse_board->display_unlock();
 }
@@ -3995,19 +4008,27 @@ static void invalidate_glow(void)
     }
 }
 
-/* Turns the glow on or off with the microphone. True if it changed. Without memory for it, it is tried again. */
+/* Until glow_follow() starts it again. */
+static void glow_drop(void)
+{
+    muse_glow_task_stop();
+    muse_glow_stop();
+    s_glow_drawn = false;
+}
+
+/* Turns the glow on or off with the microphone, on a lit screen. True if it changed. Without memory for it, it is tried
+ * again. */
 static bool glow_follow(void)
 {
-    if (muse_mic_ring_on() == muse_glow_on()) {
+    bool wanted = muse_mic_ring_on() && !muse_ui_dark();
+    if (wanted == muse_glow_on()) {
         return false;
     }
-    s_glow_drawn = false;
-    if (muse_glow_on()) {
-        muse_glow_task_stop();
-        muse_glow_stop();
+    if (!wanted) {
+        glow_drop();
         return true;
     }
-    if (!muse_glow_start((uint32_t)(esp_timer_get_time() / 1000))) {
+    if (!muse_glow_start((uint32_t)(esp_timer_get_time() / 1000), muse_ui_rotation())) {
         return false;
     }
     muse_glow_task_start();
@@ -4019,7 +4040,7 @@ static void glow_step(bool over, bool still)
     if (still) {
         muse_glow_still(over);
     } else {
-        muse_glow_step((uint32_t)(esp_timer_get_time() / 1000), (int)(muse_mic_ring_level() * 255), over);
+        muse_glow_step((uint32_t)(esp_timer_get_time() / 1000), muse_mic_ring_level(), over);
     }
 }
 
@@ -4032,19 +4053,21 @@ static void glow_sync(void)
         if (changed) invalidate_glow();
         return;
     }
-    bool others = muse_ui_dark() || muse_charm_sliding() || muse_charm_scrolling();
-    if (others) {
+    bool still = muse_settings_reduce_motion();
+    if (muse_charm_sliding() || muse_charm_scrolling()) {   /* they paint the light themselves (muse_glow_paint_plain) */
         muse_glow_task_pause();
         s_glow_drawn = false;
-        if (!changed) return;
+        glow_step(true, still);
+        if (changed) invalidate_glow();
+        return;
     }
     bool over = !s_avatar_up || !muse_charm_on_top(lv_screen_active());   /* only Home keeps its buttons in front */
-    bool still = muse_settings_reduce_motion();
     s_glow_drawn &= !muse_glow_covered();
     if (s_glow_drawn && still && s_glow_still && over == s_glow_over) {
         return;
     }
-    if (s_glow_drawn && !still && muse_glow_task_run(over)) {
+    bool dot = muse_turn_dot_shown() != MUSE_TURN_DOT_OFF;   /* only LVGL's pictures have it */
+    if (s_glow_drawn && !still && !dot && muse_glow_task_run(over)) {
         s_glow_still = false;
         return;
     }
@@ -4057,7 +4080,7 @@ static void glow_sync(void)
     }
     invalidate_glow();
     lv_refr_now(NULL);
-    s_glow_drawn = !others;
+    s_glow_drawn = true;
     s_glow_over = over;
     s_glow_still = still;
 }
@@ -4229,6 +4252,9 @@ static bool update_sleep(void)
         muse_menu_close();
 #if CONFIG_MUSE_LATEST_REPLY
         if (s_tv) lv_tileview_set_tile(s_tv, s_face, LV_ANIM_OFF);
+#endif
+#if CONFIG_MUSE_CHARM_UI
+        glow_drop();   /* its own task draws too */
 #endif
         apply_brightness(0);
         if (muse_board->panel_sleep) {

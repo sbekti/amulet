@@ -4,8 +4,8 @@
 #include <stdint.h>
 
 /*
- * Draws the glow (muse_glow.h) 60 times a second beside LVGL, which has its own pace, on the core that the voice doesn't
- * use. All of these are for LVGL's task.
+ * Draws the glow (muse_glow.h) up to 60 times a second beside LVGL, which has its own pace, on the core that the voice doesn't
+ * use. All but the lock are for LVGL's task.
  */
 
 /* Once the glow is on. Without memory for its tasks, muse_glow_task_run() never draws. */

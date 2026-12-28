@@ -593,10 +593,6 @@ static void pre_put(void)
     s_pre_fill = s_pre_fill < PRE_CAP_CHUNKS ? s_pre_fill + 1 : PRE_CAP_CHUNKS;
 }
 
-/* One 20 ms read: the settings mic meter, and with keep (a press is held,
- * the mic ring on) the pre-roll. Idle reads keep nothing: the gadget never
- * holds audio from before a press, when its ring was off (the ring
- * shows whenever the mic captures). */
 /* A chunk recorded for Muse: how loud it is, for the face and for the microphone's sign. */
 static void mic_heard(const int16_t *chunk)
 {
@@ -605,6 +601,10 @@ static void mic_heard(const int16_t *chunk)
     muse_mic_ring_set_level(level);
 }
 
+/* One 20 ms read: the settings mic meter, and with keep (a press is held,
+ * the mic ring on) the pre-roll. Idle reads keep nothing: the gadget never
+ * holds audio from before a press, when its ring was off (the ring
+ * shows whenever the mic captures). */
 static void idle_capture(bool keep)
 {
     AT("idle mic read");

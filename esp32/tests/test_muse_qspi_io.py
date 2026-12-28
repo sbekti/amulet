@@ -4,9 +4,12 @@ the bus while a piece is out, that a piece's descriptor isn't used again before 
 only fails."""
 
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from host_sanitizers import sanitizer_flags  # noqa: E402
 
 BOARDS = Path(__file__).resolve().parents[1] / "components/muse/boards"
 
@@ -122,7 +125,7 @@ class QspiIo(unittest.TestCase):
                 path.parent.mkdir(exist_ok=True)
                 path.write_text(text)
             exe = Path(tmp) / "test"
-            subprocess.run(["cc", "-g", "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-fsanitize=address,undefined", "-I", tmp,
+            subprocess.run(["cc", "-g", "-std=gnu11", "-Wall", "-Wextra", "-Werror", *sanitizer_flags(), "-I", tmp,
                             "-I", str(BOARDS), str(Path(tmp) / "test.c"), str(BOARDS / "muse_qspi_io.c"), "-o", str(exe)],
                            check=True)
             subprocess.run([str(exe)], check=True)

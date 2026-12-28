@@ -218,6 +218,12 @@ class QueuedPieces(LcdBandsRecoveryTest):
     ON_THE_WIRE = (0, 1, 1)
     IN_FLIGHT = 1
 
+    def test_parts_share_a_window_and_stop_where_they_are_told(self):
+        lines, _ = self.run_case("parts")
+        # A window of its own first, which takes back what is out, then one for each place.
+        self.assertEqual(lines["whole"], {"windows": 3, "first": 1, "second": 1, "third": 1, "free": 2, "lost_pieces": 0})
+        self.assertEqual(lines["refused"], {"windows": 2, "first": 1, "second": 0, "third": 0, "free": 2, "lost_pieces": 1})
+
 
 if __name__ == "__main__":
     unittest.main()

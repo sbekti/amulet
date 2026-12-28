@@ -170,6 +170,7 @@ static void draw_parts(int count, muse_board_win_t (*fill)(uint8_t *dst, int i))
     static uint16_t part[MUSE_GLOW_PART_BYTES / 2];
     for (int i = 0; i < count; i++) {
         muse_board_win_t w = fill((uint8_t *)part, i);
+        if (!w.w) break;
         lv_draw_sw_rgb565_swap(part, w.w * w.h);
         for (int y = 0; y < w.h; y++) memcpy(&s_frame[(w.y + y) * SIZE + w.x], &part[y * w.w], w.w * 2);
     }
@@ -179,7 +180,7 @@ static void draw_parts(int count, muse_board_win_t (*fill)(uint8_t *dst, int i))
 /* muse_glow_task.c without tasks: a frame for each call. */
 static bool s_glow_task;
 void muse_glow_task_start(void) { assert(!s_glow_task && muse_glow_on()); s_glow_task = true; }
-void muse_glow_task_stop(void) { assert(s_glow_task && muse_glow_on()); s_glow_task = false; }
+void muse_glow_task_stop(void) { assert(!s_glow_task || muse_glow_on()); s_glow_task = false; }
 void muse_glow_task_pause(void) {}
 void muse_glow_task_lock(void) {}
 void muse_glow_task_unlock(void) {}
@@ -187,7 +188,7 @@ bool muse_glow_task_run(bool over)
 {
     assert(s_glow_task);
     if (!muse_glow_kept()) return false;
-    muse_glow_step(s_now, (int)(muse_mic_ring_level() * 255), over);
+    muse_glow_step(s_now, muse_mic_ring_level(), over);
     draw_parts(MUSE_GLOW_PARTS, muse_glow_render);
     return true;
 }
@@ -313,6 +314,41 @@ static void check_glow(void)
     lv_refr_now(NULL);
     assert(!memcmp(still, s_frame, SIZE * 8 * sizeof(uint16_t)));
     s_reduce_motion = false;
+
+    /* Not on a dark screen, and back with it. */
+    muse_state_set_asleep(true);
+    run(200);
+    assert(!muse_glow_on());
+    muse_state_set_asleep(false);
+    run(1500);
+    assert(muse_glow_on() && s_frame[edge]);
+
+    /* The microphone goes on while a screen slides in: the light comes with it, over the whole screen. */
+    muse_mic_ring_set(false);
+    run(200);
+    lv_obj_t *home = lv_screen_active();
+    page = lv_obj_create(NULL);
+    lv_obj_remove_style_all(page);
+    lv_obj_t *content = lv_obj_create(page);
+    lv_obj_remove_style_all(content);
+    lv_obj_set_size(content, SIZE, SIZE);
+    lv_obj_set_style_bg_color(content, lv_color_white(), 0);
+    lv_obj_set_style_bg_opa(content, LV_OPA_COVER, 0);
+    lv_screen_load(page);
+    muse_charm_slide_in(page, MUSE_CHARM_OPEN);
+    run(40);
+    assert(muse_charm_sliding());
+    muse_mic_ring_set(true);
+    for (int ms = 0; ms < 60; ms += 20) {
+        run(20);
+        assert(muse_charm_sliding() && muse_glow_on());
+    }
+    assert(s_frame[SIZE * SIZE / 2 + SIZE - 2] != 0xFFFF && s_frame[SIZE * SIZE / 2 + SIZE - 60] == 0xFFFF);
+    run(1500);
+    assert(!muse_charm_sliding() && muse_glow_on());
+    lv_screen_load(home);
+    lv_obj_delete(page);
+    run(200);
 
     /* A press too short to talk, then nothing left of it. */
     muse_mic_ring_set(false);

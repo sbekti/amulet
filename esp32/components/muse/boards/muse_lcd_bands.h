@@ -108,7 +108,7 @@ void muse_lcd_bands_set_gap(int x, int y);
 typedef void (*muse_lcd_fill_fn)(uint8_t *dst, int stride, int row, int rows, void *arg);
 /*
  * muse_board_t.draw_parts: `count` small windows, one after the other, without LVGL. fill(dst, i) draws the i-th into dst,
- * which holds chunk_bytes, and returns where it goes (even edges). Only with muse_lcd_bands_queue_pieces(). Otherwise as
+ * which holds chunk_bytes, and returns where it goes (even edges). An empty window ends it. Only with muse_lcd_bands_queue_pieces(). Otherwise as
  * muse_lcd_bands_frame.
  */
 typedef muse_board_win_t (*muse_lcd_part_fn)(uint8_t *dst, int i);

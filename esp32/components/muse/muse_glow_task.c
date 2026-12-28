@@ -20,6 +20,7 @@
 
 /* Two tasks: `glow` starts each frame and waits while the panel's task sends it, `glow_paint` draws its parts for that. */
 static TaskHandle_t s_glow, s_paint;
+static StaticSemaphore_t s_memory[4];
 static SemaphoreHandle_t s_state;     /* muse_glow.c's memory */
 static SemaphoreHandle_t s_frame;     /* held from a frame's start until the panel has it */
 static SemaphoreHandle_t s_painted, s_gone;
@@ -46,6 +47,21 @@ void muse_glow_task_unlock(void)
     }
 }
 
+/* For end(): a task that deletes itself needs memory for that, and ESP-IDF aborts without it. */
+static void leave(void)
+{
+    xSemaphoreGive(s_gone);
+    vTaskSuspend(NULL);
+}
+
+static void end(TaskHandle_t *task)
+{
+    xTaskNotifyGive(*task);
+    xSemaphoreTake(s_gone, portMAX_DELAY);
+    vTaskDeleteWithCaps(*task);
+    *task = NULL;
+}
+
 static void paint_task(void *arg)
 {
     (void)arg;
@@ -55,8 +71,7 @@ static void paint_task(void *arg)
         muse_glow_task_unlock();
         xSemaphoreGive(s_painted);
     }
-    xSemaphoreGive(s_gone);
-    vTaskDeleteWithCaps(NULL);
+    leave();
 }
 
 /* On the panel's task. */
@@ -74,14 +89,14 @@ static void draw(void)
     muse_glow_task_lock();
     bool kept = muse_glow_kept();
     if (kept) {
-        muse_glow_step((uint32_t)(esp_timer_get_time() / 1000), (int)(muse_mic_ring_level() * 255), atomic_load(&s_over));
+        muse_glow_step((uint32_t)(esp_timer_get_time() / 1000), muse_mic_ring_level(), atomic_load(&s_over));
     }
     muse_glow_task_unlock();
     if (kept) {
-        for (s_first = 0; s_first < MUSE_GLOW_PARTS && !muse_glow_covered(); s_first += MUSE_GLOW_PARTS / TURNS) {
+        for (s_first = 0; s_first < MUSE_GLOW_PARTS; s_first += MUSE_GLOW_PARTS / TURNS) {
             muse_board->draw_parts(MUSE_GLOW_PARTS / TURNS, paint);
         }
-        atomic_fetch_add(&s_frames, 1);
+        atomic_fetch_add(&s_frames, muse_glow_kept());
     }
 }
 
@@ -102,8 +117,7 @@ static void glow_task(void *arg)
         TickType_t took = xTaskGetTickCount() - start;
         vTaskDelay(took < pdMS_TO_TICKS(PERIOD_MS) ? pdMS_TO_TICKS(PERIOD_MS) - took : 1);
     }
-    xSemaphoreGive(s_gone);
-    vTaskDeleteWithCaps(NULL);
+    leave();
 }
 
 static bool start(TaskFunction_t run, const char *name, TaskHandle_t *task)
@@ -117,15 +131,15 @@ static bool start(TaskFunction_t run, const char *name, TaskHandle_t *task)
 
 void muse_glow_task_start(void)
 {
-    if (!s_state) {   /* once, and kept: 90 bytes each */
-        s_state = xSemaphoreCreateMutex();
-        s_frame = xSemaphoreCreateMutex();
-        s_painted = xSemaphoreCreateBinary();
-        s_gone = xSemaphoreCreateBinary();
+    if (!s_state) {
+        s_state = xSemaphoreCreateMutexStatic(&s_memory[0]);
+        s_frame = xSemaphoreCreateMutexStatic(&s_memory[1]);
+        s_painted = xSemaphoreCreateBinaryStatic(&s_memory[2]);
+        s_gone = xSemaphoreCreateBinaryStatic(&s_memory[3]);
     }
     atomic_store(&s_leave, false);
-    if (s_state && s_frame && s_painted && s_gone && muse_board->draw_parts && start(paint_task, "glow_paint", &s_paint)) {
-        start(glow_task, "glow", &s_glow);
+    if (muse_board->draw_parts && start(paint_task, "glow_paint", &s_paint) && !start(glow_task, "glow", &s_glow)) {
+        muse_glow_task_stop();
     }
 }
 
@@ -134,15 +148,11 @@ void muse_glow_task_stop(void)
     muse_glow_task_pause();
     if (s_glow) {
         atomic_store(&s_leave, true);
-        xTaskNotifyGive(s_glow);
-        xSemaphoreTake(s_gone, portMAX_DELAY);
-        s_glow = NULL;
+        end(&s_glow);
     }
     if (s_paint) {
         s_job.part = STOP;
-        xTaskNotifyGive(s_paint);
-        xSemaphoreTake(s_gone, portMAX_DELAY);
-        s_paint = NULL;
+        end(&s_paint);
     }
 }
 

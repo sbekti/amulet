@@ -20,9 +20,9 @@
 
 #define MUSE_GLOW_BOXES 4
 
-/* For a panel of 480 x 480 with corners of 70. `ms` is the time. False without memory. Takes its first step before it is
- * painted. */
-bool muse_glow_start(uint32_t ms);
+/* For a panel of 480 x 480 with corners of 70, which shows the screen turned by so many quarters. `ms` is the time. False
+ * without memory. Takes its first step before it is painted. */
+bool muse_glow_start(uint32_t ms, int quarter_turns);
 void muse_glow_stop(void);
 bool muse_glow_on(void);
 
@@ -49,7 +49,7 @@ bool muse_glow_covered(void);
 void muse_glow_paint(uint8_t *pixels, int stride, int x, int y, int w, int rows);
 
 /* The edge, ready for the panel: parts 0 to MUSE_GLOW_PARTS - 1, in this order for each step. Draws one into dst, which
- * has room for MUSE_GLOW_PART_BYTES. Its window. */
+ * has room for MUSE_GLOW_PART_BYTES. Its window, an empty one unless muse_glow_kept(). */
 #define MUSE_GLOW_PARTS 24
 #define MUSE_GLOW_PART_BYTES (88 * 40 * 2)
 muse_board_win_t muse_glow_render(uint8_t *dst, int part);
