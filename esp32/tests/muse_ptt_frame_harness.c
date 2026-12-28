@@ -73,7 +73,8 @@ float muse_state_happiness(void) { return 0; }
 bool muse_voice_in_call(void) { return in_call; }
 bool muse_voice_reply_waiting(void) { return reply_waiting; }
 muse_voice_view_t muse_voice_call_view(void) { return view; }
-void muse_pixel_render(const muse_pose_t *pose) { rendered=*pose; }
+static void render(const muse_pose_t *pose) { rendered=*pose; }
+static const struct { void (*render)(const muse_pose_t *pose); } character={ render }, *s_character=&character;
 
 /* The test runner copies the complete production frame_tick function here. */
 #include "muse_ptt_frame.inc"

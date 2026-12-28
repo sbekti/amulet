@@ -111,10 +111,10 @@ int muse_character_shown(void)
 
 void muse_character_select(int index)
 {
-    char name[MUSE_CHARACTER_NAME_MAX], before_name[MUSE_CHARACTER_NAME_MAX];
+    char name[MUSE_CHARACTER_NAME_MAX], saved[MUSE_CHARACTER_NAME_MAX];
     if (!muse_character_name(index, name)) return;
-    muse_settings_character(before_name);
-    if (strcmp(name, before_name)) muse_settings_set_character(name);
+    muse_settings_character(saved);
+    if (strcmp(name, saved)) muse_settings_set_character(name);
     atomic_store(&s_crashed, false);
     int before = atomic_exchange(&s_shown, index);   /* at once, and back if it can't be used */
     if (!muse_apps_store_load_character(NULL)) atomic_store(&s_shown, before);

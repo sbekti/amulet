@@ -267,8 +267,9 @@ class WasmAppsTest(unittest.TestCase):
                 self.assertIn(xip, source, name)
                 source = source.replace(xip, "")
             if path.name == "muse_native.c":
-                # Mapping flash needs an internal stack (muse_stack.h), and a module asks for its internal buffers.
-                for internal in ["xTaskCreate(map_task,", "internal ? MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT"]:
+                # Mapping flash needs an internal stack (muse_stack.h) and, while it runs, its job. A module asks for its
+                # internal buffers.
+                for internal in ["xTaskCreate(map_task,", "heap_caps_calloc(1, sizeof(*job), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)", "internal ? MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT"]:
                     self.assertEqual(source.count(internal), 1, "%s: %s" % (name, internal))
                     source = source.replace(internal, "")
             # Asking how much is free takes none.
