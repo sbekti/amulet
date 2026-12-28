@@ -17,6 +17,21 @@ Both slots share settings, pairing and apps. Only these tools know the name: Sof
 that isn't running. From a development version they replace the stable one. From the stable version they write the other slot: name
 that one afterwards.
 
+## Amulet 1.20.0
+
+**The screen keeps its orientation through a restart.** With Rotation on Auto, a charm that lay flat came back turned the wrong way, also on the way into
+and out of Spectrum.
+
+**The glow follows your voice.** It was made for much louder sounds and hardly moved. Now it grows with a voice at arm's length.
+
+**Speaker on Home opens the volume slider.** Hold it to mute or unmute. In Quick Settings a tap still mutes.
+
+**Spectrum and Clawdmeter have icons of their own:** an antenna, and a ring that fills up. Update both in the App Store after this update.
+
+For people who make apps: the new icons are `antenna` and `usage`. Older firmware refuses an app that names them.
+
+Pairing, settings and installed apps stay.
+
 ## Amulet 1.19.0
 
 **A glow shows that Muse is listening.** It runs around the edge of the screen in place of the red ring, also in calls, and your voice moves through it as a
