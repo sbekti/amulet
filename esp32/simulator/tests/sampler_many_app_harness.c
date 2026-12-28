@@ -1,4 +1,5 @@
 /* Sampler with 41 pads (sampler_many.h): those that scroll away become the next to come. */
+#undef NDEBUG
 #define main sampler_main
 #include "sampler_app_harness.c"
 #undef main

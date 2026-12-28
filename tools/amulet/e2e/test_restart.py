@@ -24,7 +24,7 @@ def charging_current(board) -> int:
 def used_today(board) -> list[str]:
     """The last rows over Battery Saver. With the cable in, they stand still."""
     board.go("settings/battery")
-    board.ui(text="Daily Usage").wait()
+    board.ui(text="Daily Usage").scroll_into_view()
     board.ui(text="Battery Saver").scroll_into_view()
     return [item["text"] for item in board.query() if re.fullmatch(r"\d+%|\d+ min|\d+ h.*|Nothing yet", item["text"])]
 

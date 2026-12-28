@@ -3,7 +3,7 @@ import pytest
 
 import passcode
 from charm import until
-from fixtures import PLAY
+from fixtures import PERSON, PLAY
 from ring import ring_asleep
 
 SLEEP_MARGIN_S = 15
@@ -68,7 +68,7 @@ def test_a_guest_cannot_talk_or_erase(board, no_passcode):
     passcode.set_code(board)
     board.swipe("down")
     board.ui(name="quick.lock").hold()
-    until(lambda: board.ui(name="quick.lock").wait()["checked"], 5, "Guest Mode")
+    until(lambda: board.ui(name="quick.lock").wait()["text"] == PERSON, 5, "Guest Mode")
     try:
         board.open_app("Pomodoro")
         board.ask(f">key=talk,{HELD_MS}", "key talk released")

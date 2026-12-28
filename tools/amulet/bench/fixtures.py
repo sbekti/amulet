@@ -10,7 +10,7 @@ BUILD = Path(__file__).resolve().parents[1] / "e2e" / "build"
 PLAY, PAUSE, NEXT, VOLUME, FOLDER = "\ue037", "\ue034", "\ue044", "\ue050", "\ue2c7"
 CHECK, DELETE, EDIT, FORWARD_10 = "\ue5ca", "\ue872", "\ue3c9", "\ue056"
 DONE = "\uf00c"
-BLUETOOTH_ON = "\ue1a7"   # in Quick Settings
+BLUETOOTH_ON, PERSON = "\ue1a7", "\ue7fd"   # in Quick Settings: the second on Lock in Guest Mode
 
 
 def inventory(command):

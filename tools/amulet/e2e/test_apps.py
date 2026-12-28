@@ -32,6 +32,7 @@ def test_a_timer_goes_on_at_home(board):
     board.ui(text=PAUSE).wait()
     board.key("left")
     board.ui(name="home.timer").tap()
+    board.await_app("pomodoro")   # until it runs, the button is Muse's
     board.key("right")
     board.ui(text=PLAY).wait()
     board.key("left")
