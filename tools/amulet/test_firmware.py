@@ -13,7 +13,7 @@ from unittest.mock import Mock, patch
 from http.server import ThreadingHTTPServer
 
 from firmware import ASSET, ESP, check_tag, check_tailnet, sizes, validate, version
-from serve import FirmwareHandler, custom_server, install
+from serve import FirmwareHandler, install, install_release, run_stable
 
 
 class FirmwareTest(unittest.TestCase):
@@ -103,31 +103,24 @@ class FirmwareTest(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 install(bytes(256), Mock(side_effect=responses))
 
-    def test_the_update_server_is_switched_only_when_it_needs_to_be(self):
-        class Link:
-            def __init__(self, name):
-                self.close = lambda: None
+    @patch("serve.time.sleep")
+    def test_an_update_starts_from_the_stable_slot(self, sleep):
+        stable = dict(slot="ota_1", trial=False)
+        for slot, commands in (("ota_1", [">bench?"]), ("ota_0", [">bench?", ">update.switch", ">bench?"])):
+            query = Mock(side_effect=[dict(slot=slot), dict(ok=True), stable])
+            run_stable("ota_1", query)
+            self.assertEqual([call.args[0] for call in query.call_args_list], commands)
 
-            def send(self, line):
-                sent.append(line)
-                if line.startswith(">ui.tap="):
-                    state["checked"] = not state["checked"]
-                item = dict(text="Custom Update Server", x=0, y=0, w=9, h=9, **state)
-                self.answer = {">wake": "@wake", ">ui.idle=3000": '@ui.idle {"ms":1}', ">page=face": "mg.bench: page face",
-                               ">page=settings/developer": "mg.bench: page settings/developer"}.get(
-                    line, '@ui.tap {"ok":true,"why":""}' if ".tap" in line else '@ui.scroll {"ok":true}' if ".scroll" in line else "@ui " + json.dumps(dict(w=480, h=480, items=[item])))
-
-            def expect(self, pattern, timeout):
-                return re.search(pattern, self.answer + "\n")
-
-        for was in (False, True):
-            for on in (False, True):
-                state, sent = dict(checked=was), []
-                with self.subTest(was=was, on=on), patch("serve.Link", Link):
-                    self.assertEqual(custom_server(on), was)
-                    self.assertEqual(state["checked"], on)
-                    self.assertEqual(sum(".tap" in line for line in sent), was != on)
-                    self.assertEqual([line for line in sent if ".idle" not in line][-1], ">page=face")
+    @patch("serve.time.sleep")
+    def test_the_published_version(self, sleep):
+        offer = dict(ok=True, busy=False, available=True, version="1.17.0", message="")
+        done = dict(version="1.17.0", trial=False)
+        query = Mock(side_effect=[dict(ok=True, custom=False), offer | dict(busy=True), offer, dict(ok=True), done])
+        self.assertEqual(install_release(query), done)
+        for replies in ([dict(ok=True, custom=True)], [dict(ok=True, custom=False), offer | dict(available=False)],
+                        [dict(ok=True, custom=False), dict(ok=False, message="Busy")]):
+            with self.assertRaises(RuntimeError):
+                install_release(Mock(side_effect=replies))
 
     def test_charm_upgrade_policy(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -167,9 +167,11 @@ def reduce_motion(request):
         finally:
             link.close()
     was = switch(">reduce_motion?")
-    switch(">reduce_motion=1")
-    yield
-    switch(f">reduce_motion={int(was)}")
+    try:
+        switch(">reduce_motion=1")
+        yield
+    finally:
+        switch(f">reduce_motion={int(was)}")
 
 
 @pytest.fixture

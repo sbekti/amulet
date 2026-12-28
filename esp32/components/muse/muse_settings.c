@@ -506,7 +506,7 @@ static bool is_web_address(const char *address)
 {
     const char *host = !strncmp(address, "https://", 8) ? address + 8 :
                        !strncmp(address, "http://", 7) ? address + 7 : NULL;
-    return host && *host && !strchr("/:", *host) && !strpbrk(host, "@?# \t\r\n");
+    return host && *host && !strchr("/:", *host) && !strpbrk(host, "@?#\"\\ \t\r\n");
 }
 #endif
 

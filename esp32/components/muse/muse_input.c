@@ -2469,7 +2469,7 @@ static int64_t s_ui_since;
 
 static bool ui_again(void (*fn)(const char *), const char *arg)
 {
-    return esp_timer_get_time() - s_ui_since < UI_WAIT_MS * 1000LL && muse_ui_run_in_lvgl(fn, arg);
+    return !muse_passcode_locked() && esp_timer_get_time() - s_ui_since < UI_WAIT_MS * 1000LL && muse_ui_run_in_lvgl(fn, arg);
 }
 
 static int ui_waited_ms(void)
@@ -2488,7 +2488,8 @@ static void ui_tapped(const char *arg)
 static void ui_try_tap(const char *selector)
 {
     int x, y;
-    const char *why = muse_ui_query_idle() ? muse_ui_query_tap(selector, &x, &y) : "moving";
+    const char *why = muse_passcode_locked() ? "locked"   /* since the command came */
+                      : muse_ui_query_idle() ? muse_ui_query_tap(selector, &x, &y) : "moving";
     if (why) {
         if (ui_again(ui_try_tap, selector)) return;
         printf("@ui.tap {\"ok\":false,\"why\":\"%s\",\"ms\":%d}\n", why, ui_waited_ms());
@@ -2510,30 +2511,27 @@ static void ui_tap(const char *selector)
 }
 
 /* ui.wait=SELECTOR and ui.gone=SELECTOR, on the LVGL task: ui?'s answer, once a match shows or none does. */
+static bool s_ui_gone;
+
 static void ui_look(const char *selector)
 {
     int x, y;
-    if (!muse_ui_query_point(selector, &x, &y) && ui_again(ui_look, selector)) return;
-    muse_ui_query_print(selector);
-}
-
-static void ui_look_gone(const char *selector)
-{
-    int x, y;
-    if (muse_ui_query_point(selector, &x, &y) && ui_again(ui_look_gone, selector)) return;
+    if (muse_ui_query_point(selector, &x, &y) == s_ui_gone && ui_again(ui_look, selector)) return;
     muse_ui_query_print(selector);
 }
 
 static void ui_wait(const char *selector)
 {
+    s_ui_gone = false;
     s_ui_since = esp_timer_get_time();
     ui_look(selector);
 }
 
 static void ui_gone(const char *selector)
 {
+    s_ui_gone = true;
     s_ui_since = esp_timer_get_time();
-    ui_look_gone(selector);
+    ui_look(selector);
 }
 
 /* ui.set=TEXT, on the LVGL task. Never logged: it may be a password. */

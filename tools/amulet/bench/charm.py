@@ -51,7 +51,7 @@ class Charm:
             if m.group(1):
                 return json.loads(m.group(1))
             time.sleep(0.02)
-        raise TimeoutError(f"{line}: the UI stayed busy")
+        raise TimeoutError(f"{line.split('=')[0]}: the UI stayed busy")   # what follows can be a password
 
     def idle(self, timeout_ms: int = IDLE_MS):
         """Returns once no animation that ends (a slide, a scroll) is running and nothing touches the screen."""

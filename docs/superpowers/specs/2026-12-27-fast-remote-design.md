@@ -26,22 +26,26 @@ On the charm:
    open in place instead of sliding in. `muse_charm_slide_in()` brings in every one of them, so it is the only place that asks.
    `>reduce_motion=0|1` sets it, like `>standby=`. What a finger drags still follows the finger, and Muse's face still moves.
 2. **Replies leave sooner.** The wireless session looks for output every 10 ms instead of 50.
-3. **`>ui.tap=` goes on to `@ui.idle`.** A tap that arrives is followed by the answer that `>ui.idle` gives, without being asked.
+3. **`>ui.tap=` waits for both ends.** It taps once the screen is still and the target can be reached, for up to 5 s, and answers once the
+   screen has settled after it.
 4. **`>ui.wait=SELECTOR` and `>ui.gone=SELECTOR`** answer once the first match shows, or none does, or after 5 s. They look on each frame, as
    `>ui.idle` does.
 5. **`>ui.set=TEXT`** replaces the text of the field on the screen. Without TEXT it clears it. The field's own limits apply: its length and its
    characters. It answers `missing` without a field. The text is never logged. It isn't for passcodes: their keypad has no field.
+6. **Updates by console.** `>update.server=URL` (off without URL), `>update.check`, `>update.install` and `>update.switch` call what the buttons
+   call. A paired computer could already tap those, and the signature check stays. `amulet --wifi ota` stops using the pages, and
+   `amulet --wifi update` installs the published version.
 
 On the computer:
 
-6. **`amulet ui` takes several steps**, does them over one link, and then prints what is on the screen. It stops at the first step that fails
+7. **`amulet ui` takes several steps**, does them over one link, and then prints what is on the screen. It stops at the first step that fails
    and says which:
 
        amulet --wifi ui go settings/wifi tap "Add Network" set "Cafe" key left wait "Wi-Fi"
 
    The steps are the methods of `charm.py`, by the same names: `tap`, `hold`, `scroll`, `set`, `wait`, `gone`, `key`, `swipe`, `go`.
-7. **`charm.py` keeps its API.** `tap()`, `wait()` and `wait_gone()` use the new words, and `set()` is new. The `board` fixture turns Reduce Motion
-   on for a run and puts the owner's choice back. One test runs with it off, so that the slides stay tested.
+8. **`charm.py` keeps its API.** `tap()`, `wait()` and `wait_gone()` use the new words, and `set()` is new. The `board` fixture turns Reduce Motion
+   on for a run and puts the owner's choice back. One test runs with it off: taps and buttons arrive while screens slide.
 
 ## What other frameworks do
 
@@ -53,8 +57,8 @@ On the computer:
 | Set or clear a field in one step | yes | 5 |
 | Wait on the device for a state | yes | 3, 4 |
 | No animations | Espresso asks for it | 1 |
-| The new screen after each action, as a list instead of a picture | Playwright's agent tools | 6 |
-| Several steps in one go | Maestro's flows | 6 |
+| The new screen after each action, as a list instead of a picture | Playwright's agent tools | 7 |
+| Several steps in one go | Maestro's flows | 7 |
 | Fail when two controls match | Playwright | left out: the topmost match wins, as a finger's tap would |
 
 ## What this doesn't prove

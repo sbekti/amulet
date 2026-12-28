@@ -294,8 +294,8 @@ bool charm_start(charm_action_t action)
 }
 
 #if CONFIG_MUSE_CHARM_OTA
-bool charm_install_bench(const uint8_t sha[32])
+bool charm_install(const uint8_t *sha)
 {
-    return charm_server_enabled() && start(CHARM_INSTALL, sha);
+    return start(CHARM_INSTALL, sha);
 }
 #endif

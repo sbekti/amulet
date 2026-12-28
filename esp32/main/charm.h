@@ -9,7 +9,7 @@ bool charm_request_reset(charm_action_t action);
 bool charm_select_other(void);
 bool charm_trial(void);
 #if CONFIG_MUSE_CHARM_OTA
-bool charm_install_bench(const uint8_t sha[32]);
+bool charm_install(const uint8_t *sha);   /* the version offered: this build, or NULL for any */
 #endif
 
 /* The normal OTA worker also serves a read-only check. */

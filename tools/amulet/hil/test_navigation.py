@@ -34,7 +34,7 @@ def test_the_side_buttons(board):
     until(lambda: board.screen() == "awake", 3, "the screen on")
 
 
-def test_screens_slide_in(board, slides):
+def test_taps_and_buttons_while_screens_slide(board, slides):
     board.open_settings()
     board.ui(text="Sound").tap()
     board.key("left")

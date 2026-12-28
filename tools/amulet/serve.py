@@ -1,4 +1,4 @@
-"""Serves the App Store's files until Ctrl-C, or installs firmware over Wi-Fi: serve.py FOLDER | IMAGE STABLE."""
+"""Serves the App Store's files until Ctrl-C, or installs firmware over Wi-Fi: serve.py FOLDER | IMAGE STABLE | release."""
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -8,9 +8,8 @@ import threading
 import time
 
 sys.path.insert(0, str(Path(__file__).parent / "bench"))
-from charm import Charm, until  # noqa: E402
 from firmware import ASSET  # noqa: E402
-from link import Link, wireless_query  # noqa: E402
+from link import wireless_query  # noqa: E402
 
 
 class FirmwareHandler(BaseHTTPRequestHandler):
@@ -39,23 +38,12 @@ def address():
             return socket.gethostname()
 
 
-def custom_server(on):
-    """Turns the charm's Custom Update Server on or off, and says which it was. Its address is the owner's to enter."""
-    link = Link("wifi")
-    try:
-        charm = Charm(link.send, link.expect)
-        charm.ask(">wake", "@wake")
-        charm.idle()
-        charm.go("settings/developer")
-        switch = charm.ui(text="Custom Update Server").scroll_into_view()
-        was = switch.find()[0]["checked"]
-        if was != on:
-            switch.tap()
-            until(lambda: switch.find()[0]["checked"] == on, 5, "Custom Update Server switching")
-        charm.go("face")
-        return was
-    finally:
-        link.close()
+def update(query, word):
+    """One of the console's update words. Raises with the charm's reason if it refuses."""
+    reply = query(f">update{word}", "update")
+    if not reply["ok"]:
+        raise RuntimeError(f"update{word.split('=')[0]} refused. {reply.get('message', '')}")
+    return reply
 
 
 def confirmed(query, done, timeout=180):
@@ -74,20 +62,21 @@ def confirmed(query, done, timeout=180):
 
 def run_stable(stable, query):
     """The charm can't write the slot it runs from, so an update starts from STABLE."""
-    if query(">bench?", "bench")["slot"] == stable:
-        return
-    link = Link("wifi")
-    try:
-        charm = Charm(link.send, link.expect)
-        charm.ask(">wake", "@wake")
-        charm.idle()
-        charm.go("settings/system")
-        charm.ui(text="Software Update").tap()
-        charm.tap("set.update.switch")
-        charm.send(">ui.tap=text=Restart")
-    finally:
-        link.close()
-    confirmed(query, lambda status: status["slot"] == stable)
+    if query(">bench?", "bench")["slot"] != stable:
+        update(query, ".switch")
+        confirmed(query, lambda status: status["slot"] == stable)
+
+
+def offered(query):
+    """Checks for an update, and returns the charm's answer once it has one."""
+    check = update(query, ".check")
+    deadline = time.monotonic() + 45
+    while check["busy"]:
+        if time.monotonic() >= deadline:
+            raise TimeoutError("Update check timed out")
+        time.sleep(0.5)
+        check = update(query, "?")
+    return check
 
 
 def install(image, query):
@@ -100,19 +89,11 @@ def install(image, query):
         return current
     if not current["usb"] and current["battery_pct"] < 30:
         raise RuntimeError("Need a valid battery reading of at least 30%")
-    check = query(">update.check", "update")
-    deadline = time.monotonic() + 45
-    while check["ok"] and check["busy"]:
-        if time.monotonic() >= deadline:
-            raise TimeoutError("Update check timed out")
-        time.sleep(0.5)
-        check = query(">update?", "update")
-    if not check["ok"] or not check["available"]:
+    if not offered(query)["available"]:
         raise RuntimeError("No update offered. Check the custom server address and Software Update.")
     # Never repeat the install when a reply is lost. Only a confirmed boot of this ELF counts.
     try:
-        if not query(">update.install=" + sha, "update")["ok"]:
-            raise RuntimeError("Install refused. Check the offered image and the charm's power.")
+        update(query, ".install=" + sha)
     except (ConnectionError, TimeoutError):
         pass
 
@@ -124,7 +105,25 @@ def install(image, query):
     return confirmed(query, done)
 
 
+def install_release(query):
+    """The newest published version, as Software Update installs it."""
+    if update(query, "?")["custom"]:
+        raise RuntimeError("Turn off Custom Update Server first: >update.server=")
+    offer = offered(query)
+    if not offer["available"]:
+        raise RuntimeError(offer["message"] or "No newer version is published.")
+    update(query, ".install")
+    return confirmed(query, lambda status: status["version"] == offer["version"], timeout=600)
+
+
 if __name__ == "__main__":
+    if sys.argv[1:] == ["release"]:
+        try:
+            status = install_release(wireless_query)
+        except (OSError, RuntimeError) as error:
+            sys.exit(str(error))
+        print(f"Confirmed {status['version']} in {status['slot']}")
+        sys.exit(0)
     with ThreadingHTTPServer(("", 8080), FirmwareHandler) as server:
         source = Path(sys.argv[1])
         if source.is_dir():
@@ -136,17 +135,18 @@ if __name__ == "__main__":
             thread = threading.Thread(target=server.serve_forever)
             thread.start()
             try:
-                run_stable(sys.argv[2], wireless_query)
-                was = custom_server(True)
+                was = update(wireless_query, "?")
+                update(wireless_query, ".server=" + (was["server"] or f"http://{address()}:8080"))
                 try:
+                    run_stable(sys.argv[2], wireless_query)
                     status = install(server.files["/" + ASSET], wireless_query)
                     print(f"Confirmed {status['version']} {status['sha']}")
                 finally:
                     try:
-                        was or custom_server(False)
-                    except (AssertionError, OSError) as error:
+                        was["custom"] or update(wireless_query, ".server=")
+                    except (OSError, RuntimeError) as error:
                         print(f"Turn off Custom Update Server in Settings > Developer: {error}", file=sys.stderr)
-            except (AssertionError, OSError, RuntimeError) as error:
+            except (OSError, RuntimeError) as error:
                 sys.exit(str(error))
             finally:
                 server.shutdown()

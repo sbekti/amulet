@@ -312,14 +312,21 @@ static void result(void)
                       b.rest_us - a.rest_us, b.slept_us - a.slept_us, (unsigned long)(b.sleeps - a.sleeps));
 }
 
+/* Software Update's buttons, and Custom Update Server: update.server=URL turns it on, without URL off. */
 static void update(const char *line)
 {
     bool ok = false;
     if (!strcmp(line, ">update?")) {
         ok = true;
-    } else if (charm_server_enabled() && bench_confirmed()) {
+    } else if (bench_confirmed()) {
         if (!strcmp(line, ">update.check")) {
             ok = charm_start(CHARM_CHECK);
+        } else if (!strcmp(line, ">update.install")) {
+            ok = charm_install(NULL);
+        } else if (!strcmp(line, ">update.switch")) {
+            ok = charm_start(CHARM_SWITCH);
+        } else if (!strncmp(line, ">update.server=", 15)) {
+            ok = charm_set_server(line[15], line[15] ? line + 15 : charm_server());
         } else if (!strncmp(line, ">update.install=", 16)) {
             const char *hex_sha = line + 16;
             if (strlen(hex_sha) == 64 && strspn(hex_sha, "0123456789abcdef") == 64) {
@@ -328,17 +335,19 @@ static void update(const char *line)
                     char pair[] = { hex_sha[2 * i], hex_sha[2 * i + 1], 0 };
                     sha[i] = strtoul(pair, NULL, 16);
                 }
-                ok = charm_install_bench(sha);
+                ok = charm_install(sha);
             }
         }
     }
     bool busy = charm_busy();
     charm_status_t status;
     charm_status(&status);
-    printf("@update {\"ok\":%s,\"busy\":%s,\"available\":%s,\"failed\":%s}\n",
+    printf("@update {\"ok\":%s,\"busy\":%s,\"available\":%s,\"failed\":%s,\"version\":\"%s\",\"other\":\"%s\","
+                      "\"custom\":%s,\"server\":\"%s\",\"message\":\"%s\"}\n",
                       ok ? "true" : "false", busy ? "true" : "false",
                       status.phase == CHARM_AVAILABLE ? "true" : "false",
-                      status.phase == CHARM_FAILED ? "true" : "false");
+                      status.phase == CHARM_FAILED ? "true" : "false", status.version, status.other,
+                      charm_server_enabled() ? "true" : "false", charm_server(), status.message);
 }
 
 /* What erases the charm, changes its accounts, networks or passcode, or cuts it off. */

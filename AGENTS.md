@@ -68,6 +68,8 @@ Lines starting with `>` are commands (`esp32/components/muse/muse_input.c`); a s
 - `>reduce_motion?`, `>reduce_motion=0|1`: Reduce Motion (Settings > Display): screens open in place instead of sliding in.
 - `>alarms?`, `>alarms=N,N`: the app Alarm's, as `sys_alarms` has them (`esp32/components/muse_apps/sdk/gadget.h`).
 - `>chime=N`: one of the charm's sounds, by its place in `muse_sound_t` (`esp32/components/muse/muse_voice.h`).
+- `>update?`, `>update.check`, `>update.install`, `>update.switch`: Software Update's buttons, over Wi-Fi only. `>update.server=URL` turns Custom
+  Update Server on, without URL off.
 - `>restart`: a planned restart. The port survives it.
 - `>page=face|settings|settings/PAGE`, `>page?`: go to a page (wifi, bluetooth, muse, sound, display, battery,
   about, passcode, datetime, developer, activity, tailscale); what shows now, `passcode/locked|keypad|wait|forgot` on a locked charm.
@@ -99,7 +101,7 @@ Give a new icon-only control a name with `lv_obj_set_name_static()`.
 ## Driving the UI and writing tests
 
 From the shell, put several steps in one `amulet ui`. It goes through one link, stops at a step that fails, and prints what is on the
-screen then, ten times sooner than a screenshot:
+screen then:
 
     amulet --wifi ui go settings/display tap "Reduce Motion" key left wait "Display"
 

@@ -11,6 +11,7 @@
 #   amulet protect [ota_0|ota_1]       show or name the stable slot, which flash and ota never write
 #   amulet flash                       build, then install over USB into the other slot, and wait until it confirms itself
 #   amulet --wifi ota                  the same over Wi-Fi, through the charm's Software Update (OTA.md)
+#   amulet --wifi update               the newest published version, as Software Update installs it
 #   amulet stable                      go back to the version in the stable slot, over USB
 #   amulet backup                      the board's whole flash, kept privately here. It holds credentials
 #
@@ -284,6 +285,11 @@ ota)
     image_path=$(build)
     take_charm
     exec python3 "$root/tools/amulet/serve.py" "$image_path" "$stable"
+    ;;
+update)
+    [[ $# -eq 0 && $transport == wifi ]] || usage
+    take_charm
+    exec python3 "$root/tools/amulet/serve.py" release
     ;;
 test)
     [ $# -eq 1 ] || usage
