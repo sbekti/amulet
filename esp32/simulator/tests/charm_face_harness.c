@@ -151,6 +151,21 @@ static void unlock(void) {}
 static void set_brightness(int pct) { (void)pct; }
 static esp_err_t audio_init(esp_codec_dev_handle_t *spk, esp_codec_dev_handle_t *mic) { (void)spk; (void)mic; return ESP_OK; }
 
+static int s_sent;   /* pictures that went to the panel without LVGL */
+
+static void draw_frame(int x1, int y1, int x2, int y2, int rows, void (*fill)(uint8_t *dst, int stride, int row, int rows, void *arg),
+                       void *arg)
+{
+    static uint16_t piece[SIZE * SIZE];
+    int w = x2 - x1, h = y2 - y1;
+    assert(!((x1 | y1 | x2 | y2) & 1) && rows > 0);
+    fill((uint8_t *)piece, w * 2, 0, h, arg);
+    muse_glow_paint_sent((uint8_t *)piece, w * 2, x1, y1, w, h);
+    lv_draw_sw_rgb565_swap(piece, w * h);
+    for (int y = 0; y < h; y++) memcpy(&s_frame[(y1 + y) * SIZE + x1], &piece[y * w], w * 2);
+    s_sent++;
+}
+
 static void charm_on(void)
 {
     static muse_board_t board;
@@ -163,6 +178,7 @@ static void charm_on(void)
     board.display_unlock = unlock;
     board.set_brightness = set_brightness;
     board.audio_init = audio_init;
+    board.draw_frame = draw_frame;
     muse_board = &board;
     sim_time_reset();
     sim_services_reset();
@@ -231,6 +247,9 @@ static void check_glow(void)
     listen_on_home();
     assert(s_frame[edge] && s_frame[face] == color);
     assert(!s_glow_over);
+    int sent = s_sent;
+    run(200);
+    assert(s_sent > sent + 100);   /* the edge goes without LVGL */
 
     /* In a call the microphone can be on while Muse speaks: the light is low then, and still moves. */
     int loud = lit();

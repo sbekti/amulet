@@ -436,12 +436,14 @@ static void ring_fill(uint8_t *row, int x, int w, int a, int b, bool swapped)
 }
 #endif
 
-/* The microphone's sign (the glow or the ring) and the turn's dot, over LVGL's pixels of area in RGB565. */
-static void paint_over(uint8_t *pixels, uint32_t stride, const lv_area_t *area, bool swapped)
+/* The microphone's sign (the glow or the ring) and the turn's dot, over LVGL's pixels of area in RGB565. keep: LVGL
+ * drew them for the panel. */
+static void paint_over(uint8_t *pixels, uint32_t stride, const lv_area_t *area, bool swapped, bool keep)
 {
     int w = lv_area_get_width(area);
 #if CONFIG_MUSE_CHARM_UI
     if (!swapped) lv_draw_sw_rgb565_swap(pixels, lv_area_get_size(area));   /* a screenshot's: the glow knows the panel's order */
+    if (keep) muse_glow_keep(pixels, (int)stride, area->x1, area->y1, w, lv_area_get_height(area));
     muse_glow_paint(pixels, (int)stride, area->x1, area->y1, w, lv_area_get_height(area));
     if (!swapped) lv_draw_sw_rgb565_swap(pixels, lv_area_get_size(area));
 #endif
@@ -490,7 +492,7 @@ static void on_flush_start(lv_event_t *e)
     } else {
         base += (size_t)a->y1 * stride + (size_t)a->x1 * 2;   /* a frame-sized buffer */
     }
-    paint_over(base, stride, a, cf == LV_COLOR_FORMAT_RGB565_SWAPPED);
+    paint_over(base, stride, a, cf == LV_COLOR_FORMAT_RGB565_SWAPPED, true);
 }
 
 #if !CONFIG_MUSE_CHARM_UI
@@ -3977,11 +3979,9 @@ static void build_overlays(void)
 }
 
 #if CONFIG_MUSE_CHARM_UI
-#define GLOW_STILL_MS 4200   /* a moment when all of the edge is lit */
-#define GLOW_STILL_LEVEL 80
-
 static uint32_t s_glow_since;
 static bool s_glow_still, s_glow_over;
+static bool s_glow_drawn;   /* LVGL has drawn all of the edge under it, and nothing else drew there since */
 
 static void invalidate_glow(void)
 {
@@ -4021,7 +4021,11 @@ static bool glow_step(bool over)
     }
     s_glow_still = still;
     s_glow_over = over;
-    muse_glow_step(still ? GLOW_STILL_MS : glow_ms(), still ? GLOW_STILL_LEVEL : (int)(muse_mic_ring_level() * 255), over);
+    if (still) {
+        muse_glow_still(over);
+    } else {
+        muse_glow_step(glow_ms(), (int)(muse_mic_ring_level() * 255), over);
+    }
     return true;
 }
 
@@ -4029,13 +4033,28 @@ static bool glow_step(bool over)
 static void glow_sync(void)
 {
     bool changed = glow_follow();
-    if (!changed && (!muse_glow_on() || muse_ui_dark() || muse_charm_sliding() || muse_charm_scrolling())) {
-        return;   /* a slide's and a list's pictures come without LVGL, with the light as it is */
+    if (!muse_glow_on()) {
+        if (changed) invalidate_glow();
+        return;
     }
-    bool over = !s_avatar_up || !muse_charm_on_top(lv_screen_active());   /* only Home keeps its buttons in front */
-    if (!muse_glow_on() || glow_step(over)) {
-        invalidate_glow();
+    bool others = muse_ui_dark() || muse_charm_sliding() || muse_charm_scrolling();   /* pictures that LVGL doesn't draw */
+    s_glow_drawn = s_glow_drawn && !changed && !others;
+    if (others && !changed) {
+        return;
     }
+    bool stepped = glow_step(!s_avatar_up || !muse_charm_on_top(lv_screen_active()));   /* only Home keeps its buttons in front */
+    if (s_glow_drawn && !stepped) {
+        return;
+    }
+    if (s_glow_drawn && muse_glow_kept() && muse_board->draw_frame) {
+        muse_ui_fps_begin();
+        muse_ui_fps_end(muse_glow_send(muse_board->draw_frame));
+        return;
+    }
+    muse_glow_forget();
+    invalidate_glow();
+    lv_refr_now(NULL);
+    s_glow_drawn = !others;
 }
 
 void muse_ui_glow_held(void)
@@ -5151,7 +5170,7 @@ static lv_draw_buf_t *capture_snapshot(void)
     for (int i = 0; i < 3; i++) lv_obj_update_layout(layers[i]);
     if (lv_obj_get_style_bg_opa(layers[0], 0) != LV_OPA_COVER) lv_draw_buf_clear(buf, NULL);
     muse_charm_draw(layers, 3, buf, &all);
-    paint_over(buf->data, buf->header.stride, &all, false);
+    paint_over(buf->data, buf->header.stride, &all, false, false);
     return buf;
 }
 

@@ -3440,6 +3440,10 @@ static bool console_command(char *line, bool whole)
         fflush(stdout);
         return true;
     }
+    if (!strncmp(line, "ring.level=", 11)) {   /* a voice in percent, for ring=1 */
+        muse_mic_ring_set_level(atoi(line + 11) / 100.0f);
+        return true;
+    }
 #if !CONFIG_MUSE_CHARM_UI
     if (!strncmp(line, "ring.corner=", 12)) {
         muse_mic_ring_set_corner(atoi(line + 12));
