@@ -17,6 +17,18 @@ Both slots share settings, pairing and apps. Only these tools know the name: Sof
 that isn't running. From a development version they replace the stable one. From the stable version they write the other slot: name
 that one afterwards.
 
+## Amulet 1.19.0
+
+**A glow shows that Muse is listening.** It runs around the edge of the screen in place of the red ring, also in calls, and your voice moves through it as a
+wave from the Talk button. With Reduce Motion on, it stays still.
+
+**Moving screens are smoother.** Pages, lists and apps send their pictures to the screen faster.
+
+For people who make apps: the new `radio` device lists the Wi-Fi networks nearby and counts the Wi-Fi frames on each channel. As with Spectrum, the charm
+restarts for it and is offline until the app closes. It only listens. See `esp32/components/muse_apps/sdk/api/README.md`.
+
+Pairing, settings and installed apps stay.
+
 ## Amulet 1.18.0
 
 **Avatars can be installed, as apps are.** An installed avatar stays when the firmware changes. Settings > Display > **Avatar** chooses one, and removes
