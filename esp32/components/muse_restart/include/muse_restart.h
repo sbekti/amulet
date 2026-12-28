@@ -254,3 +254,17 @@ void muse_faultlog_dump(const char *tag);
 #ifdef __cplusplus
 }
 #endif
+
+/* This boot is a planned restart into a single-app radio mode (Spectrum):
+ * the radio belongs to that app, with no Muse, Wi-Fi, Bluetooth or link.
+ * Generic code that stands aside for such a mode tests this, not each app
+ * in turn. A future radio mode adds its restart reason here. */
+static inline bool muse_restart_radio_mode(void)
+{
+#ifdef ESP_PLATFORM
+    return muse_restart_boot_was(MUSE_RESTART_SPECTRUM);
+#else
+    /* The host never boots into a radio mode. */
+    return false;
+#endif
+}

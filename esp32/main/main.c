@@ -168,7 +168,7 @@ void app_main(void) {
     }
 #if CONFIG_MUSE_SPECTRUM
     // esp_restart() can stall, and its own watchdog then ends the restart. After any other reset, back online.
-    if (muse_spectrum_mode() && !planned && esp_reset_reason() != ESP_RST_WDT) {
+    if (muse_restart_radio_mode() && !planned && esp_reset_reason() != ESP_RST_WDT) {
         muse_restart(MUSE_RESTART_OTHER);
     }
 #endif

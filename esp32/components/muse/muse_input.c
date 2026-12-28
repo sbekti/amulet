@@ -1131,9 +1131,7 @@ static int check_sleep(void)
         set_asleep(false, "pairing");
         return 0;
     }
-#if CONFIG_MUSE_SPECTRUM
-    if (muse_spectrum_mode() && muse_app_view_app_running()) return 0;   /* watched without touching; it closes itself */
-#endif
+    if (muse_restart_radio_mode() && muse_app_view_app_running()) return 0;   /* watched without touching; it closes itself */
     if (muse_voice_in_call()) return 0;
 #if CONFIG_MUSE_GADGET_BLE_LIVE_CALL
     /* The owner's Live call holds the screen until the hang-up; on battery it dims at the timeout. */
@@ -1480,7 +1478,7 @@ static unsigned charm_buttons(unsigned own, unsigned *typed, unsigned bench)
     int64_t now = esp_timer_get_time();
     muse_charm_on_t on = charm_showing();
     ev = muse_charm_buttons(&s, on, ev, (uint32_t)(now / 1000), &does);
-    if (muse_spectrum_mode() || (on == MUSE_CHARM_ON_APP && muse_app_view_game_controls())) {
+    if (muse_restart_radio_mode() || (on == MUSE_CHARM_ON_APP && muse_app_view_game_controls())) {
         s.talk_waits = false;   /* a hold has no Muse to talk to, or is the game's */
     }
     if (does) muse_state_poke();

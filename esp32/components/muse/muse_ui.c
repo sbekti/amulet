@@ -123,6 +123,7 @@ LV_FONT_DECLARE(muse_font_charm_face_date_480);
 #endif
 #include "muse_vol_show.h"
 #include "muse_ring_clip.h"
+#include "muse_restart.h"
 #include "muse_spectrum.h"
 #include "muse_status_bar.h"
 #include "muse_lvgl_hold.h"
@@ -3338,7 +3339,7 @@ static void system_swipe_sample(void)
     }
     if (swipe == MUSE_NAV_PULL && !muse_app_view_pulls(false)) return;
     if (swipe == MUSE_NAV_HOME && !settings_shown() && muse_app_view_game_controls()) return;   /* the game's own */
-    if (muse_spectrum_mode() && swipe != MUSE_NAV_HOME) return;   /* only that app, with nothing to connect */
+    if (muse_restart_radio_mode() && swipe != MUSE_NAV_HOME) return;   /* only that app, with nothing to connect */
     drop_held_touch();   /* the screen it started on lets go of it, with no click */
     switch (swipe) {
     case MUSE_NAV_QUICK:
