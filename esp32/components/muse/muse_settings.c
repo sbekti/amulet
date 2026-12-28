@@ -15,6 +15,7 @@
  */
 
 #include "muse_settings.h"
+#include "muse_pixel.h"
 #if CONFIG_MUSE_CHARM_UI
 #include "muse_history.h"
 #include "muse_timing.h"
@@ -94,7 +95,7 @@ static int s_brightness_min = 10;   /* muse_settings_set_brightness_min */
 /* StopWatch samples this at the next press, never during an active call. */
 static atomic_bool s_voice_notes;
 static atomic_bool s_keep_unlocked;   /* Keep Unlocked Near iPhone */
-static atomic_bool s_original_avatar;
+static atomic_int s_character;
 #if CONFIG_MUSE_AMBIENT
 static atomic_uchar s_standby = MUSE_STANDBY_CHARGING;
 static atomic_uchar s_standby_brightness = 10;
@@ -218,6 +219,24 @@ static void load_text_size(void)
     }
 }
 
+static int load_character(void)
+{
+    char saved[32] = "";
+    load_str("character", saved, sizeof(saved));
+    if (!saved[0]) {
+        /* The old switch defaulted to the first custom character. */
+        uint8_t original = 0;
+        load_u8("orig_avatar", &original);
+        int index = original ? 0 : 1;
+        save_str("character", muse_pixel_avatar_name(index));
+        return index;
+    }
+    for (int i = 0; muse_pixel_avatar_name(i); i++) {
+        if (!strcmp(saved, muse_pixel_avatar_name(i))) return i;
+    }
+    return 0;
+}
+
 esp_err_t muse_settings_init(void)
 {
     esp_err_t err = nvs_flash_init();
@@ -286,7 +305,7 @@ esp_err_t muse_settings_init(void)
 #endif
     load_u8("bright", &s.brightness);
     nvs_get_u16(s_nvs, "sleep_s", &s.sleep_s);
-    if (nvs_get_u8(s_nvs, "orig_avatar", &b) == ESP_OK) atomic_store(&s_original_avatar, b != 0);
+    if (muse_pixel_avatar_name && muse_pixel_avatar_name(1)) atomic_store(&s_character, load_character());
 #if CONFIG_MUSE_AMBIENT
     if (nvs_get_u8(s_nvs, "standby", &b) == ESP_OK && b < MUSE_STANDBY_COUNT) atomic_store(&s_standby, b);
     if (nvs_get_u8(s_nvs, "standby_pct", &b) == ESP_OK && b >= 1 && b <= 100) atomic_store(&s_standby_brightness, b);
@@ -593,11 +612,11 @@ void muse_settings_set_tap_sound(bool on)
     save_u8("tap_sound", on);
 }
 #endif
-bool muse_settings_original_avatar(void) { return atomic_load(&s_original_avatar); }
-void muse_settings_set_original_avatar(bool on)
+int muse_settings_character(void) { return atomic_load(&s_character); }
+void muse_settings_set_character(int index)
 {
-    atomic_store(&s_original_avatar, on);
-    save_u8("orig_avatar", on);
+    atomic_store(&s_character, index);
+    save_str("character", muse_pixel_avatar_name(index));
 }
 #if CONFIG_MUSE_AMBIENT
 int muse_settings_standby(void) { return atomic_load(&s_standby); }

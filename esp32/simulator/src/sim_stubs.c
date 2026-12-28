@@ -143,8 +143,9 @@ void muse_settings_set_haptics(bool on) { s.haptics = on; sim_stubs_settings_wri
 unsigned sim_stubs_settings_writes;
 bool muse_settings_developer(void) { return s.developer; }
 void muse_settings_set_developer(bool on) { s.developer = on; sim_stubs_settings_writes++; printf("@developer %s\n", on ? "on" : "off"); }
-bool muse_settings_original_avatar(void) { return false; }
-void muse_settings_set_original_avatar(bool on) { (void)on; }
+static int character = 1;
+int muse_settings_character(void) { return character; }
+void muse_settings_set_character(int index) { character = index; }
 bool muse_settings_keep_unlocked(void) { return s.keep_unlocked; }
 void muse_settings_set_keep_unlocked(bool on) { s.keep_unlocked = on; sim_stubs_settings_writes++; }
 muse_talk_mode_t muse_settings_talk_mode(void) { return s.talk; }

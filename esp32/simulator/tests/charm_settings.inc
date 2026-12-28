@@ -414,6 +414,14 @@ static const struct { const char *name; const page_t *page; } PAGES[] = {
     { "tailscale", &TAILNET }, { "activity", &ACTIVITY },
 };
 
+static int rendered_character, character_count;
+const char *muse_pixel_avatar_name(int index)
+{
+    static const char *const names[] = { "Jolly", "Custom", "Third", "Fourth" };
+    return index < character_count ? names[index] : NULL;
+}
+void muse_pixel_select_avatar(int index) { rendered_character = index; }
+
 /* A page of Settings by its name, with a "+" for its foot, or "+N" for N px down. */
 static void open_named_page(const char *name)
 {
@@ -481,6 +489,7 @@ static void check_list(lv_obj_t *list, const char *page_name)
 
 static void check_every_list(void)
 {
+    character_count = 4;
     history_kb = 0;
     open_page(&HISTORY);
     assert(lv_obj_has_flag(s_history_note, LV_OBJ_FLAG_HIDDEN));   /* it's about a switch that isn't there */
@@ -490,6 +499,10 @@ static void check_every_list(void)
     for (size_t i = 0; i < sizeof(PAGES) / sizeof(PAGES[0]); i++) {
         open_named_page(PAGES[i].name);
         check_list(lv_obj_get_child(s_current, 0), PAGES[i].name);
+        if (s_current == s_character) {
+            lv_obj_send_event(lv_obj_get_parent(find_label(s_current, "Fourth")), LV_EVENT_CLICKED, NULL);
+            assert(character == 3 && rendered_character == 3);
+        }
         muse_settings_ui_go_home();
     }
     wifi_place = false;
@@ -1213,6 +1226,7 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
         wifi_place = true;
         strcpy(wifi_now.ssid, "Home");
         pass_on = !strcmp(scenario, "page-passcode");
+        if (!strcmp(scenario, "page-character")) character_count = 2;
         open_named_page(pass_on ? "passcode+" : scenario + 5);   /* its foot has Guest Mode */
         if (!strcmp(scenario, "page-sound")) check_volume_page();
         if (!strcmp(scenario, "page-bluetooth")) check_bluetooth_page();

@@ -132,7 +132,7 @@ void muse_app_run(const muse_board_t *board)
     ESP_ERROR_CHECK(board->init());
     muse_boot_mark("board_ready");
     ESP_ERROR_CHECK(muse_settings_init());
-    if (muse_pixel_show_default) muse_pixel_show_default(muse_settings_original_avatar());   /* before the UI draws */
+    if (muse_pixel_select_avatar) muse_pixel_select_avatar(muse_settings_character());
     muse_clock_init();
 #if CONFIG_MUSE_CHARM_UI
     muse_keep_start();

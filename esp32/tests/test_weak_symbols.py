@@ -47,7 +47,8 @@ LEFT = {
     'muse_pixel_working_accent': "the avatar's muse_pixel.c, linked for the drawing it always does; optional for "
                                  'your own avatar (tools/muse/AVATAR_RECIPE.md)',
     'muse_pixel_set_background': 'the same',
-    'muse_pixel_show_default': 'the same (a weak reference: absent, Settings has no Avatar choice)',
+    'muse_pixel_avatar_name': 'the same (absent, Settings has no Avatar choice)',
+    'muse_pixel_select_avatar': 'the same',
     'muse_pixel_cell_rgb565': 'the same (a weak reference: absent, the UI draws from its own cell cache)',
     'muse_mosaico_iris_start': 'components_mosaico/muse_mosaico_iris, a component linked whole (WHOLE_ARCHIVE) when '
                                'the Mosaico iris overlay adds it',
