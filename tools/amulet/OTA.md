@@ -17,6 +17,16 @@ Both slots share settings, pairing and apps. Only these tools know the name: Sof
 that isn't running. From a development version they replace the stable one. From the stable version they write the other slot: name
 that one afterwards.
 
+## Amulet 1.16.1
+
+**Spectrum no longer asks for your passcode if the charm is already unlocked.** It restarts the charm to open and to close, and each restart locked it.
+The first time, "Opening Spectrum..." covered the lock, so the charm seemed to hang.
+
+- If the charm locks while Spectrum is open, the screen says "Tap to Unlock".
+- When Spectrum closes by itself after 5 minutes without a touch, the charm comes back locked. So it does after any other restart, as before.
+
+Pairing, settings and installed apps stay.
+
 ## Amulet 1.16.0
 
 **See where the battery went.** Settings > Battery now shows its level over the last 24 hours, how much each of the last 7 days used, and what used it today. The charm can't
