@@ -52,7 +52,7 @@ The three buttons keep their jobs.
 
 1. **LVGL draws the edge once, then the glow goes to the panel without it.** What LVGL drew there is kept in tiles of 8 x 8 pixels, only those
    that aren't black. Whatever LVGL redraws later updates its tiles on the way to the panel (`on_flush_start()`).
-2. **Where it doesn't fit, LVGL redraws the edge each time** and the glow is painted on it: long lists with buttons, at about 30 fps.
+2. **Where it doesn't fit, LVGL redraws the edge each time** and the glow is painted on it, at about 30 fps: long lists with buttons, and Home with a song.
 3. **It has its own pace and core** (`muse_glow_task.c`): 60 frames a second on the core that the voice doesn't use, below LVGL's priority.
    A frame goes to the panel in four turns, so that the avatar's pictures get in between and stay at 25 fps.
 4. **The light is worked out along the edge, not for each pixel.** For each of 113 places, 16 pixels apart, a frame has two numbers for each
@@ -98,14 +98,14 @@ Most of the tricks are in use already: slides and lists go to the panel as pictu
 |---|---|---|
 | Flash | 9 KB | 1 KB |
 | Internal memory, always | 0.4 KB, from the first time on | 100 bytes |
-| PSRAM while the microphone is on | 50 KB | 0 |
+| PSRAM while the microphone is on | 52 KB | 0 |
 | PSRAM otherwise | 0 | 0 |
 
 A change that passes a limit stops there until the owner decides.
 
 ## Approaches
 
-- **Send the edge without LVGL (chosen).** 60 fps, for up to 40 KB while the microphone is on. It has to notice every change under it.
+- **Send the edge without LVGL (chosen).** 60 fps, for up to 52 KB of PSRAM while the microphone is on, about 40 of it on Home. It has to notice every change under it.
 - **Paint on what LVGL redraws.** The least memory and code, but 18 to 23 fps on the charm. It is still there for what doesn't fit.
 - **Play a stored animation.** The least math, but hundreds of KB of flash, and it can't follow the voice.
 

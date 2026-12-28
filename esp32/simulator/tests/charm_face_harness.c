@@ -323,32 +323,33 @@ static void check_glow(void)
     run(1500);
     assert(muse_glow_on() && s_frame[edge]);
 
-    /* The microphone goes on while a screen slides in: the light comes with it, over the whole screen. */
-    muse_mic_ring_set(false);
-    run(200);
+    /* Over a screen that slides in. A slide that the microphone meets ends at once: it wouldn't draw all of the edge. */
     lv_obj_t *home = lv_screen_active();
-    page = lv_obj_create(NULL);
-    lv_obj_remove_style_all(page);
-    lv_obj_t *content = lv_obj_create(page);
-    lv_obj_remove_style_all(content);
-    lv_obj_set_size(content, SIZE, SIZE);
-    lv_obj_set_style_bg_color(content, lv_color_white(), 0);
-    lv_obj_set_style_bg_opa(content, LV_OPA_COVER, 0);
-    lv_screen_load(page);
-    muse_charm_slide_in(page, MUSE_CHARM_OPEN);
-    run(40);
-    assert(muse_charm_sliding());
-    muse_mic_ring_set(true);
-    for (int ms = 0; ms < 60; ms += 20) {
-        run(20);
-        assert(muse_charm_sliding() && muse_glow_on());
+    for (int late = 0; late < 2; late++) {
+        muse_mic_ring_set(!late);
+        run(200);
+        page = lv_obj_create(NULL);
+        lv_obj_remove_style_all(page);
+        lv_obj_t *content = lv_obj_create(page);
+        lv_obj_remove_style_all(content);
+        lv_obj_set_pos(content, 0, 56);
+        lv_obj_set_size(content, SIZE, SIZE - 56);
+        lv_obj_set_style_bg_color(content, lv_color_white(), 0);
+        lv_obj_set_style_bg_opa(content, LV_OPA_COVER, 0);
+        lv_screen_load(page);
+        muse_charm_slide_in(page, MUSE_CHARM_OPEN);
+        run(60);
+        assert(muse_charm_sliding());
+        muse_mic_ring_set(true);
+        run(40);
+        assert(muse_charm_sliding() == !late && muse_glow_on());
+        assert(late ? s_frame[edge] != 0 : s_frame[SIZE * SIZE / 2 + SIZE - 2] != 0xFFFF);
+        run(1500);
+        assert(!muse_charm_sliding() && muse_glow_on() && s_frame[edge]);
+        lv_screen_load(home);
+        lv_obj_delete(page);
+        run(200);
     }
-    assert(s_frame[SIZE * SIZE / 2 + SIZE - 2] != 0xFFFF && s_frame[SIZE * SIZE / 2 + SIZE - 60] == 0xFFFF);
-    run(1500);
-    assert(!muse_charm_sliding() && muse_glow_on());
-    lv_screen_load(home);
-    lv_obj_delete(page);
-    run(200);
 
     /* A press too short to talk, then nothing left of it. */
     muse_mic_ring_set(false);

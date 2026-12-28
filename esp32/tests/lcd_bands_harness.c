@@ -242,6 +242,7 @@ esp_err_t esp_lcd_panel_draw_bitmap(esp_lcd_panel_handle_t p, int x1, int y1, in
 /* The panel's memory: each row's first byte, and the row the next pixels go to. */
 static uint8_t s_glass[480];
 static int s_glass_row, s_windows;
+static bool s_late_window;   /* "latewindow": the lost piece's done turns up as the next band opens its window */
 esp_err_t esp_lcd_panel_io_tx_param(esp_lcd_panel_io_handle_t io, int cmd, const void *param, size_t n)
 {
     (void)io; (void)n;
@@ -249,6 +250,13 @@ esp_err_t esp_lcd_panel_io_tx_param(esp_lcd_panel_io_handle_t io, int cmd, const
         const uint8_t *rows = param;
         s_glass_row = rows[0] << 8 | rows[1];
         s_windows++;
+    }
+    if (s_late_window) {
+        int ready = s_flush_ready;
+        s_late_window = false;
+        s_lost = 0;
+        wire_drain();
+        s_late_ready = s_flush_ready - ready;
     }
     return ESP_OK;
 }
@@ -664,6 +672,18 @@ int main(int argc, char **argv)
         send_step();
         wire_drain();
         report("next", lvgl_wait());
+    } else if (!strcmp(t, "latewindow")) {
+        s_lose_piece = 2;
+        lvgl_flush();
+        send_step();
+        lvgl_wait();
+        s_lose_piece = -1;
+        s_late_window = true;
+        lvgl_flush_rows(8);   /* a band of one piece */
+        send_step();
+        printf("window ended=%d\n", s_late_ready);
+        wire_drain();
+        report("next", lvgl_wait());
     } else if (!strcmp(t, "late")) {
         s_lose_piece = 1;
         s_late_step = 1;     /* the lost done turns up after all, while piece_lost settles */
@@ -724,8 +744,7 @@ int main(int argc, char **argv)
                    s_windows, right, wrong, s_flush_ready);
         }
     } else if (!strcmp(t, "parts")) {
-        /* Two parts below each other, one elsewhere, and an end asked for by the fourth. Then a refused one, then after a
-         * piece that never came back. */
+        /* Two parts below each other, one elsewhere, and an end asked for by the fourth. Then a refused one. */
         parts_job_t j = { 5, part };
         for (int refused = 0; refused < 2; refused++) {
             memset(s_glass, 0, sizeof s_glass);

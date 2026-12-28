@@ -4049,6 +4049,9 @@ static void glow_step(bool over, bool still)
 static void glow_sync(void)
 {
     bool changed = glow_follow();
+    if (changed) {
+        muse_charm_slide_in(lv_screen_active(), MUSE_CHARM_STAY);   /* a slide draws only what moves: it ends here */
+    }
     if (!muse_glow_on()) {
         if (changed) invalidate_glow();
         return;
@@ -6019,11 +6022,12 @@ static void mode_watch(lv_timer_t *timer)
         lv_timer_ready(s_frame_timer);
     }
 #if CONFIG_MUSE_CHARM_UI
+    turn_dot_sync();   /* first: the glow makes way for it */
     glow_sync();
 #else
     mic_ring_sync();
-#endif
     turn_dot_sync();   /* within a refresh of the change, like the ring */
+#endif
 }
 
 static void frame_tick(lv_timer_t *timer)

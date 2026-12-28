@@ -623,6 +623,7 @@ static void idle_capture(bool keep)
     }
     muse_wakeword_on_audio(s_chunk, MUSE_AUDIO_CHUNK);   /* wake tap: copy and return */
     if (keep) {
+        muse_mic_ring_set_level(muse_audio_level(s_chunk, MUSE_AUDIO_CHUNK));   /* the sign is on already */
         pre_put();
     }
 }

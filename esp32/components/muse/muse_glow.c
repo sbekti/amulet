@@ -35,7 +35,7 @@
 #define KEPT (2 * ENDS * TILES + (TILES - 2 * ENDS) * 2 * BESIDE)
 #define TILE_BYTES (TILE * TILE * 2)
 #define CHUNK 32                              /* tiles whose memory is taken together */
-#define CHUNKS 10
+#define CHUNKS 8                              /* for Home. With a song on it, it doesn't fit */
 
 enum { WARM, WHITE, COOL, COLORS };
 enum { RIBBONS = 2 };

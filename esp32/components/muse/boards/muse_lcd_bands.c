@@ -776,21 +776,21 @@ static void send_band_pieces(const band_t *b, int *k)
     SEND_AT("holding a band for the scan");
     te_band(b->y1, b->y2, row * (size_t)(b->y2 - b->y1));
     int rows = s_chunk_bytes / row & ~1;
-    /* LVGL sends no more until this band is done, so nothing is still
-     * counting down. */
-    s_chunks_out = (b->y2 - b->y1 + rows - 1) / rows;
     bool open = false, first = true;   /* the window takes the next piece; it is the window's first */
     if (s_queued) {
         /* Before anything is copied: this takes back every piece that the IO still has, also one that was given up. */
         open = open_window(b->x1, b->y1, b->x2, b->y2) == ESP_OK;
         if (!open) {
-            s_chunks_out = 0;
             s_lost_pieces++;
             s_redraw = true;
             band_failed(b->gen);
             return;
         }
     }
+    /* LVGL sends no more until this band is done, so nothing is still
+     * counting down. Not before the window: a given up piece that it takes
+     * back is none of this band's. */
+    s_chunks_out = (b->y2 - b->y1 + rows - 1) / rows;
     for (int y = b->y1; y < b->y2; y += rows) {
         int h = b->y2 - y < rows ? b->y2 - y : rows;
         SEND_AT("waiting for a free buffer");

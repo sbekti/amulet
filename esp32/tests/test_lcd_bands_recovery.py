@@ -218,6 +218,12 @@ class QueuedPieces(LcdBandsRecoveryTest):
     ON_THE_WIRE = (0, 1, 1)
     IN_FLIGHT = 1
 
+    def test_a_done_that_the_next_band_s_window_takes_back_isn_t_that_band_s(self):
+        lines, _ = self.run_case("latewindow")
+        self.assertEqual(lines["window"]["ended"], 0)         # nothing of the band was sent yet
+        self.assertEqual(lines["next"]["flush_ready"], 2)     # the one given up, and this one
+        self.assertEqual(lines["next"]["free"], 2)
+
     def test_parts_share_a_window_and_stop_where_they_are_told(self):
         lines, _ = self.run_case("parts")
         # A window of its own first, which takes back what is out, then one for each place.
