@@ -71,12 +71,16 @@
 
 #include "muse_ble.h"
 #include "muse_spectrum.h"
-#if CONFIG_MUSE_SPECTRUM
+#if CONFIG_MUSE_RADIO
+#include "muse_radio.h"
+#endif
+#if CONFIG_MUSE_SPECTRUM || CONFIG_MUSE_RADIO
 #include "charm.h"
 #include "daily_wake.h"
 #include "muse_app_view.h"
 #endif
 #include "muse_battery.h"
+#include "muse_charm_ui.h"
 #include "muse_board.h"
 #include "muse_history.h"
 #include "muse_input.h"
@@ -134,8 +138,8 @@ static const char *TAG = "link.muse";
 #define AWAY_FRESH_US (10LL * 1000 * 1000)   // a look this recent that found none stands
 #define SCAN_MAX MUSE_WIFI_SCAN_MAX
 
-#define SPECTRUM_LOOK_MS 100
-#define SPECTRUM_OPENS_MS 15000   // else it was removed, or can't open
+#define RADIO_LOOK_MS 100
+#define RADIO_OPENS_MS 15000   // else it was removed, or can't open
 #define SPECTRUM_LEFT_S 60        // idle longer than this, nobody closed it: it did so itself, after 5 minutes
 
 _Static_assert(MUSE_WIFI_SAVED_MAX >= WIFI_KNOWN_MAX, "room for every saved network");
@@ -1051,6 +1055,25 @@ static void keeper_task(void *arg) {
     }
 }
 
+#if CONFIG_MUSE_SPECTRUM || CONFIG_MUSE_RADIO
+/* Start the radio for this radio-mode boot, and say which app it belongs to. */
+static const char *radio_mode_begin(void)
+{
+#if CONFIG_MUSE_SPECTRUM
+    if (muse_spectrum_mode()) {
+        muse_spectrum_listen();
+        return MUSE_SPECTRUM_APP;
+    }
+#endif
+#if CONFIG_MUSE_RADIO
+    muse_radio_listen();
+    return muse_radio_app_id();
+#else
+    return MUSE_SPECTRUM_APP;
+#endif
+}
+#endif
+
 static void boot_task(void *arg) {
     (void)arg;
     xEventGroupWaitBits(s_ready, BIT_STORAGE, pdFALSE, pdTRUE, portMAX_DELAY);
@@ -1092,10 +1115,9 @@ static void boot_task(void *arg) {
     // in muse_app_run(), so builds without apps keep muse_app.c as it was.
     board_capabilities_init();
 #endif
-#if CONFIG_MUSE_SPECTRUM
-    if (muse_spectrum_mode()) {
-        muse_spectrum_listen();
-        muse_app_view_home(MUSE_SPECTRUM_APP, false);
+#if CONFIG_MUSE_SPECTRUM || CONFIG_MUSE_RADIO
+    if (muse_restart_radio_mode()) {
+        muse_app_view_home(radio_mode_begin(), false);
         MUSE_TASK_END();
     }
 #endif
@@ -1227,9 +1249,9 @@ void muse_glue_start(void) {
 #endif
         return;
     }
-    if (muse_spectrum_mode()) {   // no radio but the analyzer's: no phone setup service, and no keeper
+    if (muse_restart_radio_mode()) {   // no radio but the mode's: no phone setup service, and no keeper
         if (muse_task_slot_run(&s_boot_slot, boot_task, "muse_boot", 8192, NULL, 5, NULL, MUSE_UI_CORE) != pdPASS) {
-            ESP_LOGE(TAG, "failed to start Spectrum");
+            ESP_LOGE(TAG, "failed to start radio mode");
         }
         return;
     }
@@ -1443,41 +1465,117 @@ const char *muse_chat_node_id(void) {
     return identity_node_id();
 }
 
-#if CONFIG_MUSE_SPECTRUM
-bool muse_spectrum_updating(void)
+#if CONFIG_MUSE_SPECTRUM || CONFIG_MUSE_RADIO
+/* A restart would harm an update in progress: Link is busy, an OTA owns the
+ * flash, or a rollback is pending. Every radio mode asks this before it
+ * restarts the charm into the mode. */
+static bool radio_mode_updating(void)
 {
     bool trial;   // charm_trial() maps flash, which an app's task mustn't
     return charm_busy() || ota_owner() != OTA_OWNER_NONE || app_image_rollback_pending(&trial) != ESP_OK || trial;
 }
 
-bool muse_spectrum_app_open(void)
+/* Whether the radio mode's app is open. */
+static bool radio_app_open(const char *app_id)
 {
     char app[32];
     muse_apps_running_id(app, sizeof(app));
-    return !strcmp(app, MUSE_SPECTRUM_APP);
+    return !strcmp(app, app_id);
 }
 
-void muse_spectrum_scan(void (*each)(int8_t rssi, uint8_t channel, const char *ssid))
-{
-    wifi_mgr_scan_each(each);
-}
-
-void muse_glue_run_spectrum(void)
+/* The wait every radio mode does: until its app closes, then restart. */
+static void run_radio_loop(const char *app_id)
 {
     bool open = false;
-    for (int waited = 0; waited < SPECTRUM_OPENS_MS; waited += SPECTRUM_LOOK_MS) {
-        vTaskDelay(pdMS_TO_TICKS(SPECTRUM_LOOK_MS));
-        bool now = muse_spectrum_app_open();
+    for (int waited = 0; waited < RADIO_OPENS_MS; waited += RADIO_LOOK_MS) {
+        vTaskDelay(pdMS_TO_TICKS(RADIO_LOOK_MS));
+        bool now = radio_app_open(app_id);
         if (open && !now) break;
         if (now) {
             // Under the app, for when it closes. Locked, the face is over it, and it waits.
-            muse_spectrum_cover(muse_passcode_locked() ? "Tap to Unlock" : "Exiting...");
+            muse_charm_cover(muse_passcode_locked() ? "Tap to Unlock" : "Exiting...");
             open = true;
             waited = 0;
         }
     }
+}
+#endif
+
+#if CONFIG_MUSE_SPECTRUM
+bool muse_spectrum_updating(void)
+{
+    return radio_mode_updating();
+}
+
+bool muse_spectrum_app_open(void)
+{
+    return radio_app_open(MUSE_SPECTRUM_APP);
+}
+
+static void (*s_scan_each)(int8_t rssi, uint8_t channel, const char *ssid);
+
+static void scan_ap(const wifi_ap_record_t *ap)
+{
+    s_scan_each(ap->rssi, ap->primary, (const char *)ap->ssid);
+}
+
+void muse_spectrum_scan(void (*each)(int8_t rssi, uint8_t channel, const char *ssid))
+{
+    s_scan_each = each;
+    wifi_mgr_scan_ap_each(scan_ap);
+    s_scan_each = NULL;
+}
+
+void muse_glue_run_spectrum(void)
+{
+    run_radio_loop(MUSE_SPECTRUM_APP);
     if (muse_state_idle_secs() < SPECTRUM_LEFT_S) muse_passcode_keep_open();
     muse_restart_soon(MUSE_RESTART_SPECTRUM_EXIT);
+}
+#endif
+
+#if CONFIG_MUSE_RADIO
+bool muse_radio_updating(void)
+{
+    return radio_mode_updating();
+}
+
+bool muse_radio_app_open(void)
+{
+    return radio_app_open(muse_radio_app_id());
+}
+
+void muse_radio_running_id(char *out, size_t cap)
+{
+    muse_apps_running_id(out, cap);
+}
+
+static void (*s_radio_each)(const muse_radio_net_t *net);
+
+static void radio_ap(const wifi_ap_record_t *ap)
+{
+    muse_radio_net_t net;
+    memset(&net, 0, sizeof net);
+    net.rssi = ap->rssi;
+    net.channel = ap->primary;
+    net.auth = ap->authmode;
+    memcpy(net.bssid, ap->bssid, 6);
+    strlcpy(net.ssid, (const char *)ap->ssid, sizeof net.ssid);
+    s_radio_each(&net);
+}
+
+bool muse_radio_scan(void (*each)(const muse_radio_net_t *net))
+{
+    s_radio_each = each;
+    bool scanned = wifi_mgr_scan_ap_each(radio_ap);
+    s_radio_each = NULL;
+    return scanned;
+}
+
+void muse_glue_run_radio(void)
+{
+    run_radio_loop(muse_radio_app_id());
+    muse_restart_soon(MUSE_RESTART_OTHER);
 }
 #endif
 

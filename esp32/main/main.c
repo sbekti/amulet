@@ -166,12 +166,10 @@ void app_main(void) {
                               "(device.health), setup BLE, the console and the button stay up");
 #endif
     }
-#if CONFIG_MUSE_SPECTRUM
     // esp_restart() can stall, and its own watchdog then ends the restart. After any other reset, back online.
-    if (muse_spectrum_mode() && !planned && esp_reset_reason() != ESP_RST_WDT) {
+    if (muse_restart_radio_mode() && !planned && esp_reset_reason() != ESP_RST_WDT) {
         muse_restart(MUSE_RESTART_OTHER);
     }
-#endif
 #if CONFIG_MUSE_ENABLED
     /* USB turned a low-cell gadget on: charge dark (no display, radio
      * or advert) until the cell is healthy, before Link or BLE start. The

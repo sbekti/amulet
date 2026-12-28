@@ -44,7 +44,6 @@
 #include "muse_clock.h"
 #include "muse_character.h"
 #include "muse_settings.h"
-#include "muse_spectrum.h"
 #include "muse_state.h"
 #include "muse_text.h"
 #include "muse_ui.h"
@@ -195,7 +194,8 @@ void muse_app_run(const muse_board_t *board)
      * open can fail to get them and crash in i2s_rx_channel_start (Waveshare
      * 1.75C with live voice calls). The home shows as soon as it's drawable
      * (fast start): no fixed hold for the boot animation. */
-    bool has_audio = (board->audio_init || board->mic_init) && !muse_spectrum_mode();
+    /* No microphone or speaker in a radio mode: the radio belongs to that app. */
+    bool has_audio = (board->audio_init || board->mic_init) && !muse_restart_radio_mode();
     esp_err_t voice_rc = has_audio ? muse_voice_start(q) : ESP_OK;
     if (!has_audio) {
         ESP_LOGI(TAG, "display-only board: no microphone or speaker");

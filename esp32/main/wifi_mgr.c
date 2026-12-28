@@ -1267,14 +1267,14 @@ int wifi_mgr_scan(wifi_scan_entry_t *out, int max_entries, uint8_t channel,
     return wifi_mgr_scan_keeping(out, max_entries, channel, target_ssid, NULL, 0);
 }
 
-bool wifi_mgr_scan_each(void (*each)(int8_t rssi, uint8_t channel, const char *ssid)) {
+bool wifi_mgr_scan_ap_each(void (*each)(const wifi_ap_record_t *ap)) {
     if (!s_inited || xSemaphoreTake(s_scan_mutex, pdMS_TO_TICKS(SCAN_WAIT_MS)) != pdTRUE) return false;
     const wifi_scan_config_t all = { .show_hidden = true };
     atomic_store(&s_scanning, true);
     bool scanned = esp_wifi_scan_start(&all, true) == ESP_OK;
     atomic_store(&s_scanning, false);
     wifi_ap_record_t ap;
-    while (scanned && esp_wifi_scan_get_ap_record(&ap) == ESP_OK) each(ap.rssi, ap.primary, (const char *)ap.ssid);
+    while (scanned && esp_wifi_scan_get_ap_record(&ap) == ESP_OK) each(&ap);
     xSemaphoreGive(s_scan_mutex);
     return scanned;
 }

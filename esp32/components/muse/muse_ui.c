@@ -123,7 +123,11 @@ LV_FONT_DECLARE(muse_font_charm_face_date_480);
 #endif
 #include "muse_vol_show.h"
 #include "muse_ring_clip.h"
+#include "muse_restart.h"
 #include "muse_spectrum.h"
+#if CONFIG_MUSE_RADIO
+#include "muse_radio.h"
+#endif
 #include "muse_status_bar.h"
 #include "muse_lvgl_hold.h"
 #include "muse_screenshot.h"
@@ -3338,7 +3342,7 @@ static void system_swipe_sample(void)
     }
     if (swipe == MUSE_NAV_PULL && !muse_app_view_pulls(false)) return;
     if (swipe == MUSE_NAV_HOME && !settings_shown() && muse_app_view_game_controls()) return;   /* the game's own */
-    if (muse_spectrum_mode() && swipe != MUSE_NAV_HOME) return;   /* only that app, with nothing to connect */
+    if (muse_restart_radio_mode() && swipe != MUSE_NAV_HOME) return;   /* only that app, with nothing to connect */
     drop_held_touch();   /* the screen it started on lets go of it, with no click */
     switch (swipe) {
     case MUSE_NAV_QUICK:
@@ -5720,7 +5724,7 @@ static void alert_tick(void)
         bool muse = blocked == MUSE_PASS_WHY_TALK || blocked == MUSE_PASS_WHY_CALL || blocked == MUSE_PASS_WHY_PHONE_CALL;
         muse_charm_alert(muse ? "Muse Is Off" : "Not Available", "Guest Mode is on.", "OK", NULL, NULL, NULL);
         charging_at = 0;
-    } else if (!s_rings && !muse_spectrum_mode() && muse_state_mode(NULL) != MUSE_MODE_LISTENING && muse_keep_due(&over)) {
+    } else if (!s_rings && !muse_restart_radio_mode() && muse_state_mode(NULL) != MUSE_MODE_LISTENING && muse_keep_due(&over)) {
         /* (It couldn't be heard there, nor while the phone uses the microphones.) */
         strlcpy(s_over_app, over.app, sizeof(s_over_app));
         s_alarm = over.kind == MUSE_KEEP_ALARM;
@@ -6168,7 +6172,10 @@ esp_err_t muse_ui_start(void)
         muse_menu_build(lv_screen_active(), s_w, s_h);
     }
 #if CONFIG_MUSE_SPECTRUM
-    if (muse_spectrum_mode()) muse_spectrum_cover("Opening Spectrum...");
+    if (muse_spectrum_mode()) muse_charm_cover("Opening Spectrum...");
+#endif
+#if CONFIG_MUSE_RADIO
+    if (muse_radio_mode()) muse_charm_cover("Opening...");
 #endif
     build_overlays();
     s_frame_timer = lv_timer_create(frame_tick, muse_board->frame_ms, NULL);

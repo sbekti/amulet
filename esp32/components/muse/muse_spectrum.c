@@ -35,7 +35,6 @@ static atomic_bool s_leaving;
 static SemaphoreHandle_t s_lock;   /* of s_heard */
 static muse_spectrum_t *s_heard;
 static uint16_t (*s_density)[MUSE_SPECTRUM_LEVELS];
-static lv_obj_t *s_cover;
 /* RTC memory outlasts the restart, and only one into the mode reads it: that has just written it. */
 static RTC_NOINIT_ATTR struct { int count; muse_spectrum_ssid_t list[MUSE_SPECTRUM_SSIDS]; } s_ssids;
 
@@ -209,23 +208,3 @@ int muse_spectrum_read_density(muse_spectrum_density_t density)
     return any ? sizeof(muse_spectrum_density_t) : 0;
 }
 
-/* ---- The screen before and after the app ---- */
-
-void muse_spectrum_cover(const char *text)
-{
-    muse_app_view_lock();
-    if (!s_cover) {
-        s_cover = lv_label_create(lv_screen_active());
-        lv_obj_remove_style_all(s_cover);
-        lv_obj_set_size(s_cover, lv_pct(100), lv_pct(100));
-        lv_obj_add_flag(s_cover, LV_OBJ_FLAG_CLICKABLE);   /* nothing under it is there to touch */
-        lv_obj_set_style_bg_color(s_cover, lv_color_hex(MUSE_CHARM_BACKGROUND), 0);
-        lv_obj_set_style_bg_opa(s_cover, LV_OPA_COVER, 0);
-        lv_obj_set_style_text_color(s_cover, lv_color_hex(MUSE_CHARM_ON_SURFACE), 0);
-        lv_obj_set_style_text_align(s_cover, LV_TEXT_ALIGN_CENTER, 0);
-        muse_charm_text(s_cover, MUSE_CHARM_LABEL);
-        lv_obj_set_style_pad_top(s_cover, (lv_display_get_vertical_resolution(NULL) - lv_font_get_line_height(muse_charm_font(MUSE_CHARM_LABEL))) / 2, 0);
-    }
-    if (strcmp(lv_label_get_text(s_cover), text)) lv_label_set_text(s_cover, text);
-    muse_app_view_unlock();
-}

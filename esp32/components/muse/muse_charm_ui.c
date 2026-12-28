@@ -4,6 +4,7 @@
 #include <string.h>
 #include <time.h>
 
+#include "muse_app_view.h"
 #include "muse_board.h"
 #include "muse_clock.h"
 #include "muse_icons.h"
@@ -64,6 +65,29 @@ static const struct {
     [MUSE_CHARM_SUBTITLE] = { &muse_font_charm_subtitle_480, &lv_font_montserrat_28, 16 },
     [MUSE_CHARM_BODY] = { &muse_font_charm_body_480, &lv_font_montserrat_20, 16 },
 };
+
+
+/* A full-screen label under an app, for a radio mode's wait: one cover for
+ * every such mode, Spectrum's and the radio device's alike. */
+void muse_charm_cover(const char *text)
+{
+    static lv_obj_t *cover;
+    muse_app_view_lock();
+    if (!cover) {
+        cover = lv_label_create(lv_screen_active());
+        lv_obj_remove_style_all(cover);
+        lv_obj_set_size(cover, lv_pct(100), lv_pct(100));
+        lv_obj_add_flag(cover, LV_OBJ_FLAG_CLICKABLE);   /* nothing under it is there to touch */
+        lv_obj_set_style_bg_color(cover, lv_color_hex(MUSE_CHARM_BACKGROUND), 0);
+        lv_obj_set_style_bg_opa(cover, LV_OPA_COVER, 0);
+        lv_obj_set_style_text_color(cover, lv_color_hex(MUSE_CHARM_ON_SURFACE), 0);
+        lv_obj_set_style_text_align(cover, LV_TEXT_ALIGN_CENTER, 0);
+        muse_charm_text(cover, MUSE_CHARM_LABEL);
+        lv_obj_set_style_pad_top(cover, (lv_display_get_vertical_resolution(NULL) - lv_font_get_line_height(muse_charm_font(MUSE_CHARM_LABEL))) / 2, 0);
+    }
+    if (strcmp(lv_label_get_text(cover), text)) lv_label_set_text(cover, text);
+    muse_app_view_unlock();
+}
 
 const lv_font_t *muse_charm_font(muse_charm_text_t text)
 {
