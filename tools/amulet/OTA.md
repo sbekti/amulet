@@ -17,13 +17,18 @@ Both slots share settings, pairing and apps. Only these tools know the name: Sof
 that isn't running. From a development version they replace the stable one. From the stable version they write the other slot: name
 that one afterwards.
 
-## Amulet 1.16.1
+## Amulet 1.16.2
 
 **Spectrum no longer asks for your passcode if the charm is already unlocked.** It restarts the charm to open and to close, and each restart locked it.
 The first time, "Opening Spectrum..." covered the lock, so the charm seemed to hang.
 
 - If the charm locks while Spectrum is open, the screen says "Tap to Unlock".
 - When Spectrum closes by itself after 5 minutes without a touch, the charm comes back locked. So it does after any other restart, as before.
+
+**A voice note that the microphone cut short no longer gets stuck.** Muse never takes one under 0.3 seconds, but the charm saved it and kept trying for about
+10 minutes. Meanwhile your next notes waited behind it, and the charm didn't go into deep sleep. This was rare.
+
+There is no public 1.16.1.
 
 Pairing, settings and installed apps stay.
 
