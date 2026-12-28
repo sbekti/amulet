@@ -1257,7 +1257,7 @@ static bool copy_string(cJSON *j, const char *key, char *out, size_t cap)
 }
 
 bool muse_apps_manifest_info(const uint8_t *bytes, size_t len, char *name, size_t name_cap, char *title,
-                             size_t title_cap, char *icon, size_t icon_cap, char *color, size_t color_cap)
+                             size_t title_cap, char *icon, size_t icon_cap, char *color, size_t color_cap, bool *avatar)
 {
     size_t mlen = 0;
     const uint8_t *m = bytes ? muse_apps_find_section(bytes, len, MANIFEST, &mlen) : NULL;
@@ -1271,6 +1271,8 @@ bool muse_apps_manifest_info(const uint8_t *bytes, size_t len, char *name, size_
     copy_string(j, "title", title, title_cap);
     copy_string(j, "icon", icon, icon_cap);
     copy_string(j, "color", color, color_cap);
+    const char *type = cJSON_GetStringValue(cJSON_GetObjectItem(j, "type"));
+    *avatar = type && !strcmp(type, "avatar");
     bool ok = cJSON_IsObject(j);
     cJSON_Delete(j);
     return ok;

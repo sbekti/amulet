@@ -1,5 +1,5 @@
 /* One block: code first, run at its data address + 0x6000000 (the ESP32-S3 maps both ranges with one table).
- * SPDX-License-Identifier: GPL-3.0-or-later */
+ * SPDX-License-Identifier: Apache-2.0 */
 ENTRY(module_main)
 SECTIONS
 {

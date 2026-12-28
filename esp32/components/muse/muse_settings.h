@@ -163,8 +163,10 @@ int muse_settings_text_size(void);
 /* The UI's size for a person who hasn't chosen one: what the screen showed
  * before the setting existed. Not saved. */
 void muse_settings_set_text_size_default(int size);
-int muse_settings_character(void);
-void muse_settings_set_character(int index);
+#define MUSE_CHARACTER_NAME_MAX 48   /* as an app's */
+/* The chosen avatar's name (muse_character.h), "" until one is chosen. It stays when that avatar isn't installed. */
+void muse_settings_character(char name[MUSE_CHARACTER_NAME_MAX]);
+void muse_settings_set_character(const char *name);
 #if CONFIG_MUSE_AMBIENT
 /* Display > Standby Clock: when the screen dims to a clock at its timeout instead of going dark. */
 enum { MUSE_STANDBY_OFF, MUSE_STANDBY_CHARGING, MUSE_STANDBY_ALWAYS, MUSE_STANDBY_COUNT };

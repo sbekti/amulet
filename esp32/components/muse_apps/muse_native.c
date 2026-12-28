@@ -310,6 +310,7 @@ const uint8_t *muse_native_find(const uint8_t *app, size_t len, size_t *module_l
  * internal RAM (muse_stack.h). */
 typedef struct {
     const ets_secure_boot_signature_t *signature;
+    bool with_data;   /* mg_queue is mapped too */
     uint8_t digest[32];
     const void *at;
     esp_partition_mmap_handle_t handle;
@@ -322,7 +323,7 @@ static void map_task(void *arg)
     map_job_t *job = arg;
     if (job->signature) {
         job->err = esp_secure_boot_verify_sbv2_signature_block(job->signature, job->digest, NULL);
-        if (job->err == ESP_OK) job->err = esp_partition_mmap(s_part, 0, s_part->size, ESP_PARTITION_MMAP_DATA, &job->at, &job->handle);
+        if (job->err == ESP_OK && job->with_data) job->err = esp_partition_mmap(s_part, 0, s_part->size, ESP_PARTITION_MMAP_DATA, &job->at, &job->handle);
     } else {
         esp_partition_munmap(job->handle);
     }
@@ -339,12 +340,12 @@ static bool map(map_job_t *job)
     return job->err == ESP_OK;
 }
 
-/* The header of the module, if the section is as long as it says. */
-static const muse_native_header_t *header(const uint8_t *module, size_t len)
+/* The header of the module, if it is of that kind and the section is as long as it says. */
+static const muse_native_header_t *header(const uint8_t *module, size_t len, uint32_t magic, uint32_t api, size_t data_most)
 {
     const muse_native_header_t *h = (const muse_native_header_t *)module;
-    if (len < sizeof(*h) || h->magic != MUSE_NATIVE_MAGIC || h->api != MUSE_NATIVE_API || h->image > MODULE_MAX ||
-        h->zero > MODULE_MAX || h->relocs > h->image / 4 || h->entry >= h->image || h->data > s_part->size) return NULL;
+    if (len < sizeof(*h) || h->magic != magic || h->api != api || h->image > MODULE_MAX ||
+        h->zero > MODULE_MAX || h->relocs > h->image / 4 || h->entry >= h->image || h->data > data_most) return NULL;
     size_t signed_len = (sizeof(*h) + h->image + h->relocs * 4 + SECTOR - 1) & ~(SECTOR - 1);
     return len == signed_len + sizeof(ets_secure_boot_signature_t) ? h : NULL;
 }
@@ -367,6 +368,27 @@ static uint8_t *load(const muse_native_header_t *h)
     }
     heap_caps_free(block);
     return NULL;
+}
+
+/* Whether the firmware's key signed it, and with_data its data is mapped. */
+static bool verify(const uint8_t *module, size_t len, map_job_t *job)
+{
+    size_t signed_len = len - sizeof(*job->signature);
+    job->signature = (const ets_secure_boot_signature_t *)(module + signed_len);
+    return !mbedtls_md(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), module, signed_len, job->digest) && map(job);
+}
+
+void *muse_native_load(uint8_t *package, size_t len, uint32_t magic, uint32_t api, void **entry)
+{
+    const uint8_t *found = muse_native_find(package, len, &len);
+    if (!found) return NULL;
+    memmove(package, found, len);   /* aligned, which a section isn't */
+    const muse_native_header_t *h = header(package, len, magic, api, 0);
+    map_job_t *job = h ? heap_caps_calloc(1, sizeof(*job), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) : NULL;   /* as muse_native_run's */
+    uint8_t *block = job && verify(package, len, job) ? load(h) : NULL;
+    heap_caps_free(job);
+    if (block) *entry = block + DATA_TO_CODE + h->entry;
+    return block;
 }
 
 /* ---- Its data ---- */
@@ -496,13 +518,12 @@ const char *muse_native_run(uint8_t *app, size_t len, const char *title, bool (*
     job = (map_job_t){0};
     const muse_native_header_t *h = NULL;
     if (module) {
-        h = s_part && s_flash ? header(module, module_len) : NULL;
+        h = s_part && s_flash ? header(module, module_len, MUSE_NATIVE_MAGIC, MUSE_NATIVE_API, s_part->size) : NULL;
         error = "This charm can't run it.";
     }
     if (h) {
-        size_t signed_len = module_len - sizeof(*job.signature);
-        job.signature = (const ets_secure_boot_signature_t *)(module + signed_len);
-        if (mbedtls_md(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), module, signed_len, job.digest) || !map(&job)) {
+        job.with_data = true;
+        if (!verify(module, module_len, &job)) {
             error = job.err == ESP_ERR_NO_MEM ? NO_MEMORY : "It isn't signed for this charm.";
         } else if (!(error = get_data(h, job.at, title)) && !leaving()) {
             block = load(h);

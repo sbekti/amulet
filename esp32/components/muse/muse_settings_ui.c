@@ -67,7 +67,7 @@
 #include "muse_text.h"
 #include "muse_type.h"
 #include "muse_tz.h"
-#include "muse_pixel.h"
+#include "muse_character.h"
 #include "muse_ui.h"
 #include "muse_home.h"
 #include "muse_vol_show.h"
@@ -1351,7 +1351,8 @@ static lv_timer_t *s_level_timer;
 #endif
 static lv_obj_t *s_apps_page, *s_timeout, *s_rotation, *s_gestures, *s_account, *s_usage;
 static lv_obj_t *s_rotation_row, *s_timeout_value, *s_rotation_value;
-static lv_obj_t *s_character, *s_character_value, *s_character_check;
+static lv_obj_t *s_character, *s_character_value, *s_character_list;
+static int s_characters, s_character_checked;   /* as listed */
 #if CONFIG_MUSE_AMBIENT
 static const char *const STANDBY_NAMES[] = { "Off", "While Charging", "Always" };
 static lv_obj_t *s_standby, *s_standby_value, *s_standby_checks[MUSE_STANDBY_COUNT], *s_standby_bright, *s_standby_bright_val;
@@ -4355,29 +4356,53 @@ static const page_t GESTURES = { &s_gestures, build_gestures, &SLEEP };
 static void on_character_choice(lv_event_t *e)
 {
     int index = (intptr_t)lv_event_get_user_data(e);
-    if (index == muse_settings_character()) return;
-    muse_settings_set_character(index);
-    muse_pixel_select_avatar(index);
-    set_check(s_character_check, false);
-    s_character_check = lv_obj_get_user_data(lv_event_get_current_target(e));
-    set_check(s_character_check, true);
+    if (index != muse_character_shown()) muse_character_select(index);
+}
+
+static void remove_character(lv_event_t *e)
+{
+    (void)e;
+    muse_character_remove();
+    go_back();
+}
+
+static void ask_remove_character(lv_event_t *e)
+{
+    (void)e;
+    char name[MUSE_CHARACTER_NAME_MAX];
+    if (muse_passcode_guest_blocks() || !muse_character_name(muse_character_shown(), name)) return;
+    confirm_action("Remove Avatar?", name, "Remove", remove_character);
 }
 
 static void build_character(lv_obj_t *tile)
 {
     lv_obj_t *list;
     s_character = page(tile, "Avatar", true, &list);
-    int selected = muse_settings_character();
-    for (int i = 0; muse_pixel_avatar_name(i); i++) {
-        lv_obj_t *check;
-        lv_obj_t *item = choice_row(list, muse_pixel_avatar_name(i), &check, on_character_choice, (void *)(intptr_t)i);
-        lv_obj_set_user_data(item, check);
-        set_check(check, i == selected);
-        if (i == selected) s_character_check = check;
-    }
+    s_character_list = column(list);
+    s_characters = 0;
 }
 
 static const page_t CHARACTER = { &s_character, build_character, &SLEEP };
+
+/* Lists them again once another one shows, or one came or went. */
+static void tick_character(void)
+{
+    char name[MUSE_CHARACTER_NAME_MAX];
+    int shown = muse_character_shown();
+    if (shown == s_character_checked && s_characters && muse_character_name(s_characters - 1, name) && !muse_character_name(s_characters, name)) return;
+    s_character_checked = shown;
+    lv_obj_clean(s_character_list);
+    for (s_characters = 0; muse_character_name(s_characters, name); s_characters++) {
+        lv_obj_t *check;
+        choice_row(s_character_list, name, &check, on_character_choice, (void *)(intptr_t)s_characters);
+        set_check(check, s_characters == shown);
+    }
+    if (shown && muse_character_name(shown, name)) {
+        char text[MUSE_CHARACTER_NAME_MAX + 8];
+        snprintf(text, sizeof(text), "Remove %s", name);
+        group(button(s_character_list, text, COLOR_DANGER, ask_remove_character, NULL));
+    }
+}
 
 #if CONFIG_MUSE_CHARM_UI
 static void on_reduce_motion_sw(lv_event_t *e)
@@ -4407,7 +4432,7 @@ static void build_sleep_page(lv_obj_t *tile)
 #if CONFIG_MUSE_MOTION_GESTURES
     row(list, NULL, "Gestures", CHARM_OR(&s_gestures_value, NULL), on_nav, (void *)&GESTURES);
 #endif
-    if (muse_pixel_avatar_name && muse_pixel_select_avatar && muse_pixel_avatar_name(1)) {
+    if (muse_character_name) {
         row(list, NULL, "Avatar", &s_character_value, on_nav, (void *)&CHARACTER);
     }
 #if CONFIG_MUSE_CHARM_UI
@@ -4449,7 +4474,8 @@ static void tick_sleep(void)
         if (on) set_val(s_gestures_value, "%d on", on);
         else set_text(s_gestures_value, "Off");
 #endif
-        if (s_character_value) set_text(s_character_value, muse_pixel_avatar_name(muse_settings_character()));
+        char name[MUSE_CHARACTER_NAME_MAX];
+        if (s_character_value && muse_character_name(muse_character_shown(), name)) set_text(s_character_value, name);
         return;
     }
 #if CONFIG_MUSE_AMBIENT
@@ -7163,6 +7189,8 @@ void muse_settings_ui_tick(bool visible)
 #endif
     } else if (s_current == s_rotation) {
         tick_rotation();
+    } else if (s_current == s_character) {
+        tick_character();
     } else if (s_current == s_sleep || s_current == s_timeout) {
         tick_sleep();
 #if CONFIG_MUSE_AMBIENT

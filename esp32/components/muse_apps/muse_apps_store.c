@@ -90,7 +90,7 @@ static const char *TAG = "muse_apps_store";
 #define READER_QUEUE_LEN 4
 
 typedef enum {
-    ST_INSTALL, ST_REMOVE, ST_MOVE, ST_OPEN, ST_FORGET, ST_CHECKPOINT, ST_FILE_PUT, ST_FILE_REMOVE, ST_FILE_LIST,
+    ST_CHARACTER, ST_INSTALL, ST_REMOVE, ST_MOVE, ST_OPEN, ST_FORGET, ST_CHECKPOINT, ST_FILE_PUT, ST_FILE_REMOVE, ST_FILE_LIST,
 #if CONFIG_MUSE_APPS_ONLINE
     ST_ONLINE_LIST, ST_ONLINE_USAGE,
 #endif
@@ -144,11 +144,27 @@ unsigned muse_apps_store_revision(void) {
 
 int muse_apps_store_list(muse_apps_entry_t *out, int max) {
     if (!s_lock) return 0;
+    int n = 0;
     xSemaphoreTake(s_lock, portMAX_DELAY);
-    int n = s_list_n < max ? s_list_n : max;
-    memcpy(out, s_list, n * sizeof(*out));
+    for (int i = 0; i < s_list_n && n < max; i++) {
+        if (!s_list[i].avatar) out[n++] = s_list[i];
+    }
     xSemaphoreGive(s_lock);
     return n;
+}
+
+bool muse_apps_store_avatar(int index, muse_apps_entry_t *out) {
+    bool found = false;
+    if (!s_lock) return false;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    for (int i = 0; i < s_list_n && !found; i++) {
+        if (s_list[i].avatar && !index--) {
+            *out = s_list[i];
+            found = true;
+        }
+    }
+    xSemaphoreGive(s_lock);
+    return found;
 }
 
 bool muse_apps_store_find(const char *id, muse_apps_entry_t *out) {
@@ -164,6 +180,17 @@ bool muse_apps_store_find(const char *id, muse_apps_entry_t *out) {
     return found;
 }
 
+static void add_entry(cJSON *list, const muse_apps_entry_t *e) {
+    cJSON *app = cJSON_CreateObject();
+    cJSON_AddStringToObject(app, "id", e->id);
+    cJSON_AddStringToObject(app, "name", e->name);
+    cJSON_AddStringToObject(app, "sha256", e->sha256);
+    cJSON_AddNumberToObject(app, "bytes", e->bytes);
+    if (e->icon[0]) cJSON_AddStringToObject(app, "icon", e->icon);
+    if (e->color[0]) cJSON_AddStringToObject(app, "color", e->color);
+    cJSON_AddItemToArray(list, app);
+}
+
 cJSON *muse_apps_store_list_result(void) {
     static EXT_RAM_BSS_ATTR muse_apps_entry_t apps[MUSE_APPS_MAX];  // Link's task only
     int n = muse_apps_store_list(apps, MUSE_APPS_MAX);
@@ -171,16 +198,10 @@ cJSON *muse_apps_store_list_result(void) {
     cJSON_AddBoolToObject(result, "ok", true);
     cJSON *payload = cJSON_AddObjectToObject(result, "payload");
     cJSON *list = cJSON_AddArrayToObject(payload, "apps");
-    for (int i = 0; i < n; i++) {
-        cJSON *app = cJSON_CreateObject();
-        cJSON_AddStringToObject(app, "id", apps[i].id);
-        cJSON_AddStringToObject(app, "name", apps[i].name);
-        cJSON_AddStringToObject(app, "sha256", apps[i].sha256);
-        cJSON_AddNumberToObject(app, "bytes", apps[i].bytes);
-        if (apps[i].icon[0]) cJSON_AddStringToObject(app, "icon", apps[i].icon);
-        if (apps[i].color[0]) cJSON_AddStringToObject(app, "color", apps[i].color);
-        cJSON_AddItemToArray(list, app);
-    }
+    for (int i = 0; i < n; i++) add_entry(list, &apps[i]);
+    muse_apps_entry_t avatar;
+    if (muse_apps_store_avatar(0, &avatar)) list = cJSON_AddArrayToObject(payload, "avatars");
+    for (int i = 0; muse_apps_store_avatar(i, &avatar); i++) add_entry(list, &avatar);
     char running[MUSE_APPS_ID_MAX];
     muse_apps_running_id(running, sizeof(running));
     if (running[0]) {
@@ -251,6 +272,7 @@ static bool forget_if_asked(void) {
     muse_settings_forget_home_swipe(NULL);
 #endif
     publish();
+    muse_apps_character_load();
     atomic_store(&s_unwiped, true);
     if (!apps_gone || (s_files && !muse_apps_flash_wipe(FILES_ROOT)) || unmounted(LABEL, s_persistent) ||
         unmounted(FILES_LABEL, s_files)) {
@@ -306,8 +328,9 @@ static void install(const st_req_t *r) {
     char id[MUSE_APPS_ID_MAX], name[MUSE_APPS_NAME_MAX], icon[MUSE_APPS_LOOK_MAX], color[MUSE_APPS_LOOK_MAX];
     char m_name[MUSE_APPS_ID_MAX] = "", m_title[MUSE_APPS_NAME_MAX] = "", m_icon[MUSE_APPS_LOOK_MAX] = "",
          m_color[MUSE_APPS_LOOK_MAX] = "";
+    bool avatar = false;
     muse_apps_manifest_info(data, len, m_name, sizeof(m_name), m_title, sizeof(m_title), m_icon, sizeof(m_icon),
-                            m_color, sizeof(m_color));
+                            m_color, sizeof(m_color), &avatar);
     snprintf(id, sizeof(id), "%s", r->id[0] ? r->id : m_name);
     snprintf(name, sizeof(name), "%s", r->name[0] ? r->name : m_title);
     snprintf(icon, sizeof(icon), "%s", r->icon[0] ? r->icon : m_icon);
@@ -323,7 +346,7 @@ static void install(const st_req_t *r) {
         return;
     }
     bool changed = false;
-    const char *code = muse_apps_catalog_install(id, name, icon, color, data, len, r->sha256, free_bytes(),
+    const char *code = muse_apps_catalog_install(id, name, icon, color, avatar, data, len, r->sha256, free_bytes(),
                                                  &changed, err, sizeof(err));
     free(data);
     if (code) {
@@ -331,6 +354,7 @@ static void install(const st_req_t *r) {
         return;
     }
     publish();
+    if (avatar) muse_apps_character_installed();
     const muse_apps_entry_t *e = NULL;
     for (int i = 0; i < muse_apps_catalog_count() && !e; i++) {
         if (!strcmp(muse_apps_catalog_get(i)->id, id)) e = muse_apps_catalog_get(i);
@@ -393,6 +417,7 @@ static void remove_app(const st_req_t *r) {
         return;
     }
     publish();
+    muse_apps_character_load();
 #if CONFIG_MUSE_CHARM_UI
     muse_keep_set(r->id, "", MUSE_KEEP_NONE, 0, "");
 #endif
@@ -427,7 +452,14 @@ static void open_app(const st_req_t *r) {
     }
     char name[MUSE_APPS_NAME_MAX] = "";
     for (int i = 0; i < muse_apps_catalog_count(); i++) {
-        if (!strcmp(muse_apps_catalog_get(i)->id, r->id)) strcpy(name, muse_apps_catalog_get(i)->name);
+        const muse_apps_entry_t *e = muse_apps_catalog_get(i);
+        if (strcmp(e->id, r->id)) continue;
+        strcpy(name, e->name);
+        if (e->avatar) {
+            free(data);
+            muse_apps_open_failed(&r->o, "not_an_app", "it's an avatar: choose it in Settings > Display > Avatar");
+            return;
+        }
     }
     muse_apps_run_installed(&r->o, r->id, name, data, len);
 }
@@ -654,7 +686,7 @@ static void store_task(void *arg) {
     for (st_req_t r;;) {
         if (!xQueueReceive(s_q, &r, portMAX_DELAY)) continue;
         forget_if_asked();
-        if (r.kind != ST_FORGET && r.epoch != atomic_load(&s_epoch)) {
+        if (r.kind != ST_FORGET && r.kind != ST_CHARACTER && r.epoch != atomic_load(&s_epoch)) {
             // Asked before the gadget was unpaired: not for its next owner.
             if (r.op) {
                 muse_apps_op_finish(r.op, GADGET_ERR_FAILED, NULL, 0);
@@ -669,6 +701,7 @@ static void store_task(void *arg) {
             continue;
         }
         switch (r.kind) {
+        case ST_CHARACTER: muse_apps_character_load(); break;
         case ST_INSTALL: install(&r); break;
 #if CONFIG_MUSE_APPS_ONLINE
         case ST_ONLINE_LIST: muse_apps_online_done(muse_apps_online_load()); break;
@@ -870,6 +903,11 @@ bool muse_apps_store_open(const muse_apps_origin_t *o, const char *id) {
     st_req_t r = {.kind = ST_OPEN, .o = *o};
     if (strlen(id) >= sizeof(r.id)) return false;
     snprintf(r.id, sizeof(r.id), "%s", id);
+    return post(&r);
+}
+
+bool muse_apps_store_load_character(void) {
+    st_req_t r = {.kind = ST_CHARACTER};
     return post(&r);
 }
 

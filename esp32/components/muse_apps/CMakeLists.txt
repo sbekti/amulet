@@ -39,7 +39,7 @@ if(CONFIG_MUSE_WASM_APPS)
         list(APPEND srcs "muse_apps_online.c" "muse_apps_online_ui.c")
     endif()
     if(CONFIG_MUSE_NATIVE_APPS)
-        list(APPEND srcs "muse_native.c")
+        list(APPEND srcs "muse_native.c" "muse_apps_character.c")
     endif()
     # What app.api serves: generated from components/muse_apps/sdk/api/api.json by gen_api.py,
     # and the app's side of LVGL (lvgl.capabilities.json carries them to apps' builds).

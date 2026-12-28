@@ -5,8 +5,7 @@
 # [--wifi]: on a paired charm, amulet --wifi COMMAND does the same without the cable (WIRELESS.md).
 #
 # Build and install
-#   amulet build                       the signed app, without device credentials (firmware.py). With your own character in
-#                                      ~/.local/share/amulet/avatar/muse_pixel.c, it is for your charm only: never share it
+#   amulet build                       the signed app, without device credentials (firmware.py)
 #   amulet size                        image, XIP and ELF sizes of the last build
 #   amulet protect [ota_0|ota_1]       show or name the stable slot, which flash and ota never write
 #   amulet flash                       build, then install over USB into the other slot, and wait until it confirms itself
@@ -25,6 +24,8 @@
 #   amulet [--wifi] bounce [--perf] [--install]  Bounce, with the levels, pictures and sounds of your copy of the game
 #                                      (~/.local/share/amulet/bounce/bounce.sis). --perf logs how long a frame's parts take
 #   amulet [--wifi] doom [--install]   Doom, signed as the firmware is, with doom1.whx from ~/.local/share/amulet/doom
+#   amulet [--wifi] avatar [--install]   your avatars, each ~/.local/share/amulet/avatar/NAME.c a renderer as in muse_pixel.h,
+#                                      signed as the firmware is. Settings > Display > Avatar lists them. For your charm only
 #   amulet usage install [ADDRESS] | status | hooks | uninstall   the service here that feeds Clawdmeter (usage/README.md)
 #
 # Test
@@ -132,17 +133,11 @@ take_build() {
 build() {
     local b=$root/esp32/build-amulet
     local private=$HOME/.local/share/amulet   # outside this repository
-    local avatar=$private/avatar
     if [ -d "$private/.git" ] && [ -n "$(git -C "$private" status --porcelain && git -C "$private" log --oneline '@{u}..')" ]; then
         echo "Private files not saved yet: commit and push in $private" >&2
     fi
     need_key
     take_build
-    if [ -r "$avatar/muse_pixel.c" ]; then
-        mkdir -p "$root/esp32/components/muse/avatar"   # else Docker makes it, as root
-        mounts+=(-v "$avatar:$root/esp32/components/muse/avatar:ro")
-        echo "With your own character, $avatar/muse_pixel.c: never share this build" >&2
-    fi
     run python ../tools/amulet/firmware.py >&2
     sign "$b" muse-gadget.bin amulet-s3-216.bin
     echo "$b/amulet-s3-216.bin"
@@ -366,6 +361,25 @@ doom)
     sign "$d" doom.mod doom.signed
     python3 "$root/apps/doom/charm/build.py" pack "$d/doom.signed" "$HOME/.local/share/amulet/doom/doom1.whx"
     [ $# -eq 0 ] || install_app "$d/doom.wasm" doom Doom
+    ;;
+avatar)
+    [ $# -eq 0 ] || { [ $# -eq 1 ] && [ "$1" = --install ]; } || usage
+    avatars=$HOME/.local/share/amulet/avatar   # like sampler, outside the repository
+    [ -d "$avatars" ] || { echo "Put your avatars in $avatars first." >&2; exit 1; }
+    need_key
+    mounts+=(-v "$avatars:$avatars:ro")
+    run python ../tools/amulet/avatar/build.py link "$avatars" /home/amulet/avatar
+    for module in "$home"/avatar/*.mod; do
+        id=$(basename "${module%.mod}")
+        sign "$home/avatar" "$id.mod" "$id.signed"
+    done
+    python3 "$root/tools/amulet/avatar/build.py" pack "$home/avatar"
+    [ $# -eq 1 ] || exit 0
+    take_charm
+    for package in "$home"/avatar/*.wasm; do
+        id=$(basename "${package%.wasm}")
+        console install "$package" "$id" "${id^}"
+    done
     ;;
 apps)
     [ $# -eq 0 ] || { [ $# -eq 1 ] && [ "$1" = --serve ]; } || usage

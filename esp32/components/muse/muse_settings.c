@@ -15,7 +15,6 @@
  */
 
 #include "muse_settings.h"
-#include "muse_pixel.h"
 #if CONFIG_MUSE_CHARM_UI
 #include "muse_history.h"
 #include "muse_timing.h"
@@ -98,7 +97,6 @@ static atomic_bool s_keep_unlocked;   /* Keep Unlocked Near iPhone */
 #if CONFIG_MUSE_CHARM_UI
 static atomic_bool s_reduce_motion;
 #endif
-static atomic_int s_character;
 #if CONFIG_MUSE_AMBIENT
 static atomic_uchar s_standby = MUSE_STANDBY_CHARGING;
 static atomic_uchar s_standby_brightness = 10;
@@ -222,24 +220,6 @@ static void load_text_size(void)
     }
 }
 
-static int load_character(void)
-{
-    char saved[32] = "";
-    load_str("character", saved, sizeof(saved));
-    if (!saved[0]) {
-        /* The old switch defaulted to the first custom character. */
-        uint8_t original = 0;
-        load_u8("orig_avatar", &original);
-        int index = original ? 0 : 1;
-        save_str("character", muse_pixel_avatar_name(index));
-        return index;
-    }
-    for (int i = 0; muse_pixel_avatar_name(i); i++) {
-        if (!strcmp(saved, muse_pixel_avatar_name(i))) return i;
-    }
-    return 0;
-}
-
 esp_err_t muse_settings_init(void)
 {
     esp_err_t err = nvs_flash_init();
@@ -311,7 +291,6 @@ esp_err_t muse_settings_init(void)
 #endif
     load_u8("bright", &s.brightness);
     nvs_get_u16(s_nvs, "sleep_s", &s.sleep_s);
-    if (muse_pixel_avatar_name && muse_pixel_avatar_name(1)) atomic_store(&s_character, load_character());
 #if CONFIG_MUSE_AMBIENT
     if (nvs_get_u8(s_nvs, "standby", &b) == ESP_OK && b < MUSE_STANDBY_COUNT) atomic_store(&s_standby, b);
     if (nvs_get_u8(s_nvs, "standby_pct", &b) == ESP_OK && b >= 1 && b <= 100) atomic_store(&s_standby_brightness, b);
@@ -618,12 +597,12 @@ void muse_settings_set_tap_sound(bool on)
     save_u8("tap_sound", on);
 }
 #endif
-int muse_settings_character(void) { return atomic_load(&s_character); }
-void muse_settings_set_character(int index)
+void muse_settings_character(char name[MUSE_CHARACTER_NAME_MAX])
 {
-    atomic_store(&s_character, index);
-    save_str("character", muse_pixel_avatar_name(index));
+    name[0] = '\0';
+    load_str("character", name, MUSE_CHARACTER_NAME_MAX);
 }
+void muse_settings_set_character(const char *name) { save_str("character", name); }
 #if CONFIG_MUSE_AMBIENT
 int muse_settings_standby(void) { return atomic_load(&s_standby); }
 void muse_settings_set_standby(int when)

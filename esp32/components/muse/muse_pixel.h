@@ -77,10 +77,5 @@ void muse_pixel_set_size(int px);
  */
 void muse_pixel_scale(uint16_t *dst, int stride_px, int x0, int x1, int y0, int y1);
 
-/* Optional pair for renderers with several characters. Return unique names (up to 31 bytes)
- * in display order, then NULL. Select before the first frame or on the rendering task. */
-const char *muse_pixel_avatar_name(int index) __attribute__((weak));
-void muse_pixel_select_avatar(int index) __attribute__((weak));
-
 /* Optional theme hook. The bundled renderer recolors only its backdrop. */
 void muse_pixel_set_background(uint32_t rgb);

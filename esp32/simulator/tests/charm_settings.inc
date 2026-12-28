@@ -417,13 +417,20 @@ static const struct { const char *name; const page_t *page; } PAGES[] = {
     { "tailscale", &TAILNET }, { "activity", &ACTIVITY },
 };
 
-static int rendered_character, character_count;
-const char *muse_pixel_avatar_name(int index)
+static int character = 1, character_count = 3;
+bool muse_character_name(int index, char *name)
 {
-    static const char *const names[] = { "Jolly", "Custom", "Third", "Fourth" };
-    return index < character_count ? names[index] : NULL;
+    static const char *const names[] = { "Jolly", "Beaver", "Tonberry" };
+    if (index < character_count) strcpy(name, names[index]);
+    return index < character_count;
 }
-void muse_pixel_select_avatar(int index) { rendered_character = index; }
+int muse_character_shown(void) { return character; }
+void muse_character_select(int index) { character = index; }
+void muse_character_remove(void)
+{
+    character_count--;
+    character = 0;
+}
 
 /* A page of Settings by its name, with a "+" for its foot, or "+N" for N px down. */
 static void open_named_page(const char *name)
@@ -492,7 +499,6 @@ static void check_list(lv_obj_t *list, const char *page_name)
 
 static void check_every_list(void)
 {
-    character_count = 4;
     history_kb = 0;
     open_page(&HISTORY);
     assert(lv_obj_has_flag(s_history_note, LV_OBJ_FLAG_HIDDEN));   /* it's about a switch that isn't there */
@@ -503,8 +509,17 @@ static void check_every_list(void)
         open_named_page(PAGES[i].name);
         check_list(lv_obj_get_child(s_current, 0), PAGES[i].name);
         if (s_current == s_character) {
-            lv_obj_send_event(lv_obj_get_parent(find_label(s_current, "Fourth")), LV_EVENT_CLICKED, NULL);
-            assert(character == 3 && rendered_character == 3);
+            assert(find_label(s_current, "Remove Beaver"));
+            lv_obj_send_event(lv_obj_get_parent(find_label(s_current, "Tonberry")), LV_EVENT_CLICKED, NULL);
+            muse_settings_ui_tick(true);
+            assert(character == 2 && !find_label(s_current, "Remove Beaver"));
+            lv_obj_send_event(lv_obj_get_parent(find_label(s_current, "Remove Tonberry")), LV_EVENT_CLICKED, NULL);
+            assert(find_label(s_current, "Remove Avatar?") && character_count == 3);
+            lv_obj_send_event(lv_obj_get_parent(find_label(s_current, "Remove")), LV_EVENT_CLICKED, NULL);
+            muse_settings_ui_tick(true);
+            assert(!find_label(s_current, "Tonberry") && !find_label(s_current, "Remove Beaver"));   /* Jolly stays */
+            character = 1;
+            character_count = 3;
         }
         muse_settings_ui_go_home();
     }
@@ -1283,6 +1298,9 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
         if (!strcmp(scenario, "page-bluetooth")) check_bluetooth_page();
     } else if (!strncmp(scenario, "passcode", 8)) {
         show_passcode(scenario);
+    } else if (!strcmp(scenario, "avatar-remove")) {
+        open_page(&CHARACTER);
+        ask_remove_character(NULL);
     } else if (!strcmp(scenario, "reset")) {
         open_page(&RESET_OPTIONS);
         confirm_preferences(NULL);

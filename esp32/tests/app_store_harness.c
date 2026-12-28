@@ -55,13 +55,13 @@ static size_t module(uint8_t *buf, const char *tag) {
 static const char *install(const char *id, const char *name, const char *tag, const char *want, size_t room, bool *changed) {
     uint8_t buf[64];
     size_t n = module(buf, tag);
-    return muse_apps_catalog_install(id, name, NULL, NULL, buf, n, want, room, changed, err, sizeof(err));
+    return muse_apps_catalog_install(id, name, NULL, NULL, false, buf, n, want, room, changed, err, sizeof(err));
 }
 
 static const char *install_look(const char *id, const char *icon, const char *color, const char *tag, bool *changed) {
     uint8_t buf[64];
     size_t n = module(buf, tag);
-    return muse_apps_catalog_install(id, NULL, icon, color, buf, n, NULL, 1 << 20, changed, err, sizeof(err));
+    return muse_apps_catalog_install(id, NULL, icon, color, false, buf, n, NULL, 1 << 20, changed, err, sizeof(err));
 }
 
 static void sha_of(const char *tag, char out[MUSE_APPS_SHA_HEX + 1]) {
@@ -200,7 +200,7 @@ int main(int argc, char **argv) {
     CHECK(!strcmp(install("hello", NULL, "v3", sha, ROOM, &changed), "hash_mismatch") && !changed);
     CHECK(!strcmp(install("Hello!", NULL, "v3", NULL, ROOM, &changed), "bad_id"));
     CHECK(!strcmp(install("", NULL, "v3", NULL, ROOM, &changed), "bad_id"));
-    CHECK(!strcmp(muse_apps_catalog_install("junk", NULL, NULL, NULL, (const uint8_t *)"not wasm", 8, NULL, ROOM, &changed, err, sizeof(err)), "invalid_app"));
+    CHECK(!strcmp(muse_apps_catalog_install("junk", NULL, NULL, NULL, false, (const uint8_t *)"not wasm", 8, NULL, ROOM, &changed, err, sizeof(err)), "invalid_app"));
     CHECK(!strcmp(install("big", NULL, "v3", NULL, 100, &changed), "no_space") && !has_module("v3"));
     CHECK(muse_apps_catalog_count() == 1 && has_module("v2"));
 
@@ -283,6 +283,21 @@ int main(int argc, char **argv) {
     CHECK(!strcmp(muse_apps_catalog_move("app0", -1, err, sizeof(err)), "bad_place"));
     CHECK(muse_apps_catalog_move("app1", 1, err, sizeof(err)) == NULL && order_is("app0 app1 app2 app3"));
 
+    /* An avatar keeps its type and takes no place among the apps. */
+    uint8_t avatar[64];
+    size_t avatar_len = module(avatar, "t2");
+    CHECK(muse_apps_catalog_install("app2", NULL, NULL, NULL, true, avatar, avatar_len, NULL, ROOM, &changed, err, sizeof(err)) == NULL && changed);
+    CHECK(muse_apps_catalog_move("app0", 1, err, sizeof(err)) == NULL && order_is("app1 app0 app2 app3 app4"));
+    CHECK(muse_apps_catalog_move("app3", 1, err, sizeof(err)) == NULL && order_is("app1 app3 app0 app2 app4"));
+    CHECK(muse_apps_catalog_move("app3", 2, err, sizeof(err)) == NULL && order_is("app1 app0 app3 app2 app4"));
+    CHECK(!strcmp(muse_apps_catalog_move("app0", MUSE_APPS_MAX - 1, err, sizeof(err)), "bad_place"));
+    muse_apps_catalog_open(dir);
+    CHECK(muse_apps_catalog_get(3)->avatar && !muse_apps_catalog_get(2)->avatar);
+    CHECK(muse_apps_catalog_install("app2", NULL, NULL, NULL, false, avatar, avatar_len, NULL, ROOM, &changed, err, sizeof(err)) == NULL && changed);
+    CHECK(!muse_apps_catalog_get(3)->avatar);
+    CHECK(muse_apps_catalog_move("app0", 0, err, sizeof(err)) == NULL && muse_apps_catalog_move("app2", 2, err, sizeof(err)) == NULL);
+    CHECK(order_is("app0 app1 app2 app3"));
+
     /* A write that fails leaves everything as it was. */
     if (geteuid() != 0) {
         chmod(dir, 0500);
@@ -340,7 +355,7 @@ int main(int argc, char **argv) {
     free(data);
     uint8_t *huge = calloc(1, 1100 * 1024);
     memcpy(huge, "\0asm\1\0\0\0", 8);
-    CHECK(!strcmp(muse_apps_catalog_install("huge", NULL, NULL, NULL, huge, 1100 * 1024, NULL, (size_t)-1, &changed, err, sizeof(err)), "no_space"));
+    CHECK(!strcmp(muse_apps_catalog_install("huge", NULL, NULL, NULL, false, huge, 1100 * 1024, NULL, (size_t)-1, &changed, err, sizeof(err)), "no_space"));
     free(huge);
     CHECK(muse_apps_catalog_remove("hello", &removed, err, sizeof(err)) == NULL && removed && muse_apps_catalog_count() == 0);
 

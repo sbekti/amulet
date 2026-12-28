@@ -155,11 +155,11 @@ bool muse_apps_store_move(const char *id, int to)
 }
 
 static const muse_apps_online_t LISTED[] = {
-    {{"clawdmeter", "Clawdmeter", NEW, 4553, "chart", "orange"}, "Preview Claude and Codex usage limits with sample data.", true},
-    {{"pomodoro", "Pomodoro", NEW, 6281, "tomato", "red"}, "Focus for 25 minutes, then take a break.", true},
-    {{"weather", "Weather for the Next Seven Days", NEW, 48000, "cloud", "blue"},
+    {{"clawdmeter", "Clawdmeter", NEW, 4553, "chart", "orange", false}, "Preview Claude and Codex usage limits with sample data.", true},
+    {{"pomodoro", "Pomodoro", NEW, 6281, "tomato", "red", false}, "Focus for 25 minutes, then take a break.", true},
+    {{"weather", "Weather for the Next Seven Days", NEW, 48000, "cloud", "blue", false},
      "Hour by hour where you are, and what the week ahead will bring", true},
-    {{"zen", "Zen", NEW, 900, "", ""}, "Breathe.", false},
+    {{"zen", "Zen", NEW, 900, "", "", false}, "Breathe.", false},
 };
 static bool s_asked, s_loaded;
 static int s_opens, s_reloads, s_closes;

@@ -47,9 +47,13 @@ LEFT = {
     'muse_pixel_working_accent': "the avatar's muse_pixel.c, linked for the drawing it always does; optional for "
                                  'your own avatar (tools/muse/AVATAR_RECIPE.md)',
     'muse_pixel_set_background': 'the same',
-    'muse_pixel_avatar_name': 'the same (absent, Settings has no Avatar choice)',
-    'muse_pixel_select_avatar': 'the same',
     'muse_pixel_cell_rgb565': 'the same (a weak reference: absent, the UI draws from its own cell cache)',
+    'muse_character_start': 'muse_apps_character.c, in a component linked whole (WHOLE_ARCHIVE) by builds with native '
+                            'apps; absent, there is one avatar and no choice',
+    'muse_character_name': 'the same',
+    'muse_character_shown': 'the same',
+    'muse_character_select': 'the same',
+    'muse_character_remove': 'the same',
     'muse_mosaico_iris_start': 'components_mosaico/muse_mosaico_iris, a component linked whole (WHOLE_ARCHIVE) when '
                                'the Mosaico iris overlay adds it',
     'noise_core_x25519_selftest': "a weak reference noise_core forces into the link (-u) in every build whose console "

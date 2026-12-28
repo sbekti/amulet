@@ -43,6 +43,7 @@ typedef struct {
     uint32_t bytes;
     char icon[MUSE_APPS_LOOK_MAX];   /* a glyph's name (muse_apps_icons.h), or "" */
     char color[MUSE_APPS_LOOK_MAX];  /* a colour's name, or "" */
+    bool avatar;   /* a package of type "avatar" (muse_character.h): no app to open */
 } muse_apps_entry_t;
 
 /* An app of the App Store's list. */
@@ -69,11 +70,11 @@ const muse_apps_entry_t *muse_apps_catalog_get(int i);
  * be the data's. free_bytes is the room left in the directory. *changed is
  * false if it had all of these already. */
 const char *muse_apps_catalog_install(const char *id, const char *name, const char *icon, const char *color,
-                                      const uint8_t *data, size_t len, const char *want_sha256,
+                                      bool avatar, const uint8_t *data, size_t len, const char *want_sha256,
                                       size_t free_bytes, bool *changed, char *err, size_t err_len);
 /* *removed is false if there was no such app. */
 const char *muse_apps_catalog_remove(const char *id, bool *removed, char *err, size_t err_len);
-/* Puts the app at place to of the list, from 0; those between move by one. */
+/* Puts the app at place to of the apps, avatars left out, from 0; those between move by one. */
 const char *muse_apps_catalog_move(const char *id, int to, char *err, size_t err_len);
 /* The app's bytes, checked against its hash; the caller frees *out. A damaged
  * app is removed. */

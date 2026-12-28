@@ -77,7 +77,7 @@
 #endif
 #include "muse_perf.h"
 #define MUSE_PIXEL_OPTIONAL_CELLS
-#include "muse_pixel.h"
+#include "muse_character.h"
 #undef MUSE_PIXEL_OPTIONAL_CELLS
 /* Optional: existing custom avatars only implement the strip-scaling API. */
 #if defined(__APPLE__)
@@ -978,6 +978,13 @@ static const char *const MODE_NAMES[MUSE_MODE_COUNT] = {
 #define DIRTY_RECTS_MAX 8       /* with the meter and labels, well inside LVGL's 32 areas */
 #define DIRTY_MERGE_PX 2048     /* pixels that cost about one walk of the widget tree */
 
+static const muse_character_t BUILT_IN = {
+    .accent = muse_pixel_accent, .working_accent = muse_pixel_working_accent, .render = muse_pixel_render,
+    .cell_rgb565 = muse_pixel_cell_rgb565, .set_size = muse_pixel_set_size, .scale = muse_pixel_scale,
+    .set_background = muse_pixel_set_background,
+};
+static const muse_character_t *s_character = &BUILT_IN;
+
 static lv_image_dsc_t s_muse_src;
 static lv_draw_buf_t *s_strips[STRIPS];
 static bool s_strip_busy[STRIPS];
@@ -1114,7 +1121,7 @@ static lv_result_t muse_dec_get_area(lv_image_decoder_t *dec, lv_image_decoder_d
     }
     if (!personal)
 #endif
-        muse_pixel_scale((uint16_t *)buf->data, buf->header.stride / sizeof(uint16_t), full->x1, full->x2, y1, y2);
+        s_character->scale((uint16_t *)buf->data, buf->header.stride / sizeof(uint16_t), full->x1, full->x2, y1, y2);
     area->x1 = full->x1;
     area->x2 = full->x2;
     area->y1 = y1;
@@ -1149,7 +1156,7 @@ static void muse_image_init(void)
     s_muse_src.header.h = s_canvas_px;
     s_muse_src.header.stride = s_canvas_px * sizeof(uint16_t);
     s_muse_src.data = (const uint8_t *)&s_muse_src;   /* LVGL skips sources without data */
-    muse_pixel_set_size(s_canvas_px);
+    s_character->set_size(s_canvas_px);
 
     for (int i = 0; i < STRIPS; i++) {
         s_strips[i] = lv_draw_buf_create(s_canvas_px, STRIP_ROWS, LV_COLOR_FORMAT_RGB565, LV_STRIDE_AUTO);
@@ -1164,7 +1171,7 @@ static void muse_image_init(void)
     dec->name = "muse";
 
     s_cells = heap_caps_malloc(MUSE_PX_W * MUSE_PX_H * sizeof(uint16_t), MUSE_BIG_CAPS);
-    bool direct = muse_pixel_cell_rgb565 && s_canvas_px >= MUSE_PX_W;
+    bool direct = s_character->cell_rgb565 && s_canvas_px >= MUSE_PX_W;
     if (!direct) {
         s_cell_row = heap_caps_malloc(MUSE_PIXEL_MAX_PX * sizeof(uint16_t), MUSE_BIG_CAPS);
     }
@@ -1197,7 +1204,8 @@ static int32_t rect_cells(const lv_area_t *r)
 static void invalidate_muse(void)
 {
     int size = (int)s_muse_src.header.w;
-    bool direct = muse_pixel_cell_rgb565 && size >= MUSE_PX_W;
+    uint16_t (*cell)(int, int) = s_character->cell_rgb565;
+    bool direct = cell && size >= MUSE_PX_W;
     if (!s_cells || size < MUSE_PX_W || (!direct && !s_cell_row)) {
         /* A sub-64 px canvas skips grid cells, so representative sampling is
          * not meaningful (and a rounded-up sample can lie past the row). */
@@ -1209,12 +1217,12 @@ static void invalidate_muse(void)
     for (int cy = 0; cy < MUSE_PX_H; cy++) {
         if (!direct) {
             int32_t y = cell_px(cy, size);
-            muse_pixel_scale(s_cell_row, size, 0, size - 1, y, y);
+            s_character->scale(s_cell_row, size, 0, size - 1, y, y);
         }
         uint16_t *last = &s_cells[cy * MUSE_PX_W];
         int x1 = -1, x2 = -1;
         for (int cx = 0; cx < MUSE_PX_W; cx++) {
-            uint16_t c = direct ? muse_pixel_cell_rgb565(cx, cy) : s_cell_row[cell_px(cx, size)];
+            uint16_t c = direct ? cell(cx, cy) : s_cell_row[cell_px(cx, size)];
             if (c != last[cx] || !s_cells_valid) {
                 last[cx] = c;
                 x1 = x1 < 0 ? cx : x1;
@@ -1641,7 +1649,7 @@ static void set_canvas_px(int px)
     s_muse_src.header.w = px;
     s_muse_src.header.h = px;
     s_muse_src.header.stride = px * sizeof(uint16_t);
-    muse_pixel_set_size(px);
+    s_character->set_size(px);
     lv_image_set_src(s_canvas, &s_muse_src);   /* picks up the new size */
 }
 
@@ -4694,11 +4702,11 @@ static void set_full_reply(bool on)
 
 static void update_status(muse_mode_t mode, float now)
 {
-    uint32_t accent = muse_pixel_accent(mode);
+    uint32_t accent = s_character->accent(mode);
     const char *name = mode == MUSE_MODE_IDLE ? s_idle_name : MODE_NAMES[mode];
     if (mode == MUSE_MODE_THINKING && muse_voice_call_view() == MUSE_VOICE_VIEW_WORKING) {
         name = "Working";   /* sentence case, as MODE_NAMES */
-        uint32_t working = muse_pixel_working_accent();
+        uint32_t working = s_character->working_accent();
         if (working) accent = working;   /* the ring and label match the working avatar */
     }
 #if CONFIG_MUSE_BOARD_M5STACK_STOPWATCH_FAMILY && CONFIG_MUSE_REALTIME_VOICE
@@ -4724,8 +4732,8 @@ static void update_status(muse_mode_t mode, float now)
                                    ? s_presence : MUSE_PRESENCE_UNKNOWN;
     if (presence == MUSE_PRESENCE_BUSY) {
         name = "Working";
-        uint32_t working = muse_pixel_working_accent();
-        accent = working ? working : muse_pixel_accent(MUSE_MODE_THINKING);
+        uint32_t working = s_character->working_accent();
+        accent = working ? working : s_character->accent(MUSE_MODE_THINKING);
     } else if (presence == MUSE_PRESENCE_APPROVAL) {
         name = "Needs approval";
         accent = COLOR_APPROVAL;
@@ -5146,6 +5154,17 @@ void muse_ui_request_snapshot(void)
 
 /* A legacy custom C renderer can keep its original four-function API. */
 __attribute__((weak)) void muse_pixel_set_background(uint32_t rgb) {(void)rgb;}
+
+void muse_ui_set_character(const muse_character_t *character)
+{
+    s_character = character ? character : &BUILT_IN;
+    if (!s_canvas) return;   /* muse_ui_start does the rest */
+    s_character->set_size(s_muse_src.header.w);
+    s_character->set_background(muse_theme_background());
+    s_avatar_std = muse_turn_dot_avatar_ok(s_character->accent(MUSE_MODE_THINKING), s_character->accent(MUSE_MODE_SPEAKING));
+    s_cells_valid = false;
+    lv_obj_invalidate(s_canvas);
+}
 
 void muse_ui_page_name(char *buf, size_t n)
 {
@@ -5584,7 +5603,7 @@ static void frame_tick_body(void)
 #endif
 #if CONFIG_MUSE_UI_THEME
     if (muse_theme_lvgl_tick()) {
-        muse_pixel_set_background(muse_theme_background());
+        s_character->set_background(muse_theme_background());
         s_cells_valid = false;
         if (s_canvas) lv_obj_invalidate(s_canvas);
     }
@@ -5798,7 +5817,7 @@ static void frame_tick_body(void)
 #if CONFIG_MUSE_AVATAR_ANIMATIONS
         /* End the procedural speaking state when personal idle resumes, so
          * the next fallback turn starts its normal mouth/hand controller. */
-        if (!s_avatar_visible) muse_pixel_render(&pose);
+        if (!s_avatar_visible) s_character->render(&pose);
         if (personal->release) muse_avatar_motion_seen(personal->revision);
 #endif
         uint32_t happy_seq=muse_state_happy_seq();
@@ -5837,7 +5856,7 @@ static void frame_tick_body(void)
     }
 #endif
     if (render_builtin && (!muse_board->epaper || mode != s_last_epaper_pose)) {
-        muse_pixel_render(&pose);
+        s_character->render(&pose);
         invalidate_muse();
         s_last_epaper_pose = mode;
     }
@@ -5945,7 +5964,7 @@ esp_err_t muse_ui_start(void)
     muse_mic_ring_init(s_w, s_h, muse_board->round, muse_board->corner_px);
     muse_turn_dot_init(s_w, s_h, muse_board->round, muse_board->corner_px);
     muse_turn_dot_set_static(muse_board->epaper);
-    s_avatar_std = muse_turn_dot_avatar_ok(muse_pixel_accent(MUSE_MODE_THINKING), muse_pixel_accent(MUSE_MODE_SPEAKING));
+    s_avatar_std = muse_turn_dot_avatar_ok(s_character->accent(MUSE_MODE_THINKING), s_character->accent(MUSE_MODE_SPEAKING));
     if (!s_avatar_std) {
         ESP_LOGI(TAG, "avatar accents aren't the standard ones: the turn dot shows over the face too");
     }
@@ -5983,7 +6002,7 @@ esp_err_t muse_ui_start(void)
     muse_settings_set_text_size_default(s_small ? MUSE_TEXT_SMALL : MUSE_TEXT_XLARGE);
 #endif
     muse_theme_lvgl_init();
-    muse_pixel_set_background(muse_theme_background());
+    s_character->set_background(muse_theme_background());
     build_screen();
     if (s_home && s_status) {   /* the Status page is the home's */
         muse_status_build(s_status);

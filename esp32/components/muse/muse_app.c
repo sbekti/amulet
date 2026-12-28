@@ -42,7 +42,7 @@
 #include "muse_keep.h"
 #include "muse_passcode.h"
 #include "muse_clock.h"
-#include "muse_pixel.h"
+#include "muse_character.h"
 #include "muse_settings.h"
 #include "muse_spectrum.h"
 #include "muse_state.h"
@@ -132,7 +132,7 @@ void muse_app_run(const muse_board_t *board)
     ESP_ERROR_CHECK(board->init());
     muse_boot_mark("board_ready");
     ESP_ERROR_CHECK(muse_settings_init());
-    if (muse_pixel_select_avatar) muse_pixel_select_avatar(muse_settings_character());
+    if (muse_character_start) muse_character_start();
     muse_clock_init();
 #if CONFIG_MUSE_CHARM_UI
     muse_keep_start();

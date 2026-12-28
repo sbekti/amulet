@@ -73,9 +73,9 @@ cJSON *muse_apps_error(const char *code, const char *message);
 const uint8_t *muse_apps_find_section(const uint8_t *module, size_t len, const char *name, size_t *section_len);
 
 /* An app's manifest (the gadget.manifest section), for installing it: its
- * name, title, icon and colour, each "" if absent. False without a manifest. */
+ * name, title, icon and colour, each "" if absent, and whether its type is "avatar". False without a manifest. */
 bool muse_apps_manifest_info(const uint8_t *bytes, size_t len, char *name, size_t name_cap, char *title,
-                             size_t title_cap, char *icon, size_t icon_cap, char *color, size_t color_cap);
+                             size_t title_cap, char *icon, size_t icon_cap, char *color, size_t color_cap, bool *avatar);
 
 /* ---- The running app ---- */
 
@@ -203,6 +203,8 @@ cJSON *muse_apps_describe_device(const capability_t *dev);
 void muse_apps_store_start(void);
 /* A copy of the installed apps, in the owner's order. Any task. */
 int muse_apps_store_list(muse_apps_entry_t *out, int max);
+/* An installed avatar, from 0. False past the last. Any task. */
+bool muse_apps_store_avatar(int index, muse_apps_entry_t *out);
 /* Moves whenever that list changes. */
 unsigned muse_apps_store_revision(void);
 /* The installed app id; false if there's none. */
@@ -231,6 +233,8 @@ bool muse_apps_store_online_install(const muse_apps_entry_t *app);
 /* file_read("/usage"), which finishes op (muse_apps_online_usage()). */
 bool muse_apps_store_online_usage(int32_t op);
 bool muse_apps_store_open(const muse_apps_origin_t *o, const char *id);
+/* The store's task then calls muse_apps_character_load(). */
+bool muse_apps_store_load_character(void);
 /* The gadget was unpaired: every app goes, before anything else is installed. */
 bool muse_apps_store_forget_all(bool *no_room);
 
@@ -259,6 +263,18 @@ void muse_apps_open_failed(const muse_apps_origin_t *o, const char *code, const 
 /* Closes the running app if it's installed app id (NULL, for unpairing: any app).
  * Any task but the app task. */
 void muse_apps_stop_installed(const char *id);
+
+/* ---- Avatars (muse_apps_character.c, muse_character.h) ---- */
+
+#if CONFIG_MUSE_NATIVE_APPS
+/* On the store's task: shows the chosen one if it's installed, else the built-in one. */
+void muse_apps_character_load(void);
+/* The same, once an avatar was installed: also after a crash (muse_character_start). */
+void muse_apps_character_installed(void);
+#else
+static inline void muse_apps_character_load(void) {}
+static inline void muse_apps_character_installed(void) {}
+#endif
 
 /* ---- The launcher (muse_apps_launcher.c, or muse_apps_grid.c with CONFIG_MUSE_APPS_NAV), on the app task ---- */
 

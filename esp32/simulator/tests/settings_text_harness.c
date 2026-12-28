@@ -222,9 +222,6 @@ bool muse_settings_developer(void) { return false; }
 void muse_settings_set_developer(bool v) { (void)v; abort(); }
 bool muse_settings_keep_unlocked(void) { return false; }
 void muse_settings_set_keep_unlocked(bool v) { (void)v; abort(); }
-static int character = 1;
-int muse_settings_character(void) { return character; }
-void muse_settings_set_character(int index) { character = index; }
 bool muse_settings_haptics(void) { return true; }
 void muse_settings_set_haptics(bool v) { (void)v; abort(); }
 muse_talk_mode_t muse_settings_talk_mode(void) { return MUSE_TALK_BOTH; }

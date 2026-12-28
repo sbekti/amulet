@@ -272,6 +272,8 @@ static bool read_entry(const cJSON *item, muse_apps_entry_t *e) {
     e->bytes = (uint32_t)bytes->valuedouble;
     set_look(e->icon, icon, muse_apps_glyph_find(icon) >= 0);
     set_look(e->color, color, muse_apps_color_find(color) >= 0);
+    const char *type = cJSON_GetStringValue(cJSON_GetObjectItem(item, "type"));
+    e->avatar = type && !strcmp(type, "avatar");
     return true;
 }
 
@@ -329,7 +331,7 @@ const muse_apps_entry_t *muse_apps_catalog_get(int i) {
 }
 
 const char *muse_apps_catalog_install(const char *id, const char *name, const char *icon, const char *color,
-                                      const uint8_t *data, size_t len, const char *want_sha256,
+                                      bool avatar, const uint8_t *data, size_t len, const char *want_sha256,
                                       size_t free_bytes, bool *changed, char *err, size_t err_len) {
     *changed = false;
     if (s_unread) return fail(err, err_len, "storage_failed", "the installed apps couldn't be read: restart the gadget");
@@ -356,7 +358,7 @@ const char *muse_apps_catalog_install(const char *id, const char *name, const ch
     set_look(new_icon, icon && *icon ? icon : i >= 0 ? s_apps[i].e.icon : "", true);
     set_look(new_color, color && *color ? color : i >= 0 ? s_apps[i].e.color : "", true);
     if (i >= 0 && !strcmp(s_apps[i].e.sha256, sha) && !strcmp(s_apps[i].e.name, new_name) &&
-        !strcmp(s_apps[i].e.icon, new_icon) && !strcmp(s_apps[i].e.color, new_color)) {
+        !strcmp(s_apps[i].e.icon, new_icon) && !strcmp(s_apps[i].e.color, new_color) && s_apps[i].e.avatar == avatar) {
         return NULL;
     }
     if (i < 0 && s_count >= MUSE_APPS_MAX) {
@@ -398,6 +400,7 @@ const char *muse_apps_catalog_install(const char *id, const char *name, const ch
     snprintf(s->e.color, sizeof(s->e.color), "%s", new_color);
     snprintf(s->e.sha256, sizeof(s->e.sha256), "%s", sha);
     s->e.bytes = (uint32_t)len;
+    s->e.avatar = avatar;
     if (ram) s->ram = ram;
     if (!save()) {
         if (i >= 0) {
@@ -462,13 +465,22 @@ static void move_slot(int from, int to) {
     s_apps[to] = moved;
 }
 
+// The slot of the app at a place among the apps, or -1.
+static int app_slot(int place) {
+    for (int i = 0; place >= 0 && i < s_count; i++) {
+        if (!s_apps[i].e.avatar && !place--) return i;
+    }
+    return -1;
+}
+
 const char *muse_apps_catalog_move(const char *id, int to, char *err, size_t err_len) {
     int from = find(id);
     if (from < 0) {
         snprintf(err, err_len, "no app %s is installed", id);
         return "not_installed";
     }
-    if (to < 0 || to >= s_count) return fail(err, err_len, "bad_place", "no such place in the list");
+    to = app_slot(to);
+    if (to < 0) return fail(err, err_len, "bad_place", "no such place in the list");
     if (from == to) return NULL;
     move_slot(from, to);
     if (!save()) {
@@ -540,7 +552,8 @@ cJSON *muse_apps_catalog_json(void) {
         bool ok = app && cJSON_AddStringToObject(app, "id", e->id) && cJSON_AddStringToObject(app, "name", e->name) &&
                   cJSON_AddStringToObject(app, "sha256", e->sha256) && cJSON_AddNumberToObject(app, "bytes", e->bytes) &&
                   (!e->icon[0] || cJSON_AddStringToObject(app, "icon", e->icon)) &&
-                  (!e->color[0] || cJSON_AddStringToObject(app, "color", e->color));
+                  (!e->color[0] || cJSON_AddStringToObject(app, "color", e->color)) &&
+                  (!e->avatar || cJSON_AddStringToObject(app, "type", "avatar"));
         if (!ok || !cJSON_AddItemToArray(apps, app)) {
             cJSON_Delete(app);
             cJSON_Delete(apps);
