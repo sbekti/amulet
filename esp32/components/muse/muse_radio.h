@@ -21,8 +21,8 @@ enum {
     MUSE_RADIO_ACT_START,     /* no params: scan, then restart into radio mode */
     MUSE_RADIO_ACT_SCAN,      /* no params: rescan, in radio mode */
     MUSE_RADIO_ACT_MONITOR,   /* no params: count frames per channel */
-    MUSE_RADIO_ACT_TRANSMIT,  /* channel, count (0: until stopped), interval ms; frame bytes as hex text */
-    MUSE_RADIO_ACT_ADVERTISE, /* interval ms; payload bytes as hex text */
+    MUSE_RADIO_ACT_TRANSMIT,  /* channel, count (0: until stopped), interval ms; frame bytes as hex text; a call while it runs changes the frame */
+    MUSE_RADIO_ACT_ADVERTISE, /* interval ms; payload bytes as hex text; a call while it runs changes the payload */
 };
 
 #if CONFIG_MUSE_RADIO

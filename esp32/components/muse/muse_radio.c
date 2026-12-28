@@ -30,7 +30,7 @@ enum { OFF, RUNNING, FAILED, IN_CALL, TIMER_RUNS, MUSIC_PLAYS, NOTE_WAITS, UPDAT
 /* Jobs and actions share their numbers. Stop is action 0 only. */
 enum { JOB_NONE, JOB_SCAN = MUSE_RADIO_ACT_SCAN, JOB_MONITOR, JOB_TRANSMIT, JOB_ADVERTISE };
 enum { BLE_OFF, BLE_STARTING, BLE_READY, BLE_FAILED };
-enum { STACK = 4096, BLE_WAIT_MS = 2000, RX_HOP_MS = 250, BLE_STEP_LOG = 50, BLE_FAIL_MAX = 100,
+enum { STACK = 8192, BLE_WAIT_MS = 2000, RX_HOP_MS = 250, BLE_STEP_LOG = 50, BLE_FAIL_MAX = 100,
        FRAME_MAX = 2048, ADV_MAX = 31 };
 
 static const char *TAG = "radio";
@@ -56,6 +56,7 @@ static muse_radio_net_t s_nets[MUSE_RADIO_NETS];
 static uint8_t s_frame[FRAME_MAX];
 static size_t s_frame_len;
 static uint32_t s_tx_count, s_tx_interval_ms;
+static volatile uint32_t s_tx_version, s_adv_version;   /* bumped when the frame or payload changes */
 static uint8_t s_adv[ADV_MAX];
 static size_t s_adv_len;
 static uint32_t s_adv_interval_ms;
@@ -210,8 +211,12 @@ static int device_call(const capability_t *dev, int action, const float *params,
         bytes_len = (size_t)len;
         interval_ms = (uint32_t)params[0];
     }
+    /* A transmit or advertise call while its job runs changes what the job sends; the count keeps
+     * going. Any other job running means busy. */
     portENTER_CRITICAL(&s_job_mux);
-    if (atomic_load(&s_job) != JOB_NONE) {
+    int job = atomic_load(&s_job);
+    bool start = job == JOB_NONE;
+    if (!start && job != action) {
         portEXIT_CRITICAL(&s_job_mux);
         return CAPABILITY_BUSY;
     }
@@ -222,17 +227,21 @@ static int device_call(const capability_t *dev, int action, const float *params,
         s_frame_len = bytes_len;
         s_tx_count = count;
         s_tx_interval_ms = interval_ms;
+        s_tx_version++;
     } else if (action == MUSE_RADIO_ACT_ADVERTISE) {
         memcpy(s_adv, bytes, bytes_len);
         s_adv_len = bytes_len;
         s_adv_interval_ms = interval_ms;
+        s_adv_version++;
     }
-    __atomic_store_n(&s_count, 0, __ATOMIC_RELAXED);
-    __atomic_store_n(&s_names, 0, __ATOMIC_RELAXED);
-    __atomic_store_n(&s_channel, 0, __ATOMIC_RELAXED);
-    atomic_store(&s_stop, false);
+    if (start) {
+        __atomic_store_n(&s_count, 0, __ATOMIC_RELAXED);
+        __atomic_store_n(&s_names, 0, __ATOMIC_RELAXED);
+        __atomic_store_n(&s_channel, 0, __ATOMIC_RELAXED);
+        atomic_store(&s_stop, false);
+    }
     portEXIT_CRITICAL(&s_job_mux);
-    if (s_worker) xTaskNotifyGive(s_worker);
+    if (start && s_worker) xTaskNotifyGive(s_worker);
     return 0;
 }
 
@@ -249,8 +258,8 @@ static const capability_action_t ACTIONS[] = {
     { "start", "Scans nearby Wi-Fi, then restarts the charm for radio diagnostics. Muse, Wi-Fi and Bluetooth pause until the app closes.", NULL, 0, false },
     { "scan", "Scans nearby Wi-Fi networks again.", NULL, 0, false },
     { "monitor", "Counts Wi-Fi frames on each 2.4 GHz channel.", NULL, 0, false },
-    { "transmit", "Transmits one raw frame, as hex text: channel, count (0: until stopped), interval in ms.", (const capability_field_t[]){{"channel", "", 1, MUSE_RADIO_CHANNELS}, {"count", "", 0, 100000}, {"interval_ms", "", 1, 5000}}, 3, true },
-    { "advertise", "Advertises one BLE payload, as hex text, every interval in ms.", (const capability_field_t[]){{"interval_ms", "", 20, 5000}}, 1, true },
+    { "transmit", "Transmits one raw frame, as hex text: channel, count (0: until stopped), interval in ms. A call while it runs changes the frame.", (const capability_field_t[]){{"channel", "", 1, MUSE_RADIO_CHANNELS}, {"count", "", 0, 100000}, {"interval_ms", "", 1, 5000}}, 3, true },
+    { "advertise", "Advertises one BLE payload, as hex text, every interval in ms. A call while it runs changes the payload.", (const capability_field_t[]){{"interval_ms", "", 20, 5000}}, 1, true },
 };
 static const capability_t DEVICE = {
     .name = MUSE_RADIO_APP,
@@ -374,15 +383,34 @@ static void rx_frame(void *buf, wifi_promiscuous_pkt_type_t type)
 
 static void transmit(void)
 {
-    int channel = atomic_load(&s_target);
-    esp_wifi_set_promiscuous(false);
-    esp_wifi_set_channel(channel, WIFI_SECOND_CHAN_NONE);
-    __atomic_store_n(&s_channel, (uint8_t)channel, __ATOMIC_RELAXED);
-    uint32_t sent = 0;
-    while (!atomic_load(&s_stop) && (s_tx_count == 0 || sent < s_tx_count)) {
-        tx(s_frame, s_frame_len);
-        sent++;
-        vTaskDelay(pdMS_TO_TICKS(s_tx_interval_ms));
+    /* A local copy, so a call that changes the frame mid-job cannot tear a send. A new frame
+     * restarts the count: the count is per frame, not per job. */
+    uint8_t frame[FRAME_MAX];
+    size_t len = 0;
+    int channel = 0, applied = 0;
+    uint32_t count = 0, interval_ms = 0, version = 0, sent = 0;
+    while (!atomic_load(&s_stop)) {
+        portENTER_CRITICAL(&s_job_mux);
+        if (s_tx_version != version) {
+            memcpy(frame, s_frame, s_frame_len);
+            len = s_frame_len;
+            channel = atomic_load(&s_target);
+            count = s_tx_count;
+            interval_ms = s_tx_interval_ms;
+            version = s_tx_version;
+            sent = 0;
+        }
+        portEXIT_CRITICAL(&s_job_mux);
+        if (!len || !channel) break;
+        if (channel != applied) {
+            esp_wifi_set_promiscuous(false);
+            esp_wifi_set_channel(channel, WIFI_SECOND_CHAN_NONE);
+            __atomic_store_n(&s_channel, (uint8_t)channel, __ATOMIC_RELAXED);
+            applied = channel;
+        }
+        tx(frame, len);
+        if (++sent >= count && count != 0) break;
+        vTaskDelay(pdMS_TO_TICKS(interval_ms));
     }
 }
 
@@ -394,15 +422,27 @@ static bool advertise(void)
     params.disc_mode = BLE_GAP_DISC_MODE_GEN;
     params.itvl_min = BLE_GAP_ADV_ITVL_MS(20);
     params.itvl_max = BLE_GAP_ADV_ITVL_MS(30);
+    uint8_t payload[ADV_MAX];
+    size_t len = 0;
+    uint32_t interval_ms = 0, version = 0;
     int failures = 0;
     while (!atomic_load(&s_stop)) {
         if (atomic_load(&s_ble) != BLE_READY) return false;
+        portENTER_CRITICAL(&s_job_mux);
+        if (s_adv_version != version) {
+            memcpy(payload, s_adv, s_adv_len);
+            len = s_adv_len;
+            interval_ms = s_adv_interval_ms;
+            version = s_adv_version;
+        }
+        portEXIT_CRITICAL(&s_job_mux);
+        if (!len) break;
         int rc = ble_gap_adv_stop();
         if (rc == 0 || rc == BLE_HS_EALREADY) rc = 0;
         ble_addr_t addr;
         if (rc == 0) rc = ble_hs_id_gen_rnd(0, &addr);
         if (rc == 0) rc = ble_hs_id_set_rnd(addr.val);
-        if (rc == 0) rc = ble_gap_adv_set_data(s_adv, s_adv_len);
+        if (rc == 0) rc = ble_gap_adv_set_data(payload, len);
         if (rc == 0) rc = ble_gap_adv_start(BLE_OWN_ADDR_RANDOM, NULL, BLE_HS_FOREVER, &params, adv_event, NULL);
         if (rc == 0) {
             __atomic_fetch_add(&s_count, 1, __ATOMIC_RELAXED);
@@ -411,7 +451,7 @@ static bool advertise(void)
             ESP_LOGW(TAG, "BLE advertise failed rc=%d (%d in a row)", rc, failures);
         }
         if (failures >= BLE_FAIL_MAX) return false;
-        vTaskDelay(pdMS_TO_TICKS(s_adv_interval_ms));
+        vTaskDelay(pdMS_TO_TICKS(interval_ms));
     }
     int rc = ble_gap_adv_stop();
     if (rc != 0 && rc != BLE_HS_EALREADY) ESP_LOGW(TAG, "BLE advertise stop failed rc=%d", rc);
