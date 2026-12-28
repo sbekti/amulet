@@ -145,6 +145,8 @@ Without it:
   Wi-Fi, Bluetooth and Muse, and closing it restarts the charm normally (`muse_spectrum.h`), so only the USB console works meanwhile. The
   radio's samples land in the bank of internal RAM that is the DMA reserve otherwise. The log says every 1,000 snapshots how many were missed
   and how long each took. Receive only.
+- **Radio** (`CONFIG_MUSE_RADIO`): the apps API's `radio` device, for any app: the Wi-Fi networks nearby and the frames on each channel, in the
+  same kind of start as Spectrum's (`muse_radio_mode.h`). Receive only: its scans are passive.
 - Replies from Muse are text and show as captions; there is no spoken output
   yet (see `../README.md`, "Replies from Muse are text").
 - Settings > Date & Time: Automatic keeps the clock right from NTP, the phone or both (Sync From); off, the date and

@@ -1,6 +1,5 @@
 #include "muse_spectrum.h"
 
-#include <stdatomic.h>
 #include <string.h>
 
 #include "capabilities_registry.h"
@@ -12,26 +11,15 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
-#include "lvgl.h"
 
-#include "muse_app_view.h"
-#include "muse_charm_ui.h"
-#include "muse_keep.h"
 #include "muse_mem.h"
-#include "muse_music.h"
-#include "muse_recorder.h"
-#include "muse_passcode.h"
-#include "muse_restart.h"
+#include "muse_radio_mode.h"
 #include "muse_spectrum_radio.h"
-#include "muse_voice.h"
 
-/* The device's state, as the app has it. */
-enum { OFF, RUNNING, FAILED, IN_CALL, TIMER_RUNS, MUSIC_PLAYS, NOTE_WAITS, UPDATING, RECORDS, STATES };
-enum { FAILED_CAPTURES = 100, LOGGED_CAPTURES = 1000, STACK = 8192, SCAN_STACK = 4096 };
+enum { FAILED_CAPTURES = 100, LOGGED_CAPTURES = 1000, STACK = 8192 };
 
 static const char *TAG = "spectrum";
-static volatile int s_state = OFF;
-static atomic_bool s_leaving;
+static volatile int s_state = MUSE_RADIO_OFF;
 static SemaphoreHandle_t s_lock;   /* of s_heard */
 static muse_spectrum_t *s_heard;
 static uint16_t (*s_density)[MUSE_SPECTRUM_LEVELS];
@@ -45,23 +33,10 @@ bool muse_spectrum_mode(void)
 
 /* ---- The device ---- */
 
-/* What the restart would cut short. */
-static int state(void)
-{
-    muse_keep_t time;
-    if (s_state != OFF) return s_state;
-    if (muse_voice_in_call()) return IN_CALL;
-    if (muse_recorder_on()) return RECORDS;
-    if (muse_keep_first(&time)) return TIMER_RUNS;
-    if (muse_music_playing()) return MUSIC_PLAYS;
-    if (muse_voice_notes_saved()) return NOTE_WAITS;
-    return muse_spectrum_updating() ? UPDATING : OFF;
-}
-
 static int device_read(const capability_t *dev, float *values)
 {
     (void)dev;
-    values[0] = state();
+    values[0] = muse_radio_mode_state(s_state);
     return 1;
 }
 
@@ -76,48 +51,27 @@ static void keep_ssid(int8_t rssi, uint8_t channel, const char *ssid)
     strlcpy(s_ssids.list[at].name, ssid, sizeof(s_ssids.list[at].name));
 }
 
-static bool can_start(void)
+/* The networks' names, while there is Wi-Fi. Without any, the restart goes on. */
+static void prepare(void)
 {
-    int now = state();
-    return now == OFF || now == FAILED;
-}
-
-/* The networks' names, while there is Wi-Fi: without any, the restart goes on. The scan takes seconds, in which a call can begin
- * or the app close. */
-static void leave(void *arg)
-{
-    (void)arg;
     s_ssids.count = 0;
     muse_spectrum_scan(keep_ssid);
-    if (can_start() && muse_spectrum_app_open()) {
-        muse_passcode_keep_open();
-        muse_restart_soon(MUSE_RESTART_SPECTRUM);
-    } else {
-        atomic_store(&s_leaving, false);
-    }
-    vTaskDelete(NULL);
 }
 
 static int device_call(const capability_t *dev, int action, const float *params, int n, const char *text)
 {
     (void)dev, (void)params, (void)n, (void)text;
-    if (action != 0) return -1;
-    if (!can_start()) return CAPABILITY_BUSY;
-    if (muse_passcode_guest_blocks()) return CAPABILITY_BUSY;   /* the restart would end Guest Mode */
-    if (atomic_exchange(&s_leaving, true)) return 0;
-    if (xTaskCreate(leave, TAG, SCAN_STACK, NULL, 1, NULL) == pdPASS) return 0;
-    atomic_store(&s_leaving, false);
-    return CAPABILITY_BUSY;
+    return action == 0 ? muse_radio_mode_start(s_state, MUSE_RESTART_SPECTRUM, prepare) : -1;
 }
 
-static const capability_field_t FIELDS[] = { { "state", "", 0, STATES - 1 } };
+static const capability_field_t FIELDS[] = { { "state", "", 0, MUSE_RADIO_STATES - 1 } };
 static const capability_action_t ACTIONS[] = {
     { "start", "Restarts the charm to listen, without Wi-Fi, Bluetooth and Muse until the Spectrum app closes.", NULL, 0, false },
 };
 static const capability_t DEVICE = {
     .name = MUSE_SPECTRUM_APP,
     .desc = "The 2.4 GHz band, for the Spectrum app. State: 0 off, 1 listening, 2 the radio failed, or what keeps it from starting: "
-            "3 a call, 4 a timer, 5 music, 6 a voice note to send, 7 an update.",
+            "3 a call, 4 a timer, 5 music, 6 a voice note to send, 7 an update, 8 a recording.",
     .fields = FIELDS,
     .n_fields = 1,
     .actions = ACTIONS,
@@ -162,14 +116,14 @@ static void listen(void *arg)
         vTaskDelay(1);
     }
     ESP_LOGE(TAG, "the radio stopped delivering");
-    s_state = FAILED;
+    s_state = MUSE_RADIO_FAILED;
     vTaskDelete(NULL);
 }
 
 void muse_spectrum_listen(void)
 {
     esp_pm_lock_handle_t awake;
-    s_state = FAILED;
+    s_state = MUSE_RADIO_FAILED;
     s_lock = xSemaphoreCreateMutex();
     s_heard = heap_caps_aligned_alloc(16, sizeof(*s_heard), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);   /* as its table for the vector unit */
     s_density = heap_caps_calloc(MUSE_SPECTRUM_DENSITY_DB, sizeof(*s_density), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
@@ -179,13 +133,13 @@ void muse_spectrum_listen(void)
     if (!muse_spectrum_radio_start()) {
         ESP_LOGE(TAG, "the radio didn't start");
     } else if (xTaskCreatePinnedToCore(listen, TAG, STACK, NULL, 1, NULL, !MUSE_UI_CORE) == pdPASS) {
-        s_state = RUNNING;
+        s_state = MUSE_RADIO_RUNNING;
     }
 }
 
 int muse_spectrum_read(muse_spectrum_sweep_t *sweep)
 {
-    if (s_state != RUNNING) return -1;
+    if (s_state != MUSE_RADIO_RUNNING) return -1;
     xSemaphoreTake(s_lock, portMAX_DELAY);
     bool any = muse_spectrum_take(s_heard, sweep);
     xSemaphoreGive(s_lock);
@@ -200,11 +154,10 @@ int muse_spectrum_ssids(const muse_spectrum_ssid_t **list)
 
 int muse_spectrum_read_density(muse_spectrum_density_t density)
 {
-    if (s_state != RUNNING) return -1;
+    if (s_state != MUSE_RADIO_RUNNING) return -1;
     xSemaphoreTake(s_lock, portMAX_DELAY);
     bool any = s_heard->counted;
     if (any) muse_spectrum_take_density(s_heard, density);
     xSemaphoreGive(s_lock);
     return any ? sizeof(muse_spectrum_density_t) : 0;
 }
-

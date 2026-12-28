@@ -55,7 +55,7 @@ const lv_font_t *muse_charm_font(muse_charm_text_t text);
 void muse_charm_text(lv_obj_t *label, muse_charm_text_t text);
 /* A new label as that text, in color. */
 lv_obj_t *muse_charm_label(lv_obj_t *parent, muse_charm_text_t type, uint32_t color, const char *text);
-/* A full-screen label under an app, for a radio mode's wait. */
+/* What the whole screen says in a radio app's start, without the app over it (muse_radio_mode.h). */
 void muse_charm_cover(const char *text);
 
 /* The icons' font (MUSE_CHARM_ICON_*), 24 dp: an app's FONT_ICON. */

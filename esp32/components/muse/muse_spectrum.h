@@ -2,8 +2,7 @@
 
 /*
  * The radio as a 2.4 GHz analyzer, for the Spectrum app (docs/superpowers/specs/2026-12-23-spectrum-design.md). Its samples only
- * land in one 64 KB block of internal RAM, so listening takes a planned restart into a mode of its own: the screen, the buttons
- * and that app, without Wi-Fi, Bluetooth and Muse. Any other restart, or a crash, is a normal start.
+ * land in one 64 KB block of internal RAM, so listening takes a start of its own (muse_radio_mode.h).
  */
 
 #include <stdbool.h>
@@ -35,10 +34,9 @@ typedef struct {
 int muse_spectrum_ssids(const muse_spectrum_ssid_t **list);
 /* As muse_spectrum_read(), for how often each level occurs. */
 int muse_spectrum_read_density(muse_spectrum_density_t density);
-/* main/muse_glue.c: a restart would harm an update, the app is open, and each access point in reach. */
-bool muse_spectrum_updating(void);
-bool muse_spectrum_app_open(void);
+/* main/muse_glue.c: each access point in reach. */
 void muse_spectrum_scan(void (*each)(int8_t rssi, uint8_t channel, const char *ssid));
 #else
 static inline bool muse_spectrum_mode(void) { return false; }
+static inline void muse_spectrum_listen(void) {}
 #endif

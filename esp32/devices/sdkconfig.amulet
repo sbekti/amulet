@@ -96,7 +96,7 @@ CONFIG_SD_ENABLE_SDIO_SUPPORT=n
 # Spectrum: the radio as a 2.4 GHz analyzer, in a restart of its own.
 CONFIG_MUSE_SPECTRUM=y
 
-# Radio: the generic radio device, so a radio app installs without a firmware change.
+# Radio: the same for any app: the networks nearby, and each channel's Wi-Fi frames.
 CONFIG_MUSE_RADIO=y
 
 # Doom: signed machine code, one app at a time.

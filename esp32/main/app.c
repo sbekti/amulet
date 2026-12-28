@@ -151,8 +151,8 @@
 #include "muse_recorder.h"
 #include "muse_input.h"
 #include "muse_spectrum.h"
-#if CONFIG_MUSE_RADIO
-#include "muse_radio.h"
+#if CONFIG_MUSE_RADIO_MODE
+#include "muse_radio_mode.h"
 #endif
 #include "muse_wakeword_glue.h"
 #include "muse_settings.h"
@@ -2203,8 +2203,8 @@ static void token_rotation_drain(void) {
 
 static void drain_before_restart(void) {
 #if CONFIG_MUSE_CHARM_UI
-#if CONFIG_MUSE_SPECTRUM
-    if (!muse_spectrum_app_open())   // it starts this itself, and shows so to the end
+#if CONFIG_MUSE_RADIO_MODE
+    if (!muse_radio_mode_restarting())   // its app starts this itself, and shows so to the end
 #endif
         muse_app_view_finish();
     muse_recorder_finish(5000);
@@ -3085,8 +3085,8 @@ static esp_err_t running_image_rollback_pending(bool *pending) {
     return ESP_OK;
 }
 
-#if CONFIG_HOMEHUB_DAILY_WAKE || CONFIG_MUSE_SPECTRUM || CONFIG_MUSE_RADIO
-// The daily wake's deep sleep and a radio mode's restart wait while the bootloader could still roll the running image back,
+#if CONFIG_HOMEHUB_DAILY_WAKE || CONFIG_MUSE_RADIO_MODE
+// The daily wake's deep sleep and a radio app's restart wait while the bootloader could still roll the running image back,
 // and while that can't be told.
 esp_err_t app_image_rollback_pending(bool *pending) {
     return running_image_rollback_pending(pending);
@@ -7204,17 +7204,10 @@ void app_run(void) {
         run_safe_bluetooth_only();   // before Wi-Fi: SAFE is Bluetooth only
     }
 #endif
-#if CONFIG_MUSE_SPECTRUM
-    if (muse_spectrum_mode()) {   // before Wi-Fi: the radio is the analyzer's
+#if CONFIG_MUSE_RADIO_MODE
+    if (muse_restart_radio_mode()) {   // before Wi-Fi: the radio is the app's
         muse_bootguard_arm();
-        muse_glue_run_spectrum();
-        return;
-    }
-#endif
-#if CONFIG_MUSE_RADIO
-    if (muse_radio_mode()) {   // before Wi-Fi: the radio is that app's
-        muse_bootguard_arm();
-        muse_glue_run_radio();
+        muse_glue_run_radio_mode();
         return;
     }
 #endif

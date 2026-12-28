@@ -954,14 +954,19 @@ menu "Muse"
             costs no memory then. Receive only.
 
     config MUSE_RADIO
-        bool "The 2.4 GHz radio, for radio diagnostics apps"
+        bool "The 2.4 GHz radio, for any app"
+        depends on MUSE_VOICE_SESSION && MUSE_CHARM_OTA && MUSE_WASM_APPS
         default n
         select CAPABILITIES_REGISTRY
         help
-            Registers the apps API's radio device: it restarts the charm
-            into a radio mode of its own, without Wi-Fi, Bluetooth and
-            Muse, to scan nearby networks and count frames per channel
-            until the app closes. The radio logic lives in the app.
+            Registers the apps API's radio device: it restarts the charm for
+            the app that asks, without Wi-Fi, Bluetooth and Muse until that
+            app closes, to list the networks nearby and count the Wi-Fi
+            frames on each channel. Receive only.
+
+    config MUSE_RADIO_MODE
+        bool
+        default y if MUSE_SPECTRUM || MUSE_RADIO
 
     config MUSE_REPLY_NOTIFY
         bool "Flash the screen and ping when a reply arrives"

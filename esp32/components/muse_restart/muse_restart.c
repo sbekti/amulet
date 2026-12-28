@@ -110,6 +110,11 @@ bool muse_restart_boot_was(muse_restart_why_t why)
     return s_marked && s_why == why;
 }
 
+bool muse_restart_radio_mode(void)
+{
+    return muse_restart_boot_was(MUSE_RESTART_SPECTRUM) || muse_restart_boot_was(MUSE_RESTART_RADIO);
+}
+
 void muse_restart_boot_describe(char *buf, size_t cap)
 {
     read_boot();

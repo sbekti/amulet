@@ -1,8 +1,6 @@
-"""The radio device (components/muse/muse_radio.c), on the host: restart
-ownership, failure recovery, app switching, and the radio lifecycle."""
+"""The radio device (components/muse/muse_radio.c), on the host: its scans, its monitoring, and how they end or fail."""
 import os
 from pathlib import Path
-import re
 import shlex
 import subprocess
 import sys
@@ -14,204 +12,195 @@ from host_sanitizers import sanitizer_flags  # noqa: E402
 ROOT = Path(__file__).resolve().parents[1]
 MUSE = ROOT / "components/muse"
 
-DEVICE = r"""
+FAKES = r"""
+#pragma once
 #include <assert.h>
 #include <setjmp.h>
-#include <stdatomic.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
-#include "capabilities_registry.h"
 #include "host_compat.h"
-#include "muse_keep.h"
-#include "muse_radio.h"
-#define TAG "radio"
-#define RTC_NOINIT_ATTR
-#define SAVED_MAGIC 0x52414449u
-#define MUSE_RESTART_RADIO 10
-#define portMAX_DELAY 0
-#define xSemaphoreTake(lock, wait) assert(!lock++)
-#define xSemaphoreGive(lock) assert(!--lock)
-#define vTaskDelete(task) longjmp(ended, 1)
-#define xTaskNotifyGive(task) ((void)(task))
 #define ESP_LOGE(tag, ...) ((void)(tag))
-#define ESP_LOGW(tag, ...) ((void)(tag))
-typedef int portMUX_TYPE;
-#define portMUX_INITIALIZER_UNLOCKED 0
-#define portENTER_CRITICAL(m) ((void)(m))
-#define portEXIT_CRITICAL(m) ((void)(m))
-enum { pdPASS = 1 };
-static bool call, timer, music, update, guest, scan_ok = true;
-static int notes, restarts, aps, rescan_n, rescan_fail;
-static char running[32] = "scanner";
-static void (*meanwhile)(void);
-static jmp_buf ended;
-static bool muse_passcode_guest_blocks(void) { return guest; }
-bool muse_radio_updating(void) { return update; }
-bool muse_radio_app_open(void) { return !strcmp(running, muse_radio_app_id()); }
-void muse_radio_running_id(char *out, size_t cap) { strlcpy(out, running, cap); }
-static void a_call_begins(void) { call = true; }
-static void switch_app(void) { strlcpy(running, "other", sizeof running); }
-static int scan_now(muse_radio_net_t *out)
+typedef int esp_err_t;
+enum { ESP_OK, ESP_FAIL, ESP_ERR_INVALID_STATE };
+enum { pdPASS = 1, pdTRUE = 1, portMAX_DELAY = 0 };
+typedef int *SemaphoreHandle_t;
+typedef int *TaskHandle_t;
+extern int lock, notified;
+extern jmp_buf idle;
+#define xSemaphoreCreateMutex() (&lock)
+#define xSemaphoreTake(s, wait) assert(!(*(s))++)
+#define xSemaphoreGive(s) assert(!--*(s))
+#define xTaskNotifyGive(task) ((void)(task), notified++)
+#define ulTaskNotifyTake(clear, wait) do { if (!notified) longjmp(idle, 1); notified = 0; } while (0)
+#define pdMS_TO_TICKS(ms) (ms)
+void vTaskDelay(int ms);
+int xTaskCreate(void (*task)(void *), const char *name, int stack, void *arg, int priority, TaskHandle_t *out);
+
+typedef struct { bool nvs_enable; } wifi_init_config_t;
+#define WIFI_INIT_CONFIG_DEFAULT() { true }
+typedef struct { char cc[3]; uint8_t schan, nchan; int policy; } wifi_country_t;
+typedef struct { bool show_hidden; int scan_type; struct { uint32_t passive; } scan_time; } wifi_scan_config_t;
+typedef struct { uint8_t bssid[6]; uint8_t ssid[33]; uint8_t primary; int8_t rssi; int authmode; } wifi_ap_record_t;
+typedef struct { struct { unsigned channel; } rx_ctrl; } wifi_promiscuous_pkt_t;
+typedef struct { uint32_t filter_mask; } wifi_promiscuous_filter_t;
+typedef int wifi_promiscuous_pkt_type_t;
+typedef void (*wifi_promiscuous_cb_t)(void *packet, wifi_promiscuous_pkt_type_t type);
+enum { WIFI_COUNTRY_POLICY_MANUAL, WIFI_STORAGE_RAM, WIFI_MODE_STA, WIFI_PS_NONE, WIFI_SCAN_TYPE_ACTIVE, WIFI_SCAN_TYPE_PASSIVE,
+       WIFI_SECOND_CHAN_NONE, WIFI_PROMIS_FILTER_MASK_ALL };
+#define FINE(name, type) static inline esp_err_t name(type x) { (void)x; return ESP_OK; }
+static inline esp_err_t esp_netif_init(void) { return ESP_OK; }
+static inline esp_err_t esp_event_loop_create_default(void) { return ESP_ERR_INVALID_STATE; }   /* there already */
+FINE(esp_wifi_init, const wifi_init_config_t *)
+FINE(esp_wifi_set_storage, int)
+FINE(esp_wifi_set_mode, int)
+FINE(esp_wifi_set_country, const wifi_country_t *)
+FINE(esp_wifi_set_ps, int)
+FINE(esp_wifi_set_promiscuous_filter, const wifi_promiscuous_filter_t *)
+esp_err_t esp_wifi_start(void);
+esp_err_t esp_wifi_scan_start(const wifi_scan_config_t *config, bool block);
+esp_err_t esp_wifi_scan_get_ap_num(uint16_t *count);
+esp_err_t esp_wifi_scan_get_ap_record(wifi_ap_record_t *ap);
+esp_err_t esp_wifi_set_promiscuous_rx_cb(wifi_promiscuous_cb_t cb);
+esp_err_t esp_wifi_set_promiscuous(bool on);
+esp_err_t esp_wifi_set_channel(uint8_t channel, int second);
+"""
+HEADERS = ("esp_event.h", "esp_log.h", "esp_netif.h", "esp_wifi.h", "freertos/FreeRTOS.h", "freertos/semphr.h", "freertos/task.h")
+
+TEST = r"""
+#include "muse_radio.c"
+
+enum { STATE, JOB, NETWORKS, FRAMES, BUSIEST };
+int lock, notified;
+jmp_buf idle;
+static bool works = true, promiscuous;
+static int aps, missing, given, hops, tuned, mode_starts;
+static void (*worker)(void *);
+static wifi_promiscuous_cb_t receive;
+
+bool muse_restart_boot_was(muse_restart_why_t why) { return why == MUSE_RESTART_RADIO; }
+bool capabilities_registry_register(const capability_t *dev) { return dev->n_fields == 5 && dev->n_actions == 4; }
+int muse_radio_mode_state(int own) { return own; }
+int muse_radio_mode_start(int own, muse_restart_why_t why, void (*prepare)(void))
 {
-    if (rescan_fail) return -1;
-    memset(out, 0, sizeof(*out) * MUSE_RADIO_NETS);
-    for (int i = 0; i < rescan_n; i++) {
-        out[i].rssi = (int8_t)(-50 - i);
-        out[i].channel = (uint8_t)(1 + i);
-        out[i].bssid[0] = (uint8_t)(i + 1);
-        snprintf(out[i].ssid, sizeof out[i].ssid, "net%d", i);
-    }
-    return rescan_n;
+    assert(own != MUSE_RADIO_RUNNING && why == MUSE_RESTART_RADIO && !prepare);
+    return mode_starts++, 0;
 }
-bool muse_radio_scan(void (*each)(const muse_radio_net_t *net))
+int xTaskCreate(void (*task)(void *), const char *name, int stack, void *arg, int priority, TaskHandle_t *out)
 {
-    for (int i = 0; i < aps; i++) {
-        muse_radio_net_t net = { .rssi = (int8_t)(-60 - i), .channel = (uint8_t)(1 + i), .auth = 3 };
-        net.bssid[0] = (uint8_t)(i + 1);
-        snprintf(net.ssid, sizeof net.ssid, "ap%d", i);
-        each(&net);
-    }
-    if (meanwhile) meanwhile();
-    return scan_ok;
-}
-static bool muse_voice_in_call(void) { return call; }
-static int muse_voice_notes_saved(void) { return notes; }
-static bool muse_music_playing(void) { return music; }
-bool muse_keep_first(muse_keep_t *out) { (void)out; return timer; }
-static void muse_restart_soon(int why) { assert(why == MUSE_RESTART_RADIO); restarts++; }
-static int xTaskCreate(void (*task)(void *), const char *n, int stack, void *arg, int prio, void *out)
-{
-    (void)n, (void)stack, (void)prio, (void)out;
-    if (!setjmp(ended)) task(arg);
+    (void)name, (void)stack, (void)arg, (void)priority, (void)out;
+    worker = task;
     return pdPASS;
 }
-@SOURCES@
-static int now(void) { float v[5]; assert(device_read(NULL, v) == 5); return (int)v[0]; }
-static int job_now(void) { float v[5]; assert(device_read(NULL, v) == 5); return (int)v[1]; }
-static int names_now(void) { float v[5]; assert(device_read(NULL, v) == 5); return (int)v[3]; }
-static int start(void) { return device_call(NULL, MUSE_RADIO_ACT_START, NULL, 0, NULL); }
-static int scan(void) { return device_call(NULL, MUSE_RADIO_ACT_SCAN, NULL, 0, NULL); }
-static int monitor(void) { return device_call(NULL, MUSE_RADIO_ACT_MONITOR, NULL, 0, NULL); }
-static int stop(void) { return device_call(NULL, MUSE_RADIO_ACT_STOP, NULL, 0, NULL); }
+esp_err_t esp_wifi_start(void) { return works ? ESP_OK : ESP_FAIL; }
+esp_err_t esp_wifi_scan_start(const wifi_scan_config_t *config, bool block)
+{
+    assert(config->scan_type == WIFI_SCAN_TYPE_PASSIVE && config->show_hidden && block && !promiscuous && !lock);
+    given = 0;
+    return works ? ESP_OK : ESP_FAIL;
+}
+esp_err_t esp_wifi_scan_get_ap_num(uint16_t *count) { *count = aps + missing; return ESP_OK; }
+esp_err_t esp_wifi_scan_get_ap_record(wifi_ap_record_t *ap)   /* in no order */
+{
+    if (given == aps) return ESP_FAIL;
+    *ap = (wifi_ap_record_t){ .bssid = { 1, given }, .primary = 1 + given % 13, .rssi = -90 + given * 7 % 40, .authmode = 3 };
+    memset(ap->ssid, 'x', given ? 32 : 0);
+    given++;
+    return ESP_OK;
+}
+esp_err_t esp_wifi_set_promiscuous_rx_cb(wifi_promiscuous_cb_t cb) { receive = cb; return ESP_OK; }
+esp_err_t esp_wifi_set_promiscuous(bool on) { promiscuous = on; return ESP_OK; }
+esp_err_t esp_wifi_set_channel(uint8_t channel, int second) { (void)second; tuned = channel; return works ? ESP_OK : ESP_FAIL; }
+
+static int value(int field) { float values[5]; assert(device_read(NULL, values) == 5); return (int)values[field]; }
+static int call(int action) { return device_call(NULL, action, NULL, 0, NULL); }
+static void work_until_idle(void) { if (!setjmp(idle)) worker(NULL); }
+
+void vTaskDelay(int ms)   /* one hop: a frame on its channel, two on 6, and one from a channel that isn't there */
+{
+    assert(ms == HOP_MS && promiscuous && tuned == 1 + hops % 13);
+    const int heard[] = { tuned, tuned == 6 ? 6 : 0, 14 };
+    for (int i = 0; i < 3; i++) receive(&(wifi_promiscuous_pkt_t){ .rx_ctrl.channel = heard[i] }, 0);
+    if (++hops == 14) {
+        assert(value(JOB) == MONITOR && call(MONITOR) == 0 && call(SCAN) == CAPABILITY_BUSY);
+        assert(!call(STOP) && value(JOB) == STOPPING && call(MONITOR) == CAPABILITY_BUSY && !call(STOP));
+    }
+    assert(hops < 15);
+}
+
 int main(void)
 {
-    struct { bool *is; int state; } waits[] = { { &call, 3 }, { &timer, 4 }, { &music, 5 }, { &update, 7 } };
-    assert(now() == 0 && s_rx_channel == 1 && s_chan[0] == 0);
-    for (int i = 0; i < 4; i++) {
-        *waits[i].is = true;
-        assert(now() == waits[i].state && start() == CAPABILITY_BUSY && !restarts);
-        *waits[i].is = false;
+    muse_radio_net_t nets[MUSE_RADIO_NETS];
+    muse_radio_channels_t channels;
+    muse_radio_register();
+    assert(muse_radio_mode() && value(STATE) == 0 && call(SCAN) == -1 && call(MONITOR) == -1 && !muse_radio_nets(nets));
+    assert(!call(START) && mode_starts == 1 && call(9) == -1);
+
+    works = false;
+    muse_radio_listen();
+    assert(value(STATE) == 2 && !muse_radio_nets(nets) && !call(START) && mode_starts == 2);
+    works = true;
+    muse_radio_listen();
+    assert(value(STATE) == 1);
+
+    aps = 40;
+    assert(!call(STOP) && !call(SCAN) && !call(SCAN) && value(JOB) == SCAN && call(MONITOR) == CAPABILITY_BUSY);
+    assert(!call(STOP) && value(JOB) == SCAN);           /* it ends by itself */
+    work_until_idle();
+    assert(value(JOB) == 0 && value(NETWORKS) == 24 && muse_radio_nets(nets) == 24 && !lock);
+    assert(nets[0].rssi == -51 && nets[23].rssi == -74 && nets[0].auth == 3 && nets[0].bssid[0] == 1 && strlen(nets[0].ssid) == 32);
+    for (int i = 1; i < 24; i++) assert(nets[i].rssi <= nets[i - 1].rssi);
+    aps = 1;
+    assert(!call(SCAN));
+    work_until_idle();
+    assert(muse_radio_nets(nets) == 1 && !nets[0].ssid[0]);
+
+    assert(!call(MONITOR));
+    work_until_idle();
+    muse_radio_channels(&channels);
+    assert(hops == 14 && !promiscuous && value(JOB) == 0 && value(STATE) == 1 && value(NETWORKS) == 1);
+    assert(channels.total == 15 && channels.frames[0] == 2 && channels.frames[5] == 2 && channels.frames[12] == 1 && channels.busiest == 1);
+    assert(value(FRAMES) == 15 && value(BUSIEST) == 1);
+
+    assert(!call(MONITOR) && !call(STOP));               /* stopped before it began */
+    work_until_idle();
+    assert(hops == 14 && value(JOB) == 0 && value(STATE) == 1 && value(FRAMES) == 0);
+
+    hops = 0;                                            /* the radio fails while it monitors */
+    works = false;
+    assert(!call(MONITOR));
+    work_until_idle();
+    assert(value(STATE) == 2 && value(JOB) == 0 && !promiscuous && call(SCAN) == -1 && !call(START) && mode_starts == 3);
+
+    for (int i = 0; i < 2; i++) {                        /* a scan that fails, or whose records do: no list, old or partial */
+        works = true;
+        muse_radio_listen();
+        works = i;
+        missing = i;
+        assert(!call(SCAN));
+        work_until_idle();
+        assert(value(STATE) == 2 && value(JOB) == 0 && value(NETWORKS) == 0 && !muse_radio_nets(nets) && call(MONITOR) == -1 && value(JOB) == 0);
     }
-    notes = 1;
-    assert(now() == 6 && start() == CAPABILITY_BUSY && !restarts);
-    notes = 0;
-    guest = true;
-    assert(now() == 0 && start() == CAPABILITY_BUSY && !restarts);
-    guest = false;
-    /* The app that asked is captured before the scan, not after it. */
-    aps = 3;
-    meanwhile = switch_app;
-    assert(!start() && !restarts && !strcmp(s_saved.app, "scanner"));
-    assert(!strcmp(running, "other"));
-    meanwhile = NULL;
-    strlcpy(running, "scanner", sizeof running);
-    assert(!start() && restarts == 1 && s_saved.count == 3);
-    atomic_store(&s_leaving, false);   /* a restart clears RAM; the next start is a fresh boot */
-    /* A call that begins during the scan stops the restart. */
-    meanwhile = a_call_begins;
-    assert(!start() && restarts == 1 && now() == 3);
-    call = false;
-    meanwhile = NULL;
-    /* A failed scan reports FAILED and saves nothing. */
-    scan_ok = false;
-    assert(!start() && restarts == 1 && now() == 2 && s_saved.count == 0);
-    scan_ok = true;
-    /* FAILED does not skip the start checks: every blocker still blocks. */
-    for (int i = 0; i < 4; i++) {
-        *waits[i].is = true;
-        assert(now() == waits[i].state && start() == CAPABILITY_BUSY && restarts == 1);
-        *waits[i].is = false;
-    }
-    notes = 1;
-    assert(now() == 6 && start() == CAPABILITY_BUSY && restarts == 1);
-    notes = 0;
-    /* And a clear FAILED start recovers. */
-    assert(!start() && restarts == 2);
-    atomic_store(&s_leaving, false);
-    atomic_store(&s_state, OFF);
-    /* In radio mode: scan, then monitor, never both at once. */
-    atomic_store(&s_state, RUNNING);
-    timer = true;   /* nothing it would cut short now */
-    assert(now() == 1 && start() == -1 && restarts == 2);
-    timer = false;
-    assert(scan() == 0 && job_now() == MUSE_RADIO_ACT_SCAN);
-    assert(monitor() == CAPABILITY_BUSY);
-    rescan_n = 2;
-    rescan_fail = false;
-    rescan();
-    assert(s_net_count == 2 && names_now() == 2 && now() == 1);
-    atomic_store(&s_job, JOB_NONE);
-    assert(monitor() == 0 && job_now() == MUSE_RADIO_ACT_MONITOR);
-    assert(stop() == 0 && atomic_load(&s_stop));
-    atomic_store(&s_stop, false);
-    atomic_store(&s_job, JOB_NONE);
-    /* A failed rescan clears the list and reports FAILED. */
-    assert(scan() == 0);
-    rescan_fail = true;
-    rescan();
-    assert(s_net_count == 0 && names_now() == 0 && now() == 2);
-    assert(scan() == -1);
-    assert(!start() && restarts == 3);
-    puts("ok");
     return 0;
 }
 """
 
 
 class RadioTest(unittest.TestCase):
-    def test_util(self):
-        cc = shlex.split(os.environ.get("CC", "cc"))
-        with tempfile.TemporaryDirectory() as tmp:
-            subprocess.run([*cc, "-std=gnu11", "-g", *sanitizer_flags("-fno-sanitize-recover=all"), "-Wall", "-Wextra", "-Werror",
-                            f"-I{MUSE}", ROOT / "tests/radio_util_harness.c", MUSE / "muse_radio_util.c",
-                            "-o", f"{tmp}/radio"], check=True)
-            run = subprocess.run([f"{tmp}/radio"], capture_output=True, text=True, timeout=60)
-            self.assertEqual((run.returncode, run.stdout), (0, "ok\n"), run.stderr)
-
     def test_device(self):
-        source = (MUSE / "muse_radio.c").read_text()
-        enums = "\n".join(re.search(r"^enum \{ " + name + r".*?\};\n", source, re.M | re.S).group()
-                          for name in ("OFF", "JOB_NONE", "STACK"))
-        parts = [enums,
-                 "static atomic_int s_state = OFF;",
-                 "static atomic_bool s_leaving;",
-                 "static atomic_bool s_stop;",
-                 "static atomic_int s_job = JOB_NONE;",
-                 "static volatile uint32_t s_count, s_names;",
-                 "static volatile uint8_t s_channel;",
-                 "static volatile uint8_t s_rx_channel = 1;",
-                 "static uint32_t s_chan[MUSE_RADIO_CHANNELS];",
-                 "static portMUX_TYPE s_job_mux = portMUX_INITIALIZER_UNLOCKED;",
-                 "static int s_lock;",
-                 "static void *s_worker;",
-                 "static int s_net_count;",
-                 "static muse_radio_net_t s_nets[MUSE_RADIO_NETS];",
-                 "static RTC_NOINIT_ATTR struct { uint32_t magic; int count; muse_radio_net_t nets[MUSE_RADIO_NETS]; char app[32]; } s_saved;"]
-        for name in ("blockers", "state", "device_read", "can_start", "insert_net", "keep_net", "save_net",
-                     "leave", "device_call", "rescan", "muse_radio_app_id"):
-            parts.append(re.search(r"^[a-z][^\n;]*\b" + name + r"\([^;{]*\)\n\{.*?^\}\n", source, re.M | re.S).group())
-        cc = shlex.split(os.environ.get("CC", "cc"))
         with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "freertos").mkdir()
+            for name in HEADERS:
+                Path(tmp, name).write_text('#include "fakes.h"\n')
+            Path(tmp, "fakes.h").write_text(FAKES)
             Path(tmp, "sdkconfig.h").write_text("#define CONFIG_MUSE_RADIO 1\n")
-            Path(tmp, "device.c").write_text(DEVICE.replace("@SOURCES@", "\n".join(parts)))
-            subprocess.run([*cc, "-std=gnu11", "-g", *sanitizer_flags("-fno-sanitize-recover=all"), "-Wall", "-Wextra", "-Werror",
-                            f"-I{tmp}", f"-I{MUSE}", f"-I{ROOT / 'components/capabilities_registry/include'}",
-                            f"-I{ROOT / 'tests'}", f"{tmp}/device.c", "-o", f"{tmp}/device"], check=True)
-            run = subprocess.run([f"{tmp}/device"], capture_output=True, text=True, timeout=60)
-            self.assertEqual((run.returncode, run.stdout), (0, "ok\n"), run.stderr)
+            Path(tmp, "test.c").write_text(TEST)
+            subprocess.run([*shlex.split(os.environ.get("CC", "cc")), "-std=gnu11", "-g", *sanitizer_flags("-fno-sanitize-recover=all"),
+                            "-Wall", "-Wextra", "-Werror", f"-I{tmp}", f"-I{MUSE}", f"-I{ROOT / 'tests'}",
+                            f"-I{ROOT / 'components/capabilities_registry/include'}", f"-I{ROOT / 'components/muse_restart/include'}",
+                            f"{tmp}/test.c", "-o", f"{tmp}/test"], check=True)
+            subprocess.run([f"{tmp}/test"], check=True, timeout=60)
 
 
 if __name__ == "__main__":

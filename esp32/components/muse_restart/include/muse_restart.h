@@ -67,8 +67,8 @@ typedef enum {
     MUSE_RESTART_LINK_STALL, /* the BLE host's ATT path was dead: links whose own GATT request went unanswered
                               * (mg_link_answer.h). The one marked failure restart (muse_restart() below) */
     MUSE_RESTART_SPECTRUM,   /* into the Spectrum app's mode (muse_spectrum.h) */
-    MUSE_RESTART_SPECTRUM_EXIT,
-    MUSE_RESTART_RADIO,   /* into a radio app's mode (muse_radio.h) */
+    MUSE_RESTART_RADIO_EXIT, /* out of a radio app's mode (muse_radio_mode.h) */
+    MUSE_RESTART_RADIO,      /* into the mode of an app with the radio device (muse_radio.h) */
     MUSE_RESTART_WHY_COUNT,
 } muse_restart_why_t;
 
@@ -230,6 +230,9 @@ bool muse_restart_boot_intentional(muse_restart_why_t *why, uint32_t *core);
 /* The last boot asked for this one, for `why`. A constructor may call it. */
 bool muse_restart_boot_was(muse_restart_why_t why);
 
+/* The last boot asked for this one for a radio app (muse_radio_mode.h). A constructor may call it. */
+bool muse_restart_radio_mode(void);
+
 /* One line about how this boot began, for the boot log and status. */
 void muse_restart_boot_describe(char *buf, size_t cap);
 
@@ -255,17 +258,3 @@ void muse_faultlog_dump(const char *tag);
 #ifdef __cplusplus
 }
 #endif
-
-/* This boot is a planned restart into a single-app radio mode: the radio
- * belongs to that app, with no Muse, Wi-Fi, Bluetooth or link. Generic
- * code that stands aside for such a mode tests this, not each app in turn.
- * A future radio mode adds its restart reason here. */
-static inline bool muse_restart_radio_mode(void)
-{
-#ifdef ESP_PLATFORM
-    return muse_restart_boot_was(MUSE_RESTART_SPECTRUM) || muse_restart_boot_was(MUSE_RESTART_RADIO);
-#else
-    /* The host never boots into a radio mode. */
-    return false;
-#endif
-}

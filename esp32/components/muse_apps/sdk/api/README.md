@@ -121,6 +121,21 @@ gadget is at a diagonal then, the first pose it settles in now sends one
   only once several boards have that kind of device and apps should run on
   all of them.
 
+## The radio device
+
+Gadgets built with `CONFIG_MUSE_RADIO` have the device `radio`: the 2.4 GHz radio, receive only, for any installed app that lists it in
+its manifest. `dev_describe` gives its readings, states and actions. `start` restarts the gadget and opens the app again with the radio, without
+Wi-Fi, Bluetooth and Muse. When the app closes, or after 5.5 minutes without a touch or a button, the gadget restarts as usual. If the
+state is 2 (failed), `start` tries again.
+
+`scan` and `monitor` run one at a time, and the other is refused (`ERR_BUSY`) until the reading `job` is 0 again. Their results are files for
+`file_read`, little-endian, read whole from offset 0:
+
+| File | Content |
+|---|---|
+| `/radio/networks` | the last scan's networks, at most 24, the strongest first, 44 bytes each: name (33, ends with 0; empty: hidden), BSSID (6), channel, security (ESP-IDF's `wifi_auth_mode_t`), signal in dBm (signed), 2 unused |
+| `/radio/channels` | 15 `uint32_t`: the frames heard on channels 1 to 13 since `monitor`, their sum, and the busiest channel (0: none yet). It listens to one channel at a time, 250 ms each |
+
 ## How the gadget describes its hardware
 
 `api.json` fixes how apps talk to devices, not which devices there are.

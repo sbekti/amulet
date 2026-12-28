@@ -125,9 +125,6 @@ LV_FONT_DECLARE(muse_font_charm_face_date_480);
 #include "muse_ring_clip.h"
 #include "muse_restart.h"
 #include "muse_spectrum.h"
-#if CONFIG_MUSE_RADIO
-#include "muse_radio.h"
-#endif
 #include "muse_status_bar.h"
 #include "muse_lvgl_hold.h"
 #include "muse_screenshot.h"
@@ -6171,11 +6168,8 @@ esp_err_t muse_ui_start(void)
     } else {
         muse_menu_build(lv_screen_active(), s_w, s_h);
     }
-#if CONFIG_MUSE_SPECTRUM
-    if (muse_spectrum_mode()) muse_charm_cover("Opening Spectrum...");
-#endif
-#if CONFIG_MUSE_RADIO
-    if (muse_radio_mode()) muse_charm_cover("Opening...");
+#if CONFIG_MUSE_RADIO_MODE
+    if (muse_restart_radio_mode()) muse_charm_cover(muse_spectrum_mode() ? "Opening Spectrum..." : "Opening...");
 #endif
     build_overlays();
     s_frame_timer = lv_timer_create(frame_tick, muse_board->frame_ms, NULL);

@@ -1,44 +1,47 @@
 #pragma once
 
-/* The radio device (devices/radio): the 2.4 GHz radio for diagnostics apps.
- * Like Spectrum, it takes a planned restart into a mode of its own and closes
- * with a normal restart, without Muse, Wi-Fi, Bluetooth or the link. The app
- * owns the radio logic; the firmware only scans nearby networks and counts
- * frames per channel. Receive only: it never sends anything. */
+/*
+ * The apps API's radio device, for any app that needs the 2.4 GHz radio: the Wi-Fi networks nearby, and how many Wi-Fi frames each
+ * channel carries. It works in a start of its own (muse_radio_mode.h). Receive only: its scans are passive.
+ */
 
 #include <stdbool.h>
+#include <stdint.h>
 
 #include "sdkconfig.h"
 
-#include "muse_radio_util.h"
+#define MUSE_RADIO_DEVICE "radio"
+#define MUSE_RADIO_NETS 24
+#define MUSE_RADIO_CHANNELS 13
 
-#define MUSE_RADIO_APP "radio"
+/* What /radio/networks and /radio/channels give an app (muse_apps/sdk/api/README.md): keep their layout. */
+typedef struct {
+    char ssid[33];        /* empty: hidden */
+    uint8_t bssid[6];
+    uint8_t channel;
+    uint8_t auth;         /* wifi_auth_mode_t */
+    int8_t rssi;
+    uint8_t reserved[2];
+} muse_radio_net_t;
+_Static_assert(sizeof(muse_radio_net_t) == 44, "apps read it");
 
-/* The device's actions, in order. The reading is state, job, count, names,
- * channel, in that order. */
-enum {
-    MUSE_RADIO_ACT_STOP,    /* no params: stop the current job */
-    MUSE_RADIO_ACT_START,   /* no params: scan, then restart into radio mode */
-    MUSE_RADIO_ACT_SCAN,    /* no params: rescan, in radio mode */
-    MUSE_RADIO_ACT_MONITOR, /* no params: count frames per channel */
-};
+typedef struct {
+    uint32_t frames[MUSE_RADIO_CHANNELS];   /* since the monitoring began */
+    uint32_t total;
+    uint32_t busiest;     /* 1 to 13. 0: no frame yet */
+} muse_radio_channels_t;
+_Static_assert(sizeof(muse_radio_channels_t) == 60, "apps read it");
 
 #if CONFIG_MUSE_RADIO
+/* This start is for this device. */
 bool muse_radio_mode(void);
 void muse_radio_register(void);
-/* In the mode: starts the radio and its worker, or sets the failed state. */
+/* In the mode: starts the radio. */
 void muse_radio_listen(void);
-/* The app that asked for this radio mode, or "radio" if none did. */
-const char *muse_radio_app_id(void);
-int muse_radio_nets(muse_radio_net_t *out, int max);
-int muse_radio_channels(muse_radio_channels_t *out);
-/* A restart would harm an update in progress; the same shared check Spectrum
- * uses (muse_glue.c), not a radio-only condition. */
-bool muse_radio_updating(void);
-bool muse_radio_app_open(void);
-/* The app now in front, for the run loop (muse_glue.c). */
-void muse_radio_running_id(char *out, size_t cap);
-bool muse_radio_scan(void (*each)(const muse_radio_net_t *net));
+/* The networks of the last scan, the strongest first. How many. */
+int muse_radio_nets(muse_radio_net_t nets[MUSE_RADIO_NETS]);
+void muse_radio_channels(muse_radio_channels_t *channels);
 #else
 static inline bool muse_radio_mode(void) { return false; }
+static inline void muse_radio_listen(void) {}
 #endif

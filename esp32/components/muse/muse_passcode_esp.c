@@ -109,14 +109,14 @@ void muse_passcode_platform_keep(bool open)
     s_keep = open ? KEEP_MAGIC : 0;
 }
 
-/* Only by Spectrum's own restarts. esp_restart() can stall, and its own watchdog then ends them (main.c). */
+/* Only by a radio app's own restarts. esp_restart() can stall, and its own watchdog then ends them (main.c). */
 bool muse_passcode_platform_kept(void)
 {
     bool kept = s_keep == KEEP_MAGIC;
     s_keep = 0;
     esp_reset_reason_t reset = esp_reset_reason();
     return kept && (reset == ESP_RST_SW || reset == ESP_RST_WDT) &&
-           (muse_restart_boot_was(MUSE_RESTART_SPECTRUM) || muse_restart_boot_was(MUSE_RESTART_SPECTRUM_EXIT));
+           (muse_restart_radio_mode() || muse_restart_boot_was(MUSE_RESTART_RADIO_EXIT));
 }
 
 static bool is_default(const muse_pass_rec_t *rec)

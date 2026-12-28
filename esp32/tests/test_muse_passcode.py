@@ -434,6 +434,7 @@ static int64_t clock_us;
 static muse_restart_why_t why = MUSE_RESTART_OTHER;
 static esp_reset_reason_t reset = ESP_RST_SW;
 bool muse_restart_boot_was(muse_restart_why_t w) { return w == why; }
+bool muse_restart_radio_mode(void) { return why == MUSE_RESTART_SPECTRUM || why == MUSE_RESTART_RADIO; }
 esp_reset_reason_t esp_reset_reason(void) { return reset; }
 int64_t esp_timer_get_time(void) { return clock_us; }
 int psa_hash_compute(int alg, const uint8_t *in, size_t n, uint8_t *out, size_t cap, size_t *got)
@@ -589,8 +590,9 @@ int main(int argc, char **argv)
     } else if (!strcmp(c, "keep")) {      /* locked after each restart: 1 */
         boot(); muse_passcode_set("1234");
         muse_passcode_keep_open(); restart(MUSE_RESTART_SPECTRUM, ESP_RST_SW);
-        muse_passcode_keep_open(); restart(MUSE_RESTART_SPECTRUM_EXIT, ESP_RST_SW);
-        muse_passcode_keep_open(); restart(MUSE_RESTART_SPECTRUM_EXIT, ESP_RST_WDT);
+        muse_passcode_keep_open(); restart(MUSE_RESTART_RADIO_EXIT, ESP_RST_SW);
+        muse_passcode_keep_open(); restart(MUSE_RESTART_RADIO_EXIT, ESP_RST_WDT);
+        muse_passcode_keep_open(); restart(MUSE_RESTART_RADIO, ESP_RST_SW);
         restart(MUSE_RESTART_SPECTRUM, ESP_RST_SW);   /* not asked for again */
         muse_passcode_check("1234");
         muse_passcode_keep_open(); restart(MUSE_RESTART_SPECTRUM, ESP_RST_PANIC);
@@ -675,9 +677,9 @@ class UnreadableStore(unittest.TestCase):
         self.assertEqual(out[3], "boot mark=0")
         self.assertTrue(out[4].startswith("dropped: off ") and " locked=0 " in out[4], out[4])
 
-    def test_spectrums_own_restarts_keep_it_unlocked_once(self):
-        # In, out, and out by esp_restart()'s watchdog. Then unasked, after a panic, another restart, and one after that.
-        self.assertEqual(self.run_case("keep"), ["0001111"])
+    def test_a_radio_apps_own_restarts_keep_it_unlocked_once(self):
+        # Into Spectrum, out, out by esp_restart()'s watchdog, and into the radio device's app. Then unasked, after a panic, another restart, and one after that.
+        self.assertEqual(self.run_case("keep"), ["00001111"])
 
     def test_what_locks_before_spectrums_restart_cancels_it(self):
         # Nothing; Lock Now; the screen off, or off and on again; Guest Mode; a record that can't be read.
