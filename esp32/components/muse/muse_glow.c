@@ -51,7 +51,7 @@ typedef struct {
     uint8_t reach[RIBBONS][NODES], bright[RIBBONS][NODES];
     uint8_t past[PAST], now;       /* the voice, smoothed */
     bool over;
-    uint32_t ms, flow;             /* since the start; how far the ribbons have run */
+    uint32_t ms, flow;             /* the time; how far the ribbons have run */
     int32_t level, power;          /* 16.16: the voice, smoothed; the fade in */
     /* The light of the window at hand, or of all the edge alike (plain). A place's from the edge inward, each as two pixels
      * for the panel: the second is a little brighter, for every other one of the screen (DITHER). */
@@ -62,7 +62,8 @@ typedef struct {
     /* What is under it: a tile's number from 1, or 0 for a black one. */
     uint8_t *chunk[CHUNKS];
     uint16_t used, free;           /* tiles ever taken; the first one given back, which holds the next */
-    bool full;
+    bool full;                     /* there was no room for one */
+    volatile bool gone;            /* another picture is on the panel */
     uint16_t tile[KEPT];
 } glow_t;
 
@@ -106,7 +107,7 @@ static const struct { int8_t crests; int16_t speed; uint16_t from; } WAVE[WAVES]
     [BRIGHT_1] = { 1, -11474, 6258 }, [BRIGHT_2] = { 2, 13560, 37551 },
 };
 
-__attribute__((cold)) bool muse_glow_start(void)
+__attribute__((cold)) bool muse_glow_start(uint32_t ms)
 {
     if (g) {
         return true;
@@ -141,6 +142,7 @@ __attribute__((cold)) bool muse_glow_start(void)
         g->wide[y] = (uint8_t)lroundf(sqrtf(CORNER * CORNER - (y + 0.5f) * (y + 0.5f)));
     }
     g->window = -1;
+    g->ms = ms;
     return true;
 }
 
@@ -559,13 +561,13 @@ void muse_glow_forget(void)
     if (g) {
         memset(g->tile, 0, sizeof(g->tile));
         g->used = g->free = 0;
-        g->full = false;
+        g->full = g->gone = false;
     }
 }
 
 bool muse_glow_kept(void)
 {
-    return g && !g->full;
+    return g && !g->full && !g->gone;
 }
 
 static bool dark(const uint16_t *pixels, int count)
@@ -663,6 +665,7 @@ muse_board_win_t muse_glow_render(uint8_t *dst, int part)
 void muse_glow_paint_plain(uint8_t *pixels, int stride, int x, int y, int w, int rows)
 {
     if (g) {
+        g->gone = true;
         paint(&(canvas_t){ pixels, stride, { x, y, x + w, y + rows }, g->plain, &g->plain_lit, 0 }, true);
     }
 }

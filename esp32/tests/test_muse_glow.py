@@ -91,12 +91,12 @@ static void blob(int x0, int y0, int w, int h, uint16_t color)
 static void check_pixels(void)
 {
     blocks_left = 0;
-    assert(!muse_glow_start() && !muse_glow_on() && !muse_glow_kept());
+    assert(!muse_glow_start(0) && !muse_glow_on() && !muse_glow_kept());
     muse_glow_paint((uint8_t *)whole, N * 2, 0, 0, N, N);
     muse_glow_keep((uint8_t *)whole, N * 2, 0, 0, N, N);
     muse_glow_forget();
     blocks_left = 1000;
-    assert(muse_glow_start() && muse_glow_start() && blocks == 1);
+    assert(muse_glow_start(0) && muse_glow_start(0) && blocks == 1);
 
     blob(15, 240, 104, 104, 0x8210);   /* a button, the time, icons */
     blob(33, 24, 130, 50, 0xFFFF);
@@ -121,6 +121,7 @@ static void check_pixels(void)
     /* The same all around on another's picture, such as a slide's. */
     memset(panel, 0, sizeof(panel));
     muse_glow_paint_plain((uint8_t *)panel, N * 2, 0, 0, N, N);
+    assert(!muse_glow_kept());
     assert(panel[N / 2] && panel[N * (N / 2)] && panel[N * (N / 2) + N - 1] && panel[N * (N - 1) + N / 2] && !panel[N * (N / 2) + N / 2]);
 
     /* Bright pixels stay as they are in front of it, and show it when it goes over them. More of them than it keeps: LVGL
@@ -194,7 +195,7 @@ static int best(const double *b, double *how)
 static void check_speech(void)
 {
     memset(under, 0, sizeof(under));
-    assert(muse_glow_start());
+    assert(muse_glow_start(0));
     double loud = 0, quiet = 0;
     int louds = 0, quiets = 0;
     for (int i = 0; i < STEPS; i++) {

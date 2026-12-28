@@ -176,11 +176,21 @@ static void draw_parts(int count, muse_board_win_t (*fill)(uint8_t *dst, int i))
     s_sent++;
 }
 
-/* Without a core of its own here (muse_glow_task.c). */
+/* muse_glow_task.c without tasks: a frame for each call. */
 static bool s_glow_task;
 void muse_glow_task_start(void) { assert(!s_glow_task && muse_glow_on()); s_glow_task = true; }
 void muse_glow_task_stop(void) { assert(s_glow_task && muse_glow_on()); s_glow_task = false; }
-muse_board_win_t muse_glow_task_render(uint8_t *dst, int part) { assert(s_glow_task); return muse_glow_render(dst, part); }
+void muse_glow_task_pause(void) {}
+void muse_glow_task_lock(void) {}
+void muse_glow_task_unlock(void) {}
+bool muse_glow_task_run(bool over)
+{
+    assert(s_glow_task);
+    if (!muse_glow_kept()) return false;
+    muse_glow_step(s_now, (int)(muse_mic_ring_level() * 255), over);
+    draw_parts(MUSE_GLOW_PARTS, muse_glow_render);
+    return true;
+}
 
 static void charm_on(void)
 {
@@ -195,7 +205,6 @@ static void charm_on(void)
     board.set_brightness = set_brightness;
     board.audio_init = audio_init;
     board.draw_frame = draw_frame;
-    board.draw_parts = draw_parts;
     muse_board = &board;
     sim_time_reset();
     sim_services_reset();

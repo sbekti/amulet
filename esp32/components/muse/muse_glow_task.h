@@ -1,9 +1,25 @@
 #pragma once
 
-#include "muse_board_win.h"
+#include <stdbool.h>
+#include <stdint.h>
 
-/* The glow is painted on the core that the voice doesn't use, for as long as it shows. LVGL's task starts and stops it. */
-void muse_glow_task_start(void);   /* without memory for it, muse_glow_task_render() paints itself */
+/*
+ * Draws the glow (muse_glow.h) 60 times a second beside LVGL, which has its own pace, on the core that the voice doesn't
+ * use. All of these are for LVGL's task.
+ */
+
+/* Once the glow is on. Without memory for its tasks, muse_glow_task_run() never draws. */
+void muse_glow_task_start(void);
 void muse_glow_task_stop(void);
-/* muse_glow_render(), for the send task. Returns once it is done. */
-muse_board_win_t muse_glow_task_render(uint8_t *dst, int part);
+
+/* Draws from now on, `over` what is on the screen or behind it. False if it can't: muse_glow_kept(). */
+bool muse_glow_task_run(bool over);
+/* No more. Returns once nothing of it is on its way to the panel. */
+void muse_glow_task_pause(void);
+
+/* Around everything of muse_glow.h's from the start to the stop. */
+void muse_glow_task_lock(void);
+void muse_glow_task_unlock(void);
+
+/* How many times it drew since the last call. */
+uint32_t muse_glow_task_frames(void);

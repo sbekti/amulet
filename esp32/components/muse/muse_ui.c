@@ -444,8 +444,10 @@ static void paint_over(uint8_t *pixels, uint32_t stride, const lv_area_t *area, 
     int w = lv_area_get_width(area);
 #if CONFIG_MUSE_CHARM_UI
     if (!swapped) lv_draw_sw_rgb565_swap(pixels, lv_area_get_size(area));   /* a screenshot's: the glow knows the panel's order */
+    muse_glow_task_lock();
     if (keep) muse_glow_keep(pixels, (int)stride, area->x1, area->y1, w, lv_area_get_height(area));
     muse_glow_paint(pixels, (int)stride, area->x1, area->y1, w, lv_area_get_height(area));
+    muse_glow_task_unlock();
     if (!swapped) lv_draw_sw_rgb565_swap(pixels, lv_area_get_size(area));
 #endif
     if (muse_turn_dot_shown() != MUSE_TURN_DOT_OFF) {
@@ -3387,8 +3389,6 @@ bool muse_ui_touch_swiped(void)
 
 /* ---- The frame meter (muse_ui_fps_report), on the UI task ---- */
 
-static uint32_t s_glow_frames;   /* the glow's, which are no refresh of LVGL's */
-
 #if CONFIG_MUSE_BENCH_IMAGE
 #define MOTION_GAP_US 100000   /* frames further apart than this: the screen was still between them */
 
@@ -3489,8 +3489,7 @@ void muse_ui_fps_report(void)
            s_frames.large_frames ? s_frames.large_px / 1000.0f / s_frames.large_frames : 0,
            (unsigned long)s_frames.slow_gaps, s_frames.longest_gap_us / 1000.0f,
            (unsigned long)(muse_board->panel_lost ? muse_board->panel_lost() : 0),
-           (unsigned long)(muse_board->mic_lost ? muse_board->mic_lost() : 0), (unsigned long)s_glow_frames);
-    s_glow_frames = 0;
+           (unsigned long)(muse_board->mic_lost ? muse_board->mic_lost() : 0), (unsigned long)muse_glow_task_frames());
     memset(&s_frames, 0, sizeof(s_frames));
     muse_board->display_unlock();
 }
@@ -3983,9 +3982,8 @@ static void build_overlays(void)
 }
 
 #if CONFIG_MUSE_CHARM_UI
-static uint32_t s_glow_since;
-static bool s_glow_still, s_glow_over;
-static bool s_glow_drawn;   /* LVGL has drawn all of the edge under it, and nothing else drew there since */
+static bool s_glow_drawn;   /* LVGL has drawn all of the edge, and nothing else drew there since */
+static bool s_glow_over, s_glow_still;   /* how it was drawn then */
 
 static void invalidate_glow(void)
 {
@@ -3996,49 +3994,36 @@ static void invalidate_glow(void)
     }
 }
 
-static uint32_t glow_ms(void)
-{
-    return (uint32_t)(esp_timer_get_time() / 1000) - s_glow_since;
-}
-
 /* Turns the glow on or off with the microphone. True if it changed. Without memory for it, it is tried again. */
 static bool glow_follow(void)
 {
     if (muse_mic_ring_on() == muse_glow_on()) {
         return false;
     }
+    s_glow_drawn = false;
     if (muse_glow_on()) {
         muse_glow_task_stop();
         muse_glow_stop();
         return true;
     }
-    s_glow_since += glow_ms();
-    s_glow_still = false;
-    if (!muse_glow_start()) {
+    if (!muse_glow_start((uint32_t)(esp_timer_get_time() / 1000))) {
         return false;
     }
     muse_glow_task_start();
     return true;
 }
 
-/* Its next light: a moving one unless Reduce Motion is on. False if it stays as it was. */
-static bool glow_step(bool over)
+static void glow_step(bool over, bool still)
 {
-    bool still = muse_settings_reduce_motion();
-    if (still && s_glow_still && over == s_glow_over) {
-        return false;
-    }
-    s_glow_still = still;
-    s_glow_over = over;
     if (still) {
         muse_glow_still(over);
     } else {
-        muse_glow_step(glow_ms(), (int)(muse_mic_ring_level() * 255), over);
+        muse_glow_step((uint32_t)(esp_timer_get_time() / 1000), (int)(muse_mic_ring_level() * 255), over);
     }
-    return true;
 }
 
-/* LVGL's task, about once a refresh. */
+/* LVGL's task, about once a refresh. It draws the edge once, and from then on the glow's own task does, while nothing else
+ * draws there and all of what is under it fits. */
 static void glow_sync(void)
 {
     bool changed = glow_follow();
@@ -4046,31 +4031,37 @@ static void glow_sync(void)
         if (changed) invalidate_glow();
         return;
     }
-    bool others = muse_ui_dark() || muse_charm_sliding() || muse_charm_scrolling();   /* pictures that LVGL doesn't draw */
-    s_glow_drawn = s_glow_drawn && !changed && !others;
-    if (others && !changed) {
+    bool others = muse_ui_dark() || muse_charm_sliding() || muse_charm_scrolling();
+    if (others) {
+        muse_glow_task_pause();
+        s_glow_drawn = false;
+        if (!changed) return;
+    }
+    bool over = !s_avatar_up || !muse_charm_on_top(lv_screen_active());   /* only Home keeps its buttons in front */
+    bool still = muse_settings_reduce_motion();
+    if (s_glow_drawn && still && s_glow_still && over == s_glow_over && muse_glow_kept()) {
         return;
     }
-    bool stepped = glow_step(!s_avatar_up || !muse_charm_on_top(lv_screen_active()));   /* only Home keeps its buttons in front */
-    if (s_glow_drawn && !stepped) {
+    if (s_glow_drawn && !still && muse_glow_task_run(over)) {
+        s_glow_still = false;
         return;
     }
-    if (s_glow_drawn && muse_glow_kept() && muse_board->draw_parts) {
-        muse_board->draw_parts(MUSE_GLOW_PARTS, muse_glow_task_render);
-        s_glow_frames++;
-        return;
-    }
+    muse_glow_task_pause();
+    glow_step(over, still);
     muse_glow_forget();
     invalidate_glow();
     lv_refr_now(NULL);
     s_glow_drawn = !others;
+    s_glow_over = over;
+    s_glow_still = still;
 }
 
 void muse_ui_glow_held(void)
 {
     glow_follow();
     if (muse_glow_on()) {
-        glow_step(true);
+        muse_glow_task_pause();
+        glow_step(true, muse_settings_reduce_motion());
     }
 }
 #else
