@@ -11,12 +11,16 @@ Not a goal: new test frameworks, scripts that run on the charm, request IDs, a f
 
 | Step | Time |
 |---|---|
-| A command and its reply | 71 ms median, 231 at most. The charm waits up to 50 ms before it sends a reply that the screen task wrote |
+| One `amulet --wifi` command from the shell | 0.3 to 0.8 s: `console` waits until the charm has been quiet for 0.3 s. An agent's turn between two commands costs more |
+| A command and its reply on an open link | 71 ms median, 231 at most. The charm waits up to 50 ms before it sends a reply that the screen task wrote |
 | A tap that opens a page, until it has settled | 0.4 to 0.6 s, in two round trips. The slide takes 150 ms of it |
 | Typing | about 0.3 s for each key. A field can't be set or cleared |
 | Waiting until something shows or goes | two round trips for each look |
+| A screenshot | 3.2 s. The list of what is on the screen: 0.3 s |
 
 ## Design
+
+On the charm:
 
 1. **Reduce Motion**, a switch in Settings > Display, off by default and kept through a restart. Pages, Quick Settings and apps then
    open in place instead of sliding in. `muse_charm_slide_in()` brings in every one of them, so it is the only place that asks.
@@ -28,8 +32,30 @@ Not a goal: new test frameworks, scripts that run on the charm, request IDs, a f
 5. **`>ui.set=TEXT`** replaces the text of the field on the screen. Without TEXT it clears it. The field's own limits apply: its length and its
    characters. It answers `missing` without a field. The text is never logged. It isn't for passcodes: their keypad has no field.
 
-`charm.py` keeps its API: `tap()`, `wait()` and `wait_gone()` use the new words, and `set_text("...")` is new. The `board` fixture turns Reduce
-Motion on for a run and puts the owner's choice back. One test runs with it off, so that the slides stay tested.
+On the computer:
+
+6. **`amulet ui` takes several steps**, does them over one link, and then prints what is on the screen. It stops at the first step that fails
+   and says which:
+
+       amulet --wifi ui go settings/wifi tap "Add Network" set "Cafe" key left wait "Wi-Fi"
+
+   The steps are the methods of `charm.py`, by the same names: `tap`, `hold`, `scroll`, `set`, `wait`, `gone`, `key`, `swipe`, `go`.
+7. **`charm.py` keeps its API.** `tap()`, `wait()` and `wait_gone()` use the new words, and `set()` is new. The `board` fixture turns Reduce Motion
+   on for a run and puts the owner's choice back. One test runs with it off, so that the slides stay tested.
+
+## What other frameworks do
+
+| Ability | Playwright, UI Automator, Maestro | Amulet |
+|---|---|---|
+| Find by text or name, not by place | yes | has it |
+| Scroll the target into view | yes | has it, at once and without a drag |
+| Refuse a covered or disabled target | Playwright | has it |
+| Set or clear a field in one step | yes | 5 |
+| Wait on the device for a state | yes | 3, 4 |
+| No animations | Espresso asks for it | 1 |
+| The new screen after each action, as a list instead of a picture | Playwright's agent tools | 6 |
+| Several steps in one go | Maestro's flows | 6 |
+| Fail when two controls match | Playwright | left out: the topmost match wins, as a finger's tap would |
 
 ## What this doesn't prove
 
@@ -42,8 +68,6 @@ refused when the control is covered or disabled.
 - **A queue with request IDs.** Many commands at once, but the next step usually depends on the last answer. More state on both sides.
 - **Scripts on the charm.** The fewest round trips, but a second language to write, test and debug.
 
-Playwright (`fill`, waits before each action), UI Automator (`setText`, `clear`, `wait`) and Espresso (animations off) work the first way.
-
 ## Checks
 
 - Host and simulator tests: each word's answers, the switch, and that a slide doesn't start with Reduce Motion on.
@@ -51,7 +75,15 @@ Playwright (`fill`, waits before each action), UI Automator (`setText`, `clear`,
 
 ## After this
 
-The keyboard (shift, held letters, space on the symbols page) gets a design of its own. Then the device tests' real waits.
+1. The keyboard (shift, held letters, space on the symbols page) gets a design of its own.
+2. The device tests' route. It is a shortest route with waits, but for 26 tests an order by hand is enough:
+   - Keep the order that already follows the screens, and return to Home only when the next test needs it.
+   - Read and restore the owner's settings once for each run, not three times for each test. Set the volume once, without its card.
+   - Overlap the waits: set the alarm, test other things, and come back when it rings.
+   - Stop the run when the charm has restarted by itself, and say so.
+
+   The price is that a test can then fail because of the one before it. A failed test therefore resets everything before the next one.
 
 Sources: [Playwright](https://playwright.dev/docs/input), [UI Automator](https://developer.android.com/reference/androidx/test/uiautomator/UiObject2),
-[Espresso](https://developer.android.com/training/testing/espresso/setup), [Apple on motion](https://developer.apple.com/design/human-interface-guidelines/accessibility).
+[Espresso](https://developer.android.com/training/testing/espresso/setup), [Playwright's checks](https://playwright.dev/docs/actionability) and
+[its agent tools](https://playwright.dev/mcp/snapshots), [Maestro](https://docs.maestro.dev/api-reference/commands), [Apple on motion](https://developer.apple.com/design/human-interface-guidelines/accessibility).
