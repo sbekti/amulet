@@ -150,10 +150,10 @@ class MicRingWiringTest(unittest.TestCase):
         call = call[:call.index("\n}\n")]
         self.assertIn("muse_mic_ring_set(mic);", call)
         self.assertLess(call.index("muse_mic_ring_set(mic);"), call.index("muse_mic_ring_set(false);"))
-        # Not the idle pre-roll: nothing goes anywhere from it.
+        # Not the idle pre-roll: nothing goes anywhere from it. It only tells how loud it is, while a press shows the ring.
         idle = voice[voice.index("static void idle_capture("):]
         idle = idle[:idle.index("\n}\n")]
-        self.assertNotIn("muse_mic_ring", idle)
+        self.assertNotIn("muse_mic_ring_set(", idle)
 
 
 if __name__ == "__main__":
