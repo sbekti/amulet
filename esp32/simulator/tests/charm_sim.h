@@ -15,7 +15,8 @@
 
 static const muse_board_t BOARD = { .width = SIZE, .height = SIZE, .touch = true };
 const muse_board_t *muse_board = &BOARD;
-bool muse_settings_reduce_motion(void) { return false; }
+static bool s_reduce_motion;
+bool muse_settings_reduce_motion(void) { return s_reduce_motion; }
 
 static uint8_t s_draw[SIZE * 64 * 2];
 static uint16_t s_frame[SIZE * SIZE];

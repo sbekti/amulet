@@ -1,18 +1,20 @@
 # Listening glow, and faster sending to the panel: design
 
-While Muse listens on Home, a red ring marks the screen's edge. A glow that looks like light in glass, and swells with the voice, replaces it
-there. What makes the glow fast enough also speeds up the screens the charm already has.
+While the microphone is on for Muse, a red ring marks the screen's edge. A glow that looks like light in glass, and swells with the voice,
+replaces it everywhere on the charm. What makes the glow fast enough also speeds up the screens the charm already has.
 
 ## Goals
 
 - The glow runs at 60 fps on Home while Muse listens, and never below 30.
+- One sign for the microphone, not two: the ring's drawing is no longer part of the charm's firmware.
 - The voice turn stays as it is: no lost audio, no later start, and the avatar as smooth as before.
 - It takes next to nothing: see Limits. Nothing stays in memory once Muse stops listening.
 - Every screen sends its pixels to the panel faster, without more memory.
 
 ## Non-goals
 
-- The glow in calls, in apps, over video, on other screens or on other boards. The red ring stays there: it says that the microphone is on.
+- Other boards. They keep the ring, which is made for screens of any shape.
+- Recorder. It has its own sign, in the status bar.
 - A glow for thinking or speaking, a setting for it, and colors to choose.
 - Bending the picture under the glow. The look comes from color alone.
 
@@ -28,25 +30,24 @@ there. What makes the glow fast enough also speeds up the screens the charm alre
 ## The glow
 
 It covers the 40 pixels along the panel's edge and follows its corners (radius 70). Two ribbons run around it in opposite directions, each lit
-in a warm, a white and a cool color, a little apart. A thin steady line marks the very edge. Buttons, icons and the time stay in front: a black
-pixel takes all of the light, and one whose brightest channel is a third or more takes none.
+in a warm, a white and a cool color, a little apart. A thin steady line marks the very edge.
 
 | State | Edge of the screen |
 |---|---|
-| Muse listens, Home in front | The glow. Low and slow in silence, wider and brighter with the voice (`muse_state_level()`) |
-| The same with Reduce Motion | The glow, still |
-| A press too short to talk | The glow comes and goes, as the ring does |
-| Quick Settings, a card, a menu, another screen or the lock over Home | The red ring, as today |
-| A call, an app that records, video | The red ring, as today |
-| Home slides in while Muse listens | The red ring until Home is in place |
-| No memory for the glow | The red ring |
-| Listening ends | The glow is gone with the next frame, as the ring is |
+| Muse listens, Home in front | The glow, low and slow in silence, wider and brighter with the voice (`muse_state_level()`). Buttons, icons and the time stay in front: a black pixel takes all of the light, one whose brightest channel is a third or more takes none |
+| Anything over Home, another screen, an app | The glow over it, so that a bright screen can't hide that the microphone is on |
+| A slide or a scrolling list, which LVGL doesn't draw | The same |
+| A call | The glow, still: a call can last, and moving light takes power |
+| Reduce Motion | The glow, still |
+| A press too short to talk | The glow comes and goes, as the ring did |
+| The microphone goes off | Gone with the next frame |
+| No memory for it | It tries again with each refresh |
 
-The microphone never listens without one of the two. The three buttons keep their jobs.
+The three buttons keep their jobs.
 
 ## How it is drawn
 
-1. **LVGL redraws the edge, and the glow is painted on what it drew.** `on_flush_start()` paints the ring that way today. Nothing under the
+1. **LVGL redraws the edge, and the glow is painted on what it drew.** `on_flush_start()` painted the ring that way. Nothing under the
    glow is kept, and a new minute or icon can't tear a hole in it. The work is done in LVGL's task, below the voice's priority.
 2. **The light is worked out along the edge, not for each pixel.** For each of 450 places a frame has two numbers for each ribbon: how far the
    light reaches in and how bright it is. The three colors read the same numbers 12 places apart. A color is then six lookups in one curve,
@@ -93,7 +94,7 @@ Most of the tricks are in use already: slides and lists go to the panel as pictu
 | | Glow | Sending |
 |---|---|---|
 | Flash | 4 KB | 2 KB |
-| Internal memory, always | 64 bytes | 100 bytes |
+| Internal memory, always | 0 | 100 bytes |
 | PSRAM while Muse listens | 12 KB | 0 |
 | PSRAM otherwise | 0 | 0 |
 
@@ -120,8 +121,8 @@ Milestone 3 is a commit of its own that can be taken back alone.
 ## Checks
 
 - Host tests and `amulet test-ui`: each state in the table, and the pixels of the C and the assembly version compared.
-- On the charm, medians of three before and after: `amulet fps`, `amulet mem`, `amulet size`. A device test for the glow on Home and one for
-  the red ring elsewhere.
+- On the charm, medians of three before and after: `amulet fps`, `amulet mem`, `amulet size`. A device test for the glow on Home and one
+  over another screen.
 - Lost audio and lost pieces are counted and readable from the console. Both stay 0 over many turns with the glow.
 - Sending: two hours of drawing mixed with turns, Wi-Fi traffic, brightness, rotation, sleep and waking.
 - By the owner: the look on the glass. A screenshot shows neither the glow's motion nor tearing.

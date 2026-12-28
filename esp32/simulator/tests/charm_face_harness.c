@@ -201,6 +201,68 @@ static void ask_a_question(void)
     assert(muse_options_ui_open());
 }
 
+static void listen_on_home(void)
+{
+    muse_mic_ring_set(true);
+    muse_state_set_mode(MUSE_MODE_LISTENING);
+    muse_state_set_level(0.6f);
+    run(3000);
+    assert(muse_glow_on() && s_avatar_up);
+}
+
+/* The microphone's sign: on Home, over another screen, when something under it changes, and gone without a trace. */
+static void check_glow(void)
+{
+    static uint16_t before[SIZE * SIZE], still[SIZE * SIZE];
+    muse_ui_show_face();
+    muse_state_set_mode(MUSE_MODE_IDLE);
+    run(1500);
+    int edge = SIZE / 2, face = 292 * SIZE + 24;   /* the top's middle; the Speaker button's left end, which stays in front */
+    assert(!muse_glow_on() && !s_frame[edge] && s_frame[face]);
+    uint16_t color = s_frame[face];
+
+    listen_on_home();
+    assert(s_frame[edge] && s_frame[face] == color);
+    assert(!s_glow_over);
+
+    /* Another screen in front: the light goes over it. */
+    lv_obj_t *page = lv_obj_create(lv_layer_top());
+    lv_obj_remove_style_all(page);
+    lv_obj_set_size(page, SIZE, SIZE);
+    lv_obj_set_style_bg_color(page, lv_color_white(), 0);
+    lv_obj_set_style_bg_opa(page, LV_OPA_COVER, 0);
+    run(100);
+    assert(s_glow_over && s_frame[edge] != 0xFFFF && s_frame[SIZE * SIZE / 2 + edge] == 0xFFFF);
+    lv_obj_delete(page);
+    run(200);
+
+    /* Still, and what is drawn again under it keeps its light. */
+    s_reduce_motion = true;
+    run(200);
+    assert(!s_glow_over);
+    memcpy(still, s_frame, sizeof(still));
+    run(500);
+    assert(!memcmp(still, s_frame, SIZE * 8 * sizeof(uint16_t)));
+    lv_obj_invalidate(lv_screen_active());
+    lv_refr_now(NULL);
+    assert(!memcmp(still, s_frame, SIZE * 8 * sizeof(uint16_t)));
+    s_reduce_motion = false;
+
+    /* A press too short to talk, then nothing left of it. */
+    muse_mic_ring_set(false);
+    muse_state_set_level(0);
+    muse_state_set_mode(MUSE_MODE_IDLE);
+    run(1500);
+    memcpy(before, s_frame, sizeof(before));
+    assert(!muse_glow_on() && !s_frame[edge]);
+    muse_mic_ring_set(true);
+    run(40);
+    assert(muse_glow_on());
+    muse_mic_ring_set(false);
+    run(40);
+    assert(!muse_glow_on() && !memcmp(before, s_frame, SIZE * 8 * sizeof(uint16_t)));
+}
+
 static void check_pairing(void)
 {
     int x, y;
@@ -459,6 +521,7 @@ int main(int argc, char **argv)
     assert(argc == 2 || argc == 3);
     charm_on();
     if (!strcmp(argv[1], "flow")) {
+        check_glow();
         check_pairing();
         check_question();
         check_swipes();
@@ -475,6 +538,7 @@ int main(int argc, char **argv)
     else if (!strcmp(argv[1], "guest-muse")) show_guest_alert(MUSE_PASS_WHY_TALK);
     else if (!strcmp(argv[1], "guest-blocked")) show_guest_alert(MUSE_PASS_WHY_BLOCKED);
     else if (!strcmp(argv[1], "recording-home")) s_recorded = 754, run(1500);
+    else if (!strcmp(argv[1], "listening-home")) listen_on_home();
     else if (!strcmp(argv[1], "alarm-rings")) s_alarm_due = true, run(500);
     else if (!strcmp(argv[1], "alarm-battery")) s_alarm_set = true, muse_ui_low_battery(true), run(500);
     else assert(!"a scene");

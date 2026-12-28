@@ -19,6 +19,9 @@
 #include "muse_home.h"
 #include "muse_swipe.h"
 #include "muse_mic_ring.h"
+#if CONFIG_MUSE_CHARM_UI
+#include "muse_glow.h"
+#endif
 #include "muse_touch.h"
 #include "muse_turn_dot.h"
 #include "sdkconfig.h"
@@ -412,6 +415,7 @@ static lv_obj_t *s_flash;   /* white veil that blinks when a reply arrives */
 #endif
 static bool s_mic_ring_ready;   /* muse_mic_ring.h: painted at flush (on_flush_start) */
 
+#if !CONFIG_MUSE_CHARM_UI
 /*
  * The mic ring, the fast way: its
  * per-row spans (muse_mic_ring_row, the same rows the pictures drawn straight
@@ -430,14 +434,19 @@ static void ring_fill(uint8_t *row, int x, int w, int a, int b, bool swapped)
     uint16_t *p = (uint16_t *)(void *)row + (a - x), *e = (uint16_t *)(void *)row + (b - x);
     while (p < e) *p++ = px;   /* exactly 0xE1C7 on the panel */
 }
+#endif
 
-/* The talk ring and the turn's dot, over LVGL's pixels of area in RGB565. */
+/* The microphone's sign (the glow or the ring) and the turn's dot, over LVGL's pixels of area in RGB565. */
 static void paint_over(uint8_t *pixels, uint32_t stride, const lv_area_t *area, bool swapped)
 {
     int w = lv_area_get_width(area);
+#if CONFIG_MUSE_CHARM_UI
+    muse_glow_paint(pixels, (int)stride, area->x1, area->y1, w, lv_area_get_height(area), swapped);
+#endif
     if (muse_turn_dot_shown() != MUSE_TURN_DOT_OFF) {
         muse_turn_dot_paint(pixels, (int)stride, area->x1, area->y1, w, lv_area_get_height(area), swapped);
     }
+#if !CONFIG_MUSE_CHARM_UI
     bool ring = muse_mic_ring_on();
     for (int y = area->y1; ring && y <= area->y2; y++) {
         int o0, o1, i0, i1;
@@ -452,6 +461,7 @@ static void paint_over(uint8_t *pixels, uint32_t stride, const lv_area_t *area, 
             ring_fill(row, area->x1, w, i1, o1, swapped);
         }
     }
+#endif
 }
 
 static void on_flush_start(lv_event_t *e)
@@ -476,6 +486,7 @@ static void on_flush_start(lv_event_t *e)
     paint_over(base, stride, a, cf == LV_COLOR_FORMAT_RGB565_SWAPPED);
 }
 
+#if !CONFIG_MUSE_CHARM_UI
 /* Redraws only the ring's own band when it turns on or off: slabs of rows,
  * each as wide as the ring reaches into them on either side. */
 #define RING_SLABS 12
@@ -506,6 +517,7 @@ static void invalidate_ring(void)
         }
     }
 }
+#endif
 /*
  * The turn's status dot (muse_turn_dot.h): shown during a turn's
  * thinking and responding wherever the avatar isn't on the screen showing
@@ -3955,6 +3967,58 @@ static void build_overlays(void)
 #endif
 }
 
+#if CONFIG_MUSE_CHARM_UI
+#define GLOW_MS 16
+#define GLOW_STILL_MS 4200   /* a moment when all of the edge is lit */
+#define GLOW_STILL_LEVEL 80
+
+static lv_timer_t *s_glow_timer;
+static uint32_t s_glow_since;
+static bool s_glow_still, s_glow_over;
+
+static void invalidate_glow(void)
+{
+    for (int i = 0; i < MUSE_GLOW_BOXES; i++) {
+        int x0, y0, x1, y1;
+        muse_glow_box(i, &x0, &y0, &x1, &y1);
+        lv_obj_invalidate_area(lv_layer_sys(), &(lv_area_t){ x0, y0, x1 - 1, y1 - 1 });
+    }
+}
+
+/* Still with Reduce Motion, and in a call, which can last. */
+static void glow_tick(lv_timer_t *timer)
+{
+    (void)timer;
+    bool still = muse_settings_reduce_motion() || muse_voice_in_call() || muse_call_active();
+    bool over = !s_avatar_up || !muse_charm_on_top(lv_screen_active());   /* only Home keeps its buttons in front */
+    if (still && s_glow_still && over == s_glow_over) {
+        return;
+    }
+    s_glow_still = still;
+    s_glow_over = over;
+    muse_glow_step(still ? GLOW_STILL_MS : lv_tick_elaps(s_glow_since),
+                   still ? GLOW_STILL_LEVEL : (int)(muse_state_level() * 255), over);
+    invalidate_glow();
+}
+
+/* Shows the glow for as long as the microphone is on. Without memory for it, it tries again. LVGL's task. */
+static void glow_sync(void)
+{
+    if (muse_mic_ring_on() == muse_glow_on()) {
+        return;
+    }
+    if (muse_glow_on()) {
+        muse_glow_stop();
+        lv_timer_pause(s_glow_timer);
+        invalidate_glow();
+    } else if (muse_glow_start()) {
+        s_glow_since = lv_tick_get();
+        s_glow_still = false;
+        lv_timer_resume(s_glow_timer);
+        glow_tick(NULL);
+    }
+}
+#else
 /* Shows or hides the mic ring when capture starts or stops, and draws it
  * again when its shape changes (the console's >ring.corner=N). LVGL's task. */
 static void mic_ring_sync(void)
@@ -3966,6 +4030,7 @@ static void mic_ring_sync(void)
         invalidate_ring();   /* its band only, not the screen */
     }
 }
+#endif
 
 #if CONFIG_MUSE_APP_VIEW
 static atomic_int s_app_brightness;   /* an app's own, 0 for the person's setting */
@@ -5875,7 +5940,11 @@ static void mode_watch(lv_timer_t *timer)
     if (muse_state_mode(NULL) != s_last_mode) {
         lv_timer_ready(s_frame_timer);
     }
+#if CONFIG_MUSE_CHARM_UI
+    glow_sync();
+#else
     mic_ring_sync();
+#endif
     turn_dot_sync();   /* within a refresh of the change, like the ring */
 }
 
@@ -5960,7 +6029,9 @@ esp_err_t muse_ui_start(void)
         s_dy = 0;
     }
 
+#if !CONFIG_MUSE_CHARM_UI
     muse_mic_ring_init(s_w, s_h, muse_board->round, muse_board->corner_px);
+#endif
     muse_turn_dot_init(s_w, s_h, muse_board->round, muse_board->corner_px);
     muse_turn_dot_set_static(muse_board->epaper);
     s_avatar_std = muse_turn_dot_avatar_ok(s_character->accent(MUSE_MODE_THINKING), s_character->accent(MUSE_MODE_SPEAKING));
@@ -6019,6 +6090,10 @@ esp_err_t muse_ui_start(void)
 #endif
     build_overlays();
     s_frame_timer = lv_timer_create(frame_tick, muse_board->frame_ms, NULL);
+#if CONFIG_MUSE_CHARM_UI
+    s_glow_timer = lv_timer_create(glow_tick, GLOW_MS, NULL);
+    lv_timer_pause(s_glow_timer);
+#endif
     lv_timer_create(mode_watch, MODE_WATCH_MS, NULL);
     muse_perf_start(disp, s_indev);
 #if CONFIG_MUSE_MIRROR

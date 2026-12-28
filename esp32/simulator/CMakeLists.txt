@@ -674,7 +674,7 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_simulator.py
         "${MUSE_COMPONENT_DIR}/fonts/charm/muse_font_charm_face_date_480.c"
         "${MUSE_COMPONENT_DIR}/fonts/charm/muse_font_charm_standby_480.c"
         "${MUSE_COMPONENT_DIR}/muse_charm_scroll.c" "${MUSE_COMPONENT_DIR}/muse_charm_slide.c" "${MUSE_COMPONENT_DIR}/muse_charm_ui.c"
-        "${MUSE_COMPONENT_DIR}/muse_nav_core.c" "${MUSE_COMPONENT_DIR}/muse_status_bar.c" "${MUSE_COMPONENT_DIR}/muse_ui_query.c"
+        "${MUSE_COMPONENT_DIR}/muse_glow.c" "${MUSE_COMPONENT_DIR}/muse_nav_core.c" "${MUSE_COMPONENT_DIR}/muse_status_bar.c" "${MUSE_COMPONENT_DIR}/muse_ui_query.c"
         ../tests/link_fakes/cJSON.c)
     target_include_directories(amulet_face BEFORE PRIVATE tests/confirm_fakes)
     target_include_directories(amulet_face PRIVATE ${caption_includes} ../tests/link_fakes)

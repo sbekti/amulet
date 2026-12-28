@@ -3440,12 +3440,14 @@ static bool console_command(char *line, bool whole)
         fflush(stdout);
         return true;
     }
+#if !CONFIG_MUSE_CHARM_UI
     if (!strncmp(line, "ring.corner=", 12)) {
         muse_mic_ring_set_corner(atoi(line + 12));
         printf("@ring.corner %d\n", muse_mic_ring_corner());
         fflush(stdout);
         return true;
     }
+#endif
 #if CONFIG_MUSE_GADGET_BLE_LIVE_CALL
     /* Bench: Live call subtitles as if from the phone (muse_subs.h):
      * "sub=TEXT" reveals it a word every 300 ms, "sub.now=TEXT" at once,

@@ -43,7 +43,7 @@ APPS = {
     "store-updating-all": "Updating 2 of 3...", "store-update-stopped": "Wi-Fi Settings",
 }
 FACE = {"pair": "Confirm", "pair-code": "123456", "question": "Pasta", "guest-muse": "Muse Is Off", "guest-blocked": "Not Available",
-        "recording-home": "12:34", "alarm-rings": "Snooze", "alarm-battery": "OK"}
+        "recording-home": "12:34", "listening-home": "80", "alarm-rings": "Snooze", "alarm-battery": "OK"}
 TIME_APPS = {
     "pomodoro": "Focus", "pomodoro-dim": "min", "timer": "Custom", "timer-custom": "sec", "timer-running": "Timer",
     "timer-paused": "Paused", "timer-over": "Time's Up", "timer-dim": "min", "stopwatch": "Start",

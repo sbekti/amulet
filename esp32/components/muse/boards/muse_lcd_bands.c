@@ -15,6 +15,9 @@
  */
 
 #include "muse_lcd_bands.h"
+#if CONFIG_MUSE_CHARM_UI
+#include "muse_glow.h"
+#endif
 #include "muse_mic_ring.h"
 #if CONFIG_MUSE_SPECTRUM
 #include "muse_spectrum.h"
@@ -975,7 +978,9 @@ static void send_frame(void *arg)
      * stopping mid-picture left it on only part of the screen (the rows
      * after the change) until the next picture, which on a still stream might
      * not come for a while (muse_video draws the last one again then). */
+#if !CONFIG_MUSE_CHARM_UI
     bool ring = muse_mic_ring_on();
+#endif
     bool ok = open_window(j->x1, j->y1, j->x2, j->y2) == ESP_OK;
     int k = 0;
     for (int y = j->y1; ok && y < j->y2; y += rows) {
@@ -984,8 +989,12 @@ static void send_frame(void *arg)
             return;
         }
         j->fill(s_chunk[k], (int)row, y - j->y1, h, j->arg);
-        /* The mic ring over every picture drawn straight to the panel. */
+        /* The microphone's sign over every picture drawn straight to the panel. */
+#if CONFIG_MUSE_CHARM_UI
+        muse_glow_paint(s_chunk[k], (int)row, j->x1, y, j->x2 - j->x1, h, true);
+#else
         muse_mic_ring_apply_as(ring, s_chunk[k], (int)row, j->x1, y, j->x2 - j->x1, h);
+#endif
         /* ...and the turn's status dot, the same way. */
         muse_turn_dot_apply(s_chunk[k], (int)row, j->x1, y, j->x2 - j->x1, h);
 #if CONFIG_MUSE_VIDEO
