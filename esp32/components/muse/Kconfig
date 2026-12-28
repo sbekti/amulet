@@ -953,6 +953,16 @@ menu "Muse"
             the samples need is the DMA reserve in any other start, so it
             costs no memory then. Receive only.
 
+    config MUSE_RADIO
+        bool "The 2.4 GHz radio, for radio diagnostics apps"
+        default n
+        select CAPABILITIES_REGISTRY
+        help
+            Registers the apps API's radio device: it restarts the charm
+            into a radio mode of its own, without Wi-Fi, Bluetooth and
+            Muse, with raw frame transmit and BLE advertising until the
+            app closes. The radio logic lives in the app.
+
     config MUSE_REPLY_NOTIFY
         bool "Flash the screen and ping when a reply arrives"
         depends on MUSE_VOICE_SESSION && !MUSE_UI_FREEINK

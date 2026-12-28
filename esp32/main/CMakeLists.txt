@@ -399,6 +399,14 @@ if(CONFIG_HOMEHUB_BLE_COEX)
         "-Wl,-u,__wrap_coex_schm_status_bit_clear")
 endif()
 
+# The radio device transmits raw 802.11 frames (muse_radio.c): its wrapper lets the
+# prebuilt net80211 check pass them.
+if(CONFIG_MUSE_RADIO)
+    target_link_libraries(${COMPONENT_LIB} INTERFACE
+        "-Wl,--wrap=ieee80211_raw_frame_sanity_check"
+        "-Wl,-u,__wrap_ieee80211_raw_frame_sanity_check")
+endif()
+
 if(CONFIG_MUSE_AVATAR_SYNC)
     target_sources(${COMPONENT_LIB} PRIVATE "avatar_webp.c" "avatar_identity.c" "avatar_cache.c" "avatar_files.c" "avatar_request.c")
     if(CONFIG_MUSE_AVATAR_ANIMATIONS)
