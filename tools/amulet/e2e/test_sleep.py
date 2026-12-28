@@ -11,19 +11,19 @@ HELD_MS = 1000   # past the 0.5 s after which the right button is Muse's
 
 
 def test_the_screen_dims_sleeps_and_wakes(board, no_standby):
-    settings = board.user_settings()
-
     def ambient():
         return board.reply(">ambient", "ambient")
 
-    timeout = settings["sleep"]
+    timeout = 3
+    board.send(f">sleep={timeout}")
+    settings = board.user_settings()
     if settings["brightness"] > ambient()["min"]:
-        until(lambda: ambient()["screen"] == "lit" and ambient()["brightness"] == ambient()["min"], timeout, "it dimming", every=0.5)
-    until(lambda: board.screen() == "asleep", timeout + 3, "it turning off", every=1)
+        until(lambda: ambient()["screen"] == "lit" and ambient()["brightness"] == ambient()["min"], timeout, "it dimming")
+    until(lambda: board.screen() == "asleep", timeout + 3, "it turning off")
     board.ask(">key=aux", "key aux pressed")
     until(lambda: ambient()["brightness"] == settings["brightness"], 3, "its brightness back")
     board.reply(">standby=2", "ambient")
-    until(lambda: ambient()["look"] == "clock", timeout + 3, "the standby clock", every=1)
+    until(lambda: ambient()["look"] == "clock", timeout + 3, "the standby clock")
     until(lambda: (state := ambient())["screen"] == "dim" and state["brightness"] == state["clock"], 3, "its low brightness")
     board.ask(">key=aux", "key aux pressed")
     until(lambda: ambient()["screen"] == "lit", 3, "the screen on")

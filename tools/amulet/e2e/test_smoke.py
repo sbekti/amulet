@@ -10,5 +10,6 @@ INT_MIN_FLOOR = 8 * 1024
 def test_the_charm_is_up(board):
     until(board.online, 60, "the charm online")   # it may just have started
     assert board.page() == "face" and board.app()["state"] == "idle"
-    memory = board.heartbeat()
-    assert memory["dma_largest"] >= DMA_LARGEST_FLOOR and memory["int_min"] >= INT_MIN_FLOOR, memory
+    int_min = int(board.ask(">tasks", r"@heap internal \d+ (\d+) ").group(1))
+    dma_largest = int(board.expect(r"@heap dma \d+ \d+ (\d+)", 5).group(1))
+    assert dma_largest >= DMA_LARGEST_FLOOR and int_min >= INT_MIN_FLOOR, (dma_largest, int_min)

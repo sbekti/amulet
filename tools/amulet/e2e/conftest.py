@@ -2,7 +2,7 @@
 import json
 import re
 import sys
-from contextlib import suppress
+from contextlib import contextmanager, suppress
 from pathlib import Path
 
 import pytest
@@ -15,11 +15,10 @@ from charm import Charm, until  # noqa: E402
 from link import CACHE, CONSOLE, Link  # noqa: E402
 
 LOGS = CACHE / "e2e/logs"
-HEARTBEAT = (r"hb t=\d+s .*?wifi=(\w+) ws=(\w+) raw=(\w+) .*?"
-             r"int=(\d+)K/(\d+)K min=(\d+)K .*?dma=(\d+)K/(\d+)K")
 USER_SETTINGS = ("volume", "speaker", "mic_gain", "brightness", "sleep")
 APP_START_S = 5   # a large app takes most of a second
 CARD_S = 10       # the volume card closes by itself
+CRASH_S = 60      # to restart and to join Wi-Fi again
 QUIET = 1         # percent. At 0, Sampler refuses to play
 
 
@@ -40,12 +39,6 @@ class Board(Charm):
             if re.search(pattern, line):
                 return log
         raise TimeoutError(f"no {pattern!r} within {timeout} s")
-
-    def heartbeat(self, timeout: float = 65) -> dict:   # every 5 s, or 60 s while unpaired
-        m = self.expect(HEARTBEAT, timeout)
-        link = dict(zip(("wifi", "ws", "raw"), m.groups()[:3]))
-        heap = zip(("int_free", "int_largest", "int_min", "dma_free", "dma_largest"), m.groups()[3:])
-        return link | {k: int(v) * 1024 for k, v in heap}
 
     def status(self) -> dict:
         return self.reply(">status", "status")
@@ -95,13 +88,25 @@ class Board(Charm):
         self.idle()
 
     def owners(self) -> dict:
-        """What is the owner's, as the console's words set it."""
-        return (self.user_settings() | {"standby": self.reply(">ambient", "ambient")["standby"],
-                                        "alarms": ",".join(map(str, self.reply(">alarms?", "alarms")["alarms"]))}
-                | {f"swipe.{side}": opens for side, opens in self.reply(">swipes?", "swipes").items()})
+        """What is the owner's, as the console's words set it. Asked all at once."""
+        words = {">status": "status", ">ambient": "ambient", ">reduce_motion?": "reduce_motion", ">alarms?": "alarms", ">swipes?": "swipes"}
+        self.send("\n".join(words))
+        said = {tag: json.loads(self.expect(rf"@{tag} (\{{.*\}})", 5).group(1)) for tag in words.values()}   # in their order
+        return ({k: said["status"]["device"][k] for k in USER_SETTINGS}
+                | {"standby": said["ambient"]["standby"], "reduce_motion": said["reduce_motion"]["on"],
+                   "alarms": ",".join(map(str, said["alarms"]["alarms"]))}
+                | {f"swipe.{side}": opens for side, opens in said["swipes"].items()})
+
+    def rest(self):
+        """Awake on the face, with no app open."""
+        self.wake()   # a screen that was asleep refuses pages for a moment
+        self.reply(">app.stop", "app")
+        self.go("face")
 
     def restore(self, before: dict):
         now = self.owners()
+        if now == before:
+            return
         for word, value in before.items():
             if now[word] != value:
                 self.send(f">{word}={int(value) if isinstance(value, bool) else value}")
@@ -155,24 +160,45 @@ def pytest_runtest_makereport(item, call):
     report = yield
     if report.failed and call.when == "call" and "board" in item.funcargs:
         item.funcargs["board"].keep_failure(LOGS / item.name)
+    if report.failed and "run" in item.funcargs and (crash := last_crash(item.config)) != item.funcargs["run"]["crash"]:
+        item.session.shouldstop = f"the charm crashed: {crash}"   # what follows would only fail with it
     return report
 
 
-@pytest.fixture(scope="session", autouse=True)
-def reduce_motion(request):
-    """No slides during a run, but where a test asks for them (slides). Afterwards as the owner has it."""
-    def switch(line: str) -> bool:
-        link = Link(request.config.getoption("link"))
-        try:
-            return Charm(link.send, link.expect).reply(line, "reduce_motion")["on"]
-        finally:
-            link.close()
-    was = switch(">reduce_motion?")
+@contextmanager
+def connected(config):
+    link = Link(config.getoption("link"))
     try:
-        switch(">reduce_motion=1")
-        yield
+        yield Board(link)
     finally:
-        switch(f">reduce_motion={int(was)}")
+        link.close()
+
+
+def last_crash(config) -> str:
+    """The guard's line about the last crash, with its count, once the charm answers. "" if there was none."""
+    def answer():
+        with suppress(OSError), connected(config) as board:
+            board.send(">guard?\n>page?")
+            return board.log_until(r"@page", 3)
+    crash = re.search(r"last crash: (.*)", until(answer, CRASH_S, "the charm answering", every=2))
+    return crash.group(1).strip() if crash else ""
+
+
+@pytest.fixture(scope="session")
+def run(request):
+    """The settings of a run, quiet and without slides, and the crash before it. Afterwards the owner's are back."""
+    with connected(request.config) as board:
+        board.rest()
+        owners = board.owners()
+    settings = owners | {"volume": QUIET, "reduce_motion": True}
+    try:
+        with connected(request.config) as board:
+            board.restore(settings)
+        yield {"settings": settings, "crash": last_crash(request.config)}
+    finally:
+        with connected(request.config) as board:
+            board.rest()
+            board.restore(owners)
 
 
 @pytest.fixture
@@ -186,31 +212,21 @@ def link(request):
 
 
 @pytest.fixture
-def board(link):
-    """The charm on its face, awake, with no app open. Afterwards everything of the owner's is as it was."""
+def board(link, run):
+    """The charm on its face, awake, with no app open, and the run's settings. Afterwards again."""
     board = Board(link)
-    board.wake()   # a screen that was asleep refuses pages for a moment
-    board.reply(">app.stop", "app")
-    board.go("face")
-    before = board.owners()
+    board.rest()
     try:
-        board.send(f">volume={QUIET}")
-        board.idle()
-        board.ui(name="home.volume").wait_gone(CARD_S)
         yield board
     finally:
-        board.wake()
-        board.reply(">app.stop", "app")
-        board.go("face")
-        board.restore(before)
+        board.rest()
+        board.restore(run["settings"])
 
 
 @pytest.fixture
 def slides(board):
     """Screens slide in, as without Reduce Motion."""
     board.reply(">reduce_motion=0", "reduce_motion")
-    yield
-    board.reply(">reduce_motion=1", "reduce_motion")
 
 
 @pytest.fixture

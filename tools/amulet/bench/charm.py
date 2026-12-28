@@ -22,7 +22,7 @@ LOOK_S = 12  # more than the charm looks for by itself (UI_WAIT_MS), twice for a
 KEYS = {"left": "aux", "middle": "power", "right": "talk,100"}
 
 
-def until(condition, timeout: float, what: str, every: float = 0.25):
+def until(condition, timeout: float, what: str, every: float = 0.1):
     """Polls condition() until it returns something true and returns that, or fails after timeout seconds: for a
     state the charm reaches on its own (a screen timeout, a chime), where nothing can be waited on directly."""
     end = time.monotonic() + timeout
