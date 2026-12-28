@@ -366,11 +366,13 @@ bool muse_keep_next_alarm(int *minute)
 
 void muse_keep_forget(void)
 {
-    lock();
+    bool started = s_lock;   /* not in a start that finishes an unpairing: that comes before muse_keep_start */
+    if (started) lock();
     memset(s_kept, 0, sizeof(s_kept));
     for (int i = 0; i < SLOTS; i++) {
         save(i);
     }
+    if (!started) return;
     arm();
     unlock();
 }

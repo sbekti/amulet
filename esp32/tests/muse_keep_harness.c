@@ -82,7 +82,7 @@ bool muse_clock_local_at(int64_t utc, struct tm *out)
 }
 static bool s_locked;
 SemaphoreHandle_t xSemaphoreCreateMutex(void) { return &s_locked; }
-BaseType_t xSemaphoreTake(SemaphoreHandle_t m, TickType_t wait) { (void)m, (void)wait; assert(!s_locked); return s_locked = true; }
+BaseType_t xSemaphoreTake(SemaphoreHandle_t m, TickType_t wait) { (void)wait; assert(m && !s_locked); return s_locked = true; }
 BaseType_t xSemaphoreGive(SemaphoreHandle_t m) { (void)m; assert(s_locked); s_locked = false; return pdTRUE; }
 void muse_state_set_asleep(bool asleep) { assert(!asleep); s_wakes++; }
 
@@ -402,6 +402,11 @@ static void ring_alarms(void)
 
 int main(void)
 {
+    /* A start that finishes an unpairing forgets them before muse_keep_start. */
+    muse_keep_t last = {.kind = MUSE_KEEP_ALARM, .app = "alarm"};
+    assert(!nvs_set_blob(1, "0", &last, sizeof(last)));
+    muse_keep_forget();
+    assert(!s_size[0]);
     muse_keep_t k;
     muse_keep_start();
     assert(!muse_keep_first(&k) && !muse_keep_due(&k) && left("a") == -1);
