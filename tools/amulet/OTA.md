@@ -17,6 +17,20 @@ Both slots share settings, pairing and apps. Only these tools know the name: Sof
 that isn't running. From a development version they replace the stable one. From the stable version they write the other slot: name
 that one afterwards.
 
+## Amulet 1.18.0
+
+**Avatars can be installed, as apps are.** An installed avatar stays when the firmware changes. Settings > Display > **Avatar** chooses one, and removes
+the one you chose. Jolly comes with the charm and is always there. If an avatar can't be used, or the charm restarted after a crash, Jolly takes its place.
+
+An avatar contains code, so the charm takes only those with this firmware's signature. The App Store has none. To make your own, build the
+firmware with your own key: see `amulet help`, and `avatar`.
+
+**An unpairing that a restart interrupts now finishes.** Before, the charm could crash at each start after it. This was rare.
+
+Older versions show an installed avatar as an app that doesn't open.
+
+Pairing, settings and installed apps stay.
+
 ## Amulet 1.17.0
 
 **The keyboard works like a phone's.** One tap of shift is for one capital, and two quick taps are caps lock. Before, every tap was caps lock.
