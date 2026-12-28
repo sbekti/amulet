@@ -426,6 +426,7 @@ bool muse_character_name(int index, char *name)
 }
 int muse_character_shown(void) { return character; }
 void muse_character_select(int index) { character = index; }
+bool muse_character_chosen(char *name) { return character && muse_character_name(character, name); }
 void muse_character_remove(void)
 {
     character_count--;

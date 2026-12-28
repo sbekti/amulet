@@ -5162,8 +5162,7 @@ void muse_ui_set_character(const muse_character_t *character)
     s_character->set_size(s_muse_src.header.w);
     s_character->set_background(muse_theme_background());
     s_avatar_std = muse_turn_dot_avatar_ok(s_character->accent(MUSE_MODE_THINKING), s_character->accent(MUSE_MODE_SPEAKING));
-    s_cells_valid = false;
-    lv_obj_invalidate(s_canvas);
+    s_cells_valid = false;   /* its first frame draws all of it */
 }
 
 void muse_ui_page_name(char *buf, size_t n)

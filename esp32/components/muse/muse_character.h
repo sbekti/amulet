@@ -54,5 +54,6 @@ void muse_character_start(void) __attribute__((weak));
 bool muse_character_name(int index, char *name) __attribute__((weak));
 int muse_character_shown(void) __attribute__((weak));
 void muse_character_select(int index) __attribute__((weak));
-/* Uninstalls the one that shows. */
-void muse_character_remove(void) __attribute__((weak));
+/* The chosen one's name, also when it can't be used. False if it's the built-in one or not installed. */
+bool muse_character_chosen(char *name) __attribute__((weak));
+void muse_character_remove(void) __attribute__((weak));   /* uninstalls it */

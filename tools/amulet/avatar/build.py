@@ -2,7 +2,7 @@
 """Build avatars as packages for the charm (muse_character.h): `amulet avatar` runs this, then signs and packs them.
 
   build.py link SOURCES OUT     SOURCES/NAME.c, each a renderer as in muse_pixel.h, to OUT/NAME.mod, inside the ESP-IDF environment
-  build.py pack OUT             OUT/NAME.wasm from each signed OUT/NAME.signed
+  build.py pack OUT             OUT/avatar-NAME.wasm, which has its ID for a name, from each signed OUT/NAME.signed
 
 SPDX-License-Identifier: Apache-2.0
 """
@@ -38,8 +38,8 @@ def link(sources, out):
 def pack(out):
     for signed in sorted(out.glob("*.signed")):
         name = signed.stem
-        native.pack(signed, {"type": "avatar", "name": name, "title": name.capitalize()}, out / f"{name}.wasm",
-                    "gadget.avatar")
+        native.pack(signed, {"type": "avatar", "name": f"avatar-{name}", "title": name.capitalize()},
+                    out / f"avatar-{name}.wasm", "gadget.avatar")   # no app has such a name
 
 
 if __name__ == "__main__":

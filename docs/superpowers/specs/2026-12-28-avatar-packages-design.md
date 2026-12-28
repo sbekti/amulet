@@ -25,7 +25,7 @@ Settings > Display > **Avatar** always shows, with the name of the avatar in use
 | State | What happens |
 |---|---|
 | The page | Jolly, then the installed avatars, as radio buttons. One tap chooses |
-| An installed one is chosen | Below the list, apart from it: **Remove Beaver**. It asks "Remove Avatar?" first. Then Jolly shows |
+| An installed one is chosen, usable or not | Below the list, apart from it: **Remove Beaver**. It asks "Remove Avatar?" first. Then Jolly shows |
 | Jolly is chosen | No Remove button: it is part of the firmware |
 | The chosen one is missing, damaged, unsigned or for another interface | Jolly shows. The choice stays, and works again once the avatar is installed anew |
 | The charm restarts after a crash | Jolly shows until an avatar is chosen or installed, or the next restart: a bad avatar can't crash each start |
@@ -47,7 +47,7 @@ Settings > Display > **Avatar** always shows, with the name of the avatar in use
   signed module. It isn't `gadget.native`, because firmware erases Doom's data and saved games with any app that has that section.
 - **Interface:** `esp32/components/muse/muse_character.h`: a table of `muse_pixel.h`'s functions, and the firmware's math functions for the
   module. Raise `MUSE_CHARACTER_API` with any change to them or to the pose, and build the avatars again. The firmware compares it before it runs any code.
-- **Catalog:** an entry can have the type. Places in the apps menu count apps only. `>app.list` names avatars apart, under `avatars`.
+- **Catalog:** an entry can have the type. Avatars count toward its 24 packages. Places in the apps menu count apps only. `>app.list` names avatars apart, under `avatars`.
 - **Loading:** on the store's task, before the UI starts or once another is chosen. The change happens under LVGL's lock, when no frame is drawn.
 - **Source:** `~/.local/share/amulet/avatar/NAME.c`, a renderer as in `muse_pixel.h`. `amulet avatar --install` builds, signs and installs each.
 

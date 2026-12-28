@@ -53,6 +53,7 @@ LEFT = {
     'muse_character_name': 'the same',
     'muse_character_shown': 'the same',
     'muse_character_select': 'the same',
+    'muse_character_chosen': 'the same',
     'muse_character_remove': 'the same',
     'muse_mosaico_iris_start': 'components_mosaico/muse_mosaico_iris, a component linked whole (WHOLE_ARCHIVE) when '
                                'the Mosaico iris overlay adds it',

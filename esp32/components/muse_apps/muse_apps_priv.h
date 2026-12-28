@@ -233,8 +233,8 @@ bool muse_apps_store_online_install(const muse_apps_entry_t *app);
 /* file_read("/usage"), which finishes op (muse_apps_online_usage()). */
 bool muse_apps_store_online_usage(int32_t op);
 bool muse_apps_store_open(const muse_apps_origin_t *o, const char *id);
-/* The store's task then calls muse_apps_character_load(). */
-bool muse_apps_store_load_character(void);
+/* The store's task then calls muse_apps_character_load(), and notifies the task that waits, if any. */
+bool muse_apps_store_load_character(void *waits /* TaskHandle_t */);
 /* The gadget was unpaired: every app goes, before anything else is installed. */
 bool muse_apps_store_forget_all(bool *no_room);
 
@@ -267,12 +267,13 @@ void muse_apps_stop_installed(const char *id);
 /* ---- Avatars (muse_apps_character.c, muse_character.h) ---- */
 
 #if CONFIG_MUSE_NATIVE_APPS
-/* On the store's task: shows the chosen one if it's installed, else the built-in one. */
-void muse_apps_character_load(void);
-/* The same, once an avatar was installed: also after a crash (muse_character_start). */
+/* On the store's task: shows the chosen one if it's installed, else the built-in one. False if its package couldn't be
+ * read, which may have taken it off the catalog. */
+bool muse_apps_character_load(void);
+/* An avatar was installed: the chosen one can show again after a crash (muse_character_start). */
 void muse_apps_character_installed(void);
 #else
-static inline void muse_apps_character_load(void) {}
+static inline bool muse_apps_character_load(void) { return true; }
 static inline void muse_apps_character_installed(void) {}
 #endif
 

@@ -378,7 +378,8 @@ avatar)
     take_charm
     for package in "$home"/avatar/*.wasm; do
         id=$(basename "${package%.wasm}")
-        console install "$package" "$id" "${id^}"
+        name=${id#avatar-}
+        console install "$package" "$id" "${name^}"
     done
     ;;
 apps)

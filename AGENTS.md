@@ -40,8 +40,8 @@ and `power run` refuse while another runs, and name it.
 - `test-ui --update-goldens`: only for screens you have looked at.
 - `test-tools`: before committing a change in `tools/amulet`.
 - `clawd`, `sampler`, `bounce` and `avatar` build private art, recordings and a game: never commit or publish them.
-- After changing `muse_pose_t`, `muse_mode_t` or `esp32/components/muse/muse_character.h`, raise `MUSE_CHARACTER_API` and run `avatar --install` again.
   `~/.local/share/amulet` can be a private repository of its own. After changing a file there, commit and push it there.
+- After changing `muse_pose_t`, `muse_mode_t` or `esp32/components/muse/muse_character.h`, raise `MUSE_CHARACTER_API` and run `avatar --install` again.
 
 There is one build (`esp32/build-amulet`), with the debugging tools in it. The version is `x.y.z` on the commit tagged `vx.y.z` and
 `x.y.z+gCOMMIT` anywhere else; nothing else differs. The charm takes commands only with **Developer** on (Settings) and its passcode

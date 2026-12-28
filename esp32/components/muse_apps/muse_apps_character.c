@@ -31,7 +31,6 @@ static void *s_module;   /* what draws now, NULL for the built-in one */
 static EXT_RAM_BSS_ATTR char s_sha256[MUSE_APPS_SHA_HEX + 1];   /* its package's */
 static atomic_int s_shown;
 static atomic_bool s_crashed;       /* the built-in one, until an avatar is chosen or installed */
-static _Atomic(TaskHandle_t) s_boot;   /* waits in muse_character_start */
 static atomic_bool s_started;       /* until then nothing draws, and LVGL has no lock */
 
 /* The chosen avatar's place among the installed ones, or -1. */
@@ -39,7 +38,7 @@ static int chosen(muse_apps_entry_t *e)
 {
     char name[MUSE_CHARACTER_NAME_MAX];
     muse_settings_character(name);
-    for (int i = 0; !atomic_load(&s_crashed) && muse_apps_store_avatar(i, e); i++) {
+    for (int i = 0; muse_apps_store_avatar(i, e); i++) {
         if (!strcmp(e->name, name)) return i;
     }
     return -1;
@@ -55,10 +54,11 @@ static void show(const muse_character_t *character, void *module)
     s_module = module;
 }
 
-void muse_apps_character_load(void)
+bool muse_apps_character_load(void)
 {
     muse_apps_entry_t e;
-    int index = chosen(&e);
+    int index = atomic_load(&s_crashed) ? -1 : chosen(&e);
+    bool read = true;
     if (index < 0) {
         if (s_module) show(NULL, NULL);
         s_sha256[0] = '\0';
@@ -67,7 +67,8 @@ void muse_apps_character_load(void)
         size_t len = 0;
         char err[160] = "";
         void *entry = NULL, *module = NULL;
-        if (!muse_apps_catalog_read(e.id, &package, &len, err, sizeof(err))) {
+        read = !muse_apps_catalog_read(e.id, &package, &len, err, sizeof(err));
+        if (read) {
             module = muse_native_load(package, len, MUSE_CHARACTER_SECTION, MUSE_CHARACTER_MAGIC, MUSE_CHARACTER_API, &entry);
         }
         free(package);
@@ -81,23 +82,17 @@ void muse_apps_character_load(void)
         }
     }
     atomic_store(&s_shown, index + 1);
-    TaskHandle_t boot = atomic_exchange(&s_boot, NULL);
-    if (boot) xTaskNotifyGive(boot);
+    return read;
 }
 
-void muse_apps_character_installed(void)
-{
-    atomic_store(&s_crashed, false);
-    muse_apps_character_load();
-}
+void muse_apps_character_installed(void) { atomic_store(&s_crashed, false); }
 
 void muse_character_start(void)
 {
     /* One that crashes the charm doesn't do it again at each start. */
     esp_reset_reason_t why = esp_reset_reason();
     atomic_store(&s_crashed, why == ESP_RST_PANIC || why == ESP_RST_INT_WDT || why == ESP_RST_TASK_WDT || why == ESP_RST_WDT);
-    atomic_store(&s_boot, xTaskGetCurrentTaskHandle());
-    if (muse_apps_store_load_character()) ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+    if (muse_apps_store_load_character(xTaskGetCurrentTaskHandle())) ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
     atomic_store(&s_started, true);
 }
 
@@ -116,17 +111,25 @@ int muse_character_shown(void)
 
 void muse_character_select(int index)
 {
-    char name[MUSE_CHARACTER_NAME_MAX];
+    char name[MUSE_CHARACTER_NAME_MAX], before_name[MUSE_CHARACTER_NAME_MAX];
     if (!muse_character_name(index, name)) return;
-    muse_settings_set_character(name);
+    muse_settings_character(before_name);
+    if (strcmp(name, before_name)) muse_settings_set_character(name);
     atomic_store(&s_crashed, false);
     int before = atomic_exchange(&s_shown, index);   /* at once, and back if it can't be used */
-    if (!muse_apps_store_load_character()) atomic_store(&s_shown, before);
+    if (!muse_apps_store_load_character(NULL)) atomic_store(&s_shown, before);
+}
+
+bool muse_character_chosen(char *name)
+{
+    muse_apps_entry_t e;
+    if (chosen(&e) < 0) return false;
+    snprintf(name, MUSE_CHARACTER_NAME_MAX, "%s", e.name);
+    return true;
 }
 
 void muse_character_remove(void)
 {
     muse_apps_entry_t e;
-    int index = atomic_load(&s_shown);
-    if (index && muse_apps_store_avatar(index - 1, &e)) muse_apps_store_remove(&(muse_apps_origin_t){.from = MUSE_APPS_FROM_VIEW}, e.id);
+    if (chosen(&e) >= 0) muse_apps_store_remove(&(muse_apps_origin_t){.from = MUSE_APPS_FROM_VIEW}, e.id);
 }

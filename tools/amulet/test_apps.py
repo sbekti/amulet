@@ -38,7 +38,7 @@ class AppsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as out:
             (Path(out) / "beaver.signed").write_bytes(b"signed")
             pack(Path(out))
-            sections = read_module((Path(out) / "beaver.wasm").read_bytes())[2]
+            sections = read_module((Path(out) / "avatar-beaver.wasm").read_bytes())[2]
         self.assertEqual(json.loads(sections["gadget.manifest"])["type"], "avatar")
         self.assertEqual(sections["gadget.avatar"], b"signed")
         self.assertNotIn("gadget.native", sections)   # the charm erases Doom's data with any app that has one

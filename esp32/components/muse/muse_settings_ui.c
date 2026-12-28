@@ -4356,7 +4356,8 @@ static const page_t GESTURES = { &s_gestures, build_gestures, &SLEEP };
 static void on_character_choice(lv_event_t *e)
 {
     int index = (intptr_t)lv_event_get_user_data(e);
-    if (index != muse_character_shown()) muse_character_select(index);
+    muse_character_select(index);
+    s_characters = 0;   /* lists them again */
 }
 
 static void remove_character(lv_event_t *e)
@@ -4370,7 +4371,7 @@ static void ask_remove_character(lv_event_t *e)
 {
     (void)e;
     char name[MUSE_CHARACTER_NAME_MAX];
-    if (muse_passcode_guest_blocks() || !muse_character_name(muse_character_shown(), name)) return;
+    if (muse_passcode_guest_blocks() || !muse_character_chosen(name)) return;
     confirm_action("Remove Avatar?", name, "Remove", remove_character);
 }
 
@@ -4397,7 +4398,7 @@ static void tick_character(void)
         choice_row(s_character_list, name, &check, on_character_choice, (void *)(intptr_t)s_characters);
         set_check(check, s_characters == shown);
     }
-    if (shown && muse_character_name(shown, name)) {
+    if (muse_character_chosen(name)) {
         char text[MUSE_CHARACTER_NAME_MAX + 8];
         snprintf(text, sizeof(text), "Remove %s", name);
         group(button(s_character_list, text, COLOR_DANGER, ask_remove_character, NULL));

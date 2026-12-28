@@ -108,6 +108,7 @@ typedef struct {
     uint8_t *bytes;  // ST_INSTALL, ST_FILE_PUT from the console's upload: no download; owned by the request
     size_t len;      // also an App Store app's, not downloaded yet
     int to;          // ST_MOVE: its new place
+    TaskHandle_t waits;  // ST_CHARACTER: notified once it's done, or NULL
     int32_t op;  // ST_CHECKPOINT, ST_ONLINE_USAGE; 0 for the rest
     uint32_t epoch;  // s_epoch when it was asked
 } st_req_t;
@@ -136,6 +137,10 @@ static void publish(void) {
     size_t total = 0, used = 0;
     if (s_persistent && esp_littlefs_info(LABEL, &total, &used) == ESP_OK) muse_app_view_set_storage(used, total);
     atomic_fetch_add(&s_revision, 1);
+}
+
+static void show_character(void) {
+    if (!muse_apps_character_load()) publish();
 }
 
 unsigned muse_apps_store_revision(void) {
@@ -272,7 +277,7 @@ static bool forget_if_asked(void) {
     muse_settings_forget_home_swipe(NULL);
 #endif
     publish();
-    muse_apps_character_load();
+    show_character();
     atomic_store(&s_unwiped, true);
     if (!apps_gone || (s_files && !muse_apps_flash_wipe(FILES_ROOT)) || unmounted(LABEL, s_persistent) ||
         unmounted(FILES_LABEL, s_files)) {
@@ -354,7 +359,6 @@ static void install(const st_req_t *r) {
         return;
     }
     publish();
-    if (avatar) muse_apps_character_installed();
     const muse_apps_entry_t *e = NULL;
     for (int i = 0; i < muse_apps_catalog_count() && !e; i++) {
         if (!strcmp(muse_apps_catalog_get(i)->id, id)) e = muse_apps_catalog_get(i);
@@ -370,6 +374,10 @@ static void install(const st_req_t *r) {
     if (e->color[0]) cJSON_AddStringToObject(payload, "color", e->color);
     cJSON_AddBoolToObject(payload, "changed", changed);
     muse_apps_reply(&r->o, result);
+    if (avatar) {
+        muse_apps_character_installed();
+        show_character();
+    }
 }
 
 #if CONFIG_MUSE_NATIVE_APPS
@@ -417,7 +425,7 @@ static void remove_app(const st_req_t *r) {
         return;
     }
     publish();
-    muse_apps_character_load();
+    show_character();
 #if CONFIG_MUSE_CHARM_UI
     muse_keep_set(r->id, "", MUSE_KEEP_NONE, 0, "");
 #endif
@@ -701,7 +709,10 @@ static void store_task(void *arg) {
             continue;
         }
         switch (r.kind) {
-        case ST_CHARACTER: muse_apps_character_load(); break;
+        case ST_CHARACTER:
+            show_character();
+            if (r.waits) xTaskNotifyGive(r.waits);
+            break;
         case ST_INSTALL: install(&r); break;
 #if CONFIG_MUSE_APPS_ONLINE
         case ST_ONLINE_LIST: muse_apps_online_done(muse_apps_online_load()); break;
@@ -906,8 +917,8 @@ bool muse_apps_store_open(const muse_apps_origin_t *o, const char *id) {
     return post(&r);
 }
 
-bool muse_apps_store_load_character(void) {
-    st_req_t r = {.kind = ST_CHARACTER};
+bool muse_apps_store_load_character(void *waits) {
+    st_req_t r = {.kind = ST_CHARACTER, .waits = waits};
     return post(&r);
 }
 
