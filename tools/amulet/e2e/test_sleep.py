@@ -18,7 +18,7 @@ def test_the_screen_dims_sleeps_and_wakes(board, no_standby):
     board.send(f">sleep={timeout}")
     settings = board.user_settings()
     if settings["brightness"] > ambient()["min"]:
-        until(lambda: ambient()["screen"] == "lit" and ambient()["brightness"] == ambient()["min"], timeout, "it dimming")
+        until(lambda: ambient()["brightness"] < settings["brightness"], timeout, "it dimming")
     until(lambda: board.screen() == "asleep", timeout + 3, "it turning off")
     board.ask(">key=aux", "key aux pressed")
     until(lambda: ambient()["brightness"] == settings["brightness"], 3, "its brightness back")

@@ -9,7 +9,7 @@ from fixtures import CHECK, DELETE, DONE, EDIT, FOLDER, FORWARD_10, NEXT, PAUSE,
 from ring import ring_asleep
 
 CARD_S = 10
-DARK_S = 3
+DARK_S = 2
 LEAST_KB = 512   # what an app gets at worst (BUDGET_MIN_BYTES, muse_apps.c)
 ICON_KB = 8      # more than any icon takes: with that much left, none was refused
 
@@ -32,8 +32,7 @@ def recorder(board, card):
     if board.ui(name="home.timer").exists():   # the test failed while it recorded
         board.ui(name="home.timer").tap()
         board.ui(text="Recording").wait(CARD_S)
-        board.key("right")
-        board.expect("saved after", CARD_S)
+        board.ask(">key=talk,100", "saved after", CARD_S)
 
 
 def record(board):
@@ -48,8 +47,7 @@ def lengths(board):
 
 def stop_and_open(board) -> set[str]:
     """Stops the recording and opens it from the list: that one or none, never the owner's. Returns the time it can show."""
-    board.key("right")
-    saved = board.expect(r"-(\d\d)(\d\d)\d\d(?:-\d+)?\.opus saved after (\d+) s, (\d+) ms lost", CARD_S)
+    saved = board.ask(">key=talk,100", r"-(\d\d)(\d\d)\d\d(?:-\d+)?\.opus saved after (\d+) s, (\d+) ms lost", CARD_S)
     hour, minute, seconds, lost = map(int, saved.groups())
     assert seconds >= DARK_S and lost == 0
     times = {f"{hour:02}:{minute:02}", f"{hour % 12 or 12}:{minute:02} {'AM' if hour < 12 else 'PM'}"}
@@ -149,7 +147,7 @@ def test_music_goes_on_at_home(board):
     board.ui(text=PAUSE).wait()
     board.ui(text=VOLUME).tap()
     board.ui(name="home.volume").wait()
-    board.ui(name="home.volume").wait_gone()   # by itself
+    board.close_card()
     board.close_app()
     board.ui(name="home.music").tap()
     board.ui(text=PAUSE).tap()

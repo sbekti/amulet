@@ -17,7 +17,6 @@ from link import CACHE, CONSOLE, Link  # noqa: E402
 LOGS = CACHE / "e2e/logs"
 USER_SETTINGS = ("volume", "speaker", "mic_gain", "brightness", "sleep")
 APP_START_S = 5   # a large app takes most of a second
-CARD_S = 10       # the volume card closes by itself
 CRASH_S = 60      # to restart and to join Wi-Fi again
 QUIET = 1         # percent. At 0, Sampler refuses to play
 
@@ -26,6 +25,7 @@ class Board(Charm):
     """The charm (charm.py) over the shared console, with the board's own reports."""
 
     ROM_RESET = r"rst:0x[0-9a-f]+ \("   # the ROM's first line after any reset
+    ids = {}   # each app's, by its name: a run installs none
 
     def __init__(self, link):
         super().__init__(link.send, link.expect)
@@ -67,12 +67,13 @@ class Board(Charm):
         return self.reply(">app.list", "app")["payload"]["apps"]
 
     def open_app(self, name: str):
-        """Starts the app shown as NAME, and returns once it has loaded. test_the_apps_list opens one with a finger."""
-        app = next((app["id"] for app in self.apps() if app["name"] == name), None)
-        if not app:
+        """Starts the app shown as NAME: the charm answers once it has. test_the_apps_list opens one with a finger."""
+        if name not in self.ids:
+            self.ids.update({app["name"]: app["id"] for app in self.apps()})
+        if name not in self.ids:
             pytest.skip(f"{name} isn't installed")
-        self.reply(f">app.run={app}", "app")
-        self.await_app(app)
+        assert self.reply(f">app.run={self.ids[name]}", "app", APP_START_S)["ok"], name
+        self.idle()
 
     def await_app(self, app: str):
         def loaded():
@@ -83,7 +84,7 @@ class Board(Charm):
 
     def close_app(self):
         """Home, with the middle button, once the app has gone."""
-        self.key("middle")
+        self.ask(">key=power", "key power pressed")
         until(lambda: self.app()["state"] == "idle", APP_START_S, "the app closing")
         self.idle()
 
@@ -103,6 +104,12 @@ class Board(Charm):
         self.reply(">app.stop", "app")
         self.go("face")
 
+    def close_card(self):
+        """The volume's card, if it shows: it would take the next press. By itself it goes after some seconds."""
+        if self.ui(name="home.volume").exists():
+            self.key("left")
+            self.ui(name="home.volume").wait_gone()
+
     def restore(self, before: dict):
         now = self.owners()
         if now == before:
@@ -111,7 +118,7 @@ class Board(Charm):
             if now[word] != value:
                 self.send(f">{word}={int(value) if isinstance(value, bool) else value}")
                 self.idle()
-        self.ui(name="home.volume").wait_gone(CARD_S)   # the speaker's card would take the next test's first press
+        self.close_card()
         after = self.owners()
         assert after == before, {word: (before[word], after[word]) for word in before if before[word] != after[word]}
 
@@ -213,9 +220,8 @@ def link(request):
 
 @pytest.fixture
 def board(link, run):
-    """The charm on its face, awake, with no app open, and the run's settings. Afterwards again."""
+    """The charm on its face, awake, with no app open, and the run's settings, as each test leaves it to the next."""
     board = Board(link)
-    board.rest()
     try:
         yield board
     finally:

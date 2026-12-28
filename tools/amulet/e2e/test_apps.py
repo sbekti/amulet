@@ -10,7 +10,7 @@ DOWNLOAD_S = 35   # muse_apps_online.c gives a download 30 s
 APART = {"spectrum": "restarts the charm", "doom": "draws without LVGL"}   # each has a test of its own
 HELD_MS = 1000    # past the 0.5 s after which the right button is Muse's
 WATCH_S = 1
-DOOM_S = 6
+DOOM_S = 4
 SLACK = 4096      # Wi-Fi's and Bluetooth's buffers come and go
 
 
@@ -49,9 +49,10 @@ def test_bounce_keeps_its_controls_and_pauses_under_the_rest(board):
     """It draws its own menus, so frames tell what stops a level: they are drawn only while one plays. It goes on with the
     game that is saved, so the ball only jumps: a roll could cost the player's last life."""
     def plays():
-        before = board.app()["frames"]
-        time.sleep(WATCH_S)
-        return board.app()["frames"] > before + 5   # a pause draws one more
+        before, end = board.app()["frames"], time.monotonic() + WATCH_S
+        while not (drew := board.app()["frames"] > before + 5) and time.monotonic() < end:   # a pause draws one more
+            pass
+        return drew
 
     def press(key):   # a game that plays is never idle
         board.ask(f">key={key}", f"key {key} (pressed|released)")
