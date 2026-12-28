@@ -195,6 +195,13 @@ int main(void) {
                 out = compile_and_run(self, [h], [], []).strip()
             self.assertEqual(out, want, defs)
 
+    def test_a_pass_takes_the_consoles_keys_once(self) -> None:
+        # Taken a second time in one pass, a key that came in between skips the charm's buttons
+        # (charm_buttons), and key=power,hold turns the charm off.
+        inp = (MUSE / "muse_input.c").read_text()
+        for keys in ("s_bench_keys", "s_bench_keys_wireless"):
+            self.assertEqual(inp.count(f"atomic_exchange(&{keys}, 0)"), 1, keys)
+
     def test_one_slot_any_task_runs_on_the_frame_tick(self) -> None:
         # muse_ui_run_in_lvgl: a press that reads LVGL's objects waits for the
         # LVGL task's next frame; one at a time (a second is refused, never

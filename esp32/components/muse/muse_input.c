@@ -1463,14 +1463,13 @@ static unsigned charm_prompt(bool confirm)
     return 0;
 }
 
-/* The three buttons (muse_charm_buttons.h): own, the charm's edges, and typed, the bench's. Returns own's that go on,
- * and leaves typed's. */
-static unsigned charm_buttons(unsigned own, unsigned *typed)
+/* The three buttons (muse_charm_buttons.h): own, the charm's edges, and typed and bench, the bench's. Returns own's
+ * that go on, and leaves the bench's in typed. */
+static unsigned charm_buttons(unsigned own, unsigned *typed, unsigned bench)
 {
     static muse_charm_buttons_t s;
     static bool talk_typed;     /* the right button's press is the bench's */
     static unsigned let_go;     /* the bench's releases, a poll after their presses */
-    unsigned bench = atomic_exchange(&s_bench_keys, 0) | atomic_exchange(&s_bench_keys_wireless, 0);
     *typed |= bench | let_go;
     let_go = (bench & MUSE_BTN_AUX_PRESS ? MUSE_BTN_AUX_RELEASE : 0) |
              (bench & MUSE_BTN_POWER_PRESS ? MUSE_BTN_POWER_RELEASE : 0);
@@ -1989,8 +1988,11 @@ static void input_task(void *arg)
 #endif
         unsigned own = muse_board->poll_buttons();
         unsigned typed = bench_talk();
+        unsigned wireless = atomic_exchange(&s_bench_keys_wireless, 0);
+        unsigned bench = atomic_exchange(&s_bench_keys, 0) | wireless;
 #if CONFIG_MUSE_CHARM_UI && CONFIG_MUSE_BOARD_WAVESHARE_S3_216
-        own = charm_buttons(own, &typed);
+        own = charm_buttons(own, &typed, bench);
+        bench = wireless = 0;   /* in typed now */
 #endif
         bool injected_aux = false;
         update_wake_take();               /* an update asks: the screen up (the keypad first if locked) */
@@ -2017,8 +2019,6 @@ static void input_task(void *arg)
         {
             /* The console's key=: the press now, its release on the next poll. */
             static unsigned bench_release;
-            unsigned wireless = atomic_exchange(&s_bench_keys_wireless, 0);
-            unsigned bench = atomic_exchange(&s_bench_keys, 0) | wireless;
             /* An aux press only a Nordic UART line made, on a release image: never a setup prompt's confirm
              * (aux_key). Speaker and power confirm no prompt. */
             injected_aux = (wireless & MUSE_BTN_AUX_PRESS) && !(own & MUSE_BTN_AUX_PRESS) &&
