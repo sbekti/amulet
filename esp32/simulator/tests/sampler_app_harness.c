@@ -4,10 +4,20 @@
 #include "charm_app_sim.h"
 
 void on_start(void);
+void on_frame(int32_t now_ms);
 void on_event(int32_t type, int32_t a, int32_t b);
 void on_stop(int32_t reason);
 static void app_event(int type, int a, int b) { on_event(type, a, b); }
-static void app_passes(int ms) { (void)ms; }
+static int s_fps;
+int32_t sys_frame_rate(int32_t fps) { s_fps = fps; return 0; }
+static void app_passes(int ms)
+{
+    static int since;
+    since += ms;
+    if (!s_fps || since < 1000 / s_fps) return;
+    since = 0;
+    on_frame((int32_t)s_now);
+}
 
 /* ---- The charm's side ---- */
 
@@ -36,7 +46,6 @@ void sound_stop(void) { clip_over(1); }
 int32_t dev_find(const char *name) { (void)name; return -1; }
 int32_t dev_action(int32_t dev, const char *name) { (void)dev, (void)name; return -1; }
 int32_t dev_call(int32_t dev, int32_t action, const void *p, int32_t len, const char *t) { (void)dev, (void)action, (void)p, (void)len, (void)t; return -1; }
-int32_t ui_image_set(int32_t obj, const void *data, int32_t len) { return gadget_ui_image_set(NULL, obj, data, (uint32_t)len); }
 int32_t ui_plot_levels(int32_t plot, int32_t columns, const void *levels, int32_t len, const void *colors, int32_t colors_len)
 {
     assert(!gadget_ui_plot_levels(NULL, plot, columns, levels, (uint32_t)len, colors, (uint32_t)colors_len));

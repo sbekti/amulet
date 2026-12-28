@@ -4,12 +4,11 @@ They stay in ~/.local/share/amulet/sampler and never belong in this repository o
 the App Store leaves it alone.
 
 Each file is a pad named after it ("01 DJ Horn.wav" is "DJ Horn"), in the order of the file names. Or pads.csv beside them lists the
-pads: file,name,icon,seconds. The icon is a word of apps/sampler/icons.h or a PNG beside the table: up to
-32 pixels a side it is pixel art, shown twice as large. The last column, the most to keep, may be empty.
+pads: file,name,icon,seconds. The icon is a word of apps/sampler/icons.h or a PNG beside the table: pixel art up to
+32 pixels a side, shown twice as large. The last column, the most to keep, may be empty.
 """
 import argparse
 import csv
-import io
 from pathlib import Path
 import re
 import subprocess
@@ -27,7 +26,6 @@ SILENCE = 0.006             # of the loudest sample: -44 dB
 CLIP_MAX = 64 * 1024        # sound_play's limit
 ALL_MAX = 352 * 1024        # an app can be 384 KB, code and icons included
 BITRATES = ("32k", "28k", "24k", "20k", "18k", "16k")     # the best that fits
-ICON = 48                   # pixels a side
 PIXEL_ART = 32              # pixels a side at most, which the app doubles
 PAPER = ord(".")            # as icons.h: the pad shows through
 PADS_MAX = 60               # in rows of two: a box in an app is 4096 pixels high at most
@@ -36,21 +34,18 @@ FONT = ROOT / "esp32/components/muse/fonts/charm/muse_font_charm_label_480.c"
 
 
 def picture(file, levels):
-    """An image as a pad's icon, without the empty border: a PNG, or the size and the levels of pixel art. All pixel art shares
-    `levels`, each color's level: a table for each would take 512 bytes of the app's memory."""
+    """Pixel art as a pad's icon, without the empty border: its size and its levels. All of it shares `levels`, each color's level:
+    a table for each would take 512 bytes of the app's memory."""
     image = Image.open(file).convert("RGBA")
     image = image.crop(image.getchannel("A").getbbox())
-    if max(image.size) <= PIXEL_ART:
-        colors = [(r & 0xf8) << 8 | (g & 0xfc) << 3 | b >> 3 if a >= 128 else None for r, g, b, a in image.getdata()]
-        for color in sorted(set(colors) - {None}):
-            levels.setdefault(color, len(levels) + (len(levels) >= PAPER))
-        if len(levels) > 255:
-            raise SystemExit(f"The pixel art up to {file.name} has {len(levels)} colors, over the 255 it can share.")
-        return *image.size, bytes(PAPER if color is None else levels[color] for color in colors)
-    image.thumbnail((ICON, ICON), Image.Resampling.LANCZOS)
-    out = io.BytesIO()
-    image.save(out, "PNG", optimize=True)
-    return out.getvalue()
+    if max(image.size) > PIXEL_ART:
+        raise SystemExit(f"{file.name} is {image.width} x {image.height} pixels, and pixel art has {PIXEL_ART} a side at most.")
+    colors = [(r & 0xf8) << 8 | (g & 0xfc) << 3 | b >> 3 if a >= 128 else None for r, g, b, a in image.getdata()]
+    for color in sorted(set(colors) - {None}):
+        levels.setdefault(color, len(levels) + (len(levels) >= PAPER))
+    if len(levels) > 255:
+        raise SystemExit(f"The pixel art up to {file.name} has {len(levels)} colors, over the 255 it can share.")
+    return *image.size, bytes(PAPER if color is None else levels[color] for color in colors)
 
 
 def width(name):
@@ -108,7 +103,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         for bitrate in BITRATES:
             clips = [encode(sound, Path(tmp) / "clip", bitrate) for sound in sounds]
-            total = sum(map(len, clips)) + sum(len(p) if isinstance(p, bytes) else len(p[2]) for p in pictures.values()) + 512
+            total = sum(map(len, clips)) + sum(len(cells) for _, _, cells in pictures.values()) + 512
             print(f"{bitrate}: {total} B of {ALL_MAX}")
             if total <= ALL_MAX:
                 break
@@ -125,17 +120,13 @@ def main():
             raise SystemExit(f"{file.name} takes {len(clip)} B, over the {CLIP_MAX} B of one sound.")
         name, icon = (re.sub(r'[^ -~]|["\\\\]', "", text) for text in (name, icon))
         arrays.append(array(f"sound_{i}", clip))
-        image = pictures.get(pads[i][2])
-        png, art = "0, 0", "0"
-        if isinstance(image, tuple):
-            columns, height, cells = image
+        art = "0"
+        if pads[i][2] in pictures:
+            columns, height, cells = pictures[pads[i][2]]
             arrays.append(array(f"cells_{i}", cells))
             arrays.append(f"static const art_t art_{i} = {{{columns}, {height}, cells_{i}, own_inks}};\n")
             art = f"&art_{i}"
-        elif image:
-            arrays.append(array(f"image_{i}", image))
-            png = f"image_{i}, sizeof image_{i}"
-        rows.append(f'    {{"{name}", "{icon}", sound_{i}, sizeof sound_{i}, {png}, {art}}},\n')
+        rows.append(f'    {{"{name}", "{icon}", sound_{i}, sizeof sound_{i}, {art}}},\n')
         print(f"{name:12} {len(sound) / RATE:5.2f} s {len(clip):6} B")
     options.app.mkdir(parents=True, exist_ok=True)
     (options.app / "sounds.h").write_text("/* Made by tools/amulet/sampler/convert.py. Not to be published. */\n" + header(arrays, rows))

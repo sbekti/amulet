@@ -83,8 +83,12 @@ The order of the pads is saved once one has moved, as a hash of each one's name,
 A pad under a finger keeps its color and gets a rim, because its icon is drawn on that color.
 
 `amulet sampler` builds the app from the recordings in `~/.local/share/amulet/sampler` instead (`tools/amulet/sampler/convert.py`). Each
-file is a pad, up to 30 s long. `pads.csv` beside them sets names, order, lengths and icons, which can be images of the owner's: up to 32 pixels a
-side they are pixel art too. That build stays outside the repository and has an ID of its own, `mysampler`, as the private Clawdmeter does.
+file is a pad, up to 30 s long. `pads.csv` beside them sets names, order, lengths and icons, which can be pixel art of the owner's, up to
+32 pixels a side. That build stays outside the repository and has an ID of its own, `mysampler`, as the private Clawdmeter does.
+
+Only the pads on the screen exist, with two rows more on each side: 18 at most. A pad that scrolls away becomes the next to come, as in
+[RecyclerView](https://developer.android.com/develop/ui/views/layout/recyclerview). So more pads take no more memory than their sounds and pictures. While a finger
+is down or the list moves, `on_frame` puts the next row in place, about 1 ms a pad. The rest of the time it doesn't run.
 
 Sounds are `.opus` files, 16 kHz mono, the speaker's usual rate, so the codec needn't restart. They have no sound below 250 Hz, which the
 speaker can't play, and all are about as loud. The repository takes a recording only if it is CC0, with its source noted in the script.
@@ -100,7 +104,7 @@ speaker can't play, and all are about as loud. The repository takes a recording 
 | | Limit |
 |---|---|
 | App | 160 KB, or 384 KB with the owner's recordings: the most an app can be, 256 KB before API 1.10 |
-| RAM while open | 504 KB with the owner's 33 recordings (488 KB measured). An app gets 512 KB at least, so every icon shows however little is free |
+| RAM while open | 504 KB with the owner's 40 recordings (467 KB measured, 505 KB with every pad built at once). An app gets 512 KB at least, so every icon shows however little is free |
 | Firmware flash | 64 KB, of which 55 KB is the decoder |
 | RAM while unused | A few bytes |
 | RAM while a sound plays | About 35 KB and the file, in PSRAM |
@@ -110,6 +114,6 @@ speaker can't play, and all are about as loud. The repository takes a recording 
 
 - **Host tests:** `test_clip.py` for playing to the end, restarting, switching, stopping, a damaged or incomplete file, an alert and Muse
   interrupting. `test_music.py` and `test_app_api.py` cover the music's side and the calls.
-- **Screens:** `sampler`, `sampler-playing`, `sampler-muted` and `sampler-end`.
+- **Screens:** `sampler`, `sampler-playing`, `sampler-muted` and `sampler-end`. With 41 pads, `sampler_many_app` flicks to both ends and looks for a missing pad in each frame.
 - **On the charm:** `hil sampler music sound buttons navigation`, a pad over music, memory before and after eight rounds of opening,
   playing and stopping, and the sounds by ear. The delay from tap to sound is judged by ear too: nothing measures it.

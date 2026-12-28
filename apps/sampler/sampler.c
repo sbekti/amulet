@@ -11,7 +11,8 @@
 MANIFEST("{\"api\":\"1.11\",\"name\":\"" APP_ID "\",\"title\":\"Sampler\",\"icon\":\"pads\",\"color\":\"purple\","
          "\"description\":\"Pads that play a horn, a rimshot and other short sounds.\"}");
 
-enum { COUNT = sizeof PADS / sizeof PADS[0], COLUMNS = 2, GAP = 4, PAD_W = 88, PAD_H = 64, MUTED = 1, MUTED_MS = 3000,
+enum { COUNT = sizeof PADS / sizeof PADS[0], COLUMNS = 2, GAP = 4, PAD_W = 88, PAD_H = 64, TITLE_H = 54, ROWS = (COUNT + COLUMNS - 1) / COLUMNS,
+       ROWS_SEEN = 5 /* at most */, SPARE = 2, ROWS_KEPT = ROWS_SEEN + 2 * SPARE, CELLS = COUNT < COLUMNS * ROWS_KEPT ? COUNT : COLUMNS * ROWS_KEPT, MUTED = 1, MUTED_MS = 3000,
        HOLD = 2, HOLD_MS = 2000 - 400 /* until UI_LONG_PRESSED */,
        PADS_MAX = 60 };
 
@@ -21,22 +22,61 @@ typedef struct {
 } state_t;
 _Static_assert(COUNT <= PADS_MAX, "the order of so many pads can't be saved");
 
-static charm_action_t pads[COUNT];
-static int icons[COUNT];
-static art_t arts[COUNT];
+/* The pads on the screen and just around it. One that scrolled away becomes the next to come, so any number of pads takes the memory
+ * and the time of these. Place p is always in cells[p % CELLS]. */
+typedef struct {
+    int button, icon, label;
+    int place, color, ringed;   /* as it shows. place -1: nothing yet */
+    art_t art;
+} cell_t;
+static cell_t cells[CELLS];
 static int order[COUNT];        /* the pad in each place */
 static int playing = -1, op;    /* the lit pad and its sound */
 static int muted = -1;          /* the pad that says so */
 static int moving = -1, title;  /* the pad that a tap gives a new place, and what says so */
-static int list, held, held_at; /* the pad that may start to move, and where the list was then */
+static int list, box, pressed_at, held, held_at; /* the pad that may start to move, and where the list was then */
 static state_t state = {.version = 1}, saved;
 static int load_op, save_op;
 
+/* The pad in that place, as it looks now. Sets only what differs: each call takes a third of a millisecond. */
+static void show(int place)
+{
+    cell_t *c = &cells[place % CELLS];
+    int pad = order[place], color = pad == playing ? MUSE_CHARM_PRIMARY_CONTAINER : MUSE_CHARM_SURFACE, ringed = pad == moving;
+    art_t art = PADS[pad].art ? *PADS[pad].art : icon_for(PADS[pad].icon);
+    if (c->place != place) ui_align(c->button, ALIGN_TOP_LEFT, charm_px(place % COLUMNS * (PAD_W + GAP)), charm_px(place / COLUMNS * (PAD_H + GAP)));
+    if (c->color != color) ui_set(c->button, P_BG_COLOR, color);
+    if (c->ringed != ringed) {
+        ui_set(c->button, P_BORDER_COLOR, MUSE_CHARM_PRIMARY);
+        ui_set(c->button, P_BORDER_WIDTH, ringed ? charm_px(2) : 0);
+    }
+    if (c->art.columns != art.columns) ui_set(c->icon, P_WIDTH, art.columns * ART_SCALE);
+    if (c->art.rows != art.rows) ui_set(c->icon, P_HEIGHT, art.rows * ART_SCALE);
+    if (c->art.cells != art.cells || c->color != color) draw_art(c->icon, art, color);
+    ui_set_text(c->label, P_TEXT, pad == muted ? "Muted" : PADS[pad].name);
+    c->place = place;
+    c->color = color;
+    c->ringed = ringed;
+    c->art = art;
+}
+
+/* Keeps the rows on the screen, and the next ones on each side: a fast flick passes a row a frame. */
+static void scroll(void)
+{
+    int first = (ui_get(list, P_SCROLL_Y) - charm_px(TITLE_H)) / charm_px(PAD_H + GAP) - SPARE;
+    if (first > ROWS - ROWS_KEPT) first = ROWS - ROWS_KEPT;
+    if (first < 0) first = 0;
+    for (int place = first * COLUMNS; place < COUNT && place < first * COLUMNS + CELLS; place++) {
+        if (cells[place % CELLS].place != place) show(place);
+    }
+}
+
+/* That pad, if it is among them, or all (-1). */
 static void draw(int pad)
 {
-    int color = pad == playing ? MUSE_CHARM_PRIMARY_CONTAINER : MUSE_CHARM_SURFACE;
-    ui_set(pads[pad].button, P_BG_COLOR, color);
-    if (!PADS[pad].png) draw_art(icons[pad], arts[pad], color);
+    for (int i = 0; i < CELLS; i++) {
+        if (pad < 0 || order[cells[i].place] == pad) show(cells[i].place);
+    }
 }
 
 static void light(int pad)
@@ -49,10 +89,11 @@ static void light(int pad)
 
 static void say_muted(int pad)
 {
-    if (muted >= 0) ui_set_text(pads[muted].label, P_TEXT, PADS[muted].name);
+    int before = muted;
     muted = pad;
+    if (before >= 0) draw(before);
     if (pad < 0) return;
-    ui_set_text(pads[pad].label, P_TEXT, "Muted");
+    draw(pad);
     sys_timer(MUTED, MUTED_MS, 0);
 }
 
@@ -63,11 +104,6 @@ static void play(int pad)
     if (result < 0) return;
     op = result;
     light(pad);
-}
-
-static void set_place(int place)
-{
-    ui_align(pads[order[place]].button, ALIGN_TOP_LEFT, charm_px(place % COLUMNS * (PAD_W + GAP)), charm_px(place / COLUMNS * (PAD_H + GAP)));
 }
 
 /* The pad in one place to another. Those between make room. */
@@ -111,20 +147,20 @@ static void restore(int size)
         if (from < COUNT) shift(from, known++);
     }
     for (int i = known; i < COUNT; i++) shift(i, order[i] < i ? order[i] : i);
-    for (int i = 0; i < COUNT; i++) set_place(i);
+    draw(-1);
 }
 
 /* Held for 2 seconds, so that playing never does it, a pad waits for a tap on the pad whose place it takes, as in the apps menu. -1: none does. */
 static void move(int pad)
 {
-    if (moving >= 0) {
-        ui_set(pads[moving].button, P_BORDER_WIDTH, 0);
+    int before = moving;
+    moving = pad;
+    if (before >= 0) {
+        draw(before);
         ui_delete(title);
     }
-    moving = pad;
     if (pad < 0) return;
-    ui_set(pads[pad].button, P_BORDER_COLOR, MUSE_CHARM_PRIMARY);
-    ui_set(pads[pad].button, P_BORDER_WIDTH, charm_px(2));
+    draw(pad);
     title = charm_shape(UI_ROOT, 240, 48, 0, MUSE_CHARM_BACKGROUND);
     ui_align(title, ALIGN_TOP_MID, 0, 0);
     char text[40];   /* convert.py refuses names that a pad has no room for, and those are shorter */
@@ -138,38 +174,25 @@ static void tap(int pad)
         play(pad);
     } else if (pad != moving) {   /* the hold's own end is a tap too */
         shift(place_of(moving), place_of(pad));
-        for (int i = 0; i < COUNT; i++) set_place(i);
         move(-1);
+        draw(-1);
         save();
     }
 }
 
-static void add_pad(int box, int pad, int look, int pressed, int text)
+static void add_cell(int cell, int look, int pressed, int text)
 {
-    charm_action_t a = {ui_create(W_OBJ, box), 0};   /* a button's pressed color would not be under its icon */
-    ui_style_add(a.button, look, PART_MAIN);
-    ui_style_add(a.button, pressed, STATE_PRESSED);
-    ui_set(a.button, P_WIDTH, charm_px(PAD_W));
-    ui_set(a.button, P_HEIGHT, charm_px(PAD_H));
-    ui_set(a.button, P_SCROLLABLE, 0);
-    ui_on(a.button, CHARM_TAP | UI_LONG_PRESSED | UI_RELEASED);
-    icons[pad] = ui_create(PADS[pad].png ? W_IMAGE : W_PLOT, a.button);
-    if (PADS[pad].png) {
-        ui_image_set(icons[pad], PADS[pad].png, PADS[pad].png_size);
-    } else {
-        arts[pad] = PADS[pad].art ? *PADS[pad].art : icon_for(PADS[pad].icon);
-        ui_set(icons[pad], P_WIDTH, arts[pad].columns * ART_SCALE);
-        ui_set(icons[pad], P_HEIGHT, arts[pad].rows * ART_SCALE);
-        draw_art(icons[pad], arts[pad], MUSE_CHARM_SURFACE);
-    }
-    ui_align(icons[pad], ALIGN_CENTER, 0, charm_px(-10));
-    a.label = ui_create(W_LABEL, a.button);
-    ui_style_add(a.label, text, PART_MAIN);
-    ui_align(a.label, ALIGN_CENTER, 0, charm_px(18));
-    ui_set_text(a.label, P_TEXT, PADS[pad].name);
-    pads[pad] = a;
-    order[pad] = pad;
-    set_place(pad);
+    int button = ui_create(W_OBJ, box), icon = ui_create(W_PLOT, button), label = ui_create(W_LABEL, button);   /* a button's pressed color would not be under its icon */
+    ui_style_add(button, look, PART_MAIN);
+    ui_style_add(button, pressed, STATE_PRESSED);
+    ui_set(button, P_WIDTH, charm_px(PAD_W));
+    ui_set(button, P_HEIGHT, charm_px(PAD_H));
+    ui_set(button, P_SCROLLABLE, 0);
+    ui_on(button, CHARM_TAP | UI_LONG_PRESSED | UI_RELEASED);
+    ui_align(icon, ALIGN_CENTER, 0, charm_px(-10));
+    ui_style_add(label, text, PART_MAIN);
+    ui_align(label, ALIGN_CENTER, 0, charm_px(18));
+    cells[cell] = (cell_t){.button = button, .icon = icon, .label = label, .place = -1, .color = -1};
 }
 
 GADGET_EXPORT(on_start) void on_start(void)
@@ -184,20 +207,39 @@ GADGET_EXPORT(on_start) void on_start(void)
     ui_style_set(text, P_TEXT_FONT, FONT_BODY);
     ui_style_set(text, P_TEXT_LETTER_SPACE, 1);
     ui_style_set(text, P_TEXT_COLOR, MUSE_CHARM_ON_SURFACE);
-    int width = COLUMNS * (PAD_W + GAP) - GAP, rows = (COUNT + COLUMNS - 1) / COLUMNS;
+    int width = COLUMNS * (PAD_W + GAP) - GAP;
     list = charm_list("Sampler");
-    int box = charm_box(0, width, rows * (PAD_H + GAP) - GAP);
+    box = charm_box(0, width, ROWS * (PAD_H + GAP) - GAP);
     ui_set(list, P_WIDTH, charm_px(width));   /* a scroll redraws all of the list */
     ui_set_parent(box, list);
-    for (int i = 0; i < COUNT; i++) add_pad(box, i, look, pressed, text);
+    ui_set(box, P_CLICKABLE, 0);   /* a finger between the pads is on the list, which says so */
+    ui_on(list, CHARM_TAP | UI_RELEASED | UI_SCROLL_END);
+    for (int i = 0; i < COUNT; i++) order[i] = i;
+    for (int i = 0; i < CELLS; i++) add_cell(i, look, pressed, text);
+    scroll();
+    sys_frame_rate(0);
     load_op = state_local_load(&saved, sizeof saved);
     if (load_op < 0) restore(0);
+}
+
+/* While a finger is down or the list still moves. */
+GADGET_EXPORT(on_frame) void on_frame(int32_t now_ms)
+{
+    (void)now_ms;
+    scroll();
 }
 
 GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
 {
     int button = charm_button_up(type, a, b), tapped = charm_tap(type, a, b);
     charm_saved(&save_op, type, a, b);
+    if (type == EV_UI && b == UI_PRESSED) {
+        pressed_at = ui_get(list, P_SCROLL_Y);
+        sys_frame_rate(30);
+    } else if (type == EV_UI && (b == UI_SCROLL_END || (b == UI_RELEASED && ui_get(list, P_SCROLL_Y) == pressed_at))) {
+        scroll();
+        sys_frame_rate(0);
+    }
     if (button == BUTTON_PRIMARY) sound_stop();
     else if (charm_back(type, a, button)) {
         if (moving >= 0) move(-1);
@@ -210,11 +252,11 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
         if (ui_get(list, P_SCROLL_Y) == held_at) move(held);
     } else if (type == EV_GESTURE || (type == EV_UI && b == UI_RELEASED)) sys_timer_stop(HOLD);
     else if (tapped || (type == EV_UI && b == UI_LONG_PRESSED)) {
-        for (int i = 0; i < COUNT; i++) {
-            if (pads[i].button != a) continue;
-            if (tapped) tap(i);
+        for (int i = 0; i < CELLS; i++) {
+            if (cells[i].button != a) continue;
+            if (tapped) tap(order[cells[i].place]);
             else if (moving < 0 && !load_op) {
-                held = i;
+                held = order[cells[i].place];
                 held_at = ui_get(list, P_SCROLL_Y);
                 sys_timer(HOLD, HOLD_MS, 0);
             }

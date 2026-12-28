@@ -94,6 +94,7 @@ screen takes 9 ms and copying a picture there 14 ms, of the 33 ms that a frame h
 | Move by time passed, not by frame | Slow frames then only look coarser |
 | No fades, scaling or see-through layers over pictures | A full redraw over a cover took 150 ms, and swipes were missed meanwhile |
 | Build a page when it opens, not while it scrolls | The first touch would wait for it |
+| In a long list of equal things, reuse those that scrolled away (`sampler`), with `on_frame` only while it moves | 40 pads: 467 KB instead of 505, and as many frames |
 
 Aim for 30 fps where something moves. Measure with `>fps` on the charm, before and after, and keep a trick only if it gains. If you can't tell what is
 slow, profile before you change anything.
