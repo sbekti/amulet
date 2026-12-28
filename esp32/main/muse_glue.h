@@ -38,4 +38,8 @@ void muse_glue_led_state(led_state_t state);
 bool muse_glue_charm_ready(void);
 /* In Spectrum's mode (muse_spectrum.h): waits until its app closes, and restarts the charm. */
 void muse_glue_run_spectrum(void);
+#if CONFIG_MUSE_RADIO
+/* In a radio app's mode (muse_radio.h): waits until its app closes, and restarts the charm. */
+void muse_glue_run_radio(void);
+#endif
 #endif

@@ -151,6 +151,9 @@
 #include "muse_recorder.h"
 #include "muse_input.h"
 #include "muse_spectrum.h"
+#if CONFIG_MUSE_RADIO
+#include "muse_radio.h"
+#endif
 #include "muse_wakeword_glue.h"
 #include "muse_settings.h"
 #include "muse_passcode.h"
@@ -7205,6 +7208,13 @@ void app_run(void) {
     if (muse_spectrum_mode()) {   // before Wi-Fi: the radio is the analyzer's
         muse_bootguard_arm();
         muse_glue_run_spectrum();
+        return;
+    }
+#endif
+#if CONFIG_MUSE_RADIO
+    if (muse_radio_mode()) {   // before Wi-Fi: the radio is that app's
+        muse_bootguard_arm();
+        muse_glue_run_radio();
         return;
     }
 #endif
