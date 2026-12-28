@@ -1465,9 +1465,18 @@ bool muse_spectrum_app_open(void)
     return !strcmp(app, MUSE_SPECTRUM_APP);
 }
 
+static void (*s_scan_each)(int8_t rssi, uint8_t channel, const char *ssid);
+
+static void scan_ap(const wifi_ap_record_t *ap)
+{
+    s_scan_each(ap->rssi, ap->primary, (const char *)ap->ssid);
+}
+
 void muse_spectrum_scan(void (*each)(int8_t rssi, uint8_t channel, const char *ssid))
 {
-    wifi_mgr_scan_each(each);
+    s_scan_each = each;
+    wifi_mgr_scan_ap_each(scan_ap);
+    s_scan_each = NULL;
 }
 
 void muse_glue_run_spectrum(void)
