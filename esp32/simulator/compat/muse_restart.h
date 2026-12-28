@@ -15,6 +15,14 @@
  */
 #pragma once
 /* The simulator never restarts. */
-typedef enum { MUSE_RESTART_OTHER = 1, MUSE_RESTART_CONSOLE } muse_restart_why_t;
+#include <stdbool.h>
+
+/* The reasons, in the real header's order, so host code can name them. */
+typedef enum { MUSE_RESTART_OTHER = 1, MUSE_RESTART_CONSOLE, MUSE_RESTART_OTA, MUSE_RESTART_SETUP,
+               MUSE_RESTART_SAFE_OFF, MUSE_RESTART_SAFE_ON, MUSE_RESTART_LINK_STALL, MUSE_RESTART_SPECTRUM,
+               MUSE_RESTART_SPECTRUM_EXIT, MUSE_RESTART_WHY_COUNT } muse_restart_why_t;
+
+/* The simulator never boots into a radio mode. */
+static inline bool muse_restart_radio_mode(void) { return false; }
 static inline void muse_restart(muse_restart_why_t why) { (void)why; }
 static inline void muse_restart_soon(muse_restart_why_t why) { (void)why; }
