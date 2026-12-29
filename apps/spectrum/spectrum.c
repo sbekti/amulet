@@ -30,7 +30,7 @@ static uint32_t touched, swept;
 static struct {
     unsigned char level[BINS], average[BINS], wifi[WIFI], zigbee[ZIGBEE];
 } sweep;
-static float hold[BINS], average[BINS], top;   /* each level's falling peak and its average, and the scale's end, in dB */
+static float hold[BINS], average[BINS], top, drawn_top;   /* each level's falling peak and its average, and the scale's end, in dB: as it glides, and as it is drawn */
 static uint32_t held[BINS];                    /* when it was at its peak */
 
 static struct {
@@ -140,7 +140,7 @@ static void make_palette(void)
 /* The scale's end, and with it a color for each level. */
 static void set_top(float db)
 {
-    top = db;
+    top = drawn_top = db;
     for (int i = 0; i < 256; i++) water.colors[i] = palette[least((int)(i * 255 / top), 255)];
     for (int i = 0; i < 2; i++) {
         int y = charm_px(PLOT_TOP + TRACE) - (int)((i + 1) * 20 * charm_px(TRACE) / top);
@@ -156,7 +156,7 @@ static void draw_trace(void)
     enum { PEAK, UNDER, USUAL, LAYERS };
     static const int COLORS[1 + LAYERS] = { MUSE_CHARM_BACKGROUND, MUSE_CHARM_PRIMARY, SHADE, MUSE_CHARM_PLOT };
     static unsigned short bars[LAYERS][BINS];
-    float each = charm_px(TRACE) / top;
+    float each = charm_px(TRACE) / drawn_top;
     for (int i = 0; i < BINS; i++) {
         bars[PEAK][i] = (unsigned short)(hold[i] * each);
         bars[USUAL][i] = (unsigned short)(average[i] * each);
@@ -451,10 +451,10 @@ static void take_sweep(void)
         if (loudest < hold[i]) loudest = hold[i];
     }
     loudest += 6;   /* room above it */
-    float end = top - (top - loudest) * ms / 2500.0f;
-    if (end < loudest) end = loudest;
-    int rescaled = end > top + 0.25f || end < top - 0.25f, poured = pour(now);
-    if (rescaled) set_top(end);
+    top -= (top - loudest) * ms / 2500.0f;
+    if (top < loudest) top = loudest;
+    int rescaled = top > drawn_top + 0.25f || top < drawn_top - 0.25f, poured = pour(now);
+    if (rescaled) set_top(top);
     channels.heard_ms += ms;
     part = ms / (float)least(channels.heard_ms, LISTEN_MS);
     for (int i = 0; i < WIFI; i++) channels.busy[i] += (sweep.wifi[i] - channels.busy[i]) * part;

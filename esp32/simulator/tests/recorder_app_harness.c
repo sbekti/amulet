@@ -87,11 +87,6 @@ int32_t file_read(const char *path, int32_t offset, void *buf, int32_t size)
     muse_apps_post(GADGET_EV_DONE, 5, (int)strlen(s_list));
     return 5;
 }
-int32_t ui_plot_bars(int32_t o, int32_t columns, const void *heights, int32_t len, const void *colors, int32_t colors_len)
-{
-    assert(!gadget_ui_plot_bars(NULL, o, columns, heights, (uint32_t)len, colors, (uint32_t)colors_len));
-    return 0;
-}
 int32_t sys_frame_rate(int32_t fps) { s_fps = fps; return 0; }
 int32_t sys_zone_offset(int32_t zone, int32_t minute) { (void)zone, (void)minute; return 0; }
 int64_t sys_time(void) { return 0; }

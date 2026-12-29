@@ -104,6 +104,10 @@ int32_t ui_set(int32_t obj, int32_t prop, int32_t value)
 }
 int32_t ui_chart_series(int32_t o, int32_t color) { return gadget_ui_chart_series(NULL, o, color); }
 int32_t ui_chart_set(int32_t o, int32_t s, const void *v, int32_t n) { assert(!gadget_ui_chart_set(NULL, o, s, v, (uint32_t)n)); return 0; }
+int32_t ui_plot_bars(int32_t o, int32_t columns, const void *heights, int32_t len, const void *colors, int32_t colors_len)
+{
+    return gadget_ui_plot_bars(NULL, o, columns, heights, (uint32_t)len, colors, (uint32_t)colors_len);
+}
 int32_t ui_get(int32_t obj, int32_t prop) { return gadget_ui_get(NULL, obj, prop); }
 int32_t ui_set_text(int32_t obj, int32_t prop, const char *t) { assert(!gadget_ui_set_text(NULL, obj, prop, t)); return 0; }
 int32_t ui_on(int32_t obj, int32_t events) { return gadget_ui_on(NULL, obj, events); }

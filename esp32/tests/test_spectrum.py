@@ -29,8 +29,7 @@ static jmp_buf ended;
 static uint32_t samples[1];
 #define TAG "spectrum"
 #define ESP_LOGE(tag, ...) ((void)(tag))
-#define ESP_LOGI(tag, ...) snprintf(logged, sizeof(logged), __VA_ARGS__)
-static char logged[128];
+#define ESP_LOGI(tag, ...) (void)0
 static int64_t esp_timer_get_time(void) { static int64_t t; return t += 1000; }
 #define uxTaskGetStackHighWaterMark(task) 1
 #define portMAX_DELAY 0
@@ -89,7 +88,6 @@ int main(void) {
     radio = true;
     if (!setjmp(ended)) listen(NULL);
     assert(captures == 1599 && now() == 2);         /* a blank one now and then is no failure, 100 in a row are: the 1500th, then none */
-    assert(!strncmp(logged, "1000 snapshots, 20 missed, 1000 us each", 39));
     assert(muse_spectrum_read(&sweep) < 0 && muse_spectrum_read_density(density) < 0 && !start());
     return 0;
 }

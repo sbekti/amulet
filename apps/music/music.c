@@ -1,7 +1,7 @@
 /* Songs on the microSD card. The gadget plays them (its "music" device), so they go on when this app closes. */
 #include "../../esp32/components/muse_apps/sdk/charm.h"
 
-GADGET_MANIFEST("{\"api\":\"1.9\",\"name\":\"music\",\"title\":\"Music\",\"icon\":\"music\",\"color\":\"pink\","
+GADGET_MANIFEST("{\"api\":\"1.11\",\"name\":\"music\",\"title\":\"Music\",\"icon\":\"music\",\"color\":\"pink\","
                 "\"description\":\"Play MP3s from your microSD card.\",\"requires\":[\"music\"]}");
 
 /* The music device's readings and actions, in the order it describes them. */
@@ -10,7 +10,7 @@ enum { PLAY, PAUSE, SEEK, SHOW_VOLUME, OPEN, SKIP, SHUFFLE, REPEAT };
 enum { REPEAT_OFF, REPEAT_FOLDER, REPEAT_SONG };
 enum { MESSAGE, LIST, PLAYER, BARS };
 enum { FOLDER = 1, NAME = 2 };   /* what to read */
-enum { MAX_ROWS = 100, MAX_OBJECTS = 240, NAMES = 32768, STEPS = 1000, TICK = 1, TWICE_MS = 400, BAR_COUNT = 19, BAR_ROWS = 20, BARS_FPS = 20 };
+enum { MAX_ROWS = 100, MAX_OBJECTS = 240, NAMES = 32768, STEPS = 1000, TICK = 1, TWICE_MS = 400, BAR_COUNT = 19, BAR_ROWS = 20, BARS_HEIGHT = 140 /* dp */, BARS_FPS = 20 };
 
 static int32_t music;
 static gadget_reading_t now;
@@ -31,13 +31,10 @@ static int list, marked, mark;
 static charm_action_t rows[MAX_ROWS], current, retry;
 static int title, place, cover;
 static charm_seek_t seek;
-/* The analyser: charts on top of each other, from the back: the peaks, the black under them, the bars in three tones, then
- * black lines that cut them into segments. So one area is redrawn, not one for each bar. Each shape costs time as well:
- * a chart leaves out the bars that wouldn't show. */
-enum { PEAKS, GAPS, HIGH, MIDDLE, LOW, CHARTS, NO_BAR = 0x7fffffff };
-static struct {
-    int chart, series, values[BAR_COUNT];
-} charts[CHARTS];
+/* The analyser: layers from the back, each covered from the bottom by the next: the peaks, the black under them, and the bars in three
+ * tones. A chart's black lines cut them into segments. A bar is four columns wide, and the fifth is the gap. */
+enum { PEAKS, GAPS, HIGH, MIDDLE, LOW, LAYERS, COLUMNS = BAR_COUNT * 5 - 1 };
+static int analyser;
 static struct {
     unsigned char now[BAR_COUNT];   /* how loud the sound is, 0 to 255 */
     float loudest;                  /* of late: a quiet song fills the screen too */
@@ -246,15 +243,15 @@ static void show_list(void)
 
 static void draw_bars(void)
 {
-    for (int i = 0; i < BAR_COUNT; i++) {
-        int level = (int)(bars.level[i] * BAR_ROWS / 100), peak = (int)(bars.peak[i] * BAR_ROWS / 100);
-        charts[LOW].values[i] = !level ? NO_BAR : level < BAR_ROWS / 2 ? level : BAR_ROWS / 2;
-        charts[MIDDLE].values[i] = level <= BAR_ROWS / 2 ? NO_BAR : level < BAR_ROWS * 3 / 4 ? level : BAR_ROWS * 3 / 4;
-        charts[HIGH].values[i] = level > BAR_ROWS * 3 / 4 ? level : NO_BAR;
-        charts[PEAKS].values[i] = peak > level ? peak : NO_BAR;
-        charts[GAPS].values[i] = peak > level + 1 ? peak - 1 : NO_BAR;
+    static const int COLORS[] = { MUSE_CHARM_BACKGROUND, MUSE_CHARM_ON_SURFACE, MUSE_CHARM_BACKGROUND, MUSE_CHARM_PRIMARY, MUSE_CHARM_PLOT, MUSE_CHARM_PLOT_LOW };
+    static unsigned short heights[LAYERS][COLUMNS];
+    for (int i = 0; i < COLUMNS; i++) {
+        if (i % 5 == 4) continue;
+        int level = (int)(bars.level[i / 5] * BAR_ROWS / 100), peak = (int)(bars.peak[i / 5] * BAR_ROWS / 100);
+        int tops[LAYERS] = { peak, peak ? peak - 1 : 0, level, level < BAR_ROWS * 3 / 4 ? level : BAR_ROWS * 3 / 4, level < BAR_ROWS / 2 ? level : BAR_ROWS / 2 };
+        for (int n = 0; n < LAYERS; n++) heights[n][i] = (unsigned short)(tops[n] * charm_px(BARS_HEIGHT) / BAR_ROWS);
     }
-    for (int i = 0; i < CHARTS; i++) ui_chart_set(charts[i].chart, charts[i].series, charts[i].values, sizeof charts[i].values);
+    ui_plot_bars(analyser, COLUMNS, heights, sizeof heights, COLORS, sizeof COLORS);
 }
 
 /* A bar jumps up with the sound and falls slowly. Its peak waits, then falls ever faster. */
@@ -282,40 +279,28 @@ static void move_bars(void)
     if (still && !value(PLAYING)) sys_frame_rate(0);
 }
 
-static int bars_chart(int width, int lines)
-{
-    int chart = ui_create(W_CHART, UI_ROOT);
-    ui_set(chart, P_WIDTH, charm_px(width));
-    ui_set(chart, P_HEIGHT, charm_px(140));
-    ui_set(chart, P_BG_OPA, 0);
-    ui_set(chart, P_BORDER_WIDTH, 0);
-    ui_set(chart, P_RADIUS, 0);
-    ui_set(chart, P_PAD_ALL, 0);
-    ui_set(chart, P_PAD_COLUMN, charm_px(2));
-    ui_set(chart, P_CLICKABLE, 0);
-    ui_set(chart, P_CHART_TYPE, CHART_BAR);
-    ui_set(chart, P_POINT_COUNT, BAR_COUNT);
-    ui_set(chart, P_MAX_VALUE, BAR_ROWS);
-    ui_set(chart, P_HOR_DIV_LINES, lines);
-    ui_set(chart, P_VER_DIV_LINES, 0);
-    ui_set(chart, P_LINE_WIDTH, charm_px(2));
-    ui_set(chart, P_LINE_COLOR, MUSE_CHARM_BACKGROUND);
-    ui_style(chart, PART_ITEMS, P_RADIUS, 0);
-    ui_align(chart, ALIGN_CENTER, 0, charm_px(26));
-    return chart;
-}
-
 static void show_bars(void)
 {
     clear(BARS);
     show_title();
     show_song();
-    static const int COLORS[CHARTS] = { MUSE_CHARM_ON_SURFACE, MUSE_CHARM_BACKGROUND, MUSE_CHARM_PRIMARY, MUSE_CHARM_PLOT, MUSE_CHARM_PLOT_LOW };
-    for (int i = 0; i < CHARTS; i++) {
-        charts[i].chart = bars_chart(188, 0);
-        charts[i].series = ui_chart_series(charts[i].chart, COLORS[i]);
-    }
-    bars_chart(190, BAR_ROWS + 1);   /* a line ends a pixel early */
+    analyser = ui_create(W_PLOT, UI_ROOT);
+    ui_set(analyser, P_WIDTH, charm_px(188));
+    ui_set(analyser, P_HEIGHT, charm_px(BARS_HEIGHT));
+    ui_align(analyser, ALIGN_CENTER, 0, charm_px(26));
+    int cuts = ui_create(W_CHART, UI_ROOT);
+    ui_set(cuts, P_WIDTH, charm_px(190));   /* a line ends a pixel early */
+    ui_set(cuts, P_HEIGHT, charm_px(BARS_HEIGHT));
+    ui_set(cuts, P_BG_OPA, 0);
+    ui_set(cuts, P_BORDER_WIDTH, 0);
+    ui_set(cuts, P_RADIUS, 0);
+    ui_set(cuts, P_PAD_ALL, 0);
+    ui_set(cuts, P_CLICKABLE, 0);
+    ui_set(cuts, P_HOR_DIV_LINES, BAR_ROWS + 1);
+    ui_set(cuts, P_VER_DIV_LINES, 0);
+    ui_set(cuts, P_LINE_WIDTH, charm_px(2));
+    ui_set(cuts, P_LINE_COLOR, MUSE_CHARM_BACKGROUND);
+    ui_align(cuts, ALIGN_CENTER, 0, charm_px(26));
     charm_page_dots(UI_ROOT, 2, 1);
     for (int i = 0; i < BAR_COUNT; i++) bars.now[i] = 0, bars.level[i] = bars.peak[i] = bars.speed[i] = 0;
     draw_bars();

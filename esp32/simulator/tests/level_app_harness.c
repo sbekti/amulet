@@ -23,11 +23,6 @@ int32_t dev_read(int32_t dev, void *out, int32_t size)
 int32_t dev_action(int32_t dev, const char *name) { (void)dev, (void)name; return -1; }
 int32_t dev_call(int32_t dev, int32_t action, const void *p, int32_t len, const char *t) { (void)dev, (void)action, (void)p, (void)len, (void)t; return -1; }
 int32_t state_local_save(const void *d, int32_t n) { (void)d, (void)n; return -1; }
-int32_t ui_plot_bars(int32_t plot, int32_t columns, const void *heights, int32_t len, const void *colors, int32_t colors_len)
-{
-    assert(!gadget_ui_plot_bars(NULL, plot, columns, heights, (uint32_t)len, colors, (uint32_t)colors_len));
-    return 0;
-}
 
 /* Tilted from flat by `degrees`, toward `turn` from the screen's top, clockwise as seen. */
 static void tilted(float degrees, float turn)

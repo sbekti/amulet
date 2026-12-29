@@ -240,7 +240,7 @@ static void show_map_times(void)
     int at = chosen(), from = local(at, HERE), away = step != NOW;
     draw_day(at);
     for (int i = 0; i < pinned; i++) {
-        add_moment(text, local(at, pins[i].zone), from);
+        if (i % TURNS == 0) add_moment(text, local(at, pins[i].zone), from);   /* a place's pins follow each other */
         ui_set_text(pins[i].time, P_TEXT, text);
     }
     if (away) add_moment(charm_add_text(text, "Here at "), from, local(minute(), HERE));

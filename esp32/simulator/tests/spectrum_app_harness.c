@@ -18,11 +18,12 @@ static void *s_seen_into, *s_sweep_into, *s_density_into, *s_ssids_into;
 
 /* ---- The band, through the firmware's signal maths ---- */
 
-static enum { HOME, OVEN, TIED, NOTHING, AIRS } s_air;
+static enum { HOME, OVEN, TIED, NOTHING, LOUD, AIRS } s_air;
 static const struct { int channel, db, busy; } NETWORKS[AIRS][3] = {
     [HOME] = { { 1, 24, 60 }, { 6, 38, 80 }, { 11, 18, 10 } },
     [OVEN] = { { 1, 24, 40 }, { 6, 30, 40 } },
     [TIED] = { { 1, 25, 30 }, { 6, 25, 80 }, { 11, 25, 30 } },
+    [LOUD] = { { 6, 62, 90 } },
 };
 static muse_spectrum_t s_spectrum;
 static uint16_t s_density[MUSE_SPECTRUM_DENSITY_DB][MUSE_SPECTRUM_LEVELS];
@@ -108,10 +109,6 @@ int32_t state_local_load(void *buf, int32_t size)
     return 8;
 }
 void sys_keep_awake(int32_t on) { s_kept_awake = on; }
-int32_t ui_plot_bars(int32_t o, int32_t columns, const void *heights, int32_t len, const void *colors, int32_t colors_len)
-{
-    return gadget_ui_plot_bars(NULL, o, columns, heights, (uint32_t)len, colors, (uint32_t)colors_len);
-}
 int32_t ui_plot_levels(int32_t o, int32_t columns, const void *levels, int32_t len, const void *colors, int32_t colors_len)
 {
     return gadget_ui_plot_levels(NULL, o, columns, levels, (uint32_t)len, colors, (uint32_t)colors_len);
@@ -184,8 +181,30 @@ static void near_to(int value, int expected, int most)
     assert(abs(value - expected) <= most);
 }
 
+/* Where the ruler's 40 dB is, which tells the scale. */
+static int ruler(void)
+{
+    for (uint32_t i = 0; i < lv_obj_get_child_count(s_root); i++) {
+        lv_obj_t *page = lv_obj_get_child(s_root, (int32_t)i);
+        for (uint32_t j = 0; j < lv_obj_get_child_count(page); j++) {
+            lv_obj_t *o = lv_obj_get_child(page, (int32_t)j);
+            if (lv_obj_check_type(o, &lv_label_class) && !strcmp(lv_label_get_text(o), "40 dB")) return lv_obj_get_y(o);
+        }
+    }
+    assert(!"a ruler");
+    return 0;
+}
+
 static void live(void)
 {
+    run(1000);
+    int before = ruler();
+    s_air = LOUD;
+    run(3000);
+    assert(ruler() > before + 20);   /* room for what is loud */
+    s_air = HOME;
+    run(20000);
+    near_to(ruler(), before, 2);     /* and all of the height again after it */
     run(3000);
     assert(s_kept_awake && s_fps == 30);
     see("Wi-Fi channel 6");

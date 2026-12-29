@@ -5,6 +5,8 @@
 #include <string.h>
 #include <time.h>
 
+#include "esp_attr.h"
+
 #include "muse_app_view.h"
 #include "muse_battery_usage.h"
 #include "muse_charm_ui.h"
@@ -19,7 +21,7 @@ LV_FONT_DECLARE(muse_font_charm_digit_480)
 #define GRID MUSE_CHARM_SURFACE
 
 typedef struct { lv_obj_t *box, *name, *time, *share; } user_row_t;
-static struct {
+static EXT_RAM_BSS_ATTR struct {
     lv_obj_t *percent, *state, *ago, *hours, *daily[2], *verdict, *used[2], *average, *days, *users, *none;
     user_row_t rows[MUSE_USAGE_ROWS + 1];
     muse_usage_t usage;
