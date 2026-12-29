@@ -124,7 +124,7 @@ endmacro()
                           "#define __NOINIT_ATTR\n",
             "sdkconfig.h": "#pragma once\n#define CONFIG_FREERTOS_NUMBER_OF_CORES 2\n",
             "esp_timer.h": "#pragma once\n#include <stdint.h>\nint64_t esp_timer_get_time(void);\n",
-            "freertos/FreeRTOS.h": "#pragma once\n",
+            "freertos/FreeRTOS.h": "#pragma once\nstatic inline int xPortGetCoreID(void) { return 0; }\n",
             "freertos/task.h": "#pragma once\ntypedef void *TaskHandle_t;\n"
                                "TaskHandle_t xTaskGetCurrentTaskHandleForCore(int core);\n"
                                "const char *pcTaskGetName(TaskHandle_t task);\n",
