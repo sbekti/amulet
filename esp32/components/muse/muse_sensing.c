@@ -23,7 +23,7 @@
 #define QUEUED 8
 #define KEPT_US 2000000         /* after the last question */
 #define SILENT_MS 1000
-#define FRAMES_A_ROW 4          /* 7 or 8 rows a second */
+#define LEVELS_MS 33            /* 30 times a second, however many frames come */
 
 static const char *TAG = "sensing";
 
@@ -124,7 +124,7 @@ static bool wanted(void)
 static void listen(void)
 {
     frame_t frame;
-    int frames = 0;
+    TickType_t shown = 0;
     memset(&s_core, 0, sizeof(s_core));
     xQueueReset(s_frames);
     muse_wifi_keep_awake(true);
@@ -133,10 +133,11 @@ static void listen(void)
         if (xQueueReceive(s_frames, &frame, pdMS_TO_TICKS(SILENT_MS)) != pdTRUE) {
             wifi = ping_router();   /* it may be another one now */
             show(wifi ? MUSE_SENSING_TOO_FEW : MUSE_SENSING_NO_WIFI, NULL);
-        } else if (muse_sensing_add(&s_core, frame.us, frame.csi, frame.wide) && ++frames % FRAMES_A_ROW == 0) {
+        } else if (muse_sensing_add(&s_core, frame.us, frame.csi, frame.wide) && xTaskGetTickCount() - shown >= pdMS_TO_TICKS(LEVELS_MS)) {
+            shown = xTaskGetTickCount();
             int8_t levels[MUSE_SENSING_BINS];
             bool enough = muse_sensing_levels(&s_core, levels);
-            show(enough ? MUSE_SENSING_RUNS : s_core.count < MUSE_SENSING_FRAMES ? MUSE_SENSING_STARTS : MUSE_SENSING_TOO_FEW,
+            show(enough ? MUSE_SENSING_RUNS : s_core.count < MUSE_SENSING_FEW ? MUSE_SENSING_STARTS : MUSE_SENSING_TOO_FEW,
                  enough ? levels : NULL);
         }
     }

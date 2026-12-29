@@ -798,7 +798,7 @@ int32_t muse_apps_timer_stop(int32_t id)
 
 int32_t muse_apps_frame_rate(int32_t fps)
 {
-    if (fps < 0 || fps > 30) {
+    if (fps < 0 || fps > 60) {
         return GADGET_ERR_ARG;
     }
     s_app.frame_rate = fps;

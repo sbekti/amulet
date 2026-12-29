@@ -9,7 +9,7 @@
 void on_start(void);
 void on_event(int32_t type, int32_t a, int32_t b);
 
-enum { STARTS, RUNS, NO_WIFI, TOO_FEW, BINS = 52, ROW_MS = 133 };
+enum { STARTS, RUNS, NO_WIFI, TOO_FEW, BINS = 52, ROW_MS = 33 };
 static struct { int32_t state, row; int8_t levels[BINS]; } s_heard, *s_into;
 static float s_walks;   /* 0 to 1 */
 static int s_reads;
@@ -37,9 +37,9 @@ static void app_event(int type, int a, int b)
     }
     on_event(type, a, b);
 }
-int32_t ui_plot_levels(int32_t plot, int32_t columns, const void *levels, int32_t len, const void *colors, int32_t colors_len)
+int32_t ui_plot_ridges(int32_t plot, int32_t points, const void *heights, int32_t len, const void *lines, int32_t lines_len)
 {
-    assert(!gadget_ui_plot_levels(NULL, plot, columns, levels, (uint32_t)len, colors, (uint32_t)colors_len));
+    assert(!gadget_ui_plot_ridges(NULL, plot, points, heights, (uint32_t)len, lines, (uint32_t)lines_len));
     return 0;
 }
 /* charm.h's, which this app doesn't call */

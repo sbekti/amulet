@@ -12,7 +12,8 @@
 #include "muse_apps_priv.h"
 #include "muse_apps_ui_priv.h"
 
-enum { LAYERS = 7, COLORS = 256, RUNS = -1, LIGHT = 8, MAX_COLUMNS = 4095 };   /* RUNS: in place of layers. LIGHT: the first lit color */
+enum { LAYERS = 7, COLORS = 256, RUNS = -1, RIDGES = -2, LIGHT = 8, MAX_COLUMNS = 4095 };   /* RUNS and RIDGES: in place of layers. LIGHT: the first lit color */
+enum { MAX_LINES = 64, MAX_POINTS = 256, MAX_WIDTH = 512, SHADES = 32 };                    /* of ridges */
 
 typedef struct {
     int32_t columns, rows, layers;   /* bars have layers, levels and runs have rows */
@@ -177,12 +178,60 @@ static void draw_runs(const plot_t *p, const uint16_t *colors, const view_t *v)
     }
 }
 
+/* A line of ridges, as the app gives it. */
+typedef struct {
+    int16_t x, y, width, height, thick;   /* sixteenths of a pixel */
+    uint16_t color;
+} ridge_t;
+
+/* From the front to the back. A pixel is a line's, or hidden by one, or still black, so none is written twice and none is read. */
+static void draw_ridges(const plot_t *p, const uint16_t *colors, const view_t *v)
+{
+    const ridge_t *ridge = (const ridge_t *)p->data;
+    const uint8_t *height = (const uint8_t *)(ridge + p->rows);
+    const int32_t width = LV_MIN(v->x1 - v->x0 + 1, MAX_WIDTH);   /* no screen here is wider */
+    int16_t top[MAX_WIDTH];   /* of what each column shows so far */
+    for (int32_t j = 0; j <= v->y1 - v->y0; j++) span(v->out + j * v->stride, v->x1 - v->x0 + 1, colors[0]);
+    for (int32_t i = 0; i < width; i++) top[i] = (int16_t)(v->y1 - v->y0 + 1);
+    for (int32_t n = 0; n < p->rows; n++, ridge++, height += p->columns) {
+        const float foot = ridge->y / 16.0f, half = ridge->thick / 32.0f + 0.5f, tall = ridge->height / (16.0f * 255);
+        if (foot + half < (float)v->y0 || foot - 255 * tall - half > (float)(v->y1 + 1)) continue;   /* all of it above or below */
+        uint16_t shades[SHADES + 1];
+        for (int32_t i = 0; i <= SHADES; i++) {
+            const uint16_t shade = lv_color_16_16_mix(ridge->color, 0, (uint8_t)(i * 255 / SHADES));
+            shades[i] = v->swapped ? lv_color_swap_16(shade) : shade;
+        }
+        /* In the plot's own pixels, not the view's, so that its pieces fit together. */
+        const float step = ridge->width / 16.0f / (float)(p->columns - 1), start = ridge->x / 16.0f - 0.5f;
+        for (int32_t k = 1; k < p->columns; k++) {
+            const float left = start + step * (float)(k - 1);
+            const int32_t from = LV_MAX(v->x0, (int32_t)ceilf(left)), to = LV_MIN(v->x0 + width, (int32_t)ceilf(start + step * (float)k));
+            if (from >= to) continue;
+            const float y = foot - height[k - 1] * tall, next = foot - height[k] * tall;
+            const float slope = (next - y) / step, across = sqrtf(1 + slope * slope), reach = half * across, dark = SHADES / across;
+            const float above = LV_MIN(y, next) - half - 0.5f, below = LV_MAX(y, next) + half - 0.5f;   /* a steep line ends where it turns */
+            for (int32_t i = from; i < to; i++) {
+                const float at = y + ((float)i - left) * slope - 0.5f;
+                int16_t *hidden = &top[i - v->x0];
+                const int32_t low = LV_MAX((int32_t)floorf(LV_MAX(at - reach, above)) + 1 - v->y0, 0);
+                const int32_t high = LV_MIN((int32_t)floorf(LV_MIN(at + reach, below)) - v->y0, *hidden - 1);
+                uint16_t *pixel = v->out + low * v->stride + (i - v->x0);
+                for (int32_t j = low; j <= high; j++, pixel += v->stride) {
+                    const int32_t shade = (int32_t)((reach - fabsf((float)(j + v->y0) - at)) * dark);
+                    *pixel = shades[LV_MIN(shade, SHADES)];
+                }
+                if (low < *hidden) *hidden = (int16_t)low;
+            }
+        }
+    }
+}
+
 static void paint(const plot_t *p, bool swapped, view_t *view)
 {
     view->swapped = swapped;
     uint16_t colors[COLORS];
     for (int i = 0; i < COLORS; i++) colors[i] = swapped ? lv_color_swap_16(p->colors[i]) : p->colors[i];
-    (p->layers == RUNS ? draw_runs : p->layers ? draw_bars : draw_levels)(p, colors, view);
+    (p->layers == RUNS ? draw_runs : p->layers == RIDGES ? draw_ridges : p->layers ? draw_bars : draw_levels)(p, colors, view);
 }
 
 /* Until all that was asked for so far is on the layer. Another layer may have to be done first, so every one is looked at. */
@@ -282,18 +331,48 @@ static void set_colors(plot_t *p, const void *colors, uint32_t count)
     }
 }
 
+/* One layer in the colors it had: only what lies between its old and its new top changes. In parts, as a slope's whole box would be
+ * most of the plot. */
+static bool invalidate_tops(const plot_t *p, lv_obj_t *obj, int32_t columns, const uint16_t *heights, uint32_t layers, const uint8_t *colors)
+{
+    enum { PARTS = 16 };
+    if (!p || p->layers != 1 || layers != 1 || p->columns != columns) return false;
+    for (int i = 0; i < 2; i++) {
+        uint32_t color;
+        memcpy(&color, colors + i * 4, 4);
+        if (p->colors[i] != lv_color_to_u16(lv_color_hex(color & 0xffffff))) return false;
+    }
+    lv_area_t all;
+    lv_obj_get_coords(obj, &all);
+    const int32_t width = lv_area_get_width(&all);
+    for (int32_t n = 0; n < PARTS; n++) {
+        const int32_t from = n * columns / PARTS, to = (n + 1) * columns / PARTS;
+        int32_t low = INT32_MAX, high = 0;
+        for (int32_t i = from; i < to; i++) {
+            if (heights[i] == p->data[i]) continue;
+            low = LV_MIN(low, LV_MIN(heights[i], p->data[i]));
+            high = LV_MAX(high, LV_MAX(heights[i], p->data[i]));
+        }
+        if (low >= high) continue;
+        const lv_area_t part = { all.x1 + from * width / columns, all.y2 + 1 - high, all.x1 + (to * width + columns - 1) / columns - 1, all.y2 - low };
+        lv_obj_invalidate_area(obj, &part);
+    }
+    return true;
+}
+
 int32_t muse_apps_plot_bars(lv_obj_t *obj, void **ext, int32_t columns, const void *heights, uint32_t len, const void *colors, uint32_t colors_len)
 {
     const uint32_t layers = colors_len / 4 - 1;
     if (columns < 1 || colors_len < 8 || layers > LAYERS || colors_len % 4 || len != (uint64_t)layers * (uint32_t)columns * 2) {
         return GADGET_ERR_ARG;
     }
+    const bool part = invalidate_tops(*ext, obj, columns, heights, layers, colors);
     plot_t *p = hold(ext, heights, len, len);
     if (!p) return GADGET_ERR_NO_MEMORY;
     p->columns = columns;
     p->layers = (int32_t)layers;
     set_colors(p, colors, layers + 1);
-    lv_obj_invalidate(obj);
+    if (!part) lv_obj_invalidate(obj);
     return 0;
 }
 
@@ -345,6 +424,28 @@ int32_t muse_apps_plot_runs(lv_obj_t *obj, void **ext, int32_t columns, const vo
         if (x == columns) x = 0;
     }
     set_colors(p, colors, colors_len / 4);
+    lv_obj_invalidate(obj);
+    return 0;
+}
+
+int32_t muse_apps_plot_ridges(lv_obj_t *obj, void **ext, int32_t points, const void *heights, uint32_t len, const void *lines, uint32_t lines_len)
+{
+    const uint32_t count = lines_len / sizeof(ridge_t);
+    if (points < 2 || points > MAX_POINTS || !count || count > MAX_LINES || lines_len % sizeof(ridge_t) || len != count * (uint32_t)points) {
+        return GADGET_ERR_ARG;
+    }
+    for (uint32_t i = 0; i < count; i++) {
+        ridge_t line;
+        memcpy(&line, (const ridge_t *)lines + i, sizeof(line));
+        if (line.width <= 0 || line.height < 0 || line.thick < 0) return GADGET_ERR_ARG;
+    }
+    plot_t *p = hold(ext, lines, lines_len, lines_len + len);
+    if (!p) return GADGET_ERR_NO_MEMORY;
+    memcpy((uint8_t *)p->data + lines_len, heights, len);
+    p->columns = points;
+    p->rows = (int32_t)count;
+    p->layers = RIDGES;
+    p->colors[0] = 0;
     lv_obj_invalidate(obj);
     return 0;
 }

@@ -22,6 +22,10 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
+/* CTRL2: +/-2 g, in the low-power mode at 21 and at 128 Hz. */
+#define RATE_SLOW 0x0d
+#define RATE_FAST 0x0c
+
 static i2c_master_dev_handle_t s_dev;
 
 static esp_err_t read_regs(uint8_t reg, uint8_t *data, size_t n)
@@ -58,9 +62,14 @@ esp_err_t muse_qmi8658_enable(i2c_master_bus_handle_t bus, bool enable)
     if ((err = read_regs(0x4d, &result, 1)) != ESP_OK) return err;
     if (result != 0x80) return ESP_ERR_INVALID_RESPONSE;
     if ((err = write_reg(0x02, 0x40)) != ESP_OK) return err;
-    if ((err = write_reg(0x03, 0x0d)) != ESP_OK) return err;
+    if ((err = write_reg(0x03, RATE_SLOW)) != ESP_OK) return err;
     /* Disable data-ready interrupt routing: this version polls status. */
     return write_reg(0x08, 0x21);
+}
+
+esp_err_t muse_qmi8658_fast(bool fast)
+{
+    return s_dev ? write_reg(0x03, fast ? RATE_FAST : RATE_SLOW) : ESP_ERR_INVALID_STATE;
 }
 
 esp_err_t muse_qmi8658_read(muse_motion_sample_t *out)

@@ -1,6 +1,6 @@
 #pragma once
 
-/* What moves nearby, by the Wi-Fi it disturbs: the apps API's device "sensing". It pings the router 30 times a second and compares
+/* What moves nearby, by the Wi-Fi it disturbs: the apps API's device "sensing". It pings the router 100 times a second and compares
  * how the answers arrive (muse_sensing_core.h). It runs while an app asks, and needs the Wi-Fi connected. */
 
 #include <stdint.h>
@@ -10,7 +10,7 @@
 #define MUSE_SENSING_DEVICE "sensing"
 
 typedef enum {
-    MUSE_SENSING_STARTS,    /* the first two seconds, or after the network changed */
+    MUSE_SENSING_STARTS,    /* the first moment, or after the network changed */
     MUSE_SENSING_RUNS,
     MUSE_SENSING_NO_WIFI,
     MUSE_SENSING_TOO_FEW,   /* the router answers too rarely */

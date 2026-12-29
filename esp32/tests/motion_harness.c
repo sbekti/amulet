@@ -49,7 +49,9 @@ static esp_err_t read_sample(muse_motion_sample_t *out)
     *out = sample;
     return read_error;
 }
-static const muse_board_t board = { .motion_enable = enable, .motion_read = read_sample };
+static bool fast;
+static esp_err_t run_fast(bool on) { fast = on; return ESP_OK; }
+static const muse_board_t board = { .motion_enable = enable, .motion_read = read_sample, .motion_fast = run_fast };
 const muse_board_t *muse_board = &board;
 
 #define MUSE_AUDIO_RATE 16000
@@ -208,9 +210,11 @@ static void tilt_test(void)
     for (int turn = 0; turn < 4; turn++) {
         assert(muse_motion_tilt(turn, &t) && t.x == at[turn][0] && t.y == at[turn][1] && t.z == 900);
     }
-    for (int i = 1; i <= 11; i++) muse_motion_tick(10000 + i * 50);
-    assert(!muse_motion_active() && !muse_motion_tilt(0, &t));   /* nobody asks any more */
-    for (int i = 1; i <= 11; i++) muse_motion_tick(11000 + i * 50);
+    assert(fast && muse_motion_poll_ms() == 10);
+    for (int i = 1; i <= 51; i++) muse_motion_tick(10000 + i * 10);
+    assert(!fast && !muse_motion_active() && !muse_motion_tilt(0, &t));   /* nobody asks any more */
+    for (int i = 1; i <= 51; i++) muse_motion_tick(11000 + i * 10);
+    assert(!muse_motion_active());
 }
 
 static void runtime_test(void)

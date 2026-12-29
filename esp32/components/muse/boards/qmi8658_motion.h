@@ -20,3 +20,4 @@
 
 esp_err_t muse_qmi8658_enable(i2c_master_bus_handle_t bus, bool enable);
 esp_err_t muse_qmi8658_read(muse_motion_sample_t *out);
+esp_err_t muse_qmi8658_fast(bool fast);

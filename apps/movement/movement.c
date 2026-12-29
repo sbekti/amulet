@@ -21,75 +21,70 @@ typedef struct {
 #define REST_MS 1500
 #define FULL 0.6f             /* of the mean level: the brightest color */
 
-enum { ROWS = 30, ROW_MS = 133 };
-enum { WIDE = 240, HIGH = 200 };                       /* the picture, a dp a pixel */
-enum { TINTS = 8, SHADES = 31 };
+enum { LINES = 30, LINE_MS = 133 };                    /* four seconds */
+enum { TALL = 420 };                                   /* px: the picture, as wide as the screen */
+
+typedef struct {
+    int16_t x, y, width, height, thick;                /* sixteenths of a pixel */
+    uint16_t color;
+} ridge_t;                                             /* ui_plot_ridges' */
 
 static heard_t heard;
-static struct {
-    int8_t levels[BINS];
-    float mean;
-} rows[ROWS];                                          /* a ring; first: the latest */
-static int first, count, drawn, last_row, read_op, state = -1, moves, plot, word;
-static uint32_t row_ms, moved_ms, well_ms;
-static float swell[BINS];                              /* the lines lie flat at their ends */
-static uint16_t colors[256];                           /* RGB565: black, then each tint's shades */
-static uint8_t picture[HIGH * WIDE];
+static uint8_t heights[LINES][BINS];                   /* the latest first */
+static float means[LINES], live[BINS], live_mean, mean;
+static int last_row, read_op, state = -1, moves, plot, word;
+static uint32_t line_ms, drawn_ms, moved_ms, well_ms;
 
 /* ---- The picture ---- */
 
-static void prepare(void)
+/* How strong a movement is, as a color: from deep violet over red and orange to white. RGB565, darker by light. */
+static uint16_t tint(float strong, float light)
 {
-    static const struct {
-        float at, red, green, blue;
-    } STOPS[] = {{0, 48, 28, 104}, {0.25f, 110, 40, 190}, {0.55f, 235, 70, 140}, {0.8f, 255, 165, 90}, {1, 255, 250, 225}};
-    for (int t = 0; t < TINTS; t++) {
-        float at = t / (TINTS - 1.0f);
-        int s = 0;
-        while (at > STOPS[s + 1].at) s++;
-        float part = (at - STOPS[s].at) / (STOPS[s + 1].at - STOPS[s].at);
-        for (int i = 1; i <= SHADES; i++) {
-            float light = i / (float)SHADES;
-            int red = (int)((STOPS[s].red + (STOPS[s + 1].red - STOPS[s].red) * part) * light);
-            int green = (int)((STOPS[s].green + (STOPS[s + 1].green - STOPS[s].green) * part) * light);
-            int blue = (int)((STOPS[s].blue + (STOPS[s + 1].blue - STOPS[s].blue) * part) * light);
-            colors[t * SHADES + i] = (uint16_t)(red >> 3 << 11 | green >> 2 << 5 | blue >> 3);
-        }
-    }
-    for (int i = 0; i < BINS; i++) swell[i] = sinf(3.14159265f * i / (BINS - 1)) / 127;
+    static const float STOPS[][4] = {{0, 48, 28, 104}, {0.25f, 110, 40, 190}, {0.55f, 235, 70, 140}, {0.8f, 255, 165, 90}, {1, 255, 250, 225}};
+    int s = 0;
+    while (s < 3 && strong > STOPS[s + 1][0]) s++;
+    float part = (strong - STOPS[s][0]) / (STOPS[s + 1][0] - STOPS[s][0]);
+    int c[3];
+    for (int i = 0; i < 3; i++) c[i] = (int)((STOPS[s][i + 1] + (STOPS[s + 1][i + 1] - STOPS[s][i + 1]) * part) * light);
+    return (uint16_t)(c[0] >> 3 << 11 | c[1] >> 2 << 5 | c[2] >> 3);
 }
 
-/* From the front to the back: each line hides what is behind it. */
+/* The front line follows what is heard, softened over time and over neighbors: only the picture is, not what is detected. */
+static void follow(uint32_t ms)
+{
+    static const float WEIGHTS[] = {0.06f, 0.24f, 0.4f, 0.24f, 0.06f};
+    float part = ms / (ms + 90.0f);
+    live_mean += (mean - live_mean) * part;
+    for (int i = 0; i < BINS; i++) {
+        float level = 0;
+        for (int k = -2; k <= 2; k++) if (i + k >= 0 && i + k < BINS) level += WEIGHTS[k + 2] * heard.levels[i + k];
+        level = state == RUNS ? fmaxf(level / 127, 0) : 0;
+        live[i] += (level - live[i]) * part;
+        float swell = sinf(3.14159265f * i / (BINS - 1));   /* the lines lie flat at their ends */
+        heights[0][i] = (uint8_t)(255 * fminf(live[i] * (0.2f + 0.9f * live[i]), 1) * swell);
+    }
+    means[0] = live_mean;
+}
+
 static void draw(uint32_t now)
 {
-    static uint8_t top[WIDE];                          /* the highest pixel drawn so far */
-    float late = fminf((now - row_ms) / (float)ROW_MS, 1);
-    if (drawn && late == 1) return;                    /* it stands still until the next line */
-    drawn = late == 1;
-    __builtin_memset(top, HIGH, sizeof top);
-    __builtin_memset(picture, 0, sizeof picture);
-    for (int j = 0; j < count; j++) {
-        int at = (first + j) % ROWS;
-        float away = (j + late) / ROWS, near = 1 / (1 + 2.4f * away);
-        float base = 40 + 157 * (near - 0.294f) / 0.706f, wide = (30 + 206 * near) / (BINS - 1), tall = 85 * near;
-        float light = SHADES * (1 - 0.75f * away), thick = 0.6f + near * 0.8f;
-        int tint = (int)(fmaxf(0, fminf(rows[at].mean / FULL, 1)) * (TINTS - 1) + 0.5f) * SHADES;
-        float right = WIDE / 2 - wide * (BINS - 1) / 2, y = base;
-        for (int b = 1, x = (int)right; b < BINS; b++) {
-            float next = base - tall * fmaxf(rows[at].levels[b], 0) * swell[b], slope = (next - y) / wide;
-            for (right += wide; x < right; x++, y += slope) {
-                float low = fmaxf(slope < 0 ? y + slope : y, 0), high = (slope < 0 ? y : y + slope) + thick;
-                int p = (int)low, end = top[x];
-                for (uint8_t *to = &picture[p * WIDE + x]; p < end && p < high; p++, to += WIDE) {
-                    int shade = (int)((fminf(p + 1, high) - fmaxf(p, low)) * light);
-                    if (shade > 0) *to = (uint8_t)(tint + shade);
-                }
-                if ((int)low < end) top[x] = (uint8_t)low;
-            }
-            y = next;
-        }
+    static ridge_t lines[LINES];
+    follow(now - drawn_ms < 100 ? now - drawn_ms : 100);
+    drawn_ms = now;
+    if (now - line_ms >= LINE_MS) {                    /* the front line stays as it is and moves away; a new one begins */
+        line_ms = now - line_ms < 2 * LINE_MS ? line_ms + LINE_MS : now;
+        __builtin_memmove(heights[1], heights[0], sizeof heights - sizeof heights[0]);
+        __builtin_memmove(&means[1], &means[0], sizeof means - sizeof means[0]);
     }
-    ui_plot_levels(plot, WIDE, picture, sizeof picture, colors, sizeof colors);
+    float late = (now - line_ms) / (float)LINE_MS;
+    for (int i = 0; i < LINES; i++) {
+        float away = (i + late) / LINES, near = 1 / (1 + 2.4f * away), half = 250 * near + 30;
+        float light = (1 - 0.75f * away) * fminf(i + late * 2, 1) * fminf((LINES - i - late) / 3, 1);   /* none comes or goes at once */
+        lines[i] = (ridge_t){
+            (int16_t)((240 - half) * 16), (int16_t)((96 + 314 * (near - 0.294f) / 0.706f) * 16), (int16_t)(half * 32),
+            (int16_t)(170 * near * 16), (int16_t)((1 + 2 * near) * 16), tint(0.2f + 0.8f * fmaxf(0, fminf(means[i] / FULL, 1)), light)};
+    }
+    ui_plot_ridges(plot, BINS, heights, sizeof heights, lines, sizeof lines);
 }
 
 /* ---- What it says ---- */
@@ -118,9 +113,9 @@ static void show(int next)
         if (!landscape) {
             ui_clean(UI_ROOT);
             plot = ui_create(W_PLOT, UI_ROOT);
-            ui_set(plot, P_WIDTH, charm_px(WIDE));
-            ui_set(plot, P_HEIGHT, charm_px(HIGH));
-            ui_align(plot, ALIGN_CENTER, 0, charm_px(-20));
+            ui_set(plot, P_WIDTH, charm_px(240));
+            ui_set(plot, P_HEIGHT, TALL);
+            ui_align(plot, ALIGN_TOP_MID, 0, 0);
             word = charm_label(UI_ROOT, FONT_HEADLINE, 98);
         }
         if (state == STARTS) say("Listening", MUSE_CHARM_ON_SURFACE_VARIANT);
@@ -132,21 +127,14 @@ static void take(void)
 {
     uint32_t now = (uint32_t)sys_millis();
     if (heard.state != TOO_FEW) well_ms = now;
-    if (heard.state != state && (heard.state != TOO_FEW || now - well_ms > 3000)) {
-        if (heard.state != RUNS) count = 0;
-        show(heard.state);
-    }
+    if (heard.state != state && (heard.state != TOO_FEW || now - well_ms > 3000)) show(heard.state);
     if (heard.state != RUNS || heard.row == last_row) return;
     last_row = heard.row;
-    row_ms = now;
-    drawn = 0;
-    first = (first + ROWS - 1) % ROWS;
-    if (count < ROWS) count++;
     int sum = 0;
-    for (int i = 0; i < BINS; i++) sum += rows[first].levels[i] = heard.levels[i];
-    float mean = rows[first].mean = sum / (127.0f * BINS);
+    for (int i = 0; i < BINS; i++) sum += heard.levels[i];
+    mean = sum / (127.0f * BINS);
     if (mean > (moves ? RESTS : MOVES)) moved_ms = now;
-    int moving = count > 1 && now - moved_ms < REST_MS;
+    int moving = now - moved_ms < REST_MS;
     if (moving != moves) show_word(moving);
 }
 
@@ -155,17 +143,16 @@ static void take(void)
 GADGET_EXPORT(on_start) void on_start(void)
 {
     ui_set(UI_ROOT, P_BG_COLOR, MUSE_CHARM_BACKGROUND);
-    prepare();
     moved_ms = (uint32_t)sys_millis() - REST_MS;
     show(STARTS);
-    sys_frame_rate(15);
+    sys_frame_rate(60);
 }
 
 GADGET_EXPORT(on_frame) void on_frame(int32_t now_ms)
 {
     if (!read_op) read_op = file_read("/sensing/levels", 0, &heard, sizeof heard);
     if (read_op < 0) read_op = 0;
-    if (state == RUNS) draw((uint32_t)now_ms);
+    if (state == RUNS || state == STARTS) draw((uint32_t)now_ms);
 }
 
 GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)

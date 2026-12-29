@@ -12,9 +12,10 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define MUSE_SENSING_HZ 30
+#define MUSE_SENSING_HZ 100
 #define MUSE_SENSING_BINS 52      /* the legacy training field's, from the lowest frequency up */
-#define MUSE_SENSING_FRAMES 60
+#define MUSE_SENSING_FRAMES 60    /* 0.6 s, and longer where the answers are slower */
+#define MUSE_SENSING_FEW 24       /* the first levels, and from there on more certain ones */
 #define MUSE_SENSING_CSI 128      /* bytes: 64 bins, 0 to 31 and -32 to -1, imaginary and real */
 
 typedef struct {
@@ -26,6 +27,6 @@ typedef struct {
 /* Takes a frame. wide: its network has a second channel, and the bins are in plain order around the 33rd. False if it came too soon
  * after the last one: it was no answer to a ping of ours. */
 bool muse_sensing_add(muse_sensing_core_t *s, uint32_t us, const int8_t csi[MUSE_SENSING_CSI], bool wide);
-/* Each frequency's autocorrelation, -1 to 1 as -127 to 127. A still one's is as often under 0 as over it, so a mean over them needs
+/* Each frequency's autocorrelation, -1 to 1 as -127 to 127, less while there are fewer frames than MUSE_SENSING_FRAMES. A still one's is as often under 0 as over it, so a mean over them needs
  * both. False while too few frames came at the right pace. */
 bool muse_sensing_levels(const muse_sensing_core_t *s, int8_t levels[MUSE_SENSING_BINS]);

@@ -56,7 +56,7 @@ static void flow(void)
     run(400);
     see("0.0°");
     see("Tap to set zero");
-    assert(s_awake == 2 && s_fps == 30);
+    assert(s_awake == 2 && s_fps == 60);
     run(4000);
     assert(!shows("Tap to set zero"));
 

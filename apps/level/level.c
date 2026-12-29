@@ -18,7 +18,7 @@ GADGET_MANIFEST("{\"api\":\"1.18\",\"name\":\"level\",\"title\":\"Level\",\"icon
 #define NO_READING_MS 2000
 #define DISC 96               /* dp */
 #define APART 36              /* dp from the middle, at 10 degrees or more */
-enum { COLUMNS = 240 };
+enum { COLUMNS = 480 };
 #define GREEN 0x0b5a2b        /* deep, for a screen of it: less light, and white text on it is easy to read */
 #define GREEN_FRONT 0x37a35f
 
@@ -32,13 +32,14 @@ static uint32_t moved_ms, read_ms;
 static float now[3], rest[3];
 static angle_t zero;
 
-static int read_tilt(void)
+/* Steady numbers while it lies still, and at once with the hand that moves it. ms: since the last frame. */
+static int read_tilt(float ms)
 {
     gadget_reading_t r;
     if (dev_read(tilt, &r, sizeof r) < 3) return 0;
     float far = 0;
     for (int i = 0; i < 3; i++) far = fmaxf(far, fabsf(r.v[i] - now[i]));
-    float part = far > 0.05f ? 0.5f : 0.12f;   /* still: steady numbers; moving: at once */
+    float slow = 250 - 220 * fminf(far / 0.05f, 1), part = ms / (ms + slow);
     int first = !now[0] && !now[1] && !now[2];
     for (int i = 0; i < 3; i++) now[i] += (r.v[i] - now[i]) * (first ? 1 : part);
     return 1;
@@ -160,13 +161,15 @@ GADGET_EXPORT(on_start) void on_start(void)
     build();
     awake();
     sys_timer(1, HINT_MS, 0);
-    sys_frame_rate(30);
+    sys_frame_rate(60);
 }
 
 GADGET_EXPORT(on_frame) void on_frame(int32_t ms)
 {
-    uint32_t now_ms = (uint32_t)ms;
-    if (!read_tilt()) {
+    static uint32_t last_ms;
+    uint32_t now_ms = (uint32_t)ms, passed = now_ms - last_ms;
+    last_ms = now_ms;
+    if (!read_tilt(passed < 100 ? passed : 100)) {
         if (!failed && now_ms - read_ms > NO_READING_MS) {
             failed = 1;
             charm_message("No reading from the motion sensor. Restart the charm.", 0);

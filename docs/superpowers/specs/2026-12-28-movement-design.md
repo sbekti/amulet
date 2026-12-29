@@ -8,23 +8,23 @@ be told from an empty room: a [study with nine ESP32-C3](https://arxiv.org/html/
 
 ## The firmware's part: the device `sensing`
 
-- While an app asks, the charm pings its router 30 times a second and reads the channel state of each answer, as in Espressif's
+- While an app asks, the charm pings its router 100 times a second and reads the channel state of each answer, as in Espressif's
   [example](https://github.com/espressif/esp-csi). Only the legacy training field, which every router sends, and without the filter over neighboring
   frequencies. Two seconds after the last question it all stops.
-- Each of the 52 frequencies gets a number: how much its power in one frame says about the next frame's, over 60 frames. It is about 0 with nothing moving
+- Each of the 52 frequencies gets a number: how much its power in one frame says about the next frame's, over 60 frames, about 0.6 s. The first numbers come after 24. It is about 0 with nothing moving
   and goes toward 1 with movement, however strong the signal is ([Feng Zhang's thesis](https://kjrayliu.org/alumni/thesis/PhD_thesis_fengzhang.pdf), chapter
   4.2, WiDetect).
 - With a second channel (40 MHz) the same 52 frequencies are read from their other places.
 - Each frame's power is divided by its mean, to take the receiver's gain out. That can also hide a movement that changes all frequencies alike, and
   it spreads one frequency's change over the others: to be compared with the bare power in a real room.
-- `/sensing/levels` gives an app the state and the 52 numbers, 7 or 8 times a second.
+- `/sensing/levels` gives an app the state and the 52 numbers, 30 times a second.
 
 ## The app
 
 | State | Shows |
 |---|---|
-| The first two seconds | "Listening" |
-| It hears | The landscape and the word |
+| The first moment | "Listening", over still lines |
+| It hears | The landscape and the word. The front line follows what is heard, softened over time and neighbors for the eye only |
 | No Wi-Fi | "Connect to Wi-Fi first." and why |
 | The router answers too rarely for 3 s | "Go closer to it." |
 
@@ -37,7 +37,8 @@ be told from an empty room: a [study with nine ESP32-C3](https://arxiv.org/html/
 
 ## Limits and testing
 
-- The app 13 KB and 164 KB of memory, about 13 fps on the charm. The firmware 5 KB of flash. Channel state takes 5 KB of internal RAM for as long as
+- 30 fps at the least, up to 60. The app only passes numbers to `ui_plot_ridges`, which draws them straight into the display's buffer, the front line first, so
+  each pixel is written once and no picture is kept. The firmware 5 KB of flash. Channel state takes 5 KB of internal RAM for as long as
   Wi-Fi is on, and 4 KB more while the app is open. 68 KB stay free then, 52 in one piece.
 - `test_sensing.py`: made-up rooms with jumping gain, early, late and lost frames. `amulet test-ui movement`: each state, and a walk past it.
 - In a real room, for tuning: empty, walking in, sitting still, leaving, during a call.

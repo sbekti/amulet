@@ -52,7 +52,7 @@ class MotionTests(unittest.TestCase):
         (tmp / "muse_board.h").write_text(
             '#pragma once\n#include "esp_err.h"\n#include "muse_motion_core.h"\n'
             'typedef struct { esp_err_t (*motion_enable)(bool); '
-            'esp_err_t (*motion_read)(muse_motion_sample_t *); void *mic_init; } muse_board_t;\n'
+            'esp_err_t (*motion_read)(muse_motion_sample_t *); esp_err_t (*motion_fast)(bool); void *mic_init; } muse_board_t;\n'
             'extern const muse_board_t *muse_board;\nbool muse_state_asleep(void);\n')
         # Copy verbatim so quoted board/settings includes resolve to the test
         # interfaces; classifier and driver compile directly from the tree.

@@ -1494,7 +1494,7 @@ GADGET_IMPORT(sys_timer_stop) int32_t sys_timer_stop(int32_t id);
 
 /*
  * How often on_frame is called while the screen is on. 30 to start with, if
- * the app exports on_frame. fps: 0 to 30.
+ * the app exports on_frame. fps: 0 to 60; over 30 from API 1.18.
  */
 GADGET_IMPORT(sys_frame_rate) int32_t sys_frame_rate(int32_t fps);
 
@@ -1773,6 +1773,16 @@ GADGET_IMPORT(ui_plot_levels) int32_t ui_plot_levels(int32_t plot, int32_t colum
  * 1 to 4095. A row's add up to columns. colors: int32_t 0xRRGGBB: up to 16.
  */
 GADGET_IMPORT(ui_plot_runs) int32_t ui_plot_runs(int32_t plot, int32_t columns, const void *runs, int32_t runs_len, const void *colors, int32_t colors_len);
+
+/*
+ * Shows smooth lines over black, each hiding what is behind it, as a
+ * landscape. The numbers are copied. API 1.18. plot: A W_PLOT. points: On each
+ * line, 2 to 256. heights: uint8_t: each line's points from its left, the
+ * front line first. 255 is the line's height. lines: int16_t, six for each
+ * line, up to 64: its left end, its foot from the plot's top, its width, its
+ * height and its thickness, in sixteenths of a pixel, and an RGB565 color.
+ */
+GADGET_IMPORT(ui_plot_ridges) int32_t ui_plot_ridges(int32_t plot, int32_t points, const void *heights, int32_t heights_len, const void *lines, int32_t lines_len);
 
 /*
  * Lights a part of each row, such as the day on a map: there, colors 0 to 7

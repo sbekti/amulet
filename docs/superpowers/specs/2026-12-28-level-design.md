@@ -20,7 +20,8 @@ whole charm.
 
 ## The firmware's part, API 1.18
 
-- **Device `tilt`:** which way is up, in g, calibrated and turned with the screen, 20 times a second while it is read. Settings' own level draws the same reading.
+- **Device `tilt`:** which way is up, in g, calibrated and turned with the screen, about 100 times a second while it is read: the sensor runs
+  faster only then. Settings' own level draws the same reading.
   It isn't the API's `accel`, whose name promises taps and shakes that so few readings can't give. Without a reading it returns an error, never 0.
 - **`sys_keep_awake(2)`:** fully lit. With 1 the standby clock covers an app at the screen's timeout. It holds only while the app shows, and Level ends it
   after 2 minutes without a movement.
@@ -28,6 +29,7 @@ whole charm.
 
 ## Limits and testing
 
-- 15 KB, 30 fps, no internal RAM. The horizon is a `W_PLOT`, which is drawn without a picture in memory.
+- 15 KB, no internal RAM, 30 fps at the least and up to 60. The horizon is a `W_PLOT`, which is drawn without a picture in memory, and only
+  between where it was and where it is.
 - `amulet test-ui level`: each state, and a walk through tilts, both zeros, the timeout and a sensor that stops.
 - On the charm: `>motion.accel`, then by hand on a table and turned by half a turn to compare.

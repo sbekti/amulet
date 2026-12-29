@@ -43,26 +43,30 @@ static float activity(void)
 int main(void)
 {
     int8_t levels[MUSE_SENSING_BINS];
-    for (int i = 0; i < MUSE_SENSING_FRAMES - 1; i++) assert(frame(0, 1, 33333));
+    for (int i = 0; i < MUSE_SENSING_FEW - 1; i++) assert(frame(0, 1, 10000));
     assert(!muse_sensing_levels(&s, levels));
-    frame(0, 1, 33333);
+    frame(0, 1, 10000);
+    assert(muse_sensing_levels(&s, levels));   /* a quarter of a second */
+    for (int i = 0; i < 40; i++) frame(0, 1, 10000);
     for (int i = 0; i < 300; i++) {
-        frame(0, i % 7 ? 1 : 1.3f, 31000 + rand() % 4000);   /* its gain jumps, its frames are a little early or late */
+        frame(0, i % 7 ? 1 : 1.3f, 9000 + rand() % 2500);   /* its gain jumps, its frames are a little early or late */
         assert(activity() < 0.1f);
     }
     puts("an empty room is still");
 
-    for (int i = 0; i < 90; i++) frame(5, i % 7 ? 1 : 1.3f, 31000 + rand() % 4000);
+    for (int i = 0; i < 90; i++) frame(5, i % 7 ? 1 : 1.3f, 9000 + rand() % 2500);
     assert(activity() > 0.5f);
-    for (int i = 0; i < 90; i++) frame(5, 0.4f, 33333);
+    for (int i = 0; i < 90; i++) frame(5, 0.4f, 10000);
     assert(activity() > 0.3f);
     puts("someone walks, with a strong signal or a weak one");
 
-    for (int i = 0; i < 60; i++) frame(0, 1, 33333);
+    for (int i = 0; i < 60; i++) frame(0, 1, 10000);
     assert(activity() < 0.1f);
-    puts("two seconds later it is still again");
+    puts("0.6 s later it is still again");
 
-    assert(!frame(0, 1, 2000) && frame(0, 1, 31333));   /* the router's own frame between two answers */
+    assert(!frame(0, 1, 2000) && frame(0, 1, 8000));   /* the router's own frame between two answers */
+    for (int i = 0; i < 90; i++) frame(5, 1, 33333);
+    assert(activity() > 0.3f);   /* a router that answers a third of the pings */
     for (int i = 0; i < 60; i++) frame(0, 1, 100000);
     assert(!muse_sensing_levels(&s, levels));
     puts("too few frames say nothing");
@@ -71,7 +75,7 @@ int main(void)
     for (int same = 0; same < 12; same += 11) {   /* no signal, and one that never changes */
         int8_t csi[MUSE_SENSING_CSI];
         for (int i = 0; i < MUSE_SENSING_CSI; i++) csi[i] = (int8_t)(same + (same ? i % 7 : 0));
-        for (int i = 0; i < 60; i++) muse_sensing_add(&s, us += 33333, csi, false);
+        for (int i = 0; i < 60; i++) muse_sensing_add(&s, us += 10000, csi, false);
         assert(activity() == 0);
     }
 
@@ -80,7 +84,7 @@ int main(void)
         int8_t csi[MUSE_SENSING_CSI];
         for (int k = 0; k < 64; k++) csi[2 * k] = 0, csi[2 * k + 1] = 20;
         csi[2 * (wide ? 6 : 38) + 1] = (int8_t)(20 + 10 * sinf(i * .3f));
-        muse_sensing_add(&s, us += 33333, csi, wide);
+        muse_sensing_add(&s, us += 10000, csi, wide);
         const float *power = s.power[(s.next + MUSE_SENSING_FRAMES - 1) % MUSE_SENSING_FRAMES];
         for (int k = 2; k < MUSE_SENSING_BINS; k++) assert(power[k] == power[1]);
         assert(csi[2 * (wide ? 6 : 38) + 1] == 20 || fabsf(power[0] - power[1]) > 0.05f);

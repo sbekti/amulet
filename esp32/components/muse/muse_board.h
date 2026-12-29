@@ -283,6 +283,8 @@ typedef struct {
     /* Owned by the input task; read returns ESP_ERR_NOT_FINISHED for no new sample. */
     esp_err_t (*motion_enable)(bool enable);
     esp_err_t (*motion_read)(muse_motion_sample_t *out);
+    /* 128 samples a second instead of 21, while someone watches the tilt. May be NULL. */
+    esp_err_t (*motion_fast)(bool fast);
 #endif
     esp_err_t (*read_power)(muse_power_t *out);
     /* The most the battery charges at, mA, where its owner chooses it (Settings > Battery > Charging). NULL: fixed. */

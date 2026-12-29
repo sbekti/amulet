@@ -24,7 +24,7 @@
 #include <stdlib.h>
 
 static muse_motion_core_t s_core;
-static bool s_requested, s_polled;
+static bool s_requested, s_polled, s_fast;
 static atomic_bool s_active, s_quiet;
 static atomic_int s_pose;
 static atomic_int s_x, s_y, s_z;
@@ -125,8 +125,10 @@ static void sample_level(muse_motion_sample_t a)
     if (++count == 20) save_level(sum_x / count, sum_y / count);
 }
 
-/* Who watches the tilt (muse_motion_tilt): the polls still owed to it, half a second's at 50 ms. */
-#define VIEW_POLLS 10
+/* Who watches the tilt (muse_motion_tilt): the polls still owed to it, half a second's. */
+#define VIEW_MS 10
+#define VIEW_POLLS 50
+#define GESTURE_MS 50   /* what the gestures were made for */
 static atomic_int s_view_polls;
 
 static bool viewed(void)
@@ -153,9 +155,9 @@ uint32_t muse_motion_poll_ms(void)
 {
     int state = atomic_load(&s_level);
     bool lifting = muse_settings_lift_wake() && !s_core.still;   /* still, a slow sample is enough to see it move */
-    return (state == LEVEL_START || state == LEVEL_SAMPLING || lifting || viewed()) ? 50
-           : muse_state_asleep()                                                  ? 250
-                                                                                  : 100;
+    bool measuring = state == LEVEL_START || state == LEVEL_SAMPLING;
+    if (measuring || (lifting && !viewed())) return GESTURE_MS;
+    return viewed() ? VIEW_MS : muse_state_asleep() ? 250 : 100;
 }
 
 static void clear_state(void)
@@ -206,7 +208,8 @@ bool muse_motion_tick(uint32_t now)
         clear_state();
         s_polled = false;
         if (!muse_board->motion_enable || !muse_board->motion_read) return false;
-        esp_err_t err = muse_board->motion_enable(wanted);
+        esp_err_t err = muse_board->motion_enable(wanted);   /* it starts slow */
+        s_fast = false;
         atomic_store(&s_active, wanted && err == ESP_OK);
         s_last_sample = now;
         if (err != ESP_OK) failed(err);
@@ -224,6 +227,7 @@ bool muse_motion_tick(uint32_t now)
     if (viewed()) {
         atomic_fetch_sub(&s_view_polls, 1);
     }
+    if (muse_board->motion_fast && s_fast != viewed() && muse_board->motion_fast(!s_fast) == ESP_OK) s_fast = !s_fast;
     muse_motion_sample_t a;
     esp_err_t err = muse_board->motion_read(&a);
 #if CONFIG_MUSE_AUTO_ROTATE
@@ -248,6 +252,9 @@ bool muse_motion_tick(uint32_t now)
     atomic_store(&s_x, a.x);
     atomic_store(&s_y, a.y);
     atomic_store(&s_z, a.z);
+    static uint32_t moved;
+    if (viewed() && now - moved < GESTURE_MS) return false;
+    moved = now;
     bool wake = muse_motion_update(&s_core, a, now);
 #if CONFIG_MUSE_AUTO_ROTATE
     orient(a, now, wake);

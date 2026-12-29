@@ -652,6 +652,7 @@ static muse_board_t s_board = {
 #if CONFIG_MUSE_MOTION_GESTURES
     .motion_enable = motion_enable,
     .motion_read = muse_qmi8658_read,
+    .motion_fast = muse_qmi8658_fast,
 #endif
     .safe_key = safe_key,
 };
