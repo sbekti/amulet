@@ -1109,7 +1109,7 @@ static void on_keep(lv_event_t *e)
 static void on_music(lv_event_t *e)
 {
     (void)e;
-    muse_app_view_home("music", false);
+    muse_app_view_home(MUSE_MUSIC_APP, false);
 }
 #endif
 

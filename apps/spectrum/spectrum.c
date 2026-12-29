@@ -552,7 +552,7 @@ static void open(void)
     state = read_state();
     if (state == RUNNING) show_pages();
     else if (state == IN_CALL) show_message("End your call first.", "Try Again");
-    else if (state == TIMER_RUNS) show_message("Stop the timer first.", "Try Again");
+    else if (state == TIMER_RUNS) show_message("Stop the timer or alarm on Home first.", "Try Again");
     else if (state == MUSIC_PLAYS) show_message("Stop the music first.", "Try Again");
     else if (state == NOTE_WAITS) show_message("Connect your phone to send your voice note first.", "Try Again");
     else if (state == UPDATING) show_message("Wait for the update to finish.", "Try Again");

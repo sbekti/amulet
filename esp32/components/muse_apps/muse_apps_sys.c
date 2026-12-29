@@ -142,6 +142,11 @@ void gadget_sys_ambient(wasm_exec_env_t env, int32_t on)
 }
 
 #if CONFIG_MUSE_CHARM_UI   /* its home screen and alerts show it */
+static int32_t keep_error(muse_keep_result_t result)
+{
+    return result == MUSE_KEEP_KEPT ? 0 : result == MUSE_KEEP_NO_ROOM ? GADGET_ERR_LIMIT : GADGET_ERR_FAILED;
+}
+
 int32_t gadget_sys_keep(wasm_exec_env_t env, int32_t kind, int32_t ms, const char *text)
 {
     (void)env;
@@ -154,7 +159,7 @@ int32_t gadget_sys_keep(wasm_exec_env_t env, int32_t kind, int32_t ms, const cha
         (kind != GADGET_KEEP_NONE && (!text || strlen(text) >= sizeof(((muse_keep_t *)0)->text)))) {
         return GADGET_ERR_ARG;
     }
-    return muse_keep_set(id, muse_apps_title(), (muse_keep_kind_t)kind, ms, text) ? 0 : GADGET_ERR_LIMIT;
+    return keep_error(muse_keep_set(id, muse_apps_title(), (muse_keep_kind_t)kind, ms, text));
 }
 
 int32_t gadget_sys_kept(wasm_exec_env_t env)
@@ -183,8 +188,7 @@ int32_t gadget_sys_alarms(wasm_exec_env_t env, const void *alarms, uint32_t alar
     if (!muse_keep_alarms_valid(list, count)) {
         return GADGET_ERR_ARG;
     }
-    muse_keep_result_t result = muse_keep_set_alarms(id, muse_apps_title(), list, count);
-    return result == MUSE_KEEP_KEPT ? 0 : result == MUSE_KEEP_NO_ROOM ? GADGET_ERR_LIMIT : GADGET_ERR_FAILED;
+    return keep_error(muse_keep_set_alarms(id, muse_apps_title(), list, count));
 }
 
 int32_t gadget_sys_alarms_kept(wasm_exec_env_t env, void *alarms, uint32_t alarms_size)

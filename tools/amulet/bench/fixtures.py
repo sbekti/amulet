@@ -42,6 +42,7 @@ def temporary_app(command, app_id, name, wasm):
 def _ok(reply):
     if not reply.get("ok"):
         raise RuntimeError(reply)
+    return reply
 
 
 def install(command, app_id, name, data: bytes):
@@ -50,4 +51,4 @@ def install(command, app_id, name, data: bytes):
     _ok(command(">app.begin"))
     for i in range(0, len(text), 768):
         _ok(command(">app+=" + text[i:i + 768]))
-    _ok(command(f">app.install.upload={app_id} {name}"))
+    return _ok(command(f">app.install.upload={app_id} {name}"))

@@ -234,11 +234,11 @@ While on is 1, the screen dims at its timeout instead of going dark, and EV_SCRE
 int32_t sys_keep(int32_t kind, int32_t ms, const char *text);
 ```
 
-Keeps this installed app's time going from now, in place of what it had, also after the app closes, while the screen is off and through a restart. The home screen shows it, and a tap there opens the app. When a countdown is over and the app isn't on the screen, the gadget wakes, chimes and shows text; on the screen, the app says so itself. Call it when the time starts, and with KEEP_NONE when it's paused, stopped or over. Save the rest with state_local_save. ERR_LIMIT: four other apps keep time already.
+Keeps this installed app's time going from now, in place of what it had, also after the app closes, while the screen is off and through a restart. The home screen shows it, and a tap there opens the app. When a countdown is over and the app isn't on the screen, the gadget wakes, chimes and shows text; on the screen, the app says so itself. Call it when the time starts, and with KEEP_NONE when it's paused, stopped or over. Save the rest with state_local_save. ERR_LIMIT: four other apps keep time already. ERR_FAILED: the flash didn't take it. Either way nothing changed.
 
 - `ms`: Left, or so far.
 - `text`: What to say when a countdown is over, such as "Focus done": up to 31 bytes, nothing private.
-- Errors: `ERR_ARG`, `ERR_LIMIT`, `ERR_UNSUPPORTED`
+- Errors: `ERR_ARG`, `ERR_FAILED`, `ERR_LIMIT`, `ERR_UNSUPPORTED`
 - WAMR signature: `(ii$)i`
 
 #### `sys_kept`

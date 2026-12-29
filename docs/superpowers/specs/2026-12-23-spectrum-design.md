@@ -97,7 +97,7 @@ Similar tools: [Gqrx](https://github.com/gqrx-sdr/gqrx) draws average, peak hold
 | The first time | **Go offline to listen?** Muse, Wi-Fi and Bluetooth pause until you close Spectrum. | Start |
 | Starting | Opening Spectrum... | none |
 | In a call | End your call first | Try Again |
-| A timer runs | Stop the timer first | Try Again |
+| Home shows a timer or an alarm | Stop the timer or alarm on Home first | Try Again |
 | A song plays | Stop the music first | Try Again |
 | A voice note waits | Connect your phone to send your voice note first | Try Again |
 | The radio fails | The radio isn't responding | Try Again |

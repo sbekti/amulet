@@ -53,6 +53,7 @@ class FirmwareTest(unittest.TestCase):
             elf = target / "muse-gadget.elf"
             elf.write_bytes(b"probe")
             image = bytearray(65536)
+            image[48:53] = b"1.2.3"
             image[176:208] = hashlib.sha256(elf.read_bytes()).digest()
             (target / "muse-gadget.bin").write_bytes(image)
             sections = ".ext_ram.dummy 131040 0\n" + "".join(
@@ -63,6 +64,8 @@ class FirmwareTest(unittest.TestCase):
             self.assertEqual(report["xip_reserved_bytes"], 131072)
             self.assertEqual(report["signed_bytes"], len(image) + 4096)
             self.assertEqual(report["slot_free_bytes"], 4194304 - len(image) - 4096)
+            self.assertEqual(report["room_bytes"], report["slot_free_bytes"] - 524288)
+            self.assertEqual(report["version"], "1.2.3")
             elf.write_bytes(b"new build")
             with self.assertRaises(SystemExit):
                 sizes()

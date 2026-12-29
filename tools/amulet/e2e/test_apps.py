@@ -19,11 +19,11 @@ def test_every_app_starts_and_closes(board):
     for app in board.apps():
         if app["id"] in APART:
             continue
-        board.open_app(app["name"])
-        assert board.app()["state"] == "running", app["name"]
+        board.open_app(app["id"])   # two can have the same name
+        assert (board.app()["state"], board.app()["app"]) == ("running", app["id"])
         board.close_app()
         last = board.app()["last_exit"]
-        assert last["reason"] == "user", (app["name"], last)
+        assert last["reason"] == "user", (app["id"], last)
 
 
 def test_a_timer_goes_on_at_home(board):

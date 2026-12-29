@@ -68,9 +68,9 @@ class Board(Charm):
         return self.reply(">app.list", "app")["payload"]["apps"]
 
     def open_app(self, name: str):
-        """Starts the app shown as NAME: the charm answers once it has. test_the_apps_list opens one with a finger."""
+        """Starts the app shown as NAME, or with that ID: the charm answers once it has. test_the_apps_list opens one with a finger."""
         if name not in self.ids:
-            self.ids.update({app["name"]: app["id"] for app in self.apps()})
+            self.ids.update({key: app["id"] for app in self.apps() for key in (app["name"], app["id"])})
         if name not in self.ids:
             pytest.skip(f"{name} isn't installed")
         assert self.reply(f">app.run={self.ids[name]}", "app", APP_START_S)["ok"], name

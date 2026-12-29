@@ -53,6 +53,7 @@
 #include "mg_ble.h"
 #include "muse_app_view.h"
 #include "muse_keep.h"
+#include "muse_music.h"
 #include "muse_recorder.h"
 #include "muse_apps_flash.h"
 #include "nvs.h"
@@ -429,7 +430,8 @@ static void remove_app(const st_req_t *r) {
 #if CONFIG_MUSE_CHARM_UI
     muse_keep_set(r->id, "", MUSE_KEEP_NONE, 0, "");
 #endif
-    if (!strcmp(r->id, MUSE_RECORDER_APP)) muse_recorder_finish(0);   /* nothing else could stop it */
+    if (!strcmp(r->id, MUSE_RECORDER_APP)) muse_recorder_finish(0);   /* nothing else could stop these */
+    if (!strcmp(r->id, MUSE_MUSIC_APP)) muse_music_pause();
 #if CONFIG_MUSE_APPS_NAV
     muse_settings_forget_home_swipe(r->id);
 #endif

@@ -74,7 +74,8 @@ def sizes():
     page = 64 * 1024
     mapped = (sizes[".ext_ram.dummy"] + page - 1) // page * page
     signed = len(image) + SIGNATURE
-    return dict(signed_bytes=signed, slot_free_bytes=SLOT - signed, xip_reserved_bytes=mapped,
+    return dict(version=image[48:80].split(b"\0")[0].decode(), signed_bytes=signed, slot_free_bytes=SLOT - signed,
+                room_bytes=SLOT - signed - ROOM, xip_reserved_bytes=mapped,
                 sections_bytes={name: sizes[name] for name in (
                     ".flash.text", ".flash.rodata", ".iram0.text", ".iram0.vectors",
                     ".dram0.data", ".dram0.bss", ".ext_ram.bss")})

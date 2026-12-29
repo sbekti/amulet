@@ -116,8 +116,8 @@ static int left(const char *app)
     return muse_keep_get(app, &k) ? muse_keep_ms(&k) : -1;
 }
 
-static bool count(const char *app, int s) { return muse_keep_set(app, "Name", MUSE_KEEP_COUNTDOWN, s * 1000, "Done"); }
-static bool none(const char *app) { return muse_keep_set(app, "", MUSE_KEEP_NONE, 0, ""); }
+static bool count(const char *app, int s) { return muse_keep_set(app, "Name", MUSE_KEEP_COUNTDOWN, s * 1000, "Done") == MUSE_KEEP_KEPT; }
+static bool none(const char *app) { return muse_keep_set(app, "", MUSE_KEEP_NONE, 0, "") == MUSE_KEEP_KEPT; }
 static const char *first(void)
 {
     static muse_keep_t k;
@@ -397,6 +397,16 @@ static void ring_alarms(void)
     s_flash_full = false;
     assert(muse_keep_alarms("alarm", kept) == 1 && kept[0] == AT(7, 0, EVERY));
     muse_keep_forget();
+    /* Nor does a start that a restart would lose. A stop is a stop, saved or not. */
+    muse_keep_t timer;
+    assert(count("a", 60));
+    s_flash_full = true;
+    assert(muse_keep_set("b", "Name", MUSE_KEEP_COUNTDOWN, 9000, "Done") == MUSE_KEEP_NOT_SAVED && !muse_keep_get("b", &timer));
+    assert(muse_keep_set("a", "Name", MUSE_KEEP_COUNTDOWN, 9000, "Done") == MUSE_KEEP_NOT_SAVED);
+    assert(muse_keep_get("a", &timer) && muse_keep_ms(&timer) > 50000);
+    assert(none("a") && !muse_keep_get("a", &timer));
+    s_flash_full = false;
+    muse_keep_forget();
     puts("removed with its app, and checked");
 }
 
@@ -454,7 +464,7 @@ int main(void)
     puts("no wake-up is lost");
 
     /* What Home shows: over, then the next to end, then a stopwatch. One for each app, four in all. */
-    assert(muse_keep_set("w", "", MUSE_KEEP_STOPWATCH, 5000, "") && !strcmp(first(), "w"));
+    assert(!muse_keep_set("w", "", MUSE_KEEP_STOPWATCH, 5000, "") && !strcmp(first(), "w"));
     assert(count("a", 100) && count("b", 50) && !strcmp(first(), "b"));
     assert(count("b", 200) && !strcmp(first(), "a"));
     assert(count("c", 300) && !count("d", 1) && none("d") && left("d") == -1);
@@ -466,7 +476,7 @@ int main(void)
 
     /* Through a restart, one write a change; the clock set by hand moves nothing. */
     s_writes = 0;
-    assert(count("a", 600) && muse_keep_set("w", "", MUSE_KEEP_STOPWATCH, 0, ""));
+    assert(count("a", 600) && !muse_keep_set("w", "", MUSE_KEEP_STOPWATCH, 0, ""));
     after(100);
     assert(left("a") == 500000 && left("w") == 100000 && s_writes == 2);
     s_utc += 3600000;

@@ -14,6 +14,7 @@ MUSE = ROOT / "components/muse"
 
 FAKES = r"""
 #pragma once
+#define EXT_RAM_BSS_ATTR
 #include <assert.h>
 #include <setjmp.h>
 #include <stdbool.h>
@@ -66,7 +67,7 @@ esp_err_t esp_wifi_set_promiscuous_rx_cb(wifi_promiscuous_cb_t cb);
 esp_err_t esp_wifi_set_promiscuous(bool on);
 esp_err_t esp_wifi_set_channel(uint8_t channel, int second);
 """
-HEADERS = ("esp_event.h", "esp_log.h", "esp_netif.h", "esp_wifi.h", "freertos/FreeRTOS.h", "freertos/semphr.h", "freertos/task.h")
+HEADERS = ("esp_attr.h", "esp_event.h", "esp_log.h", "esp_netif.h", "esp_wifi.h", "freertos/FreeRTOS.h", "freertos/semphr.h", "freertos/task.h")
 
 TEST = r"""
 #include "muse_radio.c"

@@ -20,6 +20,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "esp_attr.h"
 #include "esp_log.h"
 #include "lvgl.h"
 #include "muse_ble.h"
@@ -109,7 +110,7 @@ static bool s_face;
 /* The keypad. */
 static lv_obj_t *s_keys[10], *s_key_lbl[10], *s_trail, *s_prompt, *s_dots_box, *s_dots[MUSE_PASS_DIGITS];
 static lv_obj_t *s_del_icon, *s_del_lbl;
-static lv_point_precise_t s_trail_pts[TRAIL_MAX];
+static EXT_RAM_BSS_ATTR lv_point_precise_t s_trail_pts[TRAIL_MAX];
 static int s_trail_n;
 static muse_pass_stroke_t s_st;
 static bool s_ignore_stroke;

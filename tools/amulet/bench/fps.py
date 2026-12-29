@@ -122,14 +122,15 @@ def main():
                 scene("quick idle", window=2)
             scene("quick close", lambda: charm.swipe("up", FLICK_MS))
             expect_page("face")
-            app(">app.launcher")
-            charm.idle()
-            scene("pomodoro open", charm.ui(text="Pomodoro").tap, window=0.5)   # the screen is still while it loads
-            expect_app("running", "pomodoro")
-            scene("pomodoro back", lambda: charm.swipe("back", FLICK_MS))
-            expect_app("launcher")
-            stop()
-            expect_app("idle")
+            if "pomodoro" in before:
+                app(">app.launcher")
+                charm.idle()
+                scene("pomodoro open", charm.ui(text="Pomodoro").tap, window=0.5)   # the screen is still while it loads
+                expect_app("running", "pomodoro")
+                scene("pomodoro back", lambda: charm.swipe("back", FLICK_MS))
+                expect_app("launcher")
+                stop()
+                expect_app("idle")
         if not args.full:
             return
         print("Temporarily installing Focus and launcher workloads for the full benchmark", file=sys.stderr)

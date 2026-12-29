@@ -314,7 +314,7 @@ static void reopen(int state)
 static void messages(void)
 {
     static const struct { int state; const char *text; } WAITS[] = {
-        { IN_CALL, "End your call first." }, { TIMER_RUNS, "Stop the timer first." }, { MUSIC_PLAYS, "Stop the music first." },
+        { IN_CALL, "End your call first." }, { TIMER_RUNS, "Stop the timer or alarm on Home first." }, { MUSIC_PLAYS, "Stop the music first." },
         { NOTE_WAITS, "Connect your phone to send your voice note first." }, { UPDATING, "Wait for the update to finish." },
     };
     s_seen = 0;

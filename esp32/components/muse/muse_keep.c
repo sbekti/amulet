@@ -277,11 +277,13 @@ static muse_keep_t *find_or_add(const char *app)
     return k;
 }
 
-bool muse_keep_set(const char *app, const char *name, muse_keep_kind_t kind, int32_t ms, const char *text)
+muse_keep_result_t muse_keep_set(const char *app, const char *name, muse_keep_kind_t kind, int32_t ms, const char *text)
 {
     lock();
     muse_keep_t *k = kind == MUSE_KEEP_NONE ? find(app) : find_or_add(app);
+    muse_keep_result_t result = k || kind == MUSE_KEEP_NONE ? MUSE_KEEP_KEPT : MUSE_KEEP_NO_ROOM;
     if (k) {
+        muse_keep_t before = *k;
         int64_t now = esp_timer_get_time(), us = ms * 1000LL;
         memset(k, 0, sizeof(*k));
         k->kind = kind;
@@ -291,11 +293,14 @@ bool muse_keep_set(const char *app, const char *name, muse_keep_kind_t kind, int
             snprintf(k->name, sizeof(k->name), "%s", name);
             snprintf(k->text, sizeof(k->text), "%s", text);
         }
-        save(k - s_kept);
+        if (save(k - s_kept) != ESP_OK && kind != MUSE_KEEP_NONE) {
+            *k = before;
+            result = MUSE_KEEP_NOT_SAVED;
+        }
         arm();
     }
     unlock();
-    return k || kind == MUSE_KEEP_NONE;
+    return result;
 }
 
 bool muse_keep_alarms_valid(const int32_t *alarms, int count)

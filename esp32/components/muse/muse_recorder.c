@@ -535,6 +535,10 @@ static int device_call(const capability_t *dev, int action, const float *params,
 {
     if (muse_passcode_locked() || muse_passcode_guest_blocks() || (action == DO_RECORD && muse_state_mode(NULL) != MUSE_MODE_IDLE)) return CAPABILITY_BUSY;
     if (action == DO_RECORD) {
+        lock();
+        bool can = s_task && s.ready && !(muse_recorder_on() && s.stop);
+        unlock();
+        if (!can) return -1;
         muse_clip_stop();
         muse_music_pause();
     }

@@ -450,8 +450,8 @@
         ]
       ],
       "ret": ["result", ""],
-      "errors": ["ARG", "LIMIT", "UNSUPPORTED"],
-      "doc": "Keeps this installed app's time going from now, in place of what it had, also after the app closes, while the screen is off and through a restart. The home screen shows it, and a tap there opens the app. When a countdown is over and the app isn't on the screen, the gadget wakes, chimes and shows text; on the screen, the app says so itself. Call it when the time starts, and with KEEP_NONE when it's paused, stopped or over. Save the rest with state_local_save. ERR_LIMIT: four other apps keep time already."
+      "errors": ["ARG", "FAILED", "LIMIT", "UNSUPPORTED"],
+      "doc": "Keeps this installed app's time going from now, in place of what it had, also after the app closes, while the screen is off and through a restart. The home screen shows it, and a tap there opens the app. When a countdown is over and the app isn't on the screen, the gadget wakes, chimes and shows text; on the screen, the app says so itself. Call it when the time starts, and with KEEP_NONE when it's paused, stopped or over. Save the rest with state_local_save. ERR_LIMIT: four other apps keep time already. ERR_FAILED: the flash didn't take it. Either way nothing changed."
     },
     {
       "name": "sys_kept",

@@ -10,6 +10,8 @@
 extern "C" {
 #endif
 
+#define MUSE_MUSIC_APP "music"
+
 #if CONFIG_MUSE_MUSIC
 /* Registers the "music" device. The card and the player's memory are only taken while an app has it open or a song
  * plays. */
@@ -18,7 +20,7 @@ void muse_music_init(void);
 /* A song plays: the speaker and its codec are needed, even with the screen asleep. Any task. */
 bool muse_music_playing(void);
 
-/* Stops it where it is, for a recording. */
+/* Stops it where it is. */
 void muse_music_pause(void);
 
 /* The song that plays, without ".mp3". False: none does. Any task. */
@@ -38,6 +40,7 @@ char *muse_music_text(const char *what, size_t *len);
 int muse_music_cover(uint16_t *px);
 #else
 static inline bool muse_music_playing(void) { return false; }
+static inline void muse_music_pause(void) {}
 static inline bool muse_music_song(char *title, size_t cap) { (void)title; (void)cap; return false; }
 static inline int muse_music_read(int16_t *pcm, size_t frames) { (void)pcm; (void)frames; return 0; }
 #endif

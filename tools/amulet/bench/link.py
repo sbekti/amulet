@@ -5,7 +5,7 @@
   link.py usb|wifi log SECS
   link.py usb|wifi shot OUT.png
   link.py usb|wifi ui [STEP WHAT]...
-  link.py usb|wifi install APP.wasm ID NAME
+  link.py usb|wifi install APP.wasm [ID NAME]
 
 console sends LINE and prints what the charm logs until it has been quiet for 0.3 s, or with --until only
 the first line matching REGEX (exit 1 if none comes within --secs).
@@ -176,13 +176,13 @@ def main():
     sub.add_parser("ui").add_argument("steps", nargs="*")
     i = sub.add_parser("install")
     i.add_argument("wasm", type=Path)
-    i.add_argument("id")
-    i.add_argument("name")
+    i.add_argument("id", nargs="?", default="-")   # its manifest's
+    i.add_argument("name", nargs="?", default="")
     a = ap.parse_args()
     link = Link(a.link)
     if a.cmd == "install":
-        install(lambda line: link.ask(line, "app"), a.id, a.name, a.wasm.read_bytes())
-        print(f"installed {a.id}")
+        done = install(lambda line: link.ask(line, "app"), a.id, a.name, a.wasm.read_bytes())
+        print(f"installed {done['payload']['id']}")
     elif a.cmd == "shot":
         link.shot(a.out)
         print(a.out)

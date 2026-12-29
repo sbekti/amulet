@@ -6,7 +6,7 @@
 #
 # Build and install
 #   amulet build                       the signed app, without device credentials (firmware.py)
-#   amulet size                        image, XIP and ELF sizes of the last build
+#   amulet size                        version, sizes and room left of the last build
 #   amulet protect [ota_0|ota_1]       show or name the stable slot, which flash and ota never write
 #   amulet flash                       build, then install over USB into the other slot, and wait until it confirms itself
 #   amulet --wifi ota                  the same over Wi-Fi, through the charm's Software Update (OTA.md)
@@ -227,7 +227,7 @@ console() {
     python3 "$bench/link.py" "$transport" "$@"
 }
 
-install_app() {   # WASM ID NAME
+install_app() {   # WASM: its manifest has the ID and the name
     take_charm
     console install "$@"
 }
@@ -321,9 +321,7 @@ app)
     mkdir -p "$out"
     sdk_python components/muse_apps/sdk/build.py "$src" -o "$out/$(basename "${src%.c}").wasm"
     if [ "${2:-}" = --install ]; then
-        id=$(basename "${src%.c}")
-        title=$(sed -n 's/.*\\"title\\":\\"\([^"\\]*\)\\".*/\1/p' "$src")   # as the App Store shows it
-        install_app "$out/$id.wasm" "$id" "${title:-${id^}}"
+        install_app "$out/$(basename "${src%.c}").wasm"
     fi
     ;;
 clawd)
@@ -331,7 +329,7 @@ clawd)
     # Outside the repository, where nothing can commit or publish it. HOME is $home in the container.
     run python ../tools/amulet/clawd.py /home/amulet/clawd/clawd --cache /home/amulet/clawd/art
     sdk_python components/muse_apps/sdk/build.py /home/amulet/clawd/clawd
-    [ $# -eq 0 ] || install_app "$home/clawd/clawd/app.wasm" clawd Clawdmeter
+    [ $# -eq 0 ] || install_app "$home/clawd/clawd/app.wasm"
     ;;
 sampler)
     [ $# -eq 0 ] || { [ $# -eq 1 ] && [ "$1" = --install ]; } || usage
@@ -340,7 +338,7 @@ sampler)
     mounts+=(-v "$sounds:$sounds:ro")
     run python ../tools/amulet/sampler/convert.py "$sounds" /home/amulet/sampler/mysampler
     sdk_python components/muse_apps/sdk/build.py /home/amulet/sampler/mysampler
-    [ $# -eq 0 ] || install_app "$home/sampler/mysampler/app.wasm" mysampler Sampler
+    [ $# -eq 0 ] || install_app "$home/sampler/mysampler/app.wasm"
     ;;
 bounce)
     perf=()
@@ -351,7 +349,7 @@ bounce)
     mounts+=(-v "$game:$game:ro")
     run python ../tools/amulet/bounce/convert.py "${perf[@]}" "$game" /home/amulet/bounce/bounce
     sdk_python components/muse_apps/sdk/build.py /home/amulet/bounce/bounce
-    [ $# -eq 0 ] || install_app "$home/bounce/bounce/app.wasm" bounce Bounce
+    [ $# -eq 0 ] || install_app "$home/bounce/bounce/app.wasm"
     ;;
 doom)
     [ $# -eq 0 ] || { [ $# -eq 1 ] && [ "$1" = --install ]; } || usage
@@ -360,7 +358,7 @@ doom)
     run python ../apps/doom/charm/build.py link
     sign "$d" doom.mod doom.signed
     python3 "$root/apps/doom/charm/build.py" pack "$d/doom.signed" "$HOME/.local/share/amulet/doom/doom1.whx"
-    [ $# -eq 0 ] || install_app "$d/doom.wasm" doom Doom
+    [ $# -eq 0 ] || install_app "$d/doom.wasm"
     ;;
 avatar)
     [ $# -eq 0 ] || { [ $# -eq 1 ] && [ "$1" = --install ]; } || usage

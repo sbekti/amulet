@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "capabilities_registry.h"
+#include "esp_attr.h"
 #include "esp_event.h"
 #include "esp_log.h"
 #include "esp_netif.h"
@@ -24,7 +25,7 @@ static atomic_int s_state = MUSE_RADIO_OFF;
 static atomic_int s_job = NO_JOB;
 static TaskHandle_t s_worker;
 static SemaphoreHandle_t s_lock;   /* of s_nets */
-static muse_radio_net_t s_nets[MUSE_RADIO_NETS];
+static EXT_RAM_BSS_ATTR muse_radio_net_t s_nets[MUSE_RADIO_NETS];
 static atomic_int s_net_count;
 static atomic_uint s_frames[MUSE_RADIO_CHANNELS];
 

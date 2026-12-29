@@ -837,9 +837,10 @@ GADGET_IMPORT(sys_ambient) void sys_ambient(int32_t on);
  * over and the app isn't on the screen, the gadget wakes, chimes and shows
  * text; on the screen, the app says so itself. Call it when the time starts,
  * and with KEEP_NONE when it's paused, stopped or over. Save the rest with
- * state_local_save. ERR_LIMIT: four other apps keep time already. ms: Left, or
- * so far. text: What to say when a countdown is over, such as "Focus done": up
- * to 31 bytes, nothing private.
+ * state_local_save. ERR_LIMIT: four other apps keep time already. ERR_FAILED:
+ * the flash didn't take it. Either way nothing changed. ms: Left, or so far.
+ * text: What to say when a countdown is over, such as "Focus done": up to 31
+ * bytes, nothing private.
  */
 GADGET_IMPORT(sys_keep) int32_t sys_keep(int32_t kind, int32_t ms, const char *text);
 

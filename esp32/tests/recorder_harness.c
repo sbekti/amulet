@@ -163,6 +163,9 @@ int main(int argc, char **argv)
     muse_recorder_init();
     CHECK(!muse_recorder_on() && muse_recorder_seconds() < 0 && state() < 0);
 
+    /* Refused, it leaves the music alone. */
+    CHECK(call("record", "", 0) < 0 && !s_clips_stopped && !s_music_paused);
+
     /* No card, then one. */
     open_app();
     CHECK(s_values[3] == -1 && !strcmp(listed(), "none"));
