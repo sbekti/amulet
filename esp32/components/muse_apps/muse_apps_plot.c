@@ -184,43 +184,57 @@ typedef struct {
     uint16_t color;
 } ridge_t;
 
-/* From the front to the back. A pixel is a line's, or hidden by one, or still black, so none is written twice and none is read. */
+/* From the front to the back. A pixel is a line's, or hidden by one, or still black, so none is written twice and none is read.
+ * Places are in 256ths of a pixel, counted from the plot's corner, not the view's, so that its pieces fit together. */
 static void draw_ridges(const plot_t *p, const uint16_t *colors, const view_t *v)
 {
+    enum { ONE = 256 };
     const ridge_t *ridge = (const ridge_t *)p->data;
     const uint8_t *height = (const uint8_t *)(ridge + p->rows);
-    const int32_t width = LV_MIN(v->x1 - v->x0 + 1, MAX_WIDTH);   /* no screen here is wider */
+    const int32_t width = LV_MIN(v->x1 - v->x0 + 1, MAX_WIDTH), rows = v->y1 - v->y0 + 1;   /* no screen here is wider */
     int16_t top[MAX_WIDTH];   /* of what each column shows so far */
-    for (int32_t j = 0; j <= v->y1 - v->y0; j++) span(v->out + j * v->stride, v->x1 - v->x0 + 1, colors[0]);
-    for (int32_t i = 0; i < width; i++) top[i] = (int16_t)(v->y1 - v->y0 + 1);
+    for (int32_t j = 0; j < rows; j++) span(v->out + j * v->stride, v->x1 - v->x0 + 1, colors[0]);
+    for (int32_t i = 0; i < width; i++) top[i] = (int16_t)rows;
     for (int32_t n = 0; n < p->rows; n++, ridge++, height += p->columns) {
-        const float foot = ridge->y / 16.0f, half = ridge->thick / 32.0f + 0.5f, tall = ridge->height / (16.0f * 255);
-        if (foot + half < (float)v->y0 || foot - 255 * tall - half > (float)(v->y1 + 1)) continue;   /* all of it above or below */
+        const int32_t foot = ridge->y * (ONE / 16), half = ridge->thick * (ONE / 32) + ONE / 2;
+        const int32_t first = v->y0 * ONE - half, last = (v->y1 + 1) * ONE + half;   /* what a line outside of these leaves alone */
+        if (foot < first || foot - ridge->height * (ONE / 16) > last) continue;
         uint16_t shades[SHADES + 1];
         for (int32_t i = 0; i <= SHADES; i++) {
             const uint16_t shade = lv_color_16_16_mix(ridge->color, 0, (uint8_t)(i * 255 / SHADES));
             shades[i] = v->swapped ? lv_color_swap_16(shade) : shade;
         }
-        /* In the plot's own pixels, not the view's, so that its pieces fit together. */
         const float step = ridge->width / 16.0f / (float)(p->columns - 1), start = ridge->x / 16.0f - 0.5f;
+        int32_t next = foot - height[0] * ridge->height / 255 * (ONE / 16), to = (int32_t)ceilf(start);
         for (int32_t k = 1; k < p->columns; k++) {
-            const float left = start + step * (float)(k - 1);
-            const int32_t from = LV_MAX(v->x0, (int32_t)ceilf(left)), to = LV_MIN(v->x0 + width, (int32_t)ceilf(start + step * (float)k));
-            if (from >= to) continue;
-            const float y = foot - height[k - 1] * tall, next = foot - height[k] * tall;
-            const float slope = (next - y) / step, across = sqrtf(1 + slope * slope), reach = half * across, dark = SHADES / across;
-            const float above = LV_MIN(y, next) - half - 0.5f, below = LV_MAX(y, next) + half - 0.5f;   /* a steep line ends where it turns */
-            for (int32_t i = from; i < to; i++) {
-                const float at = y + ((float)i - left) * slope - 0.5f;
-                int16_t *hidden = &top[i - v->x0];
-                const int32_t low = LV_MAX((int32_t)floorf(LV_MAX(at - reach, above)) + 1 - v->y0, 0);
-                const int32_t high = LV_MIN((int32_t)floorf(LV_MIN(at + reach, below)) - v->y0, *hidden - 1);
+            const int32_t y = next, begin = to;
+            next = foot - height[k] * ridge->height / 255 * (ONE / 16);
+            to = (int32_t)ceilf(start + step * (float)k);
+            const int32_t from = LV_MAX(v->x0, begin), end = LV_MIN(v->x0 + width, to);
+            const int32_t highest = LV_MIN(y, next), lowest = LV_MAX(y, next);
+            if (from >= end || highest > last) continue;
+            if (lowest < first) {   /* over the view: all of it is behind the line */
+                memset(&top[from - v->x0], 0, (size_t)(end - from) * sizeof(top[0]));
+                continue;
+            }
+            const float slope = (float)(next - y) / (step * ONE), across = sqrtf(1 + slope * slope);
+            const int32_t reach = (int32_t)((float)half * across), dark = (int32_t)(SHADES * ONE / across), rise = (int32_t)(slope * ONE * 16);
+            /* From the first pixel's middle to the next one's, in finer steps still. */
+            int32_t at = (y - v->y0 * ONE - ONE / 2) * 16 + (int32_t)(((float)begin - start - step * (float)(k - 1)) * slope * ONE * 16) + (from - begin) * rise;
+            const int32_t above = highest - v->y0 * ONE - half - ONE / 2, below = lowest - v->y0 * ONE + half - ONE / 2;   /* a steep line ends where it turns */
+            int16_t *hidden = &top[from - v->x0];
+            for (int32_t i = from; i < end; i++, at += rise, hidden++) {
+                if (!*hidden) continue;
+                const int32_t middle = at >> 4;
+                const int32_t low = LV_MAX((LV_MAX(middle - reach, above) >> 8) + 1, 0);
+                if (low >= *hidden) continue;
+                const int32_t high = LV_MIN(LV_MIN(middle + reach, below) >> 8, *hidden - 1);
                 uint16_t *pixel = v->out + low * v->stride + (i - v->x0);
                 for (int32_t j = low; j <= high; j++, pixel += v->stride) {
-                    const int32_t shade = (int32_t)((reach - fabsf((float)(j + v->y0) - at)) * dark);
-                    *pixel = shades[LV_MIN(shade, SHADES)];
+                    const int32_t shade = (reach - LV_ABS(j * ONE - middle)) * dark >> 16;
+                    *pixel = shades[LV_CLAMP(0, shade, SHADES)];
                 }
-                if (low < *hidden) *hidden = (int16_t)low;
+                *hidden = (int16_t)low;
             }
         }
     }

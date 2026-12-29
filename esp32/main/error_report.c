@@ -33,6 +33,9 @@
 #ifdef ESP_PLATFORM
 #include "esp_attr.h"
 #include "esp_private/panic_internal.h"
+#if CONFIG_IDF_TARGET_ESP32S3
+#include "esp_private/cache_err_int.h"
+#endif
 #include "sdkconfig.h"
 #if CONFIG_IDF_TARGET_ARCH_RISCV
 #include "riscv/rvruntime-frames.h"
@@ -181,8 +184,8 @@ void error_report_init(void) {
         pending->flags = (pending->flags & ((1u << RECORD_REASON_SHIFT) - 1))
                          | ((uint32_t)reset << RECORD_REASON_SHIFT);
         pending->checksum = record_checksum(pending);
-        ESP_LOGW(TAG, "previous boot ended in %s (%" PRIu32 " in a row)",
-                 reason, count);
+        ESP_LOGW(TAG, "previous boot ended in %s (%" PRIu32 " in a row): %s 0x%08" PRIx32 " %s",
+                 reason, count, pending->cause, pending->fault_address, pending->detail);
     } else if (reset == ESP_RST_POWERON) {
         // Retained RAM doesn't keep its contents without power.
         memset(pending, 0, sizeof(*pending));
@@ -340,8 +343,20 @@ void muse_crashrec_panic_hook(panic_info_t *info) {
     if (g_panic_abort) {
         error_report_note_panic(NULL, NULL, "abort", g_panic_abort_details);
     } else {
-        error_report_note_panic(info->addr, frame_return_address(info),
-                                info->reason, NULL);
+        const void *address = info->addr;
+        const char *detail = NULL;
+#if CONFIG_IDF_TARGET_ESP32S3
+        // A cache error comes later than its cause, so the place in memory
+        // says more than the program counter.
+        esp_cache_err_info_t cache = {0};
+        esp_cache_err_get_panic_info(&cache);
+        if (cache.err_str) {
+            address = (const void *)cache.vaddr;
+            detail = cache.err_str;
+        }
+#endif
+        error_report_note_panic(address, frame_return_address(info),
+                                info->reason, detail);
     }
 }
 #endif

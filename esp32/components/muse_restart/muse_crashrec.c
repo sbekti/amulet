@@ -167,12 +167,13 @@ void IRAM_ATTR __wrap_esp_panic_handler(panic_info_t *info)
         bool twdt = false;
 #endif
         s_rtc.kind = muse_crashrec_classify((int)info->exception, twdt, (int)esp_reset_reason_get_hint());
-        s_rtc.core = (uint32_t)info->core;
+        s_rtc.core = info->core >= 0 ? (uint32_t)info->core : (uint32_t)xPortGetCoreID();   /* a cache error's may be unknown */
         s_rtc.pc = (uint32_t)(uintptr_t)info->addr;
         s_rtc.up_us = esp_timer_get_time();
         if (s_rtc.kind != MUSE_CRASH_TASK_WDT) {
             s_rtc.starved[0] = '\0';
         }
+        muse_crashrec_seal(&s_rtc);   /* already: with memory damaged, the names below may fault */
         bool names = spi_flash_cache_enabled();   /* task names may sit behind the cache */
         for (int c = 0; c < 2; c++) {
             TaskHandle_t t = NULL;

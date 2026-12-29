@@ -22,7 +22,7 @@ typedef struct {
 #define FULL 0.6f             /* of the mean level: the brightest color */
 
 enum { LINES = 30, LINE_MS = 133 };                    /* four seconds */
-enum { TALL = 420 };                                   /* px: the picture, as wide as the screen */
+enum { SKY = 40, TALL = 380 };                         /* px: over the picture nothing is ever drawn */
 
 typedef struct {
     int16_t x, y, width, height, thick;                /* sixteenths of a pixel */
@@ -31,7 +31,7 @@ typedef struct {
 
 static heard_t heard;
 static uint8_t heights[LINES][BINS];                   /* the latest first */
-static float means[LINES], live[BINS], live_mean, mean;
+static float means[LINES], live[BINS], swell[BINS], live_mean, mean;
 static int last_row, read_op, state = -1, moves, plot, word;
 static uint32_t line_ms, drawn_ms, moved_ms, well_ms;
 
@@ -60,8 +60,7 @@ static void follow(uint32_t ms)
         for (int k = -2; k <= 2; k++) if (i + k >= 0 && i + k < BINS) level += WEIGHTS[k + 2] * heard.levels[i + k];
         level = state == RUNS ? fmaxf(level / 127, 0) : 0;
         live[i] += (level - live[i]) * part;
-        float swell = sinf(3.14159265f * i / (BINS - 1));   /* the lines lie flat at their ends */
-        heights[0][i] = (uint8_t)(255 * fminf(live[i] * (0.2f + 0.9f * live[i]), 1) * swell);
+        heights[0][i] = (uint8_t)(255 * fminf(live[i] * (0.2f + 0.9f * live[i]), 1) * swell[i]);
     }
     means[0] = live_mean;
 }
@@ -81,7 +80,7 @@ static void draw(uint32_t now)
         float away = (i + late) / LINES, near = 1 / (1 + 2.4f * away), half = 250 * near + 30;
         float light = (1 - 0.75f * away) * fminf(i + late * 2, 1) * fminf((LINES - i - late) / 3, 1);   /* none comes or goes at once */
         lines[i] = (ridge_t){
-            (int16_t)((240 - half) * 16), (int16_t)((96 + 314 * (near - 0.294f) / 0.706f) * 16), (int16_t)(half * 32),
+            (int16_t)((240 - half) * 16), (int16_t)((96 - SKY + 314 * (near - 0.294f) / 0.706f) * 16), (int16_t)(half * 32),
             (int16_t)(170 * near * 16), (int16_t)((1 + 2 * near) * 16), tint(0.2f + 0.8f * fmaxf(0, fminf(means[i] / FULL, 1)), light)};
     }
     ui_plot_ridges(plot, BINS, heights, sizeof heights, lines, sizeof lines);
@@ -115,7 +114,7 @@ static void show(int next)
             plot = ui_create(W_PLOT, UI_ROOT);
             ui_set(plot, P_WIDTH, charm_px(240));
             ui_set(plot, P_HEIGHT, TALL);
-            ui_align(plot, ALIGN_TOP_MID, 0, 0);
+            ui_align(plot, ALIGN_TOP_MID, 0, SKY);
             word = charm_label(UI_ROOT, FONT_HEADLINE, 98);
         }
         if (state == STARTS) say("Listening", MUSE_CHARM_ON_SURFACE_VARIANT);
@@ -143,6 +142,7 @@ static void take(void)
 GADGET_EXPORT(on_start) void on_start(void)
 {
     ui_set(UI_ROOT, P_BG_COLOR, MUSE_CHARM_BACKGROUND);
+    for (int i = 0; i < BINS; i++) swell[i] = sinf(3.14159265f * i / (BINS - 1));   /* the lines lie flat at their ends */
     moved_ms = (uint32_t)sys_millis() - REST_MS;
     show(STARTS);
     sys_frame_rate(60);
