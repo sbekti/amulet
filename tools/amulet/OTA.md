@@ -17,6 +17,32 @@ Both slots share settings, pairing and apps. Only these tools know the name: Sof
 that isn't running. From a development version they replace the stable one. From the stable version they write the other slot: name
 that one afterwards.
 
+## Amulet 1.21.0
+
+**Quick Settings has a flashlight.** It starts white at 50 %. A tap changes the brightness, and the right button goes to red, for eyes that are used to the
+dark, then SOS. It turns itself off after 2 minutes, SOS after 10. SOS only flashes: it calls nobody. The flashlight replaces Sleep: the middle button turns
+the screen off from Home.
+
+**You can read Standby Clock from bed.** Its digits are larger and heavier, and it shows an alarm that rings within 24 hours.
+
+**Level is a new app.** Lay the charm down or stand it on an edge: the screen turns green when it is level. Get it in the App Store after this update.
+If it is off on a level table, calibrate the sensor in Settings > Display > Gestures.
+
+Also:
+
+- A timer that can't be saved no longer starts. A restart would have lost it.
+- Removing Music stops its song, and Recorder leaves the music alone when it can't record.
+- For a snoozed alarm, the charm shows when it rings again, not when it first rang.
+- Quick Settings has its buttons in groups: connections and sound, then screen, battery and lock, then tools.
+
+Update Spectrum, Music and World Clock in the App Store too. Spectrum's scale comes back after something loud, and Spectrum and Music draw less for the
+same picture.
+
+For people who make apps: API 1.18 adds the device `tilt`, up to 60 frames a second, and `sys_keep_awake(2)`, which keeps the screen fully lit. See
+`esp32/components/muse_apps/sdk/api/README.md`.
+
+Pairing, settings and installed apps stay.
+
 ## Amulet 1.20.0
 
 **The screen keeps its orientation through a restart.** With Rotation on Auto, a charm that lay flat came back turned the wrong way, also on the way into
