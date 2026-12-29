@@ -21,7 +21,7 @@ typedef enum {
 typedef struct {
     int32_t state;
     int32_t row;                          /* counts the levels: another number, new ones */
-    uint8_t levels[MUSE_SENSING_BINS];
+    int8_t levels[MUSE_SENSING_BINS];
 } muse_sensing_t;
 
 void muse_sensing_register(void);

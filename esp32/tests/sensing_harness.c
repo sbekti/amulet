@@ -28,21 +28,21 @@ static bool frame(float walks, float gain, uint32_t after)
         csi[2 * k] = (int8_t)lroundf(im * gain + noise());
         csi[2 * k + 1] = (int8_t)lroundf(re * gain + noise());
     }
-    return muse_sensing_add(&s, us, csi);
+    return muse_sensing_add(&s, us, csi, false);
 }
 
 static float activity(void)
 {
-    uint8_t levels[MUSE_SENSING_BINS];
+    int8_t levels[MUSE_SENSING_BINS];
     float sum = 0;
     assert(muse_sensing_levels(&s, levels));
-    for (int i = 0; i < MUSE_SENSING_BINS; i++) sum += levels[i] / 255.0f / MUSE_SENSING_BINS;
+    for (int i = 0; i < MUSE_SENSING_BINS; i++) sum += levels[i] / 127.0f / MUSE_SENSING_BINS;
     return sum;
 }
 
 int main(void)
 {
-    uint8_t levels[MUSE_SENSING_BINS];
+    int8_t levels[MUSE_SENSING_BINS];
     for (int i = 0; i < MUSE_SENSING_FRAMES - 1; i++) assert(frame(0, 1, 33333));
     assert(!muse_sensing_levels(&s, levels));
     frame(0, 1, 33333);
@@ -68,18 +68,22 @@ int main(void)
     puts("too few frames say nothing");
 
     memset(&s, 0, sizeof(s));
-    int8_t silent[MUSE_SENSING_CSI] = { 0 };
-    for (int i = 0; i < 60; i++) muse_sensing_add(&s, us += 33333, silent);
-    assert(activity() == 0);
+    for (int same = 0; same < 12; same += 11) {   /* no signal, and one that never changes */
+        int8_t csi[MUSE_SENSING_CSI];
+        for (int i = 0; i < MUSE_SENSING_CSI; i++) csi[i] = (int8_t)(same + (same ? i % 7 : 0));
+        for (int i = 0; i < 60; i++) muse_sensing_add(&s, us += 33333, csi, false);
+        assert(activity() == 0);
+    }
 
-    /* Which bin is which: only the lowest frequency's power moves. */
-    memset(&s, 0, sizeof(s));
-    for (int i = 0; i < 60; i++) {
+    /* Which bin is which: only the lowest frequency's power moves, without a second channel and with one. */
+    for (int wide = 0; wide < 2; wide++) for (int i = 0; i < 60; i++) {
         int8_t csi[MUSE_SENSING_CSI];
         for (int k = 0; k < 64; k++) csi[2 * k] = 0, csi[2 * k + 1] = 20;
-        csi[2 * 38 + 1] = (int8_t)(20 + 10 * sinf(i * .3f));
-        muse_sensing_add(&s, us += 33333, csi);
+        csi[2 * (wide ? 6 : 38) + 1] = (int8_t)(20 + 10 * sinf(i * .3f));
+        muse_sensing_add(&s, us += 33333, csi, wide);
+        const float *power = s.power[(s.next + MUSE_SENSING_FRAMES - 1) % MUSE_SENSING_FRAMES];
+        for (int k = 2; k < MUSE_SENSING_BINS; k++) assert(power[k] == power[1]);
+        assert(csi[2 * (wide ? 6 : 38) + 1] == 20 || fabsf(power[0] - power[1]) > 0.05f);
     }
-    assert(muse_sensing_levels(&s, levels) && levels[0] > 200);
     return 0;
 }

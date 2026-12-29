@@ -41,6 +41,8 @@
 #endif
 #if CONFIG_MUSE_RADIO
 #include "muse_radio.h"
+#endif
+#if CONFIG_MUSE_SENSING
 #include "muse_sensing.h"
 #endif
 

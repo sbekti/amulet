@@ -23,7 +23,9 @@ typedef struct {
     int next, count;
 } muse_sensing_core_t;
 
-/* Takes a frame. False if it came too soon after the last one: it was no answer to a ping of ours. */
-bool muse_sensing_add(muse_sensing_core_t *s, uint32_t us, const int8_t csi[MUSE_SENSING_CSI]);
-/* Each frequency's autocorrelation, 0 to 1 as 0 to 255. False while too few frames came at the right pace. */
-bool muse_sensing_levels(const muse_sensing_core_t *s, uint8_t levels[MUSE_SENSING_BINS]);
+/* Takes a frame. wide: its network has a second channel, and the bins are in plain order around the 33rd. False if it came too soon
+ * after the last one: it was no answer to a ping of ours. */
+bool muse_sensing_add(muse_sensing_core_t *s, uint32_t us, const int8_t csi[MUSE_SENSING_CSI], bool wide);
+/* Each frequency's autocorrelation, -1 to 1 as -127 to 127. A still one's is as often under 0 as over it, so a mean over them needs
+ * both. False while too few frames came at the right pace. */
+bool muse_sensing_levels(const muse_sensing_core_t *s, int8_t levels[MUSE_SENSING_BINS]);

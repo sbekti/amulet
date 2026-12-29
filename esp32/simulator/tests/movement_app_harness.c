@@ -10,7 +10,7 @@ void on_start(void);
 void on_event(int32_t type, int32_t a, int32_t b);
 
 enum { STARTS, RUNS, NO_WIFI, TOO_FEW, BINS = 52, ROW_MS = 133 };
-static struct { int32_t state, row; uint8_t levels[BINS]; } s_heard, *s_into;
+static struct { int32_t state, row; int8_t levels[BINS]; } s_heard, *s_into;
 static float s_walks;   /* 0 to 1 */
 static int s_reads;
 
@@ -28,9 +28,9 @@ static void app_event(int type, int a, int b)
         if (s_heard.state == RUNS) s_heard.row = (int32_t)(s_now / ROW_MS);
         float t = s_heard.row * ROW_MS / 1000.0f;
         for (int i = 0; i < BINS; i++) {
-            float still = 0.05f + 0.05f * sinf(i * 1.7f + s_heard.row * 2.3f);
+            float still = 0.12f * sinf(i * 1.7f + s_heard.row * 2.3f);
             float walks = 0.45f + 0.45f * sinf(i * 0.33f + t * 3.1f) * sinf(i * 0.17f - t * 2.2f);
-            s_heard.levels[i] = (uint8_t)(255 * fmaxf(0, still * (1 - s_walks) + walks * s_walks));
+            s_heard.levels[i] = (int8_t)(127 * (still * (1 - s_walks) + walks * s_walks));
         }
         memcpy(s_into, &s_heard, sizeof(s_heard));
         s_into = NULL;

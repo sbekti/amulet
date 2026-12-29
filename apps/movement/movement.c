@@ -12,7 +12,7 @@ enum { STARTS, RUNS, NO_WIFI, TOO_FEW };
 enum { BINS = 52 };
 typedef struct {
     int32_t state, row;
-    uint8_t levels[BINS];
+    int8_t levels[BINS];                               /* about 0 still, to 127 */
 } heard_t;
 
 /* Of the mean level: over the first it is movement, and it lasts until it stayed under the other. To be tuned in real rooms. */
@@ -27,10 +27,10 @@ enum { TINTS = 8, SHADES = 31 };
 
 static heard_t heard;
 static struct {
-    uint8_t levels[BINS];
+    int8_t levels[BINS];
     float mean;
 } rows[ROWS];                                          /* a ring; first: the latest */
-static int first, count, last_row, read_op, state = -1, moves, plot, word;
+static int first, count, drawn, last_row, read_op, state = -1, moves, plot, word;
 static uint32_t row_ms, moved_ms, well_ms;
 static float swell[BINS];                              /* the lines lie flat at their ends */
 static uint16_t colors[256];                           /* RGB565: black, then each tint's shades */
@@ -56,28 +56,30 @@ static void prepare(void)
             colors[t * SHADES + i] = (uint16_t)(red >> 3 << 11 | green >> 2 << 5 | blue >> 3);
         }
     }
-    for (int i = 0; i < BINS; i++) swell[i] = sinf(3.14159265f * i / (BINS - 1)) / 255;
+    for (int i = 0; i < BINS; i++) swell[i] = sinf(3.14159265f * i / (BINS - 1)) / 127;
 }
 
 /* From the front to the back: each line hides what is behind it. */
 static void draw(uint32_t now)
 {
     static uint8_t top[WIDE];                          /* the highest pixel drawn so far */
-    float late = (now - row_ms) / (float)ROW_MS;
+    float late = fminf((now - row_ms) / (float)ROW_MS, 1);
+    if (drawn && late == 1) return;                    /* it stands still until the next line */
+    drawn = late == 1;
     for (int i = 0; i < WIDE; i++) top[i] = HIGH;
     for (int i = 0; i < HIGH * WIDE; i++) picture[i] = 0;
     for (int j = 0; j < count; j++) {
         int at = (first + j) % ROWS;
-        float away = (j + fminf(late, 1)) / ROWS, near = 1 / (1 + 2.4f * away);
+        float away = (j + late) / ROWS, near = 1 / (1 + 2.4f * away);
         float base = 40 + 157 * (near - 0.294f) / 0.706f, half = 15 + 103 * near, tall = 85 * near;
-        float active = fminf(rows[at].mean / FULL, 1), light = SHADES * (1 - 0.75f * away), thick = 0.6f + near * 0.8f;
+        float active = fmaxf(0, fminf(rows[at].mean / FULL, 1)), light = SHADES * (1 - 0.75f * away), thick = 0.6f + near * 0.8f;
         int tint = (int)(active * (TINTS - 1) + 0.5f) * SHADES;
         int from = (int)(WIDE / 2 - half), to = (int)(WIDE / 2 + half);
         float per = (BINS - 1) / (2 * half), y = base;
         for (int x = from; x < to; x++) {
             float bin = (x + 1 - WIDE / 2 + half) * per;
             int b = bin < 0 ? 0 : bin >= BINS - 1 ? BINS - 2 : (int)bin;
-            float left = rows[at].levels[b] * swell[b], right = rows[at].levels[b + 1] * swell[b + 1];
+            float left = fmaxf(rows[at].levels[b], 0) * swell[b], right = fmaxf(rows[at].levels[b + 1], 0) * swell[b + 1];
             float next = base - tall * (left + (right - left) * (bin - b));
             float low = fmaxf(fminf(y, next), 0), high = fmaxf(y, next) + thick;
             for (int p = (int)low; p < high && p < top[x]; p++) {
@@ -139,11 +141,12 @@ static void take(void)
     if (heard.state != RUNS || heard.row == last_row) return;
     last_row = heard.row;
     row_ms = now;
+    drawn = 0;
     first = (first + ROWS - 1) % ROWS;
     if (count < ROWS) count++;
     int sum = 0;
     for (int i = 0; i < BINS; i++) sum += rows[first].levels[i] = heard.levels[i];
-    float mean = rows[first].mean = sum / (255.0f * BINS);
+    float mean = rows[first].mean = sum / (127.0f * BINS);
     if (mean > (moves ? RESTS : MOVES)) moved_ms = now;
     int moving = count > 1 && now - moved_ms < REST_MS;
     if (moving != moves) show_word(moving);

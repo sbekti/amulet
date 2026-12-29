@@ -14,7 +14,9 @@ be told from an empty room: a [study with nine ESP32-C3](https://arxiv.org/html/
 - Each of the 52 frequencies gets a number: how much its power in one frame says about the next frame's, over 60 frames. It is about 0 with nothing moving
   and goes toward 1 with movement, however strong the signal is ([Feng Zhang's thesis](https://kjrayliu.org/alumni/thesis/PhD_thesis_fengzhang.pdf), chapter
   4.2, WiDetect).
-- Each frame's power is divided by its mean, to take the receiver's gain out. That can also hide a movement that changes all frequencies alike.
+- With a second channel (40 MHz) the same 52 frequencies are read from their other places.
+- Each frame's power is divided by its mean, to take the receiver's gain out. That can also hide a movement that changes all frequencies alike, and
+  it spreads one frequency's change over the others: to be compared with the bare power in a real room.
 - `/sensing/levels` gives an app the state and the 52 numbers, 7 or 8 times a second.
 
 ## The app
