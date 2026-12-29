@@ -2863,17 +2863,6 @@ int32_t gadget_ui_plot_runs(wasm_exec_env_t env, int32_t plot, int32_t columns, 
     return muse_apps_plot_runs(s->obj, &s->ext, columns, runs, runs_len, colors, colors_len);
 }
 
-int32_t gadget_ui_plot_ridges(wasm_exec_env_t env, int32_t plot, int32_t points, const void *heights, uint32_t heights_len,
-                            const void *lines, uint32_t lines_len)
-{
-    (void)env;
-    slot_t *s = obj_arg(plot);
-    if (!s || s->type != GADGET_W_PLOT) {
-        return GADGET_ERR_HANDLE;
-    }
-    return muse_apps_plot_ridges(s->obj, &s->ext, points, heights, heights_len, lines, lines_len);
-}
-
 int32_t gadget_ui_plot_light(wasm_exec_env_t env, int32_t plot, int32_t x, const void *halves, uint32_t halves_len, int32_t color)
 {
     (void)env;

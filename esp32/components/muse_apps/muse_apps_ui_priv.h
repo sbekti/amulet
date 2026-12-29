@@ -233,7 +233,6 @@ int32_t muse_apps_plot_levels(lv_obj_t *obj, void **ext, int32_t columns, const 
 /* How many lines go down its picture, or NULL before it has one. */
 int32_t *muse_apps_plot_lines(void *ext);
 int32_t muse_apps_plot_light(lv_obj_t *obj, void **ext, int32_t x, const void *halves, uint32_t len, int32_t color);
-int32_t muse_apps_plot_ridges(lv_obj_t *obj, void **ext, int32_t points, const void *heights, uint32_t len, const void *lines, uint32_t lines_len);
 int32_t muse_apps_plot_runs(lv_obj_t *obj, void **ext, int32_t columns, const void *runs, uint32_t len, const void *colors, uint32_t colors_len);
 
 #if CONFIG_MUSE_CHARM_UI

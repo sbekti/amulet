@@ -448,34 +448,6 @@ static void plots(void)
             assert(s_frame[(Y + j) * SIZE + X + i] == FILLS[n / 7 % 3 + (heights[i * columns / w] >= h - j)]);
         }
     }
-    /* Ridges look the same drawn whole and in pieces, and the front one hides what is behind it. */
-    ui_set(plot, GADGET_P_WIDTH, W), ui_set(plot, GADGET_P_HEIGHT, H);
-    for (int n = 0; n < 100; n++) {
-        static uint16_t whole[SIZE * SIZE];
-        int16_t ridges[9][6];
-        int points = 2 + rand() % 30, count = 1 + rand() % 9;
-        for (int i = 0; i < points * count; i++) levels[i] = (uint8_t)rand();
-        for (int i = 0; i < count; i++) {
-            ridges[i][0] = (int16_t)(rand() % 400 - 200), ridges[i][1] = (int16_t)((H - i * 4) * 16 - rand() % 16), ridges[i][2] = (int16_t)(200 + rand() % 1200);
-            ridges[i][3] = (int16_t)(rand() % 700), ridges[i][4] = (int16_t)(rand() % 50), ridges[i][5] = (int16_t)rand();
-        }
-        assert(!gadget_ui_plot_ridges(NULL, plot, points, levels, (uint32_t)(points * count), ridges, (uint32_t)count * 12));
-        run(40);
-        memcpy(whole, s_frame, sizeof whole);
-        for (int k = 0; k < 4; k++) {
-            const lv_area_t piece = { X + rand() % 30, Y + rand() % 20, X + 30 + rand() % 40, Y + 20 + rand() % 30 };
-            lv_obj_invalidate_area(find(plot)->obj, &piece);
-            run(40);
-        }
-        assert(!memcmp(whole, s_frame, sizeof whole));
-    }
-    static const uint8_t FLAT[4] = { 0, 0, 0, 0 };
-    static const int16_t SAME[2][6] = { { 0, 20 * 16, W * 16, 0, 32, (int16_t)0xf800 }, { 0, 20 * 16, W * 16, 0, 32, 0x07e0 } };
-    assert(!gadget_ui_plot_ridges(NULL, plot, 2, FLAT, 4, SAME, 24));
-    run(40);
-    assert(s_frame[(Y + 19) * SIZE + X + 30] == 0xf800 && s_frame[(Y + 20) * SIZE + X + 30] == 0xf800 && !s_frame[(Y + 17) * SIZE + X + 30]);
-    assert(gadget_ui_plot_ridges(NULL, plot, 1, FLAT, 2, SAME, 24) == GADGET_ERR_ARG && gadget_ui_plot_ridges(NULL, plot, 2, FLAT, 3, SAME, 24) == GADGET_ERR_ARG);
-    assert(gadget_ui_plot_ridges(NULL, plot, 2, FLAT, 4, SAME, 20) == GADGET_ERR_ARG && gadget_ui_plot_ridges(NULL, over, 2, FLAT, 4, SAME, 24) == GADGET_ERR_HANDLE);
     /* Pictures in runs, that repeat sideways, with a light in some and lines down others. */
     uint32_t shades[16];
     for (int i = 0; i < 16; i++) shades[i] = (uint32_t)rand() & 0xffffff;

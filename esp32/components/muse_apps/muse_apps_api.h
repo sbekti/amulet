@@ -72,7 +72,6 @@
     GADGET_FN(ui_plot_bars, "(ii*~*~)i", NULL) \
     GADGET_FN(ui_plot_levels, "(ii*~*~)i", NULL) \
     GADGET_FN(ui_plot_runs, "(ii*~*~)i", NULL) \
-    GADGET_FN(ui_plot_ridges, "(ii*~*~)i", NULL) \
     GADGET_FN(ui_plot_light, "(ii*~i)i", NULL) \
     GADGET_FN(ui_chart_push, "(iii)i", NULL) \
     GADGET_FN(ui_table_cell, "(iii$)i", NULL) \
@@ -616,7 +615,6 @@ int32_t gadget_ui_chart_set(wasm_exec_env_t env, int32_t chart, int32_t series, 
 int32_t gadget_ui_plot_bars(wasm_exec_env_t env, int32_t plot, int32_t columns, const void *heights, uint32_t heights_len, const void *colors, uint32_t colors_len);
 int32_t gadget_ui_plot_levels(wasm_exec_env_t env, int32_t plot, int32_t columns, const void *levels, uint32_t levels_len, const void *colors, uint32_t colors_len);
 int32_t gadget_ui_plot_runs(wasm_exec_env_t env, int32_t plot, int32_t columns, const void *runs, uint32_t runs_len, const void *colors, uint32_t colors_len);
-int32_t gadget_ui_plot_ridges(wasm_exec_env_t env, int32_t plot, int32_t points, const void *heights, uint32_t heights_len, const void *lines, uint32_t lines_len);
 int32_t gadget_ui_plot_light(wasm_exec_env_t env, int32_t plot, int32_t x, const void *halves, uint32_t halves_len, int32_t color);
 int32_t gadget_ui_chart_push(wasm_exec_env_t env, int32_t chart, int32_t series, int32_t value);
 int32_t gadget_ui_table_cell(wasm_exec_env_t env, int32_t table, int32_t row, int32_t col, const char *text);
@@ -719,7 +717,6 @@ __attribute__((weak)) int32_t gadget_ui_chart_set(wasm_exec_env_t env, int32_t c
 __attribute__((weak)) int32_t gadget_ui_plot_bars(wasm_exec_env_t env, int32_t plot, int32_t columns, const void *heights, uint32_t heights_len, const void *colors, uint32_t colors_len) { (void)env; (void)plot; (void)columns; (void)heights; (void)heights_len; (void)colors; (void)colors_len; return -8; }
 __attribute__((weak)) int32_t gadget_ui_plot_levels(wasm_exec_env_t env, int32_t plot, int32_t columns, const void *levels, uint32_t levels_len, const void *colors, uint32_t colors_len) { (void)env; (void)plot; (void)columns; (void)levels; (void)levels_len; (void)colors; (void)colors_len; return -8; }
 __attribute__((weak)) int32_t gadget_ui_plot_runs(wasm_exec_env_t env, int32_t plot, int32_t columns, const void *runs, uint32_t runs_len, const void *colors, uint32_t colors_len) { (void)env; (void)plot; (void)columns; (void)runs; (void)runs_len; (void)colors; (void)colors_len; return -8; }
-__attribute__((weak)) int32_t gadget_ui_plot_ridges(wasm_exec_env_t env, int32_t plot, int32_t points, const void *heights, uint32_t heights_len, const void *lines, uint32_t lines_len) { (void)env; (void)plot; (void)points; (void)heights; (void)heights_len; (void)lines; (void)lines_len; return -8; }
 __attribute__((weak)) int32_t gadget_ui_plot_light(wasm_exec_env_t env, int32_t plot, int32_t x, const void *halves, uint32_t halves_len, int32_t color) { (void)env; (void)plot; (void)x; (void)halves; (void)halves_len; (void)color; return -8; }
 __attribute__((weak)) int32_t gadget_ui_chart_push(wasm_exec_env_t env, int32_t chart, int32_t series, int32_t value) { (void)env; (void)chart; (void)series; (void)value; return -8; }
 __attribute__((weak)) int32_t gadget_ui_table_cell(wasm_exec_env_t env, int32_t table, int32_t row, int32_t col, const char *text) { (void)env; (void)table; (void)row; (void)col; (void)text; return -8; }

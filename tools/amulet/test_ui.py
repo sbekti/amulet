@@ -72,11 +72,6 @@ LEVEL = {
     "level": "5.4°", "level-far": "30.0°", "level-edge": "6.2°", "level-edge-steep": "41.0°", "level-edge-green": "0.2°", "level-zero": "0.0°",
     "level-failed": "No reading from the motion sensor. Restart the charm.",
 }
-MOVEMENT = {
-    "movement": "Movement", "movement-still": "Still", "movement-starts": "Listening",
-    "movement-few": "Your router answers too rarely. Go closer to it.",
-    "movement-no-wifi": "Connect to Wi-Fi first. Movement shows in how your router's signal arrives.",
-}
 SAMPLER = {"sampler": "DJ Horn", "sampler-playing": "Startup", "sampler-muted": "Muted", "sampler-end": "Whistle", "sampler-move": "Move Modem"}
 RECORDER = {
     "recorder": "9:12 AM", "recorder-more": "8:00 AM", "recorder-empty": "Recorder", "recorder-live": "Recording", "recorder-paused": "Paused",
@@ -90,7 +85,7 @@ SPECTRUM = {
 # Each harness (esp32/simulator/CMakeLists.txt) with its screens, and a text that each shows.
 HARNESSES = {
     "amulet_settings": SETTINGS, "amulet_face": FACE, "amulet_apps": APPS, "amulet_time_apps": TIME_APPS, "amulet_music_app": MUSIC,
-    "amulet_clawdmeter_app": CLAWDMETER, "amulet_sampler_app": SAMPLER, "amulet_level_app": LEVEL, "amulet_movement_app": MOVEMENT, "amulet_spectrum_app": SPECTRUM,
+    "amulet_clawdmeter_app": CLAWDMETER, "amulet_sampler_app": SAMPLER, "amulet_level_app": LEVEL, "amulet_spectrum_app": SPECTRUM,
     "amulet_recovery": {"recovery": "Start Normally", "recovery-failed": "Switch to Stable", "recovery-failed-stable": "Start Normally",
                         "recovery-more": "Power Off", "recovery-info": "Device Info", "recovery-erase": "Hold to Erase (3 s)"},
     "amulet_recorder_app": RECORDER,

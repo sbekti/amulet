@@ -796,27 +796,6 @@
       "doc": "Shows a flat picture, such as a map, from the plot's top left and not stretched. It is drawn from the runs, which are copied, and never kept as pixels. A wider plot repeats it, for a map that goes around; a taller one has the first color under it. API 1.15."
     },
     {
-      "name": "ui_plot_ridges",
-      "group": "ui",
-      "args": [
-        ["plot", "handle", "A W_PLOT."],
-        ["points", "int", "On each line, 2 to 256."],
-        [
-          "heights",
-          "bytes",
-          "uint8_t: each line's points from its left, the front line first. 255 is the line's height."
-        ],
-        [
-          "lines",
-          "bytes",
-          "int16_t, six for each line, up to 64: its left end, its foot from the plot's top, its width, its height and its thickness, in sixteenths of a pixel, and an RGB565 color."
-        ]
-      ],
-      "ret": ["result", ""],
-      "errors": ["HANDLE", "ARG", "NO_MEMORY"],
-      "doc": "Shows smooth lines over black, each hiding what is behind it, as a landscape. The numbers are copied. API 1.18."
-    },
-    {
       "name": "ui_plot_light",
       "group": "ui",
       "args": [
