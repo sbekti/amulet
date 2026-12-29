@@ -268,7 +268,8 @@ void muse_wireless_note(char *out, size_t len, char pin[8])
             "Connect to Wi-Fi. Pair only with a computer you trust to control this charm.", len);
     strlcpy(pin, pairing ? "012 345" : "", 8);
 }
-bool muse_ui_next_alarm(char *out, size_t n) { strlcpy(out, "07:00", n); return true; }
+static const char *next_alarm = "07:00";
+bool muse_ui_next_alarm(char *out, size_t n) { if (next_alarm) strlcpy(out, next_alarm, n); return next_alarm; }
 static int charge_ma = 200;
 static int fake_charge_ma(void) { return charge_ma; }
 static esp_err_t fake_set_charge_ma(int ma) { charge_ma = ma; return ESP_OK; }
@@ -579,10 +580,13 @@ static void check_standby_day(lv_display_t *display)
     enum { DAY = 24 * 60 };
     static uint16_t lit[480 * 480];
     uint32_t most = 0, longest = 0;
+    int widest = 0;
+    lv_obj_t *block = lv_obj_get_child(lv_obj_get_child(lv_screen_active(), -1), 0);
     for (int minute = 0; minute < DAY; minute++, clock_minute++) {
         clock_now.tm_hour = minute / 60;
         clock_now.tm_min = minute % 60;
         muse_standby_tick();
+        widest = LV_MAX(widest, lv_obj_get_width(block));
         lv_refr_now(display);
         uint32_t now = 0;
         for (int i = 0; i < 480 * 480; i++) {
@@ -593,9 +597,10 @@ static void check_standby_day(lv_display_t *display)
         assert(now);
         if (now > most) most = now;
     }
-    fprintf(stderr, "standby: %.1f%% of the pixels at most, one of them %.1f%% of the day\n", most * 100.0 / (480 * 480),
-           longest * 100.0 / DAY);
-    assert(most * 20 <= 480 * 480 && longest * 4 <= DAY);
+    fprintf(stderr, "standby: %.1f%% of the pixels at most, one of them %.1f%% of the day, %d px wide\n", most * 100.0 / (480 * 480),
+           longest * 100.0 / DAY, widest);
+    assert(most * 100 <= 480 * 480 * 15 && longest * 2 <= DAY);   /* Wear OS allows 15 % of an always-on screen */
+    assert(widest <= 480 - 2 * 32 - 40);   /* room to move */
 }
 
 /* ---- Wi-Fi: picking a network ---- */
@@ -1243,11 +1248,13 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
         assert(previewed < 0);
         lv_obj_scroll_to_y(lv_obj_get_child(s_standby, 0), LV_COORD_MAX, LV_ANIM_OFF);
     } else if (!strncmp(scenario, "standby", 7)) {
-        bool full = !strcmp(scenario, "standby-full");
-        clock_24h = !full;
-        clock_now = (struct tm){.tm_mday=24, .tm_mon=11, .tm_wday=4};
+        bool full = !strcmp(scenario, "standby-full"), widest = !strcmp(scenario, "standby-widest");
+        clock_24h = !full && !widest;
+        clock_now = (struct tm){.tm_mday=24, .tm_mon=11, .tm_wday=widest ? 3 : 4};
         power_now = full ? (muse_power_t){.battery_pct=100, .usb=true, .charge_done=true}
-                         : (muse_power_t){.battery_pct=80, .usb=true, .charging=true};
+                         : (muse_power_t){.battery_pct=widest ? 18 : 80, .usb=true, .charging=true};
+        if (full) next_alarm = NULL;
+        if (widest) next_alarm = "10:30 AM";
         muse_standby_open(lv_screen_active());
         if (!full) check_standby_day(display);
         clock_now.tm_hour = !strcmp(scenario, "standby-night") ? 23 : 21;

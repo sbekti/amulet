@@ -33,9 +33,9 @@ of Sleep When Charged on this charm, which held the screen only from a full char
 "Never" and an app that keeps the screen awake show the clock with a time that isn't known too, as before: without its digits. Unplugging ends
 While Charging: the screen goes dark. The middle button on Home turns the screen off on the charger too, and it stays off.
 
-**Look:** the time in light digits of 128 px on one line, the date and the battery under it: an outline filled to its level, the number, and a bolt
-while it charges. The number stays as large as the date, to read from a distance; inside the battery, as in the top bar, it would be too small. It has no
-"%", as there. An outline lights fewer pixels.
+**Look:** the time in tall, narrow digits of medium weight on one line, about three quarters of the screen wide. Under it the date and the battery: an
+outline filled to its level, which lights fewer pixels, a bolt while it charges, and the number only below 20 %. It has no "%", as in the top bar. An
+alarm that rings within 24 hours has a line of its own: beside the date it would leave the clock no room to move.
 No seconds. It replaces the dimmed Home screen, whose face stayed lit. 12 and 24 hours, as set.
 
 **Brightness:** its own, in nine steps from 2 to 100 %, 10 at first. A dark room needs less than the screen's own 10 % minimum, and a lit one more. The
@@ -46,8 +46,10 @@ a light sensor, which the charm doesn't have. The eye's rods, which see in the d
 [light beyond 640 nm](https://webvision.med.utah.edu/?p=163), so the red has no green or blue, unlike iOS's own (`0xff453a`). At the same
 brightness it is about a third darker than the gray.
 
-**OLED:** Android's clock guide sets [5 % of the pixels as the most to light, and says to move the
-clock](https://android.googlesource.com/platform/frameworks/base/+show/ac51da9c4eea/packages/SystemUI/docs/clock-plugins.md). The clock moves once
+**OLED:** at most 11 % of the pixels are lit. Wear OS allows [15 % on an always-on
+screen](https://developer.android.com/docs/quality-guidelines/wear-app-quality). Android's clock guide aims for [5 %, and says to move the
+clock](https://android.googlesource.com/platform/frameworks/base/+show/ac51da9c4eea/packages/SystemUI/docs/clock-plugins.md), but digits that thin were hard
+to read in bed. The clock moves once
 a minute through all the room it has, back and forth in straight lines, with a period of 83 minutes across and 521 down, the periods that Android's
 always-on display uses. The place follows from the minute, so it needs no state and doesn't start over. An app's dim look
 moves the same way, up to 12 px each way: more could cut off what it shows near an edge.
@@ -162,7 +164,7 @@ asked for. The app saves a hash of each name, since a number may change with a n
 
 ## Testing
 
-- Host: the dim rule, the clock's movement over a day (on the screen, 5 % lit at most, no pixel lit over a quarter of the time), and the zone calls
+- Host: the dim rule, the clock's movement over a day (on the screen, 15 % lit at most, no pixel lit over half of the time, 40 px of room), and the zone calls
   across a daylight saving change.
 - Screens: each state above, looked at.
 - Charm: `hil display passcode navigation activity store worldclock` and `mem`. At least 40 KB of internal RAM and

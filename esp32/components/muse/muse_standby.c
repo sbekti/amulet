@@ -12,16 +12,18 @@
 #include "muse_settings.h"
 #include "muse_state.h"
 #include "muse_status_bar.h"
+#include "muse_ui.h"
 
 #define COLOR 0x999999
 #define NIGHT_COLOR 0xff0000   /* no green or blue, which eyes used to the dark see best */
 #define GAP 8         /* dp */
 #define BATTERY_W 21  /* dp: an outline, for few lit pixels, filled up to the level */
 #define BATTERY_H 11
+#define LOW 20        /* percent: below it, the level is a number too */
 
 LV_FONT_DECLARE(muse_font_charm_standby_480)
 
-static lv_obj_t *s_screen, *s_block, *s_time, *s_battery, *s_fill, *s_tip, *s_date, *s_microphone, *s_bolt, *s_level;
+static lv_obj_t *s_screen, *s_block, *s_time, *s_battery, *s_fill, *s_tip, *s_date, *s_microphone, *s_rings, *s_alarm, *s_bolt, *s_level;
 
 static lv_obj_t *label(lv_obj_t *parent, const lv_font_t *font)
 {
@@ -100,6 +102,9 @@ void muse_standby_open(lv_obj_t *parent)
     s_bolt = label(line, muse_charm_status_font());
     s_battery = battery(line);
     s_level = label(line, muse_charm_font(MUSE_CHARM_LABEL));
+    s_rings = box(s_block, LV_FLEX_FLOW_ROW);   /* a line of its own: beside the date it leaves no room to move */
+    set_text(label(s_rings, muse_charm_status_font()), MUSE_CHARM_ICON_NOTIFICATIONS);
+    s_alarm = label(s_rings, muse_charm_font(MUSE_CHARM_LABEL));
     muse_standby_tick();
 }
 
@@ -114,7 +119,7 @@ int64_t muse_standby_minute(void)
 
 void muse_standby_tick(void)
 {
-    char time[24] = "", date[24] = "", level[16] = "";
+    char time[24] = "", date[24] = "", alarm[16] = "", level[16] = "";
     bool night = false;
     struct tm tm;
     if (muse_clock_local(&tm)) {
@@ -129,15 +134,18 @@ void muse_standby_tick(void)
     }
     muse_power_t power = muse_state_power();
     if (power.battery_pct >= 0) {
-        snprintf(level, sizeof(level), "%d", power.battery_pct);
+        if (power.battery_pct < LOW) snprintf(level, sizeof(level), "%d", power.battery_pct);
         lv_obj_set_size(s_fill, lv_pct(power.battery_pct), lv_pct(100));
     }
     lv_obj_set_hidden(s_battery, power.battery_pct < 0);
     lv_obj_set_hidden(s_bolt, !power.charging);
+    lv_obj_set_hidden(s_level, !level[0]);
     lv_obj_set_hidden(s_microphone, !muse_recorder_on());
+    lv_obj_set_hidden(s_rings, !muse_ui_next_alarm(alarm, sizeof(alarm)));
     set_color(night && muse_settings_standby_red() ? NIGHT_COLOR : COLOR);
     set_text(s_time, time);
     set_text(s_date, date);
+    set_text(s_alarm, alarm);
     set_text(s_bolt, MUSE_CHARM_ICON_BOLT);
     set_text(s_level, level);
 
