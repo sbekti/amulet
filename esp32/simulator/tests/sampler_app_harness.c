@@ -1,23 +1,13 @@
 /* Sampler (apps/sampler) on charm_app_sim.h. "flow" works it with a finger. Any other scene draws one screen for
  * tools/amulet/test_ui.py. */
 #undef NDEBUG
+#define CHARM_APP_FRAMES
 #include "charm_app_sim.h"
 
 void on_start(void);
-void on_frame(int32_t now_ms);
 void on_event(int32_t type, int32_t a, int32_t b);
 void on_stop(int32_t reason);
 static void app_event(int type, int a, int b) { on_event(type, a, b); }
-static int s_fps;
-int32_t sys_frame_rate(int32_t fps) { s_fps = fps; return 0; }
-static void app_passes(int ms)
-{
-    static int since;
-    since += ms;
-    if (!s_fps || since < 1000 / s_fps) return;
-    since = 0;
-    on_frame((int32_t)s_now);
-}
 
 /* ---- The charm's side ---- */
 

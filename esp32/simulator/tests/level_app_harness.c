@@ -2,15 +2,14 @@
 #undef NDEBUG
 #include <math.h>
 
+#define CHARM_APP_FRAMES
 #include "charm_app_sim.h"
 
 void on_start(void);
-void on_frame(int32_t now_ms);
 void on_event(int32_t type, int32_t a, int32_t b);
 static void app_event(int type, int a, int b) { on_event(type, a, b); }
-static int s_fps, s_awake, s_reads = 1;
+static int s_awake, s_reads = 1;
 static float s_up[3] = { 0, 0, 1 };
-int32_t sys_frame_rate(int32_t fps) { s_fps = fps; return 0; }
 void sys_keep_awake(int32_t on) { s_awake = on; }
 int32_t dev_find(const char *name) { return !strcmp(name, "tilt") ? 3 : -1; }
 int32_t dev_read(int32_t dev, void *out, int32_t size)
@@ -28,14 +27,6 @@ int32_t ui_plot_bars(int32_t plot, int32_t columns, const void *heights, int32_t
 {
     assert(!gadget_ui_plot_bars(NULL, plot, columns, heights, (uint32_t)len, colors, (uint32_t)colors_len));
     return 0;
-}
-static void app_passes(int ms)
-{
-    static int since;
-    since += ms;
-    if (!s_fps || since < 1000 / s_fps) return;
-    since = 0;
-    on_frame((int32_t)s_now);
 }
 
 /* Tilted from flat by `degrees`, toward `turn` from the screen's top, clockwise as seen. */

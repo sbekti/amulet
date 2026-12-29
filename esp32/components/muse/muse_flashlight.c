@@ -22,7 +22,7 @@ static const struct {
     uint32_t color;
     int percent;
 } LIGHTS[MODES] = {
-    [WHITE] = { "White", 0xffffff, 100 },
+    [WHITE] = { "White", 0xffffff, 50 },   /* easier on the OLED; a tap makes it brighter */
     [RED] = { "Red", 0xff0000, 10 },
     [SOS] = { "SOS", 0xffffff, 100 },
 };
@@ -82,7 +82,7 @@ static void on_tap(lv_event_t *e)
 {
     (void)e;
     bool stays = s_mode == SOS || units_left() <= WARNING_UNITS;   /* a tap on the warning only keeps it on */
-    change(s_mode, stays ? s_set : s_set == 100 ? 50 : s_set == 50 ? 10 : 100);
+    change(s_mode, stays ? s_set : s_set == 50 ? 100 : s_set == 100 ? 10 : 50);
 }
 
 void muse_flashlight_next(void)
@@ -100,18 +100,6 @@ static void on_swipe(lv_event_t *e)
     muse_flashlight_next();
 }
 
-static lv_obj_t *box(lv_obj_t *parent, lv_flex_flow_t flow, int gap)
-{
-    lv_obj_t *o = lv_obj_create(parent);
-    lv_obj_remove_style_all(o);
-    lv_obj_set_size(o, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
-    lv_obj_set_flex_flow(o, flow);
-    lv_obj_set_flex_align(o, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_gap(o, muse_charm_px(gap), 0);
-    lv_obj_set_clickable(o, false);
-    return o;
-}
-
 void muse_flashlight_open(void)
 {
     if (s_light) return;
@@ -125,11 +113,11 @@ void muse_flashlight_open(void)
     lv_obj_add_event_cb(s_light, on_tap, LV_EVENT_CLICKED, NULL);
     lv_obj_add_event_cb(s_light, on_swipe, LV_EVENT_GESTURE, NULL);
     muse_charm_on_swipe_right(s_light, muse_flashlight_close);
-    s_hint = box(s_light, LV_FLEX_FLOW_COLUMN, 4);
+    s_hint = muse_charm_box(s_light, LV_FLEX_FLOW_COLUMN, 4);
     lv_obj_center(s_hint);
     s_name = muse_charm_label(s_hint, MUSE_CHARM_TITLE, 0x000000, "");
     s_detail = muse_charm_label(s_hint, MUSE_CHARM_LABEL, 0x000000, "");
-    s_dots = box(s_hint, LV_FLEX_FLOW_ROW, 4);
+    s_dots = muse_charm_box(s_hint, LV_FLEX_FLOW_ROW, 4);
     lv_obj_set_style_margin_top(s_dots, muse_charm_px(8), 0);
     for (int i = 0; i < MODES; i++) {
         lv_obj_t *dot = lv_obj_create(s_dots);

@@ -40,17 +40,6 @@ static void set_text(lv_obj_t *l, const char *text)
     }
 }
 
-static lv_obj_t *box(lv_obj_t *parent, lv_flex_flow_t flow)
-{
-    lv_obj_t *o = lv_obj_create(parent);
-    lv_obj_remove_style_all(o);
-    lv_obj_set_size(o, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
-    lv_obj_set_flex_flow(o, flow);
-    lv_obj_set_flex_align(o, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_gap(o, muse_charm_px(GAP), 0);
-    return o;
-}
-
 static lv_obj_t *part(lv_obj_t *parent, int w, int h, int radius)
 {
     lv_obj_t *o = lv_obj_create(parent);
@@ -63,7 +52,7 @@ static lv_obj_t *part(lv_obj_t *parent, int w, int h, int radius)
 /* An outline with the level in it, and its tip. */
 static lv_obj_t *battery(lv_obj_t *parent)
 {
-    lv_obj_t *o = box(parent, LV_FLEX_FLOW_ROW), *body = part(o, BATTERY_W, BATTERY_H, 3);
+    lv_obj_t *o = muse_charm_box(parent, LV_FLEX_FLOW_ROW, GAP), *body = part(o, BATTERY_W, BATTERY_H, 3);
     lv_obj_set_style_pad_gap(o, muse_charm_px(1), 0);
     lv_obj_set_style_border_width(body, muse_charm_px(1), 0);
     lv_obj_set_style_pad_all(body, muse_charm_px(1), 0);
@@ -93,16 +82,16 @@ void muse_standby_open(lv_obj_t *parent)
     lv_obj_set_style_bg_color(s_screen, lv_color_black(), 0);
     lv_obj_set_style_bg_opa(s_screen, LV_OPA_COVER, 0);
     lv_obj_remove_flag(s_screen, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
-    s_block = box(s_screen, LV_FLEX_FLOW_COLUMN);
+    s_block = muse_charm_box(s_screen, LV_FLEX_FLOW_COLUMN, GAP);
     s_time = label(s_block, &muse_font_charm_standby_480);
-    lv_obj_t *line = box(s_block, LV_FLEX_FLOW_ROW);
+    lv_obj_t *line = muse_charm_box(s_block, LV_FLEX_FLOW_ROW, GAP);
     s_date = label(line, muse_charm_font(MUSE_CHARM_LABEL));
     lv_obj_set_style_pad_right(s_date, muse_charm_px(GAP / 2), 0);
     s_microphone = muse_status_bar_microphone(line);
     s_bolt = label(line, muse_charm_status_font());
     s_battery = battery(line);
     s_level = label(line, muse_charm_font(MUSE_CHARM_LABEL));
-    s_rings = box(s_block, LV_FLEX_FLOW_ROW);   /* a line of its own: beside the date it leaves no room to move */
+    s_rings = muse_charm_box(s_block, LV_FLEX_FLOW_ROW, GAP);   /* a line of its own: beside the date it leaves no room to move */
     set_text(label(s_rings, muse_charm_status_font()), MUSE_CHARM_ICON_NOTIFICATIONS);
     s_alarm = label(s_rings, muse_charm_font(MUSE_CHARM_LABEL));
     muse_standby_tick();

@@ -4,15 +4,15 @@
 #define CHARM_APP_CANVAS
 #include <math.h>
 
+#define CHARM_APP_FRAMES
 #include "charm_app_sim.h"
 #include "../../tests/spectrum_band.h"
 
 void on_start(void);
 void on_event(int32_t type, int32_t a, int32_t b);
-void on_frame(int32_t now_ms);
 
 enum { OFF, RUNNING, FAILED, IN_CALL, TIMER_RUNS, MUSIC_PLAYS, NOTE_WAITS, UPDATING };
-static int s_state = RUNNING, s_seen, s_fps, s_starts, s_sweeps;
+static int s_state = RUNNING, s_seen, s_starts, s_sweeps;
 static bool s_kept_awake, s_saving, s_refuse, s_deaf;
 static void *s_seen_into, *s_sweep_into, *s_density_into, *s_ssids_into;
 
@@ -107,7 +107,6 @@ int32_t state_local_load(void *buf, int32_t size)
     muse_apps_post(GADGET_EV_DONE, 8, s_seen ? size : GADGET_ERR_NOT_FOUND);
     return 8;
 }
-int32_t sys_frame_rate(int32_t fps) { s_fps = fps; return 0; }
 void sys_keep_awake(int32_t on) { s_kept_awake = on; }
 int32_t ui_plot_bars(int32_t o, int32_t columns, const void *heights, int32_t len, const void *colors, int32_t colors_len)
 {
@@ -141,15 +140,6 @@ static void app_event(int type, int a, int b)
     if (type == GADGET_EV_DONE && a == 10) muse_spectrum_take_density(&s_spectrum, s_density_into);
     if (type == GADGET_EV_DONE && a == 11) memcpy(s_ssids_into, SSIDS, sizeof SSIDS);
     on_event(type, a, b);
-}
-static void app_passes(int ms)
-{
-    static int since;
-    since += ms;
-    if (s_fps && since >= 1000 / s_fps) {
-        since = 0;
-        on_frame((int32_t)s_now);
-    }
 }
 
 /* The root's touches, as muse_app_view.c sends them. */

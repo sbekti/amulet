@@ -2,11 +2,11 @@
  * "flow" walks through the app and what each tap asks for; any other scene draws one screen to a PPM and answers >ui? on
  * stdin (tools/amulet/test_ui.py). */
 #undef NDEBUG
+#define CHARM_APP_FRAMES
 #include "charm_app_sim.h"
 
 void on_start(void);
 void on_event(int32_t type, int32_t a, int32_t b);
-void on_frame(int32_t now_ms);
 
 /* ---- The music device ---- */
 
@@ -131,8 +131,7 @@ int32_t ui_image_load(int32_t obj, const char *path)
     muse_apps_post(GADGET_EV_UI, obj, s_cover ? GADGET_UI_LOADED : GADGET_UI_LOAD_FAILED);
     return 0;
 }
-static int s_fps, s_frames;
-int32_t sys_frame_rate(int32_t fps) { s_fps = fps; return 0; }
+static int s_frames;
 /* What a loud song's notes might be, or silence in a pause. */
 static uint8_t s_bars[19];
 static void *s_bars_into;
@@ -159,13 +158,6 @@ int32_t file_read(const char *path, int32_t offset, void *buf, int32_t size)
 }
 /* ---- Working it ---- */
 
-static void app_passes(int ms)
-{
-    static int waited;
-    if (!s_fps || (waited += ms) < 1000 / s_fps) return;
-    waited = 0;
-    on_frame(0);
-}
 static void app_event(int type, int a, int b)
 {
     if (type == GADGET_EV_DONE && a == 8) {

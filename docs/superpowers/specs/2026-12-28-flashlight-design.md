@@ -5,11 +5,11 @@ off already.
 
 | | |
 |---|---|
-| Tap | 100, 50, 10 % |
+| Tap | 50, 100, 10 % |
 | Right button, or swipe left | White, Red, SOS |
 | Left or middle button, or swipe right | Off, back to what was there |
 
-- **White** starts at 100 %, **Red** at 10 %: it is for eyes that are used to the dark.
+- **White** starts at 50 %, which is easier on the OLED. **Red** starts at 10 %: it is for eyes that are used to the dark.
 - **SOS** is white, the brightest light an OLED has. It shows its name for 2 seconds before it flashes `...---...`, so it can be read, and left again. It
   only flashes: it calls nobody.
 - The mode, the brightness and three dots show for 2 seconds after each change, then nothing but light.

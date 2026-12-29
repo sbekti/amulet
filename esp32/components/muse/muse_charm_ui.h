@@ -183,6 +183,8 @@ lv_obj_t *muse_charm_confirm_button(lv_obj_t *parent);
 lv_obj_t *muse_charm_dialog(lv_obj_t *parent, const char *title, const char *detail);
 /* The label with a dialog's meaning, to change it. */
 lv_obj_t *muse_charm_dialog_detail(lv_obj_t *dialog);
+/* An invisible box as large as what is in it, gap dp apart along flow and centered across it. Touches go through. */
+lv_obj_t *muse_charm_box(lv_obj_t *parent, lv_flex_flow_t flow, int gap);
 /* A swipe right on what covers the screen closes it. */
 void muse_charm_on_swipe_right(lv_obj_t *cover, void (*close)(void));
 /* Wear's AlertDialog, over everything, the lock screen too: a title, what it means, a button that only closes it, and

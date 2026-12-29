@@ -346,86 +346,69 @@ static int32_t gadget_read(wasm_exec_env_t env, const char *path, int32_t offset
     return op;
 }
 
+/* Devices can only give numbers. What else one has is a file with its name, for an app that may use the device. */
+static bool is_file(const char *path, const char *name, int32_t offset, const char *device)
+{
+    return path && !strcmp(path, name) && offset == 0 && muse_apps_device_allowed(device);
+}
+
+/* A whole such file: data (heap memory, or NULL) is the runtime's from here, and len its bytes or a GADGET_ERR_. */
+static int32_t give(wasm_exec_env_t env, void *buf, uint32_t buf_size, void *data, int32_t len)
+{
+    int32_t op = muse_apps_op_begin(env, buf, buf_size);
+    if (op < 0) {
+        free(data);
+        return op;
+    }
+    muse_apps_op_finish(op, len < (int32_t)buf_size ? len : (int32_t)buf_size, data, len > 0 ? (size_t)len : 0);
+    return op;
+}
+
 int32_t gadget_file_read(wasm_exec_env_t env, const char *path, int32_t offset, void *buf, uint32_t buf_size)
 {
     if (offset < 0 || !buf || !buf_size) {
         return GADGET_ERR_ARG;
     }
 #if CONFIG_MUSE_MUSIC
-    /* The music device's names: devices can only give numbers. */
     if (path && !strncmp(path, "/music", 6) && offset == 0 && muse_apps_device_allowed("music")) {
-        int32_t op = muse_apps_op_begin(env, buf, buf_size);
-        if (op >= 0) {
-            size_t len = 0;
-            char *text = muse_music_text(path + 6, &len);
-            muse_apps_op_finish(op, (int32_t)(len < buf_size ? len : buf_size), text, len);
-        }
-        return op;
+        size_t len = 0;
+        char *text = muse_music_text(path + 6, &len);
+        return give(env, buf, buf_size, text, (int32_t)len);
     }
 #endif
 #if CONFIG_MUSE_RECORDER
-    if (path && !strcmp(path, "/recorder/list") && offset == 0 && muse_apps_device_allowed(MUSE_RECORDER_APP)) {
-        int32_t op = muse_apps_op_begin(env, buf, buf_size);
-        if (op >= 0) {
-            size_t len = 0;
-            char *text = muse_recorder_text(&len);
-            muse_apps_op_finish(op, text ? (int32_t)(len < buf_size ? len : buf_size) : GADGET_ERR_NOT_FOUND, text, len);
-        }
-        return op;
+    if (is_file(path, "/recorder/list", offset, MUSE_RECORDER_APP)) {
+        size_t len = 0;
+        char *text = muse_recorder_text(&len);
+        return give(env, buf, buf_size, text, text ? (int32_t)len : GADGET_ERR_NOT_FOUND);
     }
 #endif
 #if CONFIG_MUSE_SPECTRUM
-    if (path && !strcmp(path, "/spectrum/sweep") && offset == 0 && muse_apps_device_allowed(MUSE_SPECTRUM_APP)) {
-        int32_t op = muse_apps_op_begin(env, buf, buf_size);
-        muse_spectrum_sweep_t *sweep = op >= 0 ? malloc(sizeof(*sweep)) : NULL;
-        if (op >= 0) {
-            int n = sweep ? muse_spectrum_read(sweep) : GADGET_ERR_NO_MEMORY;
-            muse_apps_op_finish(op, n < (int)buf_size ? n : (int)buf_size, sweep, n > 0 ? n : 0);
-        }
-        return op;
+    if (is_file(path, "/spectrum/sweep", offset, MUSE_SPECTRUM_APP)) {
+        muse_spectrum_sweep_t *sweep = malloc(sizeof(*sweep));
+        return give(env, buf, buf_size, sweep, sweep ? muse_spectrum_read(sweep) : GADGET_ERR_NO_MEMORY);
     }
-#endif
-#if CONFIG_MUSE_SPECTRUM
-    if (path && !strcmp(path, "/spectrum/ssids") && offset == 0 && muse_apps_device_allowed(MUSE_SPECTRUM_APP)) {
-        int32_t op = muse_apps_op_begin(env, buf, buf_size);
-        if (op >= 0) {
-            const muse_spectrum_ssid_t *list;
-            size_t len = (size_t)muse_spectrum_ssids(&list) * sizeof(*list);
-            void *copy = malloc(len ? len : 1);
-            if (copy) memcpy(copy, list, len);
-            muse_apps_op_finish(op, copy ? (int32_t)(len < buf_size ? len : buf_size) : GADGET_ERR_NO_MEMORY, copy, copy ? len : 0);
-        }
-        return op;
+    if (is_file(path, "/spectrum/ssids", offset, MUSE_SPECTRUM_APP)) {
+        const muse_spectrum_ssid_t *list;
+        size_t len = (size_t)muse_spectrum_ssids(&list) * sizeof(*list);
+        void *copy = malloc(len ? len : 1);
+        if (copy) memcpy(copy, list, len);
+        return give(env, buf, buf_size, copy, copy ? (int32_t)len : GADGET_ERR_NO_MEMORY);
     }
-    if (path && !strcmp(path, "/spectrum/density") && offset == 0 && muse_apps_device_allowed(MUSE_SPECTRUM_APP)) {
-        int32_t op = muse_apps_op_begin(env, buf, buf_size);
-        muse_spectrum_density_t *density = op >= 0 ? heap_caps_malloc(sizeof(*density), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) : NULL;
-        if (op >= 0) {
-            int n = density ? muse_spectrum_read_density(*density) : GADGET_ERR_NO_MEMORY;
-            muse_apps_op_finish(op, n < (int)buf_size ? n : (int)buf_size, density, n > 0 ? n : 0);
-        }
-        return op;
+    if (is_file(path, "/spectrum/density", offset, MUSE_SPECTRUM_APP)) {
+        muse_spectrum_density_t *density = heap_caps_malloc(sizeof(*density), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+        return give(env, buf, buf_size, density, density ? muse_spectrum_read_density(*density) : GADGET_ERR_NO_MEMORY);
     }
 #endif
 #if CONFIG_MUSE_RADIO
-    if (path && !strcmp(path, "/radio/networks") && offset == 0 && muse_apps_device_allowed(MUSE_RADIO_DEVICE)) {
-        int32_t op = muse_apps_op_begin(env, buf, buf_size);
-        if (op >= 0) {
-            muse_radio_net_t *nets = malloc(MUSE_RADIO_NETS * sizeof(*nets));
-            size_t len = nets ? muse_radio_nets(nets) * sizeof(*nets) : 0;
-            muse_apps_op_finish(op, nets ? (int32_t)(len < buf_size ? len : buf_size) : GADGET_ERR_NO_MEMORY, nets, len);
-        }
-        return op;
+    if (is_file(path, "/radio/networks", offset, MUSE_RADIO_DEVICE)) {
+        muse_radio_net_t *nets = malloc(MUSE_RADIO_NETS * sizeof(*nets));
+        return give(env, buf, buf_size, nets, nets ? muse_radio_nets(nets) * (int32_t)sizeof(*nets) : GADGET_ERR_NO_MEMORY);
     }
-    if (path && !strcmp(path, "/radio/channels") && offset == 0 && muse_apps_device_allowed(MUSE_RADIO_DEVICE)) {
-        int32_t op = muse_apps_op_begin(env, buf, buf_size);
-        if (op >= 0) {
-            muse_radio_channels_t *channels = malloc(sizeof(*channels));
-            size_t len = channels ? sizeof(*channels) : 0;
-            if (channels) muse_radio_channels(channels);
-            muse_apps_op_finish(op, channels ? (int32_t)(len < buf_size ? len : buf_size) : GADGET_ERR_NO_MEMORY, channels, len);
-        }
-        return op;
+    if (is_file(path, "/radio/channels", offset, MUSE_RADIO_DEVICE)) {
+        muse_radio_channels_t *channels = malloc(sizeof(*channels));
+        if (channels) muse_radio_channels(channels);
+        return give(env, buf, buf_size, channels, channels ? (int32_t)sizeof(*channels) : GADGET_ERR_NO_MEMORY);
     }
 #endif
 #if CONFIG_MUSE_APPS_ONLINE

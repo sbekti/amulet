@@ -121,6 +121,19 @@ int32_t ui_style_add(int32_t o, int32_t s, int32_t sel) { assert(!gadget_ui_styl
 
 static void app_event(int type, int a, int b);
 static void app_passes(int ms);
+#ifdef CHARM_APP_FRAMES   /* an app that has on_frame and nothing else to do as time passes */
+void on_frame(int32_t now_ms);
+static int s_fps;
+int32_t sys_frame_rate(int32_t fps) { s_fps = fps; return 0; }
+static void app_passes(int ms)
+{
+    static int since;
+    since += ms;
+    if (!s_fps || since < 1000 / s_fps) return;
+    since = 0;
+    on_frame((int32_t)s_now);
+}
+#endif
 
 static void on_gesture(lv_event_t *e)   /* as muse_app_view.c's */
 {

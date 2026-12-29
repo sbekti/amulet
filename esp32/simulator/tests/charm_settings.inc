@@ -579,7 +579,7 @@ static void check_flashlight(void)
 {
     static const char SOS[] = "101010111011101110101010000000";
     lv_obj_t *light = lv_obj_get_child(lv_layer_top(), -1), *hint = lv_obj_get_child(light, 0);
-    static const int TAPS[] = { 50, 10, 100 };
+    static const int TAPS[] = { 100, 10, 50 };
     for (int i = 0; i < 3; i++) {
         lv_obj_send_event(light, LV_EVENT_CLICKED, NULL);
         assert(muse_flashlight_percent() == TAPS[i]);

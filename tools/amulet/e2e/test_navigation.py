@@ -21,10 +21,10 @@ def test_the_flashlight(board):
     setting, light = brightness(), board.ui(name="flashlight")
     board.swipe("down")
     board.ui(name="quick.flashlight").tap()
-    for percent in (50, 10, 100):
+    for percent in (100, 10, 50):
         board.tap_screen()
         until(lambda: brightness() == percent, 3, f"{percent} %")
-    for name, percent in (("Red", 10), ("SOS", 100), ("White", 100)):
+    for name, percent in (("Red", 10), ("SOS", 100), ("White", 50)):
         board.key("right")
         board.ui(text=name).wait()
         assert brightness() == percent
@@ -35,7 +35,7 @@ def test_the_flashlight(board):
     board.ask(">timing.flashlight=12", "timing")
     try:
         board.ui(name="quick.flashlight").tap()
-        until(lambda: brightness() == 25, 5, "the warning")
+        until(lambda: brightness() == 12, 5, "the warning")
         light.wait_gone(15)   # by itself
     finally:
         board.ask(">timing.reset", "timing")

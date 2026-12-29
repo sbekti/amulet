@@ -1225,6 +1225,18 @@ static void on_alert_button(lv_event_t *e)
     }
 }
 
+lv_obj_t *muse_charm_box(lv_obj_t *parent, lv_flex_flow_t flow, int gap)
+{
+    lv_obj_t *o = lv_obj_create(parent);
+    lv_obj_remove_style_all(o);
+    lv_obj_set_size(o, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(o, flow);
+    lv_obj_set_flex_align(o, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_gap(o, muse_charm_px(gap), 0);
+    lv_obj_set_clickable(o, false);
+    return o;
+}
+
 static void on_swipe(lv_event_t *e)
 {
     if (lv_indev_get_gesture_dir(lv_indev_active()) == LV_DIR_RIGHT) {
