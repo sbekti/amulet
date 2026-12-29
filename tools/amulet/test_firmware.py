@@ -38,13 +38,14 @@ class FirmwareTest(unittest.TestCase):
             (tmp / "key.pem").touch()
             (cli.parent / "serve.py").write_text("print('installing')")
             # Only the compile fails. Signing the image left from the last build would work.
-            (tmp / "docker").write_text("#!/bin/sh\ncase \"$*\" in *firmware.py*) exit 1 ;; esac\n")
+            (tmp / "docker").write_text("#!/bin/sh\ncase \"$*\" in *firmware.py*) echo compiling >&2; exit 1 ;; esac\n")
             (tmp / "docker").chmod(0o755)
             env = os.environ | dict(HOME=str(tmp), PATH=f"{tmp}:{os.environ['PATH']}",
                                     AMULET_SIGNING_KEY_FILE=str(tmp / "key.pem"))
             subprocess.run([cli, "protect", "ota_1"], check=True, capture_output=True)
             result = subprocess.run([cli, "--wifi", "ota"], capture_output=True, text=True, env=env)
             self.assertNotEqual(result.returncode, 0)
+            self.assertIn("compiling", result.stderr)
             self.assertNotIn("installing", result.stdout)
 
     def test_sizes_use_the_matching_image_and_reserve_its_signature(self):

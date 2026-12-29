@@ -70,17 +70,18 @@ class Board(Charm):
     def open_app(self, name: str):
         """Starts the app shown as NAME, or with that ID: the charm answers once it has. test_the_apps_list opens one with a finger."""
         if name not in self.ids:
-            self.ids.update({key: app["id"] for app in self.apps() for key in (app["name"], app["id"])})
+            apps = self.apps()
+            self.ids.update({app["name"]: app["id"] for app in apps} | {app["id"]: app["id"] for app in apps})   # an ID wins
         if name not in self.ids:
             pytest.skip(f"{name} isn't installed")
         assert self.reply(f">app.run={self.ids[name]}", "app", APP_START_S)["ok"], name
         self.idle()
 
-    def await_app(self, app: str):
+    def await_app(self, app_id: str):
         def loaded():
             lines = self.reply(">app.logs", "app")["payload"]["lines"]
-            return self.app().get("app") == app and lines and " running: " in lines[-1]
-        until(loaded, APP_START_S, f"{app} starting")
+            return self.app().get("id") == app_id and lines and " running: " in lines[-1]
+        until(loaded, APP_START_S, f"{app_id} starting")
         self.idle()
 
     def close_app(self):
@@ -240,8 +241,6 @@ def slides(board):
 @pytest.fixture
 def no_standby(board):
     """The screen turns off at its timeout, also on the charger."""
-    if not board.user_settings()["sleep"]:
-        pytest.skip("Automatic sleep is off")
     board.reply(">standby=0", "ambient")
 
 

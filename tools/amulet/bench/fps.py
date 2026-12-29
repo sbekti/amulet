@@ -14,7 +14,7 @@ import json
 import sys
 import time
 
-from fixtures import BUILD, PLAY, inventory, temporary_app
+from fixtures import ADD, BUILD, PLAY, inventory, temporary_app
 from link import CONSOLE, Link
 from charm import Charm
 
@@ -96,13 +96,15 @@ def main():
                 charm.idle()
                 scroll("apps")
                 stop()
-                if "worldclock" in before:   # an app's own list, always as long
+                if "worldclock" in before:   # an app's own list, always as long: the regions' cities
                     app(">app.run=worldclock")
                     charm.idle()
                     expect_app("running", "worldclock")
-                    for row in ("Add City", "America"):
-                        charm.ui(text=row).scroll_into_view().tap()
-                    scroll("app list")
+                    add = next((e for e in (charm.ui(text="Add City"), charm.ui(text=ADD)) if e.exists()), None)   # its list, or its map
+                    if add:   # it has room for another city
+                        add.tap()
+                        charm.ui(text="America").scroll_into_view().tap()
+                        scroll("app list")
                     stop()
             charm.swipe("down", FLICK_MS)
             scene("settings open", charm.ui(name="quick.settings").tap)

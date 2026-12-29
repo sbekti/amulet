@@ -6,12 +6,14 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+from threading import Timer
 
 from bench.charm import Charm
 
 TOOLS = Path(__file__).resolve().parent
 BUILD = TOOLS.parents[1] / "esp32/simulator/build"
 GOLDENS = TOOLS / "e2e/goldens"
+SCENE_S = 60   # a harness that hangs is stopped
 SETTINGS = {
     "settings": "Settings", "settings-charm": "Home Screen", "wifi": "Known Networks", "wifi-more": "Scan Again", "wifi-joining": "Connecting...", "wifi-failed": "Wrong password", "wifi-refused": "Wrong password",
     "wifi-off": "Advanced", "wifi-network": "Connect", "wifi-connected": "IP Address", "wifi-open": "None", "wifi-proxy": "SOCKS5", "page-advanced": "MAC Address", "page-saved": "Studio",
@@ -105,18 +107,23 @@ def check(scene, update):
             def send(line):
                 print(line, file=proc.stdin, flush=True)
 
-            def expect(pattern, timeout):
+            def expect(pattern, _timeout):   # deadline ends the harness, and with it the lines
                 for line in proc.stdout:
                     if match := re.search(pattern, line):
                         return match
                 raise AssertionError(f"{scene} stopped before returning its layout")
 
             charm = Charm(send, expect)
+            deadline = Timer(SCENE_S, proc.kill)
+            deadline.start()
             try:
                 items = charm.ui(text=HARNESSES[harness][scene]).find()
                 assert charm.size == (480, 480) and len(items) == 1, (scene, items)
-            finally:
                 proc.stdin.close()
+                proc.wait()
+            finally:
+                deadline.cancel()
+                proc.kill()
         assert proc.returncode == 0, scene
         actual = Image.open(frame).convert("RGB")
         golden = GOLDENS / f"{scene}.png"

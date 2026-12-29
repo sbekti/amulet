@@ -8,7 +8,7 @@ BUILD = Path(__file__).resolve().parents[1] / "e2e" / "build"
 
 # The icons that apps' buttons show, and the keyboard's Done key
 PLAY, PAUSE, NEXT, VOLUME, FOLDER = "\ue037", "\ue034", "\ue044", "\ue050", "\ue2c7"
-CHECK, DELETE, EDIT, FORWARD_10 = "\ue5ca", "\ue872", "\ue3c9", "\ue056"
+CHECK, DELETE, EDIT, FORWARD_10, ADD = "\ue5ca", "\ue872", "\ue3c9", "\ue056", "\ue145"
 DONE = "\uf00c"
 BLUETOOTH_ON, PERSON = "\ue1a7", "\ue7fd"   # in Quick Settings: the second on Lock in Guest Mode
 

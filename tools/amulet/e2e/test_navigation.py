@@ -134,7 +134,10 @@ def test_the_keyboard(board):
 
 
 def test_the_apps_list(board):
-    first = board.ui(text=board.apps()[0]["name"])
+    apps = board.apps()
+    if not apps:
+        pytest.skip("No app is installed")
+    first = board.ui(text=apps[0]["name"])
     board.swipe("up")
     top = first.wait()["y"]
     board.ui(text="Activity").drag_into_view().tap()   # with a finger all the way
@@ -155,6 +158,8 @@ def test_the_apps_list(board):
 
 
 def test_a_swipe_on_home_opens_what_was_chosen(board):
+    if not any(app["id"] == "pomodoro" for app in board.apps()):
+        pytest.skip("Pomodoro isn't installed")
     board.reply(">swipe.left=", "swipes")
     board.swipe("up")
     board.ui(text="Pomodoro").hold()

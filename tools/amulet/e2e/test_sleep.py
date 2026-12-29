@@ -6,6 +6,7 @@ from charm import until
 from fixtures import PERSON, PLAY
 from ring import ring_asleep
 
+SLEEP_S = 3
 SLEEP_MARGIN_S = 15
 HELD_MS = 1000   # past the 0.5 s after which the right button is Muse's
 
@@ -14,16 +15,15 @@ def test_the_screen_dims_sleeps_and_wakes(board, no_standby):
     def ambient():
         return board.reply(">ambient", "ambient")
 
-    timeout = 3
-    board.send(f">sleep={timeout}")
+    board.send(f">sleep={SLEEP_S}")
     settings = board.user_settings()
     if settings["brightness"] > ambient()["min"]:
-        until(lambda: ambient()["brightness"] < settings["brightness"], timeout, "it dimming")
-    until(lambda: board.screen() == "asleep", timeout + 3, "it turning off")
+        until(lambda: ambient()["brightness"] < settings["brightness"], SLEEP_S, "it dimming")
+    until(lambda: board.screen() == "asleep", SLEEP_S + 3, "it turning off")
     board.ask(">key=aux", "key aux pressed")
     until(lambda: ambient()["brightness"] == settings["brightness"], 3, "its brightness back")
     board.reply(">standby=2", "ambient")
-    until(lambda: ambient()["look"] == "clock", timeout + 3, "the standby clock")
+    until(lambda: ambient()["look"] == "clock", SLEEP_S + 3, "the standby clock")
     until(lambda: (state := ambient())["screen"] == "dim" and state["brightness"] == state["clock"], 3, "its low brightness")
     board.ask(">key=aux", "key aux pressed")
     until(lambda: ambient()["screen"] == "lit", 3, "the screen on")
@@ -46,7 +46,8 @@ def test_sleep_locks_and_the_code_returns_to_the_app(board, no_standby, no_passc
             passcode.choose_lock(board, "Screen Off")
         board.go("face")
         board.open_app("Pomodoro")
-        until(lambda: board.screen() == "asleep", board.user_settings()["sleep"] + SLEEP_MARGIN_S, "it turning off", every=2)
+        board.send(f">sleep={SLEEP_S}")
+        until(lambda: board.screen() == "asleep", SLEEP_S + SLEEP_MARGIN_S, "it turning off", every=2)
         assert passcode.state(board).startswith("on locked")
         passcode.unlock(board)
         board.ui(text=PLAY).wait()   # back, as it was
