@@ -205,6 +205,8 @@ static void ring_alarms(void)
     assert(muse_keep_first(&k) && k.kind == MUSE_KEEP_COUNTDOWN && (muse_keep_ms(&k) + 500) / 1000 == 600);   /* what Home shows meanwhile */
     assert(rings(600, 7, 0) && on(0));
     muse_keep_snooze("alarm");
+    minute = 0;
+    assert(muse_keep_next_alarm(&minute) && minute == 7 * 60 + 20);   /* 7:10 when it was snoozed */
     for (int i = 0; i < 3; i++) assert(rings(600, 7, 0));   /* all its tries again */
     assert(!on(0) && quiet(DAY));
     assert(muse_keep_first(&k) && !muse_keep_ms(&k) && !strcmp(k.text, "Alarm") && muse_keep_wake_in_s() == -1);
