@@ -30,7 +30,8 @@ static const struct {
 static lv_obj_t *s_light, *s_hint, *s_name, *s_detail, *s_dots;
 static lv_timer_t *s_timer;
 static int s_mode, s_set;     /* percent, as tapped */
-static unsigned s_unit;       /* since the last touch or button */
+static uint32_t s_at;         /* the last touch or button */
+static unsigned s_unit;       /* since then */
 static atomic_int s_percent;
 
 int muse_flashlight_percent(void)
@@ -48,15 +49,18 @@ static void draw(void)
 {
     bool hint = s_unit < HINT_UNITS;   /* SOS waits for it: to be read, and to be left again before it flashes */
     bool lit = hint || s_mode != SOS || (SOS_LIT >> ((s_unit - HINT_UNITS) % SOS_UNITS)) & 1;
-    lv_obj_set_style_bg_color(s_light, lv_color_hex(lit ? LIGHTS[s_mode].color : 0), 0);
+    lv_color_t color = lv_color_hex(lit ? LIGHTS[s_mode].color : 0);
+    if (!lv_color_eq(lv_obj_get_style_bg_color(s_light, 0), color)) lv_obj_set_style_bg_color(s_light, color, 0);
     lv_obj_set_hidden(s_hint, !hint);
     atomic_store(&s_percent, units_left() > WARNING_UNITS ? s_set : LV_MAX(s_set / 4, 1));
 }
 
-static void on_unit(lv_timer_t *timer)
+static void on_time(lv_timer_t *timer)
 {
     (void)timer;
-    s_unit++;
+    unsigned unit = lv_tick_elaps(s_at) / UNIT_MS;
+    if (unit == s_unit) return;
+    s_unit = unit;
     if (units_left()) draw();
     else muse_flashlight_close();
 }
@@ -66,7 +70,7 @@ static void change(int mode, int percent)
     s_mode = mode;
     s_set = percent;
     s_unit = 0;
-    lv_timer_reset(s_timer);
+    s_at = lv_tick_get();
     lv_label_set_text(s_name, LIGHTS[mode].name);
     if (mode == SOS) lv_label_set_text(s_detail, "It calls nobody");
     else lv_label_set_text_fmt(s_detail, "%d %%", percent);
@@ -134,7 +138,7 @@ void muse_flashlight_open(void)
         lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, 0);
         lv_obj_set_style_bg_color(dot, lv_color_black(), 0);
     }
-    s_timer = lv_timer_create(on_unit, UNIT_MS, NULL);
+    s_timer = lv_timer_create(on_time, UNIT_MS / 10, NULL);
     change(WHITE, LIGHTS[WHITE].percent);
 }
 

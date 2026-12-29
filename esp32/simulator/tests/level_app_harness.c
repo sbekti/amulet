@@ -92,6 +92,11 @@ static void flow(void)
     assert(!shows("Zero is set here"));
     press(240, 300, 240, 300);
     see("Zero is set here");
+    tilted(90, 44);
+    key(GADGET_BUTTON_PRIMARY);
+    key(GADGET_BUTTON_PRIMARY);
+    tilted(90, 46);
+    see("2.0°");        /* past 45, where the next edge begins */
     tilted(2, 0);
     see("2.0°");        /* the other view starts from the real zero */
     assert(!shows("Zero is set here"));

@@ -27,7 +27,8 @@ typedef struct {
 } angle_t;
 
 static int tilt, plot, marks, discs[2], number, hint, touch;
-static int on_edge, green, shown = -1, moved_ms, started_ms, failed;
+static int on_edge, green, shown = -1, lit, failed;
+static uint32_t moved_ms, read_ms;
 static float now[3], rest[3];
 static angle_t zero;
 
@@ -49,8 +50,7 @@ static angle_t measure(float from_flat, float plane)
         float per = plane > 0 ? from_flat / plane : 0;
         return (angle_t){now[0] * per, now[1] * per};
     }
-    float turn = atan2f(now[0], now[1]) * DEGREES;
-    return (angle_t){turn - 90 * roundf(turn / 90), 0};
+    return (angle_t){atan2f(now[0], now[1]) * DEGREES, 0};
 }
 
 static void show_hint(const char *text)
@@ -80,7 +80,7 @@ static void draw_edge(float turn)
 {
     static int drawn = 1 << 30;
     static uint16_t heights[COLUMNS];
-    int half = charm_px(120), slope = (int)(tanf(fmaxf(-60, fminf(60, turn)) / DEGREES) * 1024), key = slope * 2 + green;
+    int half = charm_px(120), slope = (int)(tanf(turn / DEGREES) * 1024), key = slope * 2 + green;
     if (key == drawn) return;
     drawn = key;
     for (int i = 0; i < COLUMNS; i++) {
@@ -147,7 +147,8 @@ static void build(void)
 
 static void awake(void)
 {
-    moved_ms = sys_millis();
+    lit = 1;
+    moved_ms = (uint32_t)sys_millis();
     for (int i = 0; i < 3; i++) rest[i] = now[i];
     sys_keep_awake(2);
 }
@@ -155,17 +156,18 @@ static void awake(void)
 GADGET_EXPORT(on_start) void on_start(void)
 {
     tilt = dev_find("tilt");
-    started_ms = sys_millis();
+    read_ms = (uint32_t)sys_millis();
     build();
     awake();
     sys_timer(1, HINT_MS, 0);
     sys_frame_rate(30);
 }
 
-GADGET_EXPORT(on_frame) void on_frame(int32_t now_ms)
+GADGET_EXPORT(on_frame) void on_frame(int32_t ms)
 {
+    uint32_t now_ms = (uint32_t)ms;
     if (!read_tilt()) {
-        if (!failed && now_ms - started_ms > NO_READING_MS) {
+        if (!failed && now_ms - read_ms > NO_READING_MS) {
             failed = 1;
             charm_message("No reading from the motion sensor. Restart the charm.", 0);
             sys_keep_awake(0);
@@ -173,10 +175,10 @@ GADGET_EXPORT(on_frame) void on_frame(int32_t now_ms)
         }
         return;
     }
-    started_ms = now_ms;
+    read_ms = now_ms;
     if (fabsf(now[0] - rest[0]) + fabsf(now[1] - rest[1]) + fabsf(now[2] - rest[2]) > MOVED) awake();
-    else if (moved_ms && now_ms - moved_ms > LIT_MS) {
-        moved_ms = 0;
+    else if (lit && now_ms - moved_ms > LIT_MS) {
+        lit = 0;
         sys_keep_awake(0);
     }
 
@@ -190,6 +192,7 @@ GADGET_EXPORT(on_frame) void on_frame(int32_t now_ms)
     angle_t a = measure(from_flat, plane);
     a.x -= zero.x;
     a.y -= zero.y;
+    if (on_edge) a.x -= 90 * roundf(a.x / 90);   /* any edge may be the lower one */
     float degrees = sqrtf(a.x * a.x + a.y * a.y);
     int level = degrees < (green ? NOT_LEVEL : LEVEL);
     if (level != green) {
@@ -215,7 +218,7 @@ GADGET_EXPORT(on_event) void on_event(int32_t type, int32_t a, int32_t b)
     } else if (type == EV_TIMER) {
         if (!zero.x && !zero.y) show_hint("");
     } else if (type == EV_SCREEN && a == 1) {
-        started_ms = sys_millis();
+        read_ms = (uint32_t)sys_millis();
         awake();
     }
 }

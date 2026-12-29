@@ -1134,6 +1134,9 @@ static int check_sleep(void)
 #if CONFIG_MUSE_APP_VIEW
     if (muse_restart_radio_mode() && muse_app_view_app_running()) return 0;   /* watched without touching; it closes itself */
 #endif
+#if CONFIG_MUSE_CHARM_UI
+    if (muse_flashlight_percent()) return 0;   /* it has its own time limit */
+#endif
     if (muse_voice_in_call()) return 0;
 #if CONFIG_MUSE_GADGET_BLE_LIVE_CALL
     /* The owner's Live call holds the screen until the hang-up; on battery it dims at the timeout. */
@@ -1143,9 +1146,6 @@ static int check_sleep(void)
      * USB keep-alive); only Sleep when charged: Never holds a lit
      * one, below. The mic captures for someone: the ring stays in sight. */
     if (muse_mic_ring_on()) return 0;
-#if CONFIG_MUSE_CHARM_UI
-    if (muse_flashlight_percent()) return 0;   /* it has its own time limit */
-#endif
 #if CONFIG_MUSE_GADGET_BLE_AUDIO
     /* A vibration pattern plays: it vetoes sleep until it ends. */
     if (mg_ble_haptic_busy()) return 0;

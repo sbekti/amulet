@@ -604,7 +604,8 @@ static void check_flashlight(void)
     }
     run_ms(570000);
     assert(muse_flashlight_percent() == 100);   /* SOS stays on for longer */
-    run_ms(20000);
+    lv_tick_inc(20000);   /* one late turn */
+    run_ms(100);
     assert(!muse_flashlight_percent() && !lv_obj_get_child_count(lv_layer_top()));
     muse_flashlight_open();
 }

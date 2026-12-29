@@ -5507,7 +5507,7 @@ static void button_tick(void)
     }
     bool back = does & MUSE_CHARM_DO_BACK, home = does & MUSE_CHARM_DO_HOME;
     if (does & MUSE_CHARM_DO_NEXT) muse_flashlight_next();
-    if (back && muse_flashlight_percent()) {
+    if (back && muse_flashlight_percent() && !muse_passcode_ui_covering()) {
         muse_flashlight_close();
     } else if (back && (muse_home_slider_close() || muse_options_ui_fold())) {
         /* what they were over stays */
