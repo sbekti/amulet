@@ -4259,23 +4259,14 @@ static void on_level_timer(lv_timer_t *t)
         lv_timer_pause(t);
         return;
     }
-    muse_motion_view();
     muse_motion_sample_t a;
-    muse_motion_tilt(&a);
-    /* The sample's frame is the screen held upright: right and up as the screen shows them now. */
-    int right, up;
-    switch (muse_ui_rotation()) {
-    case 1: right = a.y, up = -a.x; break;
-    case 2: right = -a.x, up = -a.y; break;
-    case 3: right = -a.y, up = a.x; break;
-    default: right = a.x, up = a.y; break;
-    }
-    float plane = sqrtf((float)right * right + (float)up * up);
+    bool read = muse_motion_tilt(muse_ui_rotation(), &a);
+    float plane = sqrtf((float)a.x * a.x + (float)a.y * a.y);
     float deg = atan2f(plane, (float)a.z) * 180.0f / (float)M_PI;
     float travel = (muse_charm_px(LEVEL_DIAL) - muse_charm_px(LEVEL_BUBBLE)) / 2.0f;
     float r = deg >= LEVEL_RANGE_DEG ? travel : travel * deg / LEVEL_RANGE_DEG;
-    int x = plane > 0 ? (int)lroundf(r * right / plane) : 0;
-    int y = plane > 0 ? (int)lroundf(-r * up / plane) : 0;
+    int x = plane > 0 ? (int)lroundf(r * a.x / plane) : 0;
+    int y = plane > 0 ? (int)lroundf(-r * a.y / plane) : 0;
     if (lv_obj_get_x_aligned(s_level_bubble) != x || lv_obj_get_y_aligned(s_level_bubble) != y) {
         lv_obj_align(s_level_bubble, LV_ALIGN_CENTER, x, y);
     }
@@ -4286,7 +4277,7 @@ static void on_level_timer(lv_timer_t *t)
     }
     char text[16];
     snprintf(text, sizeof(text), "%.1f\u00b0", (double)deg);
-    set_text(s_level_angle, muse_motion_active() ? text : "\u2014");
+    set_text(s_level_angle, read ? text : "\u2014");
 }
 
 static void build_level(lv_obj_t *list)

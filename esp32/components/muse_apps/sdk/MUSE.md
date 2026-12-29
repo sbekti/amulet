@@ -694,7 +694,7 @@ As C defines, for an app:
 <!-- BEGIN gadget.h -->
 ```c
 /*
- * gadget.h: the Muse gadget apps API, version 1.17 (draft).
+ * gadget.h: the Muse gadget apps API, version 1.18 (draft).
  *
  * Generated from components/muse_apps/sdk/api/api.json by components/muse_apps/sdk/api/gen_api.py. Don't edit it:
  * change api.json and run gen_api.py.
@@ -720,7 +720,7 @@ As C defines, for an app:
 #include <stdint.h>
 
 #define GADGET_API_MAJOR 1
-#define GADGET_API_MINOR 17
+#define GADGET_API_MINOR 18
 
 #ifdef __wasm__
 #define GADGET_IMPORT(name) __attribute__((import_module("gadget"), import_name(#name)))
@@ -1500,7 +1500,9 @@ GADGET_IMPORT(sys_frame_rate) int32_t sys_frame_rate(int32_t fps);
 
 /*
  * Keeps the screen on while on is 1. Use it only while showing something the
- * person is watching.
+ * person is watching. On gadgets built with CONFIG_MUSE_AMBIENT it still dims
+ * to the standby clock at its timeout; with 2 it stays fully lit, so set a
+ * limit yourself. API 1.18.
  */
 GADGET_IMPORT(sys_keep_awake) void sys_keep_awake(int32_t on);
 
@@ -1532,9 +1534,10 @@ GADGET_IMPORT(sys_ambient) void sys_ambient(int32_t on);
  * over and the app isn't on the screen, the gadget wakes, chimes and shows
  * text; on the screen, the app says so itself. Call it when the time starts,
  * and with KEEP_NONE when it's paused, stopped or over. Save the rest with
- * state_local_save. ERR_LIMIT: four other apps keep time already. ms: Left, or
- * so far. text: What to say when a countdown is over, such as "Focus done": up
- * to 31 bytes, nothing private.
+ * state_local_save. ERR_LIMIT: four other apps keep time already. ERR_FAILED:
+ * the flash didn't take it. Either way nothing changed. ms: Left, or so far.
+ * text: What to say when a countdown is over, such as "Focus done": up to 31
+ * bytes, nothing private.
  */
 GADGET_IMPORT(sys_keep) int32_t sys_keep(int32_t kind, int32_t ms, const char *text);
 

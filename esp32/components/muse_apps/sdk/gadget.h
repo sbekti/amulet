@@ -1,5 +1,5 @@
 /*
- * gadget.h: the Muse gadget apps API, version 1.17 (draft).
+ * gadget.h: the Muse gadget apps API, version 1.18 (draft).
  *
  * Generated from components/muse_apps/sdk/api/api.json by components/muse_apps/sdk/api/gen_api.py. Don't edit it:
  * change api.json and run gen_api.py.
@@ -25,7 +25,7 @@
 #include <stdint.h>
 
 #define GADGET_API_MAJOR 1
-#define GADGET_API_MINOR 17
+#define GADGET_API_MINOR 18
 
 #ifdef __wasm__
 #define GADGET_IMPORT(name) __attribute__((import_module("gadget"), import_name(#name)))
@@ -805,7 +805,9 @@ GADGET_IMPORT(sys_frame_rate) int32_t sys_frame_rate(int32_t fps);
 
 /*
  * Keeps the screen on while on is 1. Use it only while showing something the
- * person is watching.
+ * person is watching. On gadgets built with CONFIG_MUSE_AMBIENT it still dims
+ * to the standby clock at its timeout; with 2 it stays fully lit, so set a
+ * limit yourself. API 1.18.
  */
 GADGET_IMPORT(sys_keep_awake) void sys_keep_awake(int32_t on);
 

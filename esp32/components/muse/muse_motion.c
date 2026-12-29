@@ -125,23 +125,26 @@ static void sample_level(muse_motion_sample_t a)
     if (++count == 20) save_level(sum_x / count, sum_y / count);
 }
 
-/* A live view's request (muse_motion_view): the polls still owed to it, half a second's at 50 ms. */
+/* Who watches the tilt (muse_motion_tilt): the polls still owed to it, half a second's at 50 ms. */
 #define VIEW_POLLS 10
 static atomic_int s_view_polls;
-
-void muse_motion_view(void)
-{
-    atomic_store(&s_view_polls, VIEW_POLLS);
-}
 
 static bool viewed(void)
 {
     return atomic_load(&s_view_polls) > 0;
 }
 
-void muse_motion_tilt(muse_motion_sample_t *out)
+bool muse_motion_tilt(int turn, muse_motion_sample_t *out)
 {
-    *out = (muse_motion_sample_t){ (int16_t)atomic_load(&s_x), (int16_t)atomic_load(&s_y), (int16_t)atomic_load(&s_z) };
+    atomic_store(&s_view_polls, VIEW_POLLS);
+    int16_t x = (int16_t)atomic_load(&s_x), y = (int16_t)atomic_load(&s_y), z = (int16_t)atomic_load(&s_z);
+    switch (turn) {
+    case 1: *out = (muse_motion_sample_t){ y, -x, z }; break;
+    case 2: *out = (muse_motion_sample_t){ -x, -y, z }; break;
+    case 3: *out = (muse_motion_sample_t){ -y, x, z }; break;
+    default: *out = (muse_motion_sample_t){ x, y, z }; break;
+    }
+    return muse_motion_active() && (x || y || z);   /* gravity is never 0 */
 }
 
 bool muse_motion_active(void) { return atomic_load(&s_active); }

@@ -21,6 +21,8 @@
 #include <stdatomic.h>
 
 #include "muse_board.h"
+#include "muse_motion.h"
+#include "muse_ui.h"
 #include "capabilities_registry.h"
 #include "muse_spectrum.h"
 #include "muse_radio.h"
@@ -203,6 +205,29 @@ static const capability_t s_speaker = {
 };
 #endif
 
+#if CONFIG_MUSE_MOTION_GESTURES
+static int tilt_read(const capability_t *dev, float *values)
+{
+    (void)dev;
+    muse_motion_sample_t a;
+    if (!muse_motion_tilt(muse_ui_rotation(), &a)) return -1;
+    values[0] = a.x / 1000.0f;
+    values[1] = a.y / 1000.0f;
+    values[2] = a.z / 1000.0f;
+    return 3;
+}
+
+static const capability_field_t s_tilt_fields[] = { { "x", "g", -2, 2 }, { "y", "g", -2, 2 }, { "z", "g", -2, 2 } };
+static const capability_t s_tilt = {
+    .name = "tilt",
+    .desc = "Which way is up, 20 times a second while it is read: x to the right, y up and z out of the screen as it is turned now. "
+            "Calibrated in Settings. The first reading may take half a second.",
+    .fields = s_tilt_fields,
+    .n_fields = 3,
+    .read = tilt_read,
+};
+#endif
+
 void board_capabilities_init(void)
 {
     if (muse_board && muse_board->read_power) {
@@ -210,6 +235,9 @@ void board_capabilities_init(void)
     }
 #if CONFIG_MUSE_APP_SPEAKER
     capabilities_registry_register(&s_speaker);
+#endif
+#if CONFIG_MUSE_MOTION_GESTURES
+    capabilities_registry_register(&s_tilt);
 #endif
 #if CONFIG_MUSE_MUSIC
     muse_music_init();

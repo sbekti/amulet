@@ -23,7 +23,7 @@ void muse_motion_calibrate(bool reset) { (void)reset; }
 const char *muse_motion_calibration_status(void) { return ""; }
 bool muse_motion_active(void) { return true; }
 void muse_motion_view(void) {}
-void muse_motion_tilt(muse_motion_sample_t *out) { *out = (muse_motion_sample_t){ .z = 1000 }; }
+bool muse_motion_tilt(int turn, muse_motion_sample_t *out) { (void)turn; *out = (muse_motion_sample_t){ .z = 1000 }; return true; }
 bool muse_motion_quiet(void) { return false; }
 
 static bool started;

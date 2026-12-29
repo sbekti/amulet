@@ -197,8 +197,26 @@ static void core_test(void)
     }
 }
 
+static void tilt_test(void)
+{
+    const muse_motion_sample_t a = { 100, 200, 900 };
+    const int16_t at[4][2] = { { 100, 200 }, { 200, -100 }, { -100, -200 }, { -200, 100 } };
+    muse_motion_sample_t t;
+    assert(!muse_motion_tilt(0, &t));   /* never read: not level */
+    sample = a;
+    assert(!muse_motion_tick(10000) && muse_motion_active());   /* asked for, the sensor runs */
+    for (int turn = 0; turn < 4; turn++) {
+        assert(muse_motion_tilt(turn, &t) && t.x == at[turn][0] && t.y == at[turn][1] && t.z == 900);
+    }
+    for (int i = 1; i <= 11; i++) muse_motion_tick(10000 + i * 50);
+    assert(!muse_motion_active() && !muse_motion_tilt(0, &t));   /* nobody asks any more */
+    for (int i = 1; i <= 11; i++) muse_motion_tick(11000 + i * 50);
+}
+
 static void runtime_test(void)
 {
+    tilt_test();
+    enable_calls = reads = 0;
     sample = up;
     assert(!muse_motion_tick(0));
     assert(!muse_motion_active() && enable_calls == 0 && reads == 0);

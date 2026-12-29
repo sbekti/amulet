@@ -132,7 +132,7 @@ int32_t gadget_sys_frame_rate(wasm_exec_env_t env, int32_t fps)
 void gadget_sys_keep_awake(wasm_exec_env_t env, int32_t on)
 {
     (void)env;
-    muse_apps_keep_awake(on != 0);
+    muse_apps_keep_awake(on);
 }
 
 void gadget_sys_ambient(wasm_exec_env_t env, int32_t on)

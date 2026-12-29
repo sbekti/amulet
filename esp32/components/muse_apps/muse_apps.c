@@ -166,7 +166,7 @@ typedef struct {
     int64_t next_frame_us;
     int mode;                  /* the last Muse mode the app was told */
     int screen, online;        /* the last screen (muse_ui_screen) and link states it was told */
-    bool keep_awake;
+    int keep_awake;
     bool ambient;   /* sys_ambient(1): dim, not dark, at the timeout */
     int64_t last_poke_us;
     bool exit_asked;
@@ -290,17 +290,17 @@ bool muse_apps_device_allowed(const char *name)
     return s_state && (listed(s_app.uses, s_app.n_uses, name) || listed(s_app.requires, s_app.n_requires, name));
 }
 
-void muse_apps_keep_awake(bool on)
+void muse_apps_keep_awake(int on)
 {
     s_app.keep_awake = on;
-    muse_app_view_set_app(s_app.running, s_app.ambient, on);
+    muse_app_view_set_app(s_app.running, s_app.ambient, on != 0);
 }
 
 void muse_apps_ambient(bool on)
 {
     bool was = s_app.ambient;
     s_app.ambient = on;
-    muse_app_view_set_app(s_app.running, on, s_app.keep_awake);
+    muse_app_view_set_app(s_app.running, on, s_app.keep_awake != 0);
 #if CONFIG_MUSE_AMBIENT
     if (was && !on && muse_state_dim() == MUSE_DIM_APP) {
         muse_state_set_asleep(false);   /* done (a timer ended, say): lit, so the person sees why */
@@ -1887,13 +1887,15 @@ static void turn(void)
             }
         }
     }
-#if !CONFIG_MUSE_AMBIENT
-    /* With the dim state, keep-awake isn't input: it chooses dim over dark at the timeout instead. */
-    if (s_app.running && s_app.keep_awake && now - s_app.last_poke_us > 1000000) {
+#if CONFIG_MUSE_AMBIENT
+    bool lit = s_app.keep_awake == 2;   /* 1 chooses dim over dark at the timeout */
+#else
+    bool lit = s_app.keep_awake;
+#endif
+    if (s_app.running && lit && s_app.screen == MUSE_UI_SCREEN_LIT && now - s_app.last_poke_us > 1000000) {
         s_app.last_poke_us = now;
         muse_state_poke();   /* as a touch would */
     }
-#endif
     if (s_app.running && s_app.exit_asked) {
         bool back = s_app.from_launcher;
         stop(GADGET_STOP_EXIT, NULL, back);

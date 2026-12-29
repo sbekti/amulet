@@ -1,4 +1,4 @@
-# Muse gadget apps API 1.17 (draft)
+# Muse gadget apps API 1.18 (draft)
 
 <!-- Generated from api.json by gen_api.py. Don't edit: change api.json. -->
 
@@ -207,7 +207,7 @@ How often on_frame is called while the screen is on. 30 to start with, if the ap
 void sys_keep_awake(int32_t on);
 ```
 
-Keeps the screen on while on is 1. Use it only while showing something the person is watching.
+Keeps the screen on while on is 1. Use it only while showing something the person is watching. On gadgets built with CONFIG_MUSE_AMBIENT it still dims to the standby clock at its timeout; with 2 it stays fully lit, so set a limit yourself. API 1.18.
 - WAMR signature: `(i)`
 
 #### `sys_game_controls`
