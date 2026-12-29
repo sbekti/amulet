@@ -99,6 +99,9 @@ CONFIG_MUSE_SPECTRUM=y
 # Radio: the same for any app: the networks nearby, and each channel's Wi-Fi frames.
 CONFIG_MUSE_RADIO=y
 
+# Movement: what moves nearby, by the Wi-Fi it disturbs.
+CONFIG_MUSE_SENSING=y
+
 # Doom: signed machine code, one app at a time.
 CONFIG_MUSE_NATIVE_APPS=y
 

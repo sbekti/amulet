@@ -26,6 +26,7 @@
 #include "capabilities_registry.h"
 #include "muse_spectrum.h"
 #include "muse_radio.h"
+#include "muse_sensing.h"
 #include "muse_state.h"
 #if CONFIG_MUSE_APP_SPEAKER
 #include "muse_voice.h"
@@ -250,5 +251,8 @@ void board_capabilities_init(void)
 #endif
 #if CONFIG_MUSE_RADIO
     muse_radio_register();
+#endif
+#if CONFIG_MUSE_SENSING
+    muse_sensing_register();
 #endif
 }

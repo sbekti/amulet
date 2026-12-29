@@ -964,6 +964,19 @@ menu "Muse"
             app closes, to list the networks nearby and count the Wi-Fi
             frames on each channel. Receive only.
 
+    config MUSE_SENSING
+        bool "Movement nearby, by the Wi-Fi it disturbs"
+        depends on IDF_TARGET_ESP32S3 && MUSE_VOICE_SESSION && MUSE_WASM_APPS && SPIRAM
+        default n
+        select CAPABILITIES_REGISTRY
+        select ESP_WIFI_CSI_ENABLED
+        help
+            Registers the apps API's sensing device, for the Movement app.
+            While it asks, the charm pings its router 30 times a second and
+            compares how the answers arrive. Wi-Fi's channel state takes
+            about 1 KB of internal RAM for each static receive buffer, also
+            while no app asks.
+
     config MUSE_RADIO_MODE
         bool
         default y if MUSE_SPECTRUM || MUSE_RADIO

@@ -48,7 +48,8 @@ whose immediate-mode canvas and raw VM requests are gone.
 gadgets built with `CONFIG_MUSE_AMBIENT`.
 
 1.18 added `sys_keep_awake(2)`: fully lit past the screen's timeout, while the app shows. `FONT_DISPLAY` has '.' and the degree sign. Gadgets with `CONFIG_MUSE_MOTION_GESTURES` have the device `tilt`: which way
-is up, calibrated and turned with the screen.
+is up, calibrated and turned with the screen. Those with `CONFIG_MUSE_SENSING` have `sensing`: how much movement nearby disturbs each of
+the Wi-Fi's frequencies.
 
 1.17 added `sys_game_controls`: a held talk button and a swipe up from the bottom edge stay the app's while a game plays, on gadgets built
 with `CONFIG_MUSE_CHARM_UI`.

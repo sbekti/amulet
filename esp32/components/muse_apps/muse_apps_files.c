@@ -41,6 +41,7 @@
 #endif
 #if CONFIG_MUSE_RADIO
 #include "muse_radio.h"
+#include "muse_sensing.h"
 #endif
 
 static const char *TAG = "muse_apps_files";
@@ -409,6 +410,13 @@ int32_t gadget_file_read(wasm_exec_env_t env, const char *path, int32_t offset, 
         muse_radio_channels_t *channels = malloc(sizeof(*channels));
         if (channels) muse_radio_channels(channels);
         return give(env, buf, buf_size, channels, channels ? (int32_t)sizeof(*channels) : GADGET_ERR_NO_MEMORY);
+    }
+#endif
+#if CONFIG_MUSE_SENSING
+    if (is_file(path, "/sensing/levels", offset, MUSE_SENSING_DEVICE)) {
+        muse_sensing_t *heard = malloc(sizeof(*heard));
+        if (heard) muse_sensing_read(heard);
+        return give(env, buf, buf_size, heard, heard ? (int32_t)sizeof(*heard) : GADGET_ERR_NO_MEMORY);
     }
 #endif
 #if CONFIG_MUSE_APPS_ONLINE
