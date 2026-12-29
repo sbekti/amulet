@@ -362,7 +362,7 @@ bool muse_keep_next_alarm(int *minute)
         muse_keep_t *k = &s_kept[i];
         if (k->kind == MUSE_KEEP_ALARM && k->at && k->at < now + DAY * 1000000LL && (!next || k->at < next) && utc_base(&base)) {
             next = k->at;
-            *minute = (int)(local(next_ring(k, (base + now / 1000) / 1000, minute)) % DAY / MINUTE);   /* a snoozed one's too */
+            *minute = (int)(local((base + next / 1000 + 500) / 1000) % DAY / MINUTE);
         }
     }
     unlock();

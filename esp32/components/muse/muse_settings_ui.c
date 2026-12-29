@@ -4270,7 +4270,7 @@ static void on_level_timer(lv_timer_t *t)
     if (lv_obj_get_x_aligned(s_level_bubble) != x || lv_obj_get_y_aligned(s_level_bubble) != y) {
         lv_obj_align(s_level_bubble, LV_ALIGN_CENTER, x, y);
     }
-    bool level = deg < LEVEL_OK_DEG;
+    bool level = read && deg < LEVEL_OK_DEG;
     lv_color_t bubble = lv_color_hex(level ? MUSE_CHARM_PRIMARY : MUSE_CHARM_OUTLINE);
     if (!lv_color_eq(lv_obj_get_style_bg_color(s_level_bubble, 0), bubble)) {
         lv_obj_set_style_bg_color(s_level_bubble, bubble, 0);

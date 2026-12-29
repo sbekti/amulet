@@ -1892,7 +1892,7 @@ static void turn(void)
 #else
     bool lit = s_app.keep_awake;
 #endif
-    if (s_app.running && lit && s_app.screen == MUSE_UI_SCREEN_LIT && now - s_app.last_poke_us > 1000000) {
+    if (s_app.running && lit && s_app.screen == MUSE_UI_SCREEN_LIT && !muse_ui_panel_shown() && now - s_app.last_poke_us > 1000000) {
         s_app.last_poke_us = now;
         muse_state_poke();   /* as a touch would */
     }
