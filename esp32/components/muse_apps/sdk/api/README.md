@@ -47,7 +47,7 @@ whose immediate-mode canvas and raw VM requests are gone.
 1.4 added `sys_ambient` and `EV_SCREEN` 2 (dim): the always-on dim look, on
 gadgets built with `CONFIG_MUSE_AMBIENT`.
 
-1.18 added `sys_keep_awake(2)`: fully lit past the screen's timeout. Gadgets with `CONFIG_MUSE_MOTION_GESTURES` have the device `tilt`: which way
+1.18 added `sys_keep_awake(2)`: fully lit past the screen's timeout, while the app shows. `FONT_DISPLAY` has '.' and the degree sign. Gadgets with `CONFIG_MUSE_MOTION_GESTURES` have the device `tilt`: which way
 is up, calibrated and turned with the screen.
 
 1.17 added `sys_game_controls`: a held talk button and a swipe up from the bottom edge stay the app's while a game plays, on gadgets built
