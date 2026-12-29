@@ -282,13 +282,13 @@ static void set_colors(plot_t *p, const void *colors, uint32_t count)
     }
 }
 
-/* One layer in the colors it had: only what lies between its old and its new top changes. In parts, as a slope's whole box would be
- * most of the plot. */
-static bool invalidate_tops(const plot_t *p, lv_obj_t *obj, int32_t columns, const uint16_t *heights, uint32_t layers, const uint8_t *colors)
+/* Bars in the colors they had: only what lies between a layer's old and its new top changes. In parts, as a slope's whole box would
+ * be most of the plot. */
+static bool invalidate_tops(const plot_t *p, lv_obj_t *obj, int32_t columns, const uint16_t *heights, int32_t layers, const uint8_t *colors)
 {
     enum { PARTS = 16 };
-    if (!p || p->layers != 1 || layers != 1 || p->columns != columns) return false;
-    for (int i = 0; i < 2; i++) {
+    if (!p || p->layers != layers || p->columns != columns) return false;
+    for (int32_t i = 0; i <= layers; i++) {
         uint32_t color;
         memcpy(&color, colors + i * 4, 4);
         if (p->colors[i] != lv_color_to_u16(lv_color_hex(color & 0xffffff))) return false;
@@ -299,10 +299,12 @@ static bool invalidate_tops(const plot_t *p, lv_obj_t *obj, int32_t columns, con
     for (int32_t n = 0; n < PARTS; n++) {
         const int32_t from = n * columns / PARTS, to = (n + 1) * columns / PARTS;
         int32_t low = INT32_MAX, high = 0;
-        for (int32_t i = from; i < to; i++) {
-            if (heights[i] == p->data[i]) continue;
-            low = LV_MIN(low, LV_MIN(heights[i], p->data[i]));
-            high = LV_MAX(high, LV_MAX(heights[i], p->data[i]));
+        for (int32_t layer = 0; layer < layers; layer++) {
+            for (int32_t i = layer * columns + from; i < layer * columns + to; i++) {
+                if (heights[i] == p->data[i]) continue;
+                low = LV_MIN(low, LV_MIN(heights[i], p->data[i]));
+                high = LV_MAX(high, LV_MAX(heights[i], p->data[i]));
+            }
         }
         if (low >= high) continue;
         const lv_area_t part = { all.x1 + from * width / columns, all.y2 + 1 - high, all.x1 + (to * width + columns - 1) / columns - 1, all.y2 - low };
@@ -317,7 +319,7 @@ int32_t muse_apps_plot_bars(lv_obj_t *obj, void **ext, int32_t columns, const vo
     if (columns < 1 || colors_len < 8 || layers > LAYERS || colors_len % 4 || len != (uint64_t)layers * (uint32_t)columns * 2) {
         return GADGET_ERR_ARG;
     }
-    const bool part = invalidate_tops(*ext, obj, columns, heights, layers, colors);
+    const bool part = invalidate_tops(*ext, obj, columns, heights, (int32_t)layers, colors);
     plot_t *p = hold(ext, heights, len, len);
     if (!p) return GADGET_ERR_NO_MEMORY;
     p->columns = columns;

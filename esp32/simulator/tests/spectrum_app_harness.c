@@ -454,17 +454,21 @@ static void plots(void)
             assert(s_frame[(Y + j) * SIZE + X + i] == want);
         }
     }
-    /* Bars of one layer redraw only what changed. */
+    /* Bars redraw only what changed. */
     ui_set(over, GADGET_P_HIDDEN, 1);
-    for (int n = 0; n < 200; n++) {
-        static int w = W, h = H, columns = W;
+    for (int n = 0; n < 700; n++) {
+        static int w = W, h = H, columns = W, count = 1;
         if (n % 10 == 0) w = 20 + rand() % (W - 19), h = 20 + rand() % (H - 19), columns = 1 + rand() % w;
+        if (n % 15 == 0) count = 1 + rand() % 5;
+        const int first = n / 7 % 3;   /* of the colors */
         ui_set(plot, GADGET_P_WIDTH, w), ui_set(plot, GADGET_P_HEIGHT, h);
-        for (int i = 0; i < columns; i++) if (rand() % 3) heights[i] = (uint16_t)(rand() % (h + 3));
-        assert(!ui_plot_bars(plot, columns, heights, columns * 2, &LAYERS[n / 7 % 3], 8));
+        for (int i = 0; i < count * columns; i++) if (rand() % 5 == 0) heights[i] = (uint16_t)(rand() % (h + 3));
+        assert(!ui_plot_bars(plot, columns, heights, columns * count * 2, &LAYERS[first], (count + 1) * 4));
         run(40);
         for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) {
-            assert(s_frame[(Y + j) * SIZE + X + i] == FILLS[n / 7 % 3 + (heights[i * columns / w] >= h - j)]);
+            int layer = count;   /* the last that reaches this high */
+            while (layer && heights[(layer - 1) * columns + i * columns / w] < h - j) layer--;
+            assert(s_frame[(Y + j) * SIZE + X + i] == FILLS[first + layer]);
         }
     }
     /* Pictures in runs, that repeat sideways, with a light in some and lines down others. */
