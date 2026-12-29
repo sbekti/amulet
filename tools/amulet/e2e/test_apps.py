@@ -20,7 +20,8 @@ def test_every_app_starts_and_closes(board):
         if app["id"] in APART:
             continue
         board.open_app(app["id"])   # two can have the same name
-        assert (board.app()["state"], board.app()["app"]) == ("running", app["id"])
+        status = board.app()
+        assert (status["state"], status["id"]) == ("running", app["id"])
         board.close_app()
         last = board.app()["last_exit"]
         assert last["reason"] == "user", (app["id"], last)
