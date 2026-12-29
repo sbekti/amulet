@@ -37,7 +37,7 @@ be told from an empty room: a [study with nine ESP32-C3](https://arxiv.org/html/
 
 ## Limits and testing
 
-- The app 15 KB, 15 fps. The firmware 6 KB of flash. Channel state takes internal RAM for as long as Wi-Fi is on, about 8 KB by ESP-IDF's own estimate: to be
-  measured before a release.
+- The app 13 KB and 164 KB of memory, about 13 fps on the charm. The firmware 5 KB of flash. Channel state takes 5 KB of internal RAM for as long as
+  Wi-Fi is on, and 4 KB more while the app is open. 68 KB stay free then, 52 in one piece.
 - `test_sensing.py`: made-up rooms with jumping gain, early, late and lost frames. `amulet test-ui movement`: each state, and a walk past it.
 - In a real room, for tuning: empty, walking in, sitting still, leaving, during a call.

@@ -66,28 +66,26 @@ static void draw(uint32_t now)
     float late = fminf((now - row_ms) / (float)ROW_MS, 1);
     if (drawn && late == 1) return;                    /* it stands still until the next line */
     drawn = late == 1;
-    for (int i = 0; i < WIDE; i++) top[i] = HIGH;
-    for (int i = 0; i < HIGH * WIDE; i++) picture[i] = 0;
+    __builtin_memset(top, HIGH, sizeof top);
+    __builtin_memset(picture, 0, sizeof picture);
     for (int j = 0; j < count; j++) {
         int at = (first + j) % ROWS;
         float away = (j + late) / ROWS, near = 1 / (1 + 2.4f * away);
-        float base = 40 + 157 * (near - 0.294f) / 0.706f, half = 15 + 103 * near, tall = 85 * near;
-        float active = fmaxf(0, fminf(rows[at].mean / FULL, 1)), light = SHADES * (1 - 0.75f * away), thick = 0.6f + near * 0.8f;
-        int tint = (int)(active * (TINTS - 1) + 0.5f) * SHADES;
-        int from = (int)(WIDE / 2 - half), to = (int)(WIDE / 2 + half);
-        float per = (BINS - 1) / (2 * half), y = base;
-        for (int x = from; x < to; x++) {
-            float bin = (x + 1 - WIDE / 2 + half) * per;
-            int b = bin < 0 ? 0 : bin >= BINS - 1 ? BINS - 2 : (int)bin;
-            float left = fmaxf(rows[at].levels[b], 0) * swell[b], right = fmaxf(rows[at].levels[b + 1], 0) * swell[b + 1];
-            float next = base - tall * (left + (right - left) * (bin - b));
-            float low = fmaxf(fminf(y, next), 0), high = fmaxf(y, next) + thick;
-            for (int p = (int)low; p < high && p < top[x]; p++) {
-                float cover = fminf(p + 1, high) - fmaxf(p, low);
-                int shade = (int)(cover * light);
-                if (shade > 0) picture[p * WIDE + x] = (uint8_t)(tint + shade);
+        float base = 40 + 157 * (near - 0.294f) / 0.706f, wide = (30 + 206 * near) / (BINS - 1), tall = 85 * near;
+        float light = SHADES * (1 - 0.75f * away), thick = 0.6f + near * 0.8f;
+        int tint = (int)(fmaxf(0, fminf(rows[at].mean / FULL, 1)) * (TINTS - 1) + 0.5f) * SHADES;
+        float right = WIDE / 2 - wide * (BINS - 1) / 2, y = base;
+        for (int b = 1, x = (int)right; b < BINS; b++) {
+            float next = base - tall * fmaxf(rows[at].levels[b], 0) * swell[b], slope = (next - y) / wide;
+            for (right += wide; x < right; x++, y += slope) {
+                float low = fmaxf(slope < 0 ? y + slope : y, 0), high = (slope < 0 ? y : y + slope) + thick;
+                int p = (int)low, end = top[x];
+                for (uint8_t *to = &picture[p * WIDE + x]; p < end && p < high; p++, to += WIDE) {
+                    int shade = (int)((fminf(p + 1, high) - fmaxf(p, low)) * light);
+                    if (shade > 0) *to = (uint8_t)(tint + shade);
+                }
+                if ((int)low < end) top[x] = (uint8_t)low;
             }
-            if (low < top[x]) top[x] = (uint8_t)low;
             y = next;
         }
     }
