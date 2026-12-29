@@ -15,7 +15,7 @@ GADGET_MANIFEST("{\"api\":\"1.18\",\"name\":\"level\",\"title\":\"Level\",\"icon
 #define MOVED 0.03f           /* g */
 #define LIT_MS (2 * 60000)    /* without a movement */
 #define HINT_MS 4000
-#define NO_READING_MS 2000
+#define NO_READING_MS 6000     /* the charm tries again after 5 s */
 #define DISC 96               /* dp */
 #define APART 36              /* dp from the middle, at 10 degrees or more */
 enum { COLUMNS = 480 };

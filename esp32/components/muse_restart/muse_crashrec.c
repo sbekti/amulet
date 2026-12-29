@@ -173,15 +173,18 @@ void IRAM_ATTR __wrap_esp_panic_handler(panic_info_t *info)
         if (s_rtc.kind != MUSE_CRASH_TASK_WDT) {
             s_rtc.starved[0] = '\0';
         }
-        muse_crashrec_seal(&s_rtc);   /* already: with memory damaged, the names below may fault */
+        for (int c = 0; c < 2; c++) name_copy(s_rtc.running[c], NULL);
+        muse_crashrec_seal(&s_rtc);   /* already: with memory damaged, reading the names may fault */
+        char running[2][MUSE_CRASHREC_NAME];
         bool names = spi_flash_cache_enabled();   /* task names may sit behind the cache */
         for (int c = 0; c < 2; c++) {
             TaskHandle_t t = NULL;
             if (names && c < CONFIG_FREERTOS_NUMBER_OF_CORES) {
                 t = xTaskGetCurrentTaskHandleForCore(c);
             }
-            name_copy(s_rtc.running[c], t ? pcTaskGetName(t) : "");
+            name_copy(running[c], t ? pcTaskGetName(t) : "");
         }
+        for (int c = 0; c < 2; c++) name_copy(s_rtc.running[c], running[c]);
         muse_crashrec_seal(&s_rtc);
     }
 #if CONFIG_IDF_TARGET_ESP32S31

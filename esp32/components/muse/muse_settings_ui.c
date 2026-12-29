@@ -4298,7 +4298,7 @@ static void build_level(lv_obj_t *list)
     s_level_angle = label(list, s_font_title, MUSE_CHARM_ON_SURFACE, "");
     lv_obj_set_style_text_align(s_level_angle, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_width(s_level_angle, lv_pct(100));
-    s_level_timer = lv_timer_create(on_level_timer, 50, NULL);   /* the sensor's 20 Hz */
+    s_level_timer = lv_timer_create(on_level_timer, 50, NULL);
 }
 #endif
 

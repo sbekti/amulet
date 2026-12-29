@@ -33,10 +33,10 @@
 #ifdef ESP_PLATFORM
 #include "esp_attr.h"
 #include "esp_private/panic_internal.h"
+#include "sdkconfig.h"
 #if CONFIG_IDF_TARGET_ESP32S3
 #include "esp_private/cache_err_int.h"
 #endif
-#include "sdkconfig.h"
 #if CONFIG_IDF_TARGET_ARCH_RISCV
 #include "riscv/rvruntime-frames.h"
 #endif

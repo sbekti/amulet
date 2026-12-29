@@ -151,8 +151,7 @@ if __name__ == "__main__":
     if options.release and (options.screens or options.update_goldens):
         parser.error("--release compares every screen and cannot update goldens")
     if not options.release and not options.screens:
-        parser.print_help()
-        parser.exit(2 if options.update_goldens else 0)
+        parser.error("name the screens, or --release for every one")
     for scene in options.screens:
         if scene not in HARNESS:
             parser.error(f"Unknown screen {scene}. Choose from {', '.join(HARNESS)}")

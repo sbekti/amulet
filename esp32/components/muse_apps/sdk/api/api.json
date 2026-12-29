@@ -99,7 +99,7 @@
     ["image_pixels", 0, "Decoded images and canvases together: no more pixels than the screen has (0 here means the screen's own count)."],
     ["chart_series", 4, "Series per chart."],
     ["line_points", 64, "Points per line object."],
-    ["frame_rate", 30, "on_frame calls per second, at most."],
+    ["frame_rate", 60, "on_frame calls per second, at most. 30 before API 1.18."],
     ["object_pixels", 4096, "An object's position, width and height in pixels, either way; larger values are clamped."],
     ["shadow_pixels", 64, "Shadow width, spread and offsets, line dashes, and radii other than RADIUS_CIRCLE; larger values are clamped."],
     ["styles_per_object", 32, "The app's styles on one object: shared ones from ui_style_add plus each selector ui_style sets; past that ERR_LIMIT."]

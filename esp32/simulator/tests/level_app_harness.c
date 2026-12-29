@@ -102,7 +102,9 @@ static void flow(void)
     assert(s_awake == 2);
 
     s_reads = 0;
-    run(2500);
+    run(5500);   /* the charm reads a sensor again 5 s after it failed */
+    assert(!shows("No reading from the motion sensor. Restart the charm."));
+    run(1000);
     see("No reading from the motion sensor. Restart the charm.");
     assert(!s_awake && !s_fps);
     press(240, 300, 240, 300);
@@ -122,7 +124,7 @@ int main(int argc, char **argv)
     assert(argc == 3);
     if (!strcmp(argv[1], "level-failed")) s_reads = 0;
     app_open();
-    run(4200);
+    run(s_reads ? 4200 : 6200);
     if (!strcmp(argv[1], "level")) tilted(5.4f, 40);
     if (!strcmp(argv[1], "level-far")) tilted(30, 180);
     if (!strcmp(argv[1], "level-edge")) tilted(90, -6.2f);

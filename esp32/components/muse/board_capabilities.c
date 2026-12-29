@@ -220,7 +220,7 @@ static int tilt_read(const capability_t *dev, float *values)
 static const capability_field_t s_tilt_fields[] = { { "x", "g", -2, 2 }, { "y", "g", -2, 2 }, { "z", "g", -2, 2 } };
 static const capability_t s_tilt = {
     .name = "tilt",
-    .desc = "Which way is up, 20 times a second while it is read: x to the right, y up and z out of the screen as it is turned now. "
+    .desc = "Which way is up: x to the right, y up and z out of the screen as it is turned now. "
             "Calibrated in Settings. The first reading may take half a second.",
     .fields = s_tilt_fields,
     .n_fields = 3,
