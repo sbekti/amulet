@@ -184,6 +184,8 @@ void muse_glow_task_stop(void) { assert(!s_glow_task || muse_glow_on()); s_glow_
 void muse_glow_task_pause(void) {}
 void muse_glow_task_lock(void) {}
 void muse_glow_task_unlock(void) {}
+int muse_flashlight_percent(void) { return 0; }
+void muse_flashlight_close(void) {}
 bool muse_glow_task_run(bool over)
 {
     assert(s_glow_task);

@@ -20,6 +20,7 @@ typedef enum {
     MUSE_CHARM_ON_ALERT,    /* an alert, or the charging screen */
     MUSE_CHARM_ON_PROMPT,   /* pairing, or an update over Bluetooth */
     MUSE_CHARM_ON_KEYPAD,   /* the passcode's screens */
+    MUSE_CHARM_ON_LIGHT,    /* the flashlight */
     MUSE_CHARM_ON_SHEET,    /* the volume's or brightness's card, or Muse's choices: over what shows, which stays */
     MUSE_CHARM_ON_APP,
     MUSE_CHARM_ON_PANEL,    /* Settings, Quick Settings, the Apps list */
@@ -41,9 +42,11 @@ enum {
     MUSE_CHARM_DO_POWER_LET_GO = 1 << 9,
     MUSE_CHARM_DO_POWER_CLOSE = 1 << 10,
     MUSE_CHARM_DO_SHOT = 1 << 11,
+    MUSE_CHARM_DO_NEXT = 1 << 12,        /* the flashlight's next light */
     /* With Tap Sound on, these sound. Not the screen going on or off, nor a hold: Muse would hear it. */
     MUSE_CHARM_DO_SOUNDS = MUSE_CHARM_DO_BACK | MUSE_CHARM_DO_HOME | MUSE_CHARM_DO_DISMISS | MUSE_CHARM_DO_CONFIRM |
-                           MUSE_CHARM_DO_CANCEL | MUSE_CHARM_DO_POWER_CLOSE | MUSE_CHARM_DO_SHOT,
+                           MUSE_CHARM_DO_CANCEL | MUSE_CHARM_DO_POWER_CLOSE | MUSE_CHARM_DO_SHOT |
+                           MUSE_CHARM_DO_NEXT,
 };
 
 typedef struct {

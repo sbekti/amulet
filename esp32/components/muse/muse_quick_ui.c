@@ -2,6 +2,7 @@
 
 #include "muse_battery.h"
 #include "muse_board.h"
+#include "muse_flashlight.h"
 #include "muse_home.h"
 #include "muse_passcode.h"
 #include "muse_passcode_ui.h"
@@ -12,7 +13,7 @@
 #include "muse_vol_show.h"
 #include "muse_charm_ui.h"
 
-typedef enum { WIFI, BLUETOOTH, SPEAKER, BRIGHTNESS, SLEEP, LOCK, SAVER, SETTINGS, POWER, BUTTONS } button_t;
+typedef enum { WIFI, BLUETOOTH, SPEAKER, BRIGHTNESS, SAVER, LOCK, FLASHLIGHT, SETTINGS, POWER, BUTTONS } button_t;
 
 #define TITLE "Quick Settings"
 #define NO_PASSCODE "Set a passcode in Settings"
@@ -52,9 +53,8 @@ static void on_button(lv_event_t *e)
         muse_ui_open_settings();
         muse_settings_ui_open("display");
         return;
-    case SLEEP:
-        muse_ui_show_face();
-        muse_state_set_asleep(true);
+    case FLASHLIGHT:
+        muse_flashlight_open();
         return;
     case LOCK:
         if (muse_passcode_guest()) {
@@ -143,15 +143,15 @@ void muse_quick_ui_build(lv_obj_t *panel)
     static const char *const ICONS[BUTTONS] = {
         [WIFI] = MUSE_CHARM_ICON_WIFI,         [BLUETOOTH] = MUSE_CHARM_ICON_BLUETOOTH,
         [SPEAKER] = MUSE_CHARM_ICON_VOLUME_UP, [BRIGHTNESS] = MUSE_CHARM_ICON_BRIGHTNESS_6,
-        [SLEEP] = MUSE_CHARM_ICON_BEDTIME,     [LOCK] = MUSE_CHARM_ICON_LOCK,
-        [SAVER] = MUSE_CHARM_ICON_BATTERY_SAVER,
+        [SAVER] = MUSE_CHARM_ICON_BATTERY_SAVER, [LOCK] = MUSE_CHARM_ICON_LOCK,
+        [FLASHLIGHT] = MUSE_CHARM_ICON_FLASHLIGHT_ON,
         [SETTINGS] = MUSE_CHARM_ICON_SETTINGS, [POWER] = MUSE_CHARM_ICON_POWER_SETTINGS_NEW,
     };
     /* The icon buttons' names, as tests and the bench find them (>ui?name=quick.wifi). */
     static const char *const NAMES[BUTTONS] = {
         [WIFI] = "quick.wifi",         [BLUETOOTH] = "quick.bluetooth", [SPEAKER] = "quick.speaker",
-        [BRIGHTNESS] = "quick.brightness", [SLEEP] = "quick.sleep",     [LOCK] = "quick.lock",
-        [SAVER] = "quick.saver",
+        [BRIGHTNESS] = "quick.brightness", [SAVER] = "quick.saver",     [LOCK] = "quick.lock",
+        [FLASHLIGHT] = "quick.flashlight",
         [SETTINGS] = "quick.settings", [POWER] = "quick.power",
     };
     muse_charm_top_bar(panel);   /* the battery is the status bar's */

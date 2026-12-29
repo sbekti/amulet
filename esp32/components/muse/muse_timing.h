@@ -10,6 +10,7 @@ typedef enum {
     MUSE_TIMING_SAVER_NAP,      /* the same in Battery Saver */
     MUSE_TIMING_SAVER_SCREEN,   /* s without use until the screen turns off in Battery Saver, at most */
     MUSE_TIMING_SAVER_CODECS,   /* s without sound until the codecs turn off in Battery Saver */
+    MUSE_TIMING_FLASHLIGHT,     /* s without a touch until the flashlight goes off (SOS: five times that) */
     MUSE_TIMING_COUNT,
 } muse_timing_t;
 

@@ -16,6 +16,7 @@ static const struct {
     [MUSE_TIMING_SAVER_NAP] = { "saver_nap", 10 },
     [MUSE_TIMING_SAVER_SCREEN] = { "saver_screen", 10 },
     [MUSE_TIMING_SAVER_CODECS] = { "saver_codecs", 3 },
+    [MUSE_TIMING_FLASHLIGHT] = { "flashlight", 120 },
 };
 static atomic_int s_test[MUSE_TIMING_COUNT];   /* 0: none */
 static atomic_int s_test_until_s;

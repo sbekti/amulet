@@ -23,6 +23,7 @@ static unsigned middle(muse_charm_on_t on)
     case MUSE_CHARM_ON_DARK:   /* its press lit it */
     case MUSE_CHARM_ON_PROMPT: return 0;
     case MUSE_CHARM_ON_HOME: return MUSE_CHARM_DO_SLEEP;
+    case MUSE_CHARM_ON_LIGHT:
     case MUSE_CHARM_ON_SHEET: return MUSE_CHARM_DO_BACK;
     default: return MUSE_CHARM_DO_HOME;
     }
@@ -73,9 +74,10 @@ unsigned muse_charm_buttons(muse_charm_buttons_t *b, muse_charm_on_t on, unsigne
     if (ev & MUSE_BTN_TALK_PRESS) {
         b->talk_waits = on == MUSE_CHARM_ON_APP || only_hold_talks(on);
         b->talk_at = now_ms;
-        *does |= on == MUSE_CHARM_ON_ALERT ? MUSE_CHARM_DO_DISMISS : on == MUSE_CHARM_ON_PROMPT ? MUSE_CHARM_DO_CONFIRM : 0;
+        *does |= on == MUSE_CHARM_ON_ALERT ? MUSE_CHARM_DO_DISMISS : on == MUSE_CHARM_ON_PROMPT ? MUSE_CHARM_DO_CONFIRM
+                 : on == MUSE_CHARM_ON_LIGHT ? MUSE_CHARM_DO_NEXT : 0;
         if (on == MUSE_CHARM_ON_POWER || on == MUSE_CHARM_ON_ALERT || on == MUSE_CHARM_ON_PROMPT ||
-            only_hold_talks(on)) {
+            on == MUSE_CHARM_ON_LIGHT || only_hold_talks(on)) {
             ev &= ~MUSE_BTN_TALK_PRESS;
         }
     }

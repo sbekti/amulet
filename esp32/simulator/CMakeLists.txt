@@ -891,7 +891,7 @@ if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_simulator.py
     target_sources(amulet_settings PRIVATE "${MUSE_COMPONENT_DIR}/muse_status_bar.c"
         "${MUSE_COMPONENT_DIR}/muse_standby.c" "${MUSE_COMPONENT_DIR}/muse_orbit_core.c"
         "${MUSE_COMPONENT_DIR}/fonts/charm/muse_font_charm_standby_480.c"
-        "${MUSE_COMPONENT_DIR}/muse_quick_ui.c" "${MUSE_COMPONENT_DIR}/muse_timing.c"
+        "${MUSE_COMPONENT_DIR}/muse_quick_ui.c" "${MUSE_COMPONENT_DIR}/muse_flashlight.c" "${MUSE_COMPONENT_DIR}/muse_timing.c"
         "${MUSE_COMPONENT_DIR}/muse_battery_ui.c" "${MUSE_COMPONENT_DIR}/muse_usage.c"
         "${MUSE_COMPONENT_DIR}/muse_passcode_ui.c" "${MUSE_COMPONENT_DIR}/muse_passcode_core.c")
     set_source_files_properties("${MUSE_COMPONENT_DIR}/muse_passcode_ui.c" PROPERTIES

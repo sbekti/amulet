@@ -14,6 +14,35 @@ EDGE_DOWN = {0: (0, 1000, 0), 1: (-1000, 0, 0), 2: (0, -1000, 0), 3: (1000, 0, 0
 TILT_S = 0.6   # past MUSE_ORIENT_HOLD_MS, at the input task's 100 ms polls
 
 
+def test_the_flashlight(board):
+    def brightness():
+        return board.reply(">ambient", "ambient")["brightness"]
+
+    setting, light = brightness(), board.ui(name="flashlight")
+    board.swipe("down")
+    board.ui(name="quick.flashlight").tap()
+    for percent in (50, 10, 100):
+        board.tap_screen()
+        until(lambda: brightness() == percent, 3, f"{percent} %")
+    for name, percent in (("Red", 10), ("SOS", 100), ("White", 100)):
+        board.key("right")
+        board.ui(text=name).wait()
+        assert brightness() == percent
+    board.key("middle")   # only the light goes
+    light.wait_gone()
+    until(lambda: brightness() == setting, 3, "the setting's brightness")
+    assert board.page() == "quick"
+    board.ask(">timing.flashlight=12", "timing")
+    try:
+        board.ui(name="quick.flashlight").tap()
+        until(lambda: brightness() == 25, 5, "the warning")
+        light.wait_gone(15)   # by itself
+    finally:
+        board.ask(">timing.reset", "timing")
+    board.wake()
+    board.go("face")
+
+
 def test_the_side_buttons(board):
     board.open_settings()
     board.ui(text="Sound").tap()

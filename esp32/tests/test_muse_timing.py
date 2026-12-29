@@ -28,7 +28,7 @@ int main(void)
     assert(muse_timing_test("nap", 5) && muse_timing_test("saver_codecs", 1));
     assert(muse_timing_s(MUSE_TIMING_NAP) == 5 && muse_timing_s(MUSE_TIMING_SAVER_CODECS) == 1);
     muse_timing_json(json, sizeof(json));
-    assert(!strcmp(json, "{\"nap\":5,\"saver_nap\":10,\"saver_screen\":10,\"saver_codecs\":1,\"test_left_s\":900}"));
+    assert(!strcmp(json, "{\"nap\":5,\"saver_nap\":10,\"saver_screen\":10,\"saver_codecs\":1,\"flashlight\":120,\"test_left_s\":900}"));
 
     now_us += (int64_t)MUSE_TIMING_TEST_S * 1000000;   /* they end by themselves, and stay ended as another starts */
     assert(muse_timing_s(MUSE_TIMING_NAP) == 60 && !muse_timing_test_left_s());

@@ -24,7 +24,7 @@ SETTINGS = {
     "battery": "43 min ago", "battery-hot": "Charging slowly to stay cool", "battery-days": "Average", "battery-used": "Asleep", "battery-new": "Today",
     "battery-full": "Just now", "battery-low": "Last charged to 91%",
     "battery-saver": "Battery Saver", "alert": "Turn Off Saver", "crash": "OK", "plugged": "Charging slowly to stay cool", "plugged-full": "Fully charged", "plugged-in": "Plugged in",
-    "standby": "21:41", "standby-full": "9:41", "standby-night": "23:41", "standby-widest": "10:30 AM", "standby-setting": "While Charging", "standby-look": "Red at Night", "quick": "Quick Settings", "quick-usb": "Quick Settings", "quick-guest": "Quick Settings", "quick-volume": "Volume", "quick-brightness": "Brightness",
+    "standby": "21:41", "standby-full": "9:41", "standby-night": "23:41", "standby-widest": "10:30 AM", "standby-setting": "While Charging", "standby-look": "Red at Night", "quick": "Quick Settings", "quick-usb": "Quick Settings", "flashlight": "White", "flashlight-red": "Red", "flashlight-sos": "SOS", "quick-guest": "Quick Settings", "quick-volume": "Volume", "quick-brightness": "Brightness",
     "charging": "Maximum Current",
     "tailnet": "Off", "tailnet-connecting": "Connecting...", "tailnet-connected": "3 online",
     "tailnet-sign-in": "Sign In", "tailnet-refused": "Not approved", "tailnet-failed": "Can't connect",

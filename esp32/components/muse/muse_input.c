@@ -66,6 +66,7 @@
 #if CONFIG_MUSE_CHARM_UI
 #include "muse_charm_buttons.h"
 #include "muse_charm_ui.h"
+#include "muse_flashlight.h"
 #endif
 #include "muse_chat.h"
 #include "muse_options.h"
@@ -1142,6 +1143,9 @@ static int check_sleep(void)
      * USB keep-alive); only Sleep when charged: Never holds a lit
      * one, below. The mic captures for someone: the ring stays in sight. */
     if (muse_mic_ring_on()) return 0;
+#if CONFIG_MUSE_CHARM_UI
+    if (muse_flashlight_percent()) return 0;   /* it has its own time limit */
+#endif
 #if CONFIG_MUSE_GADGET_BLE_AUDIO
     /* A vibration pattern plays: it vetoes sleep until it ends. */
     if (mg_ble_haptic_busy()) return 0;
@@ -1441,6 +1445,7 @@ static muse_charm_on_t charm_showing(void)
     if (muse_charm_alert_shown()) return MUSE_CHARM_ON_ALERT;
     if (muse_link_state() == MUSE_LINK_CONFIRM || muse_ui_prompt_shown()) return MUSE_CHARM_ON_PROMPT;
     if (muse_ui_card_shown()) return MUSE_CHARM_ON_KEYPAD;
+    if (muse_flashlight_percent()) return MUSE_CHARM_ON_LIGHT;
     if ((muse_home_slider_shown() || muse_options_ui_open()) && !muse_app_view_buttons_taken()) return MUSE_CHARM_ON_SHEET;
     if (muse_app_view_talking()) return MUSE_CHARM_ON_TALK;
     if (muse_app_view_app_running() && !muse_passcode_locked() && !muse_ui_panel_shown()) return MUSE_CHARM_ON_APP;
@@ -1501,7 +1506,7 @@ static unsigned charm_buttons(unsigned own, unsigned *typed, unsigned bench)
     if ((does & MUSE_CHARM_DO_BACK) && on == MUSE_CHARM_ON_PANEL && !muse_ui_panel_shown()) {
         ev |= MUSE_BTN_AUX_PRESS;   /* the Apps list goes back by itself and sounds, as an app */
     } else {
-        muse_ui_button(does & (MUSE_CHARM_DO_BACK | MUSE_CHARM_DO_HOME | MUSE_CHARM_DO_DISMISS));
+        muse_ui_button(does & (MUSE_CHARM_DO_BACK | MUSE_CHARM_DO_HOME | MUSE_CHARM_DO_DISMISS | MUSE_CHARM_DO_NEXT));
         if (does & MUSE_CHARM_DO_SOUNDS) muse_voice_tap_sound();
     }
     if (ev & MUSE_BTN_TALK_PRESS) {   /* a hold's time counts from its press */

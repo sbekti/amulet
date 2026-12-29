@@ -113,6 +113,7 @@ extern uint16_t muse_pixel_cell_rgb565(int x, int y) __attribute__((weak));
 #include "muse_settings.h"
 #include "muse_settings_ui.h"
 #include "muse_charm_ui.h"
+#include "muse_flashlight.h"
 #include "muse_type.h"
 #if CONFIG_MUSE_CHARM_UI
 LV_FONT_DECLARE(muse_font_charm_face_date_480);
@@ -4251,6 +4252,9 @@ static void leave_dim(bool lit)
 static bool update_sleep(void)
 {
     bool asleep = muse_state_asleep();
+#if CONFIG_MUSE_CHARM_UI
+    if (asleep) muse_flashlight_close();
+#endif
 #if CONFIG_MUSE_AMBIENT
     muse_dim_look_t dim = muse_state_dim();
     if (dim != s_dim_look) {
@@ -4303,6 +4307,10 @@ static bool update_sleep(void)
         if (app > 0) {
             target = app;
         }
+#endif
+#if CONFIG_MUSE_CHARM_UI
+        int light = muse_flashlight_percent();
+        if (light) target = light;
 #endif
 #if CONFIG_MUSE_AMBIENT
         if (esp_timer_get_time() < s_lit_after_us) {
@@ -5498,7 +5506,10 @@ static void button_tick(void)
         muse_ble_compare_answer(s_pair_compare_code, does & MUSE_CHARM_DO_CONFIRM);
     }
     bool back = does & MUSE_CHARM_DO_BACK, home = does & MUSE_CHARM_DO_HOME;
-    if (back && (muse_home_slider_close() || muse_options_ui_fold())) {
+    if (does & MUSE_CHARM_DO_NEXT) muse_flashlight_next();
+    if (back && muse_flashlight_percent()) {
+        muse_flashlight_close();
+    } else if (back && (muse_home_slider_close() || muse_options_ui_fold())) {
         /* what they were over stays */
     } else if (back && muse_app_view_talking()) {
         muse_app_view_talk_end();
@@ -5669,14 +5680,17 @@ static void crash_alert(void)
     muse_charm_alert("Restarted After a Problem", text, "OK", crash_seen, NULL, NULL);
 }
 
-/* The status bar's red microphone, over apps, which have no such bar. */
+/* The status bar's red microphone, over apps and the flashlight, which have no such bar. */
 static void recording_sign_tick(void)
 {
     static lv_obj_t *sign;
-    bool show = muse_recorder_on() && muse_app_view_app_running() && !face_shown();
+    bool show = muse_recorder_on() && ((muse_app_view_app_running() && !face_shown()) || muse_flashlight_percent());
     if (show && !sign) {
         sign = muse_status_bar_microphone(lv_layer_top());
         lv_obj_align(sign, LV_ALIGN_TOP_RIGHT, -muse_charm_px(MUSE_CHARM_INSET_SIDE), muse_charm_px(8));
+        lv_obj_set_style_bg_color(sign, lv_color_black(), 0);   /* to be seen on any color */
+        lv_obj_set_style_bg_opa(sign, LV_OPA_COVER, 0);
+        lv_obj_set_style_radius(sign, LV_RADIUS_CIRCLE, 0);
     } else if (!show && sign) {
         lv_obj_delete(sign);
         sign = NULL;
@@ -5815,6 +5829,9 @@ static void frame_tick_body(void)
         to_face = to_face || (mode == MUSE_MODE_THINKING && s_last_mode == MUSE_MODE_IDLE);
 #endif
         if (to_face) {
+#if CONFIG_MUSE_CHARM_UI
+            muse_flashlight_close();
+#endif
             image_hide_locked();
             muse_ui_show_face();
         }

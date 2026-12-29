@@ -60,7 +60,7 @@ Lines starting with `>` are commands (`esp32/components/muse/muse_input.c`); a s
 - `>wake`, `>wake?`: the screen on; `screen awake|asleep|dark`.
 - `>nap`: deep sleep now, as on battery: the screen and Wi-Fi off, and Bluetooth unless a setting keeps it on. A voice note that waits
   to be sent holds it off. `>timing?`, `>timing.NAME=S`, `>timing.reset`: test values
-  for `nap`, `saver_nap`, `saver_screen` and `saver_codecs` (`esp32/components/muse/muse_timing.h`), gone after 15 minutes or a restart.
+  for `nap`, `saver_nap`, `saver_screen`, `saver_codecs` and `flashlight` (`esp32/components/muse/muse_timing.h`), gone after 15 minutes or a restart.
 - `>tailnet.relay=1`: Tailscale ignores what arrives directly, so all goes through its relays, for 15 minutes or until `=0` or a
   restart. `>tailnet.relay?`: the seconds left, and the relays connected to.
 - `>history=N`: the usage history from event N on, 32 at a time. `amulet history` reads all of it.
@@ -97,7 +97,7 @@ Lines starting with `>` are commands (`esp32/components/muse/muse_input.c`); a s
 - The heartbeat `hb t=…` comes every 5 s (60 s while unpaired) with link state and memory.
 
 Names identify icon-only controls: `quick.wifi`, `quick.bluetooth`, `quick.speaker`, `quick.brightness`,
-`quick.sleep`, `quick.lock`, `quick.saver`, `quick.settings`, `quick.power` (Quick Settings), `home.speaker` (held, it mutes),
+`quick.saver`, `quick.lock`, `quick.flashlight`, `quick.settings`, `quick.power` (Quick Settings), `home.speaker` (held, it mutes),
 `home.volume` (the volume card), `home.call` (Call; End Call during a call), `home.timer` (an app's time, under Muse) and
 `home.music` (the song that plays).
 Give a new icon-only control a name with `lv_obj_set_name_static()`.

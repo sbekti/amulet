@@ -1,4 +1,5 @@
 /* Deterministic device services for the 480 px Settings layout tests. */
+#include "muse_flashlight.h"
 #include "muse_home.h"
 #include "muse_keep.h"
 #include "muse_music.h"
@@ -22,7 +23,6 @@ void muse_settings_set_face_down_quiet(bool on) { (void)on; }
 void muse_motion_calibrate(bool reset) { (void)reset; }
 const char *muse_motion_calibration_status(void) { return ""; }
 bool muse_motion_active(void) { return true; }
-void muse_motion_view(void) {}
 bool muse_motion_tilt(int turn, muse_motion_sample_t *out) { (void)turn; *out = (muse_motion_sample_t){ .z = 1000 }; return true; }
 bool muse_motion_quiet(void) { return false; }
 
@@ -575,6 +575,40 @@ static void check_guest(void)
 }
 
 /* A day on the charger, as an OLED sees it: few pixels lit at a time, and none for long. */
+static void check_flashlight(void)
+{
+    static const char SOS[] = "101010111011101110101010000000";
+    lv_obj_t *light = lv_obj_get_child(lv_layer_top(), -1), *hint = lv_obj_get_child(light, 0);
+    static const int TAPS[] = { 50, 10, 100 };
+    for (int i = 0; i < 3; i++) {
+        lv_obj_send_event(light, LV_EVENT_CLICKED, NULL);
+        assert(muse_flashlight_percent() == TAPS[i]);
+    }
+    run_ms(1700);
+    assert(!lv_obj_is_hidden(hint));
+    run_ms(500);
+    assert(lv_obj_is_hidden(hint));   /* nothing stands still on the light */
+    muse_flashlight_next();
+    assert(muse_flashlight_percent() == 10 && !lv_obj_is_hidden(hint));
+    run_ms(111000);
+    assert(muse_flashlight_percent() == 2);   /* the warning */
+    lv_obj_send_event(light, LV_EVENT_CLICKED, NULL);
+    assert(muse_flashlight_percent() == 10);
+    muse_flashlight_next();
+    assert(muse_flashlight_percent() == 100);
+    run_ms(1900);
+    assert(lv_color_brightness(lv_obj_get_style_bg_color(light, 0)) > 0 && !lv_obj_is_hidden(hint));   /* it flashes after the hint */
+    run_ms(200);
+    for (int i = 0; i < 60; i++, run_ms(200)) {
+        assert((lv_color_brightness(lv_obj_get_style_bg_color(light, 0)) > 0) == (SOS[i % 30] == '1'));
+    }
+    run_ms(570000);
+    assert(muse_flashlight_percent() == 100);   /* SOS stays on for longer */
+    run_ms(20000);
+    assert(!muse_flashlight_percent() && !lv_obj_get_child_count(lv_layer_top()));
+    muse_flashlight_open();
+}
+
 static void check_standby_day(lv_display_t *display)
 {
     enum { DAY = 24 * 60 };
@@ -1256,7 +1290,7 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
         if (full) next_alarm = NULL;
         if (widest) next_alarm = "10:30 AM";
         muse_standby_open(lv_screen_active());
-        if (!full) check_standby_day(display);
+        check_standby_day(display);
         clock_now.tm_hour = !strcmp(scenario, "standby-night") ? 23 : 21;
         clock_now.tm_min = 41;
         clock_minute = full ? 29700000 : 29700040;
@@ -1278,6 +1312,11 @@ static void charm_snapshot(lv_display_t *display, const char *scenario, const ch
             check_bluetooth_button();
             hold_quick(!strcmp(scenario, "quick-volume") ? QUICK_SPEAKER : QUICK_BRIGHTNESS);
         }
+    } else if (!strncmp(scenario, "flashlight", 10)) {
+        muse_flashlight_open();
+        check_flashlight();
+        if (strcmp(scenario, "flashlight")) muse_flashlight_next();
+        if (!strcmp(scenario, "flashlight-sos")) muse_flashlight_next();
     } else if (!strcmp(scenario, "charging")) {
         open_page(&CHARGING);
         lv_obj_send_event(row_card(s_charge_checks[0]), LV_EVENT_CLICKED, NULL);

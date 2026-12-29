@@ -39,6 +39,7 @@ static const struct {
     { MUSE_CHARM_ON_PROMPT, MUSE_CHARM_DO_CANCEL, 0, 0, MUSE_CHARM_DO_CONFIRM, false },
     { MUSE_CHARM_ON_KEYPAD, BACK, 0, HOME, 0, true },
     { MUSE_CHARM_ON_SHEET, BACK, 0, BACK, 0, false },
+    { MUSE_CHARM_ON_LIGHT, BACK, 0, BACK, MUSE_CHARM_DO_NEXT, false },
     { MUSE_CHARM_ON_APP, 0, 0, HOME, 0, true },
     { MUSE_CHARM_ON_PANEL, BACK, 0, HOME, 0, false },
     { MUSE_CHARM_ON_TALK, BACK, 0, HOME, 0, true },
@@ -76,7 +77,7 @@ static void tap_sound(void)
         assert(sounds(on, LEFT) == (!screen && on != MUSE_CHARM_ON_APP));   /* an app's presses sound by themselves */
         assert(sounds(on, MUSE_BTN_POWER_PRESS) + sounds(on, MUSE_BTN_POWER_RELEASE) ==
                (!screen && on != MUSE_CHARM_ON_PROMPT));
-        assert(sounds(on, RIGHT) == (on == MUSE_CHARM_ON_ALERT || on == MUSE_CHARM_ON_PROMPT));
+        assert(sounds(on, RIGHT) == (on == MUSE_CHARM_ON_ALERT || on == MUSE_CHARM_ON_PROMPT || on == MUSE_CHARM_ON_LIGHT));
         assert(!sounds(on, RIGHT_UP));
     }
     assert(!(MUSE_CHARM_DO_SOUNDS & (MUSE_CHARM_DO_TALK | MUSE_CHARM_DO_POWER_HOLD | MUSE_CHARM_DO_POWER_LET_GO)));
