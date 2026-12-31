@@ -40,6 +40,7 @@ static struct fake_i2c_dev s_axp;
 static uint8_t s_regs[256];
 static int s_writes[256];      /* writes per register */
 static int s_reads;
+static int s_next_mv, s_high_reads;
 static int s_fail_read = -1, s_fail_write = -1;
 static esp_err_t s_add_err;
 
@@ -75,6 +76,16 @@ esp_err_t i2c_master_transmit_receive(i2c_master_dev_handle_t dev, const uint8_t
         return ESP_ERR_TIMEOUT;
     }
     *rbuf = s_regs[wbuf[0]];
+    if (wbuf[0] == REG_VBAT_H) {
+        ++s_high_reads;
+        if (s_next_mv < 0) {
+            s_regs[REG_VBAT_H] ^= 1;
+        } else if (s_next_mv) {
+            s_regs[REG_VBAT_H] = s_next_mv >> 8;
+            s_regs[REG_VBAT_L] = s_next_mv & 0xff;
+            s_next_mv = 0;
+        }
+    }
     return ESP_OK;
 }
 
@@ -309,6 +320,32 @@ static void charge_stages(void)
     }
 }
 
+static void voltage_across_byte_boundary(void)
+{
+    assert(muse_pmu_init(&s_bus, true) == ESP_OK);
+    memset(s_writes, 0, sizeof(s_writes));
+    muse_power_t power;
+    s_regs[STATUS1] = 0x28;
+    s_regs[REG_BAT_PERCENT] = 95;
+    s_regs[REG_VBAT_H] = 0x10;
+    s_regs[REG_VBAT_L] = 1;
+    s_next_mv = 4048;
+    assert(muse_pmu_read_power(&power) == ESP_OK && power.battery_mv == 4048);
+    s_next_mv = 4097;
+    assert(muse_pmu_read_power(&power) == ESP_OK && power.battery_mv == 4097);
+    s_regs[REG_VBAT_L] = 0xd0;
+    assert(muse_pmu_read_power(&power) == ESP_OK && power.battery_mv == 4304);
+    s_next_mv = -1;
+    s_high_reads = 0;
+    assert(muse_pmu_read_power(&power) == ESP_OK && !power.battery_mv && s_high_reads == 6);
+    s_fail_read = REG_VBAT_L;
+    assert(muse_pmu_read_power(&power) == ESP_OK && !power.battery_mv);
+    assert(power.usb && power.battery_pct == 95 && !total_writes());
+    s_regs[STATUS1] = 0;
+    s_high_reads = 0;
+    assert(muse_pmu_read_power(&power) == ESP_OK && !power.battery_mv && !s_high_reads);
+}
+
 int main(int argc, char **argv)
 {
     assert(argc == 2);
@@ -324,6 +361,7 @@ int main(int argc, char **argv)
     case 8: battery_swap_on_usb_restores_the_default(); break;
     case 9: charge_stages(); break;
     case 10: protection_sets_the_voltage(); break;
+    case 11: voltage_across_byte_boundary(); break;
     default: return 2;
     }
     return 0;

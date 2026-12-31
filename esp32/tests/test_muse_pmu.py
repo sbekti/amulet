@@ -100,6 +100,9 @@ class MusePmu(unittest.TestCase):
     def test_battery_protection_sets_the_voltage(self):
         self.run_case(10)
 
+    def test_voltage_across_byte_boundary(self):
+        self.run_case(11)
+
 
 # Fakes for the boards' poll_buttons(): GPIO buttons and the PMU's latched key
 # edges, one queued per poll, and every muse_pmu_set_key_shutdown() call.
