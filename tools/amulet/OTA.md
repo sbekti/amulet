@@ -17,6 +17,14 @@ Both slots share settings, pairing and apps. Only these tools know the name: Sof
 that isn't running. From a development version they replace the stable one. From the stable version they write the other slot: name
 that one afterwards.
 
+## Amulet 1.22.1
+
+**One tap wakes the charm.** With the screen off on battery, about one tap in four did nothing, and the charm needed another.
+
+**The app menu is faster.** It scrolls at 54 frames a second instead of 38, as smoothly as Settings, and opens a little sooner.
+
+Pairing, settings and installed apps stay.
+
 ## Amulet 1.22.0
 
 **The phone reaches the charm while it sleeps.** Bluetooth now stays on with the screen off. Before, it turned off with Wi-Fi after a minute, which is Battery
