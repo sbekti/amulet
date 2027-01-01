@@ -83,14 +83,14 @@ static int xSemaphoreTake(SemaphoreHandle_t m, int w) { (void)m; (void)w; return
 static int xSemaphoreGive(SemaphoreHandle_t m) { (void)m; return pdTRUE; }
 static atomic_bool s_sta_idle;
 static bool wifi_on, connected, timer_pending, gate_busy;
-static bool s_away, s_nap, s_left, s_chosen, s_joining, s_linked, s_editing;
+static bool s_away, s_nap, s_ble_nap, s_left, s_chosen, s_joining, s_linked, s_editing;
 static char s_ssid[33], s_failed[33], s_why[40];
 static bool s_works, s_going_back, s_refused;
 static TimerHandle_t s_reconnect_timer = (void *)1;
 static int disconnects, connects, joins;
 static jmp_buf tick_end;
 typedef struct {
-    bool on, saved, connected, timer, nap, busy;
+    bool on, saved, connected, timer, nap, ble_nap, busy;
 } tick_t;
 static tick_t ticks[4];
 static unsigned nticks, at;
@@ -100,15 +100,14 @@ static void xEventGroupWaitBits(int a, int b, int c, int d, int e) {
 }
 static void muse_clock_start_ntp(void) {}
 static bool load_creds(void);
-static bool setup_complete, saver, ble_kept, ble_update, ble_wanted = true, away, radio = true;
+static bool setup_complete, ble_update, ble_wanted = true, away, radio = true;
 static int radio_waits, last_wait;   // calls until the phone's link has closed
 static bool config_setup_complete(void) { return setup_complete; }
-static bool muse_battery_saver(void) { return saver; }
 static void muse_voice_phone_away(bool gone) { away = gone; }
 static bool muse_settings_bluetooth_on(void) { return ble_wanted; }
-static bool muse_ble_setup_window_open(void) { return false; }
-static bool muse_ble_setup_window_over(void) { return false; }
-static bool muse_settings_nap_keeps_ble(void) { return ble_kept; }
+static bool pairing, window_over;
+static bool muse_ble_setup_window_open(void) { return pairing && !window_over; }
+static bool muse_ble_setup_window_over(void) { return window_over; }
 enum { OTA_OWNER_NONE, OTA_OWNER_WIFI, OTA_OWNER_BLE };
 static int ota_owner(void) { return ble_update ? OTA_OWNER_BLE : OTA_OWNER_NONE; }
 static bool ble_server_set_radio(bool on) {
@@ -117,8 +116,8 @@ static bool ble_server_set_radio(bool on) {
     return true;
 }
 static bool config_is_provisioned(void) { return true; }
-static bool muse_settings_ble_on(void) { return false; }
-static void muse_settings_set_ble_on(bool b) { (void)b; }
+static bool muse_settings_ble_on(void) { return pairing; }
+static void muse_settings_set_ble_on(bool b) { pairing = b; }
 static bool muse_settings_wifi_on(void) { return wifi_on; }
 static void app_ble_companion_set(bool b) { (void)b; }
 static bool none_nearby_lately(void) { return false; }
@@ -262,7 +261,7 @@ static void apply_tick(void) {
     tick_t *t = &ticks[at];
     wifi_on = t->on; s_ssid[0] = t->saved ? 's' : '\0';
     connected = t->connected; timer_pending = t->timer;
-    s_nap = t->nap; gate_busy = t->busy;
+    s_nap = t->nap; s_ble_nap = t->ble_nap; gate_busy = t->busy;
     if (t->timer || t->connected) s_kept_gen = s_armed_gen = s_link_gen;   /* armed in the current generation */
 }
 static void xTaskNotifyWait(int a, unsigned b, uint32_t *pending, int wait) {
@@ -410,29 +409,38 @@ int main(int argc, char **argv) {
     }
     case 15: // A nap turns Bluetooth off, looking again until the phone's link has closed.
         setup_complete = true; radio_waits = 2;
-        ticks[0] = ticks[1] = (tick_t){ .on = true, .saved = true, .nap = true };
+        ticks[0] = ticks[1] = (tick_t){ .on = true, .saved = true, .nap = true, .ble_nap = true };
         nticks = 2; run();
         assert(radio && last_wait != portMAX_DELAY);
-        ticks[0] = (tick_t){ .on = true, .saved = true, .nap = true };
+        ticks[0] = (tick_t){ .on = true, .saved = true, .nap = true, .ble_nap = true };
         at = 0; nticks = 1; run();
         assert(!radio && last_wait == portMAX_DELAY && s_left);
         ticks[0] = (tick_t){ .on = true, .saved = true };
         at = 0; joins = 0; run();
         assert(radio && joins == 1);
         break;
-    case 16: // Bluetooth stays on where the owner wants it, but not in Battery Saver; and before setup and under a Bluetooth update.
+    case 16: // Each radio naps by itself. Bluetooth stays on before setup and under a Bluetooth update.
+        nticks = 1; setup_complete = true;
         ticks[0] = (tick_t){ .on = true, .saved = true, .nap = true };
-        nticks = 1;
-        setup_complete = ble_kept = true; run(); assert(radio && last_wait == portMAX_DELAY);
-        at = 0; saver = true; run(); assert(!radio);
+        run(); assert(radio && s_left && last_wait == portMAX_DELAY);
+        ticks[0] = (tick_t){ .on = true, .saved = true, .connected = true, .ble_nap = true };
+        at = 0; disconnects = 0; run(); assert(!radio && connected && !disconnects && !s_left);
+        ticks[0] = (tick_t){ .on = true, .saved = true, .nap = true, .ble_nap = true };
+        at = 0; run(); assert(!radio && s_left);
         at = 0; ble_update = true; run(); assert(radio && last_wait != portMAX_DELAY);   // looks again: off once it ends
         at = 0; setup_complete = ble_update = false; run(); assert(radio);
         // Switched off, it's off with the screen on too, and Talk doesn't wait for the phone. A charm that isn't set up needs it.
         ticks[0] = (tick_t){ .on = true, .saved = true };
-        saver = false; setup_complete = true;
+        setup_complete = true;
         at = 0; ble_wanted = false; run(); assert(!radio && !away);
         at = 0; setup_complete = false; run(); assert(radio);
         at = 0; setup_complete = ble_wanted = true; run(); assert(radio);
+        break;
+    case 17: // Pair Phone ends after its 10 minutes, also while Wi-Fi naps.
+        ticks[0] = (tick_t){ .on = true, .saved = true, .nap = true };
+        nticks = 1; setup_complete = pairing = true;
+        run(); assert(pairing && last_wait != portMAX_DELAY);
+        at = 0; window_over = true; run(); assert(!pairing && last_wait == portMAX_DELAY);
         break;
     case 20: // A pick switches at once, and nothing rejoins after it.
         step = pick_steps; picks[1] = "Office"; nticks = 5; run();
@@ -569,8 +577,8 @@ int main(int argc, char **argv) {
             with self.subTest(case=case):
                 self.run_case(case)
 
-    def test_a_nap_turns_bluetooth_off(self):
-        for case in (15, 16):
+    def test_bluetooth_has_a_nap_of_its_own(self):
+        for case in (15, 16, 17):
             with self.subTest(case=case):
                 self.run_case(case)
 

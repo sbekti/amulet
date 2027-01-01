@@ -4698,7 +4698,7 @@ static void chat_task(void *arg)
     for (;;) {
         cmd_t cmd;
         /* Resting, the socket's keepalive (PING_US) needs no quicker polls.
-         * Resting unconnected, Wi-Fi may nap (muse_wifi_nap): wait for a
+         * Resting unconnected, Wi-Fi may nap (muse_radio_nap): wait for a
          * turn or for waking (CMD_WAKE) instead of watching it. A call
          * wakes it too. */
         int wait_ms = call_busy() ? 2

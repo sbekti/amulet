@@ -16,7 +16,6 @@ HARNESS = r"""
 
 static int64_t now_us = 5000000;
 int64_t esp_timer_get_time(void) { return now_us; }
-int muse_settings_nap_s(void) { return 60; }
 
 int main(void)
 {
@@ -49,7 +48,6 @@ class MuseTimingTest(unittest.TestCase):
                 shutil.copy(MUSE / name, tmp)   # beside the stand-ins it includes
             (tmp / "main.c").write_text(HARNESS)
             (tmp / "esp_timer.h").write_text("#include <stdint.h>\nint64_t esp_timer_get_time(void);\n")
-            (tmp / "muse_settings.h").write_text("int muse_settings_nap_s(void);\n")
             subprocess.run(["cc", "-std=gnu2x", "-Wall", "-Wextra", "-Werror", str(tmp / "muse_timing.c"), str(tmp / "main.c"),
                             "-o", str(tmp / "t")], check=True)
             subprocess.run([str(tmp / "t")], check=True)

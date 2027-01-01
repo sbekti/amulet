@@ -477,10 +477,10 @@ bool muse_wifi_left(void)
     return s_ops && s_ops->wifi_left && s_ops->wifi_left();
 }
 
-void muse_wifi_nap(bool nap)
+void muse_radio_nap(bool wifi, bool ble)
 {
-    if (s_ops && s_ops->wifi_nap) {
-        s_ops->wifi_nap(nap);
+    if (s_ops && s_ops->radio_nap) {
+        s_ops->radio_nap(wifi, ble);
     }
 }
 

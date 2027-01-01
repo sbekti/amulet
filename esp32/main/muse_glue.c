@@ -165,7 +165,7 @@ EXT_RAM_BSS_ATTR static muse_wifi_cert_t s_trust;                  // and the ce
 static uint32_t s_creds_gen;
 static volatile bool s_linked;
 static volatile bool s_joining;
-static volatile bool s_nap;     // Muse's screen off a while: stay off Wi-Fi
+static volatile bool s_nap, s_ble_nap;   // Muse's screen off a while: stay off Wi-Fi, or Bluetooth
 static volatile bool s_left;    // the keeper left Wi-Fi, for a nap or its switch: no join runs or starts by itself
 static char s_fail[40];
 // The network the person picked last that couldn't be joined, and why.
@@ -353,9 +353,11 @@ static void op_wifi_apply(void) {
     keeper_kick(KEEP_WIFI);
 }
 
-static void op_wifi_nap(bool nap) {
-    s_nap = nap;
-    keeper_kick(KEEP_WIFI);   // waking rejoins without the backoff
+static void op_radio_nap(bool wifi, bool ble) {
+    bool changed = wifi != s_nap;
+    s_nap = wifi;
+    s_ble_nap = ble;
+    keeper_kick(changed ? KEEP_WIFI : 0);   // waking rejoins without the backoff; Bluetooth alone leaves that be
 }
 
 static bool op_wifi_left(void) {
@@ -679,7 +681,7 @@ static const muse_link_ops_t s_ops = {
     .req_max_body = noise_ctrl_req_max_body,
 #endif
     .power_save = noise_ctrl_set_power_save,
-    .wifi_nap = op_wifi_nap,
+    .radio_nap = op_radio_nap,
     .wifi_left = op_wifi_left,
     .ble_quiet = ble_server_set_quiet,
     .wifi_saved = op_wifi_saved,
@@ -917,15 +919,15 @@ static void keeper_task(void *arg) {
         }
         bool ble_settled = true;
 #if CONFIG_MUSE_CHARM_UI && CONFIG_BT_CTRL_MAIN_XTAL_PU_DURING_LIGHT_SLEEP
-        // A nap turns Bluetooth off too: it's most of what a nap draws. On again
-        // before Wi-Fi joins. A Bluetooth update ends first. A charm that isn't
+        // Bluetooth has a nap of its own (muse_radio_nap). On again before Wi-Fi
+        // joins. A Bluetooth update ends first. A charm that isn't
         // set up needs it, whatever its switch says.
         bool ble_wanted = muse_settings_bluetooth_on();
-        bool ble_nap = s_nap && (muse_battery_saver() || !muse_settings_nap_keeps_ble());
-        bool ble_off = (ble_nap || !ble_wanted) && config_setup_complete();
+        bool ble_off = (s_ble_nap || !ble_wanted) && config_setup_complete();
         bool ble_update = ble_off && ota_owner() == OTA_OWNER_BLE;
         muse_voice_phone_away(ble_off && ble_wanted && !ble_update);   // Talk waits for a phone that comes back
-        ble_settled = ble_server_set_radio(!ble_off || ble_update) && !ble_update;
+        ble_settled = ble_server_set_radio(!ble_off || ble_update) && !ble_update
+                      && !(setup_done && muse_settings_ble_on());   // Pair Phone's end is looked for, above
 #endif
         if (pending & KEEP_WIFI) {
             backoff = RETRY_MIN_US;

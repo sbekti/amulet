@@ -155,7 +155,7 @@ const char *muse_voice_where(uint32_t *ms) { if (ms) *ms = 0; return "idle"; }
 bool muse_link_confirm_dismiss(void) { return false; }
 void muse_touch_poll(void) {}
 bool muse_voice_notes_waiting(void) { return false; }
-void muse_wifi_nap(bool nap) { (void)nap; }
+void muse_radio_nap(bool wifi, bool ble) { (void)wifi; (void)ble; }
 bool muse_wifi_left(void) { return false; }
 /* An aux board with a poll: no key of its own down (the bench's are the only presses). */
 static unsigned no_keys(void) { return 0; }

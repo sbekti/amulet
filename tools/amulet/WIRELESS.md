@@ -122,7 +122,7 @@ For battery work connect to a LAN address, not through Tailscale. Allow TCP 4556
 paired computer. Use a DHCP reservation if possible. A change of network or DHCP address
 can require `amulet disconnect` followed by `amulet connect NEW_HOST`. Verify the link with
 `amulet --wifi doctor`. During normal battery idle the charm can disconnect Wi-Fi after
-a minute in low power (Settings > Developer > Deep Sleep After). Wake it with a tap or a button to restore the link. A sleeping
+a minute in low power, unless Wi-Fi > Stay On While Asleep is on. Wake it with a tap or a button to restore the link. A sleeping
 radio cannot receive a remote wake. Timed runs request a 90-second reconnect window.
 
 Follow the [Amulet battery-header procedure](../../esp32/docs/power/ppk2.md#amulet-battery-header-only) to connect the PPK2.

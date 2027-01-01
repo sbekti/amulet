@@ -6,7 +6,7 @@
 #include <stddef.h>
 
 typedef enum {
-    MUSE_TIMING_NAP,            /* s in low power until Wi-Fi and Bluetooth turn off (muse_settings_nap_s) */
+    MUSE_TIMING_NAP,            /* s in low power until the radios turn off that don't stay on (muse_radio_nap) */
     MUSE_TIMING_SAVER_NAP,      /* the same in Battery Saver */
     MUSE_TIMING_SAVER_SCREEN,   /* s without use until the screen turns off in Battery Saver, at most */
     MUSE_TIMING_SAVER_CODECS,   /* s without sound until the codecs turn off in Battery Saver */

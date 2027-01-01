@@ -1403,13 +1403,14 @@ static bool update_power(void)
  * Low power for WIFI_NAP_MS: Wi-Fi off, since keeping it associated costs
  * more than the rest of the chip. It rejoins when the screen wakes or USB
  * power arrives; meanwhile nothing reaches the device over the network.
- * Not while a voice note recorded offline waits to go (for a while). Returns
- * true while napping.
+ * Not while a voice note recorded offline waits to go (for a while). On the
+ * charm each radio has a switch to stay on, which Battery Saver overrides.
+ * Returns true while nothing can arrive by radio.
  */
-static bool update_wifi_nap(TickType_t now, bool paused)
+static bool update_radio_nap(TickType_t now, bool paused)
 {
     static TickType_t low_since;
-    static bool napping;
+    static bool wifi_naps, ble_naps;
     if (!s_cpu_low) {
         low_since = now;
     }
@@ -1419,22 +1420,36 @@ static bool update_wifi_nap(TickType_t now, bool paused)
     }
     uint32_t after = WIFI_NAP_MS;
 #if CONFIG_MUSE_CHARM_UI
-    after = muse_timing_s(muse_battery_saver() ? MUSE_TIMING_SAVER_NAP : MUSE_TIMING_NAP) * 1000;
+    bool saver = muse_battery_saver();
+    after = muse_timing_s(saver ? MUSE_TIMING_SAVER_NAP : MUSE_TIMING_NAP) * 1000;
 #endif
-    bool nap = paused && !muse_voice_notes_waiting()
-               && (s_nap_now || (s_cpu_low && now - low_since >= pdMS_TO_TICKS(after)));
+    bool may = paused && !muse_voice_notes_waiting();
+    bool nap = may && (s_nap_now || (s_cpu_low && now - low_since >= pdMS_TO_TICKS(after)));
+    bool wifi = nap, ble = false;
+#if CONFIG_MUSE_CHARM_UI
+    wifi = nap && (saver || s_nap_now || !muse_settings_wifi_asleep());
 #if CONFIG_MUSE_CHARM_OTA
-    if (paused && !muse_voice_notes_waiting()) nap = muse_wireless_nap(nap);
+    if (may) {   /* a measurement or a computer that debugs decides */
+        nap = muse_wireless_nap(nap);
+        wifi = muse_wireless_nap(wifi);
+    }
+#endif
+    ble = nap && (saver || !muse_settings_ble_stays_on());
 #endif
 #if CONFIG_PM_ENABLE && CONFIG_MUSE_CHARM_UI
-    hold_nap_memory(nap && s_cpu_low && muse_wifi_left() && !muse_recorder_listens());   /* given back before Wi-Fi is told to rejoin */
+    hold_nap_memory(wifi && s_cpu_low && muse_wifi_left() && !muse_recorder_listens());   /* given back before Wi-Fi is told to rejoin */
 #endif
-    if (nap != napping) {
-        napping = nap;
-        ESP_LOGI(TAG, "Wi-Fi %s", nap ? "napping" : "waking");
-        muse_wifi_nap(nap);
+    if (wifi != wifi_naps || ble != ble_naps) {
+        wifi_naps = wifi;
+        ble_naps = ble;
+        ESP_LOGI(TAG, "asleep: Wi-Fi %s, Bluetooth %s", wifi ? "off" : "on", ble ? "off" : "on");
+        muse_radio_nap(wifi, ble);
     }
-    return napping;
+#if CONFIG_MUSE_CHARM_UI
+    return wifi && ble;
+#else
+    return wifi;
+#endif
 }
 
 #if CONFIG_MUSE_CHARM_UI && CONFIG_MUSE_BOARD_WAVESHARE_S3_216
@@ -2195,11 +2210,11 @@ static void input_task(void *arg)
         }
 
         paused = update_power();
-        bool napping = update_wifi_nap(now, paused);
+        bool napping = update_radio_nap(now, paused);
         muse_battery_note_state(muse_state_asleep(), s_cpu_low);
         /* Paused, anything but a button (a pairing prompt, an image) is
-         * noticed within REST_WAIT_MS. Napping, nothing comes over the
-         * network; USB power arriving is noticed within NAP_WAIT_MS. */
+         * noticed within REST_WAIT_MS. Napping, nothing comes by
+         * radio; USB power arriving is noticed within NAP_WAIT_MS. */
         if (paused && muse_board->wait_buttons && !atomic_load(&s_bench_talk_busy)) {   /* a bench hold's release on time */
             int32_t wait_ms = napping ? NAP_WAIT_MS : REST_WAIT_MS;
 #if CONFIG_MUSE_MOTION_GESTURES
@@ -4054,6 +4069,9 @@ void muse_input_wake(const char *why)
     muse_state_set_asleep_for(false, why);   /* pokes too */
     if (s_input) {
         xTaskNotifyGive(s_input);   /* out of wait_buttons(): the display resumes now, not at the next poll */
+    }
+    if (!muse_wifi_connected()) {
+        muse_wifi_apply();   /* as set_asleep(): don't sit out the backoff */
     }
 }
 

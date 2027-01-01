@@ -185,17 +185,17 @@ bool muse_settings_battery_protect(void);   /* Battery Protection (muse_board_t.
 void muse_settings_set_battery_protect(bool on);
 bool muse_settings_bluetooth_on(void);   /* Bluetooth itself, on by default. muse_settings_ble_on() is only phone setup */
 void muse_settings_set_bluetooth_on(bool on);
-bool muse_settings_ble_asleep(void);   /* Stay On While Asleep; off by default */
+bool muse_settings_ble_asleep(void);   /* Bluetooth > Stay On While Asleep; on by default */
 void muse_settings_set_ble_asleep(bool on);
-int muse_settings_nap_s(void);   /* Deep Sleep After (muse_timing.h): 30, 60 or 120 s; 60 by default, and again with Developer off */
-void muse_settings_set_nap_s(int seconds);
+bool muse_settings_wifi_asleep(void);   /* Wi-Fi > Stay On While Asleep; off by default */
+void muse_settings_set_wifi_asleep(bool on);
 int muse_settings_history_kb(void);   /* Usage History (muse_history.h): 0, 64 or 256; 64 by default, kept with Developer off */
 void muse_settings_set_history_kb(int kb);
 bool muse_settings_history_card(void);   /* Save to SD Card: off by default, and for a new owner */
 void muse_settings_set_history_card(bool on);
 bool muse_settings_fast_screen(void);   /* Fast Screen Updates: the panel's data clock at 80 MHz, not 40; on by default, read at start */
 void muse_settings_set_fast_screen(bool on);
-bool muse_settings_nap_keeps_ble(void);   /* Bluetooth stays on in a nap (muse_wifi_nap), except in Battery Saver */
+bool muse_settings_ble_stays_on(void);   /* Bluetooth stays on while asleep, for its switch or Keep Unlocked, except in Battery Saver */
 #endif
 bool muse_settings_wifi_on(void);
 bool muse_settings_ble_on(void);

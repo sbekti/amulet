@@ -93,9 +93,9 @@ void muse_wifi_power(muse_wifi_power_t level);
  * access point would otherwise hold each packet for the next beacon, up to
  * 100 ms). Calls nest; false releases one. */
 void muse_wifi_keep_awake(bool on);
-/* Leaves Wi-Fi, dropping Link's session and Muse's, until called with false,
- * which rejoins at once. */
-void muse_wifi_nap(bool nap);
+/* Which radios are off while the screen is. Leaving Wi-Fi drops Link's session
+ * and Muse's; false for it rejoins at once. */
+void muse_radio_nap(bool wifi, bool ble);
 /* Whether Wi-Fi has gone, for a nap or by its switch, with no join under way. */
 bool muse_wifi_left(void);
 

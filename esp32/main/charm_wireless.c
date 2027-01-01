@@ -225,7 +225,7 @@ static struct conditions conditions(void)
 static bool conditions_kept(void)
 {
     struct conditions was = s_run.conditions, now = conditions();
-    bool ble_off = s_run.profile == WIFI_NAP && (was.saver || !muse_settings_nap_keeps_ble());
+    bool ble_off = s_run.profile == WIFI_NAP && (was.saver || !muse_settings_ble_stays_on());
     return was.saver == now.saver && was.tailscale == now.tailscale && (was.phone && !ble_off) == now.phone;
 }
 

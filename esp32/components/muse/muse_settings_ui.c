@@ -337,6 +337,9 @@ static lv_obj_t *s_home_call;
 #endif
 
 /* Wi-Fi page. */
+#if CONFIG_MUSE_CHARM_UI
+static lv_obj_t *s_wifi_asleep;
+#endif
 static lv_obj_t *s_wifi_sw, *s_wifi_add, *s_wifi_saved, *s_wifi_scan_btn, *s_wifi_scan_lbl, *s_wifi_list;
 #if !CONFIG_MUSE_CHARM_UI
 static lv_obj_t *s_wifi_status;
@@ -1372,7 +1375,7 @@ static lv_obj_t *s_custom_switch, *s_address_row, *s_address, *s_server_note, *s
 #endif
 #endif
 #if CONFIG_MUSE_CHARM_UI
-static lv_obj_t *s_nap_page, *s_history_page;
+static lv_obj_t *s_history_page;
 #endif
 static page_t s_network_page;
 static char s_network_ssid[MUSE_SSID_MAX + 1];
@@ -1386,7 +1389,7 @@ static lv_obj_t **const s_pages[] = { &s_wifi, &s_muse, &s_ble, &s_sound, &s_sle
 #endif
 #if CONFIG_MUSE_CHARM_UI
                                  &s_date_time, &s_sync_from, &s_zones, &s_region, &s_picker, &s_system, &s_micp, &s_activity,
-                                 &s_charging, &s_nap_page, &s_history_page,
+                                 &s_charging, &s_history_page,
 #if CONFIG_MUSE_CHARM_OTA
                                  &s_update, &s_reset,
 #if CONFIG_MUSE_CHARM_TAILNET
@@ -2791,6 +2794,13 @@ static const page_t ADD_NETWORK = { &s_add, build_add, &WIFI };
 static const page_t SAVED_NETWORKS = { &s_saved_page, build_saved, &WIFI };
 #endif
 
+#if CONFIG_MUSE_CHARM_UI
+static void on_wifi_asleep_sw(lv_event_t *e)
+{
+    muse_settings_set_wifi_asleep(lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED));
+}
+#endif
+
 static void build_wifi_page(lv_obj_t *tile)
 {
     lv_obj_t *list;
@@ -2810,6 +2820,10 @@ static void build_wifi_page(lv_obj_t *tile)
     s_wifi_scan_btn = button(actions, LV_SYMBOL_REFRESH " Scan Again", COLOR_ACCENT, on_wifi_scan, &s_wifi_scan_lbl);
     s_wifi_add = button(actions, LV_SYMBOL_PLUS " Add Network", COLOR_ACCENT, on_wifi_other, NULL);
     row(actions, LV_SYMBOL_SETTINGS, "Advanced", NULL, on_nav, (void *)&WIFI_ADVANCED);
+    s_wifi_asleep = column(list);
+    group(s_wifi_asleep);
+    switch_row(s_wifi_asleep, "Stay On While Asleep", muse_settings_wifi_asleep(), on_wifi_asleep_sw);
+    note(s_wifi_asleep, "The charm stays on the network while its screen is off. Uses much more battery. Battery Saver turns it off anyway.");
 #else
     row(list, LV_SYMBOL_WIFI, "Connection", &s_wifi_status, on_connected, NULL);
     s_wifi_add = row(list, LV_SYMBOL_PLUS, "Add Network", NULL, on_nav, (void *)&ADD_NETWORK);
@@ -2838,6 +2852,7 @@ static void tick_wifi(void)
     tick_networks(&w);
     set_text(s_wifi_scan_lbl, muse_wifi_scanning() ? "Scanning..." : "Scan Again");
     lv_obj_set_flag(s_wifi_scan_btn, LV_OBJ_FLAG_HIDDEN, !on);
+    lv_obj_set_hidden(s_wifi_asleep, !on);
 #else
     if (s_current == s_add) {
         lv_obj_set_flag(s_wifi_scan_btn, LV_OBJ_FLAG_HIDDEN, !on);
@@ -5250,35 +5265,7 @@ static void build_dev_page(lv_obj_t *tile);
 static void build_tests_page(lv_obj_t *tile);
 static const page_t DEV = { &s_dev, build_dev_page, NULL };
 #if CONFIG_MUSE_CHARM_UI
-static const uint8_t NAP_S[] = { 30, 60, 120 };
-static const char *const NAP_NAMES[] = { "30 Seconds", "1 Minute", "2 Minutes" };
-#define NAP_COUNT (int)(sizeof(NAP_S))
-static lv_obj_t *s_nap_value, *s_nap_note, *s_nap_checks[NAP_COUNT];
-
-static void tick_nap_page(void)
-{
-    for (int i = 0; i < NAP_COUNT; i++) {
-        set_check(s_nap_checks[i], NAP_S[i] == muse_settings_nap_s());
-    }
-}
-
-static void on_nap_choice(lv_event_t *e)
-{
-    muse_settings_set_nap_s((int)(intptr_t)lv_event_get_user_data(e));
-    tick_nap_page();
-}
-
-static void build_nap_page(lv_obj_t *tile)
-{
-    lv_obj_t *list;
-    s_nap_page = page(tile, "Deep Sleep After", true, &list);
-    for (int i = 0; i < NAP_COUNT; i++) {
-        choice_row(list, NAP_NAMES[i], &s_nap_checks[i], on_nap_choice, (void *)(intptr_t)NAP_S[i]);
-    }
-    note(list, "The time from the screen turning off until Wi-Fi and Bluetooth do. Battery Saver takes 10 seconds.");
-}
-
-static const page_t NAP = { &s_nap_page, build_nap_page, &DEV };
+static lv_obj_t *s_nap_note;
 
 static const int HISTORY_KB[] = { 0, 64, 256 };
 static const char *const HISTORY_NAMES[] = { "Off", "64 KB", "256 KB" };
@@ -5351,9 +5338,6 @@ static void on_nap_now(lv_event_t *e)
 
 static void tick_nap(void)
 {
-    for (int i = 0; i < NAP_COUNT; i++) {
-        if (NAP_S[i] == muse_settings_nap_s()) set_text(s_nap_value, NAP_NAMES[i]);
-    }
     int left = muse_timing_test_left_s();
     lv_obj_set_hidden(s_nap_note, !left);
     if (left) {
@@ -5498,7 +5482,6 @@ static void build_dev_page(lv_obj_t *tile)
 #endif
 #if CONFIG_MUSE_CHARM_UI
     section(list, "Deep Sleep");
-    row(list, NULL, "Deep Sleep After", &s_nap_value, on_nav, (void *)&NAP);
     button(list, LV_SYMBOL_EYE_CLOSE " Deep Sleep Now", COLOR_ACCENT, on_nap_now, NULL);
     s_nap_note = note(list, "");
     section(list, "Sound");
@@ -7200,8 +7183,6 @@ void muse_settings_ui_tick(bool visible)
 #if CONFIG_MUSE_CHARM_UI
     } else if (s_current == s_charging) {
         tick_charging();
-    } else if (s_current == s_nap_page) {
-        tick_nap_page();
     } else if (s_current == s_history_page) {
         tick_history_page();
 #endif
@@ -7471,7 +7452,7 @@ const char *muse_settings_ui_page_name(void)
 #endif
 #if CONFIG_MUSE_CHARM_UI
         { s_date_time, "datetime" }, { s_sync_from, "syncfrom" }, { s_zones, "timezone" }, { s_region, "cities" }, { s_picker, "picker" }, { s_system, "system" }, { s_micp, "microphone" }, { s_activity, "activity" },
-        { s_charging, "charging" }, { s_nap_page, "deepsleep" }, { s_history_page, "history" },
+        { s_charging, "charging" }, { s_history_page, "history" },
 #if CONFIG_MUSE_CHARM_OTA
         { s_update, "update" }, { s_reset, "reset" },
 #endif

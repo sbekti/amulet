@@ -68,10 +68,10 @@ static bool bluetooth = true;
 bool muse_settings_bluetooth_on(void) { return bluetooth; }
 void muse_settings_set_bluetooth_on(bool on) { bluetooth = on; }
 bool muse_ble_setup_window_open(void) { return false; }
-bool muse_settings_ble_asleep(void) { return false; }
+bool muse_settings_ble_asleep(void) { return true; }
 void muse_settings_set_ble_asleep(bool on) { (void)on; }
-int muse_settings_nap_s(void) { return 60; }
-void muse_settings_set_nap_s(int seconds) { (void)seconds; }
+bool muse_settings_wifi_asleep(void) { return false; }
+void muse_settings_set_wifi_asleep(bool on) { (void)on; }
 static int history_kb = 64;
 int muse_settings_history_kb(void) { return history_kb; }
 void muse_settings_set_history_kb(int kb) { (void)kb; }
@@ -410,7 +410,7 @@ static const struct { const char *name; const page_t *page; } PAGES[] = {
     { "wifi", &WIFI }, { "saved", &SAVED_NETWORKS }, { "advanced", &WIFI_ADVANCED }, { "account", &ACCOUNT },
     { "muse", &MUSE }, { "bluetooth", &BLE }, { "sound", &SOUND }, { "microphone", &MIC }, { "timeout", &TIMEOUT },
     { "rotation", &ROTATION }, { "passcode", &PASS },
-    { "passcode-lock", &PASS_LOCK }, { "usage", &USAGE }, { "deepsleep", &NAP }, { "tests", &TESTS }, { "talk", &TALK },
+    { "passcode-lock", &PASS_LOCK }, { "usage", &USAGE }, { "tests", &TESTS }, { "talk", &TALK },
     { "about", &ABOUT }, { "system", &SYSTEM }, { "datetime", &DATE_TIME }, { "syncfrom", &SYNC_FROM },
     { "timezone", &ZONES }, { "cities", &REGION }, { "date", &PICK_DATE }, { "time", &PICK_TIME }, { "reset", &RESET_OPTIONS },
     { "homescreen", &FACE }, { "display", &SLEEP }, { "standby", &STANDBY }, { "gestures", &GESTURES }, { "character", &CHARACTER }, { "motion", &CALIBRATION },
@@ -842,6 +842,10 @@ static void show_wifi_scene(const char *scene)
         lv_obj_scroll_to_view_recursive(net("Studio")->card, LV_ANIM_OFF);
     } else if (!strcmp(scene, "wifi-off")) wifi_becomes(MUSE_WIFI_OFF, "", "", "", "");
     else if (!strcmp(scene, "wifi-more")) {
+        lv_obj_update_layout(list);
+        lv_obj_scroll_to_view_recursive(s_wifi_asleep, LV_ANIM_OFF);
+        lv_obj_scroll_to_y(list, lv_obj_get_scroll_y(list) - lv_obj_get_height(s_wifi_asleep), LV_ANIM_OFF);
+    } else if (!strcmp(scene, "wifi-asleep")) {
         lv_obj_update_layout(list);
         lv_obj_scroll_to_y(list, LV_COORD_MAX, LV_ANIM_OFF);
     } else if (!strcmp(scene, "wifi-network")) open_network("Office");

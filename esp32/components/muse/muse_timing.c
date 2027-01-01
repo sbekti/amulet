@@ -6,13 +6,11 @@
 
 #include "esp_timer.h"
 
-#include "muse_settings.h"
-
 static const struct {
     const char *name;
     int seconds;
 } TIMINGS[MUSE_TIMING_COUNT] = {
-    [MUSE_TIMING_NAP] = { "nap", 0 },   /* the setting's */
+    [MUSE_TIMING_NAP] = { "nap", 60 },
     [MUSE_TIMING_SAVER_NAP] = { "saver_nap", 10 },
     [MUSE_TIMING_SAVER_SCREEN] = { "saver_screen", 10 },
     [MUSE_TIMING_SAVER_CODECS] = { "saver_codecs", 3 },
@@ -35,7 +33,7 @@ int muse_timing_test_left_s(void)
 int muse_timing_s(muse_timing_t timing)
 {
     int test = muse_timing_test_left_s() ? atomic_load(&s_test[timing]) : 0;
-    return test ? test : timing == MUSE_TIMING_NAP ? muse_settings_nap_s() : TIMINGS[timing].seconds;
+    return test ? test : TIMINGS[timing].seconds;
 }
 
 void muse_timing_reset(void)

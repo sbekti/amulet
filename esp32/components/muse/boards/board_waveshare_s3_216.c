@@ -43,6 +43,7 @@
 #include "muse_audio.h"
 #include "muse_audio_dma.h"
 #include "muse_board.h"
+#include "muse_input.h"
 #include "muse_lcd_bands.h"
 #include "muse_mem.h"
 #include "muse_mic_ring.h"
@@ -588,7 +589,7 @@ static void wait_buttons(int timeout_ms)
     muse_gpio_buttons_wait((muse_gpio_button_t *const[]){ &s_key, &s_boot }, 2, timeout_ms);
     if (s_tapped) {
         s_tapped = false;
-        muse_state_set_asleep(false);
+        muse_input_wake("tap");
     }
 }
 

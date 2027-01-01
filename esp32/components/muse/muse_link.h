@@ -124,7 +124,7 @@ typedef struct {
     size_t (*req_max_body)(void);                 /* the largest reply one frame can carry */
 #endif
     void (*power_save)(bool on);                  /* screen off: the session polls less */
-    void (*wifi_nap)(bool nap);                   /* screen off a while: leave Wi-Fi until false */
+    void (*radio_nap)(bool wifi, bool ble);       /* screen off a while: these off until false */
     bool (*wifi_left)(void);                      /* left, for that or its switch: no join under way */
     void (*ble_quiet)(bool quiet);                /* a Wi-Fi video stream: no BLE advertising until false */
     int (*wifi_saved)(muse_wifi_saved_t *out, int max);   /* most recently joined first */

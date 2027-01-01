@@ -27,7 +27,9 @@ Joining Wi-Fi again takes 9 to 10 seconds and as much charge as 22 to 35 seconds
 [1 to 2.5 mA](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-guides/low-power-mode/low-power-mode-wifi.html) for an idle connection
 in a shielded box. If ours gets much cheaper, the default is worth another look.
 
-**Other devices:** Wear OS talks [through the phone over Bluetooth](https://developer.android.com/training/wearables/data/network-access), and its Wi-Fi
+**Other devices:** Android had this very setting,
+[`WIFI_SLEEP_POLICY`](https://developer.android.com/reference/android/provider/Settings.Global#WIFI_SLEEP_POLICY): by default Wi-Fi slept shortly
+after the screen, or never, if the owner chose so. Wear OS talks [through the phone over Bluetooth](https://developer.android.com/training/wearables/data/network-access), and its Wi-Fi
 "might be off to preserve battery". Apple Watch turns Wi-Fi off in
 [Low Power Mode](https://support.apple.com/en-us/108320) when the iPhone isn't near. Garmin's
 [Battery Saver](https://www8.garmin.com/manuals/webhelp/GUID-EECCAC99-90D6-4AB1-9A3A-EC433D3365E2/EN-US/GUID-6A33BE86-1A19-480A-BC44-01EAAFDA869A.html)
@@ -37,7 +39,7 @@ can disconnect the phone and Wi-Fi.
 
 | Page | Change |
 |---|---|
-| Wi-Fi | New switch **Stay On While Asleep**, off by default. Note: "The charm stays on the network while its screen is off. Uses much more battery. Battery Saver turns it off anyway." |
+| Wi-Fi | New switch **Stay On While Asleep** under the networks, off by default. Note: "The charm stays on the network while its screen is off. Uses much more battery. Battery Saver turns it off anyway." |
 | Bluetooth | The same switch, which is there already, is on by default |
 | Display > Screen Timeout | 30 seconds by default, not 2 minutes |
 | Developer | **Deep Sleep After** goes. Deep Sleep Now stays, and turns Wi-Fi off whatever its switch says |
@@ -55,6 +57,8 @@ An update keeps what the owner has set: a saved Bluetooth switch or Screen Timeo
 - Unchanged: Keep Unlocked Near iPhone keeps Bluetooth on. A voice note that waits holds both radios on for 30 minutes at most. A Bluetooth update ends
   first. The wireless console's test profiles override Wi-Fi. The CPU's sleep memory is held only while Wi-Fi is away.
 - `nap_s` is no longer read. `>timing.nap` stays for tests.
+- With Bluetooth on, something from the phone can come at any time: the input task looks every second, and every 10 seconds only with both radios off.
+  Pair Phone still ends after 10 minutes.
 - RAM: two flags. Flash: less than today, since a page goes.
 
 ## Testing

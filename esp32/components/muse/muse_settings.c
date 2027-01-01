@@ -75,7 +75,11 @@ static struct {
     .speaker_on = true,
     .mic_gain = MUSE_MIC_GAIN_TUNED,
     .brightness = 100,
+#if CONFIG_MUSE_CHARM_UI
+    .sleep_s = 30,
+#else
     .sleep_s = 120,   /* desk and dev boards: 2 min */
+#endif
     .sleep_charged = true,
     .talk = MUSE_TALK_BUTTON,   /* "Button Only" by default; boards without the choice ignore it */
     .haptics = true,
@@ -103,11 +107,9 @@ static atomic_uchar s_standby_brightness = 10;
 static atomic_bool s_standby_red = true;
 #endif
 #if CONFIG_MUSE_CHARM_UI
-static atomic_bool s_battery_percent = true, s_battery_protect, s_ble_asleep, s_bluetooth = true;
-#define NAP_DEFAULT_S 60
+static atomic_bool s_battery_percent = true, s_battery_protect, s_ble_asleep = true, s_wifi_asleep, s_bluetooth = true;
 #define SPEECH_GAIN_DEFAULT 9
 static uint8_t s_speech_gain = SPEECH_GAIN_DEFAULT;
-static atomic_uchar s_nap_s = NAP_DEFAULT_S;
 static atomic_int s_history_kb = 64;
 static atomic_bool s_history_card;
 static atomic_bool s_fast_screen = true;
@@ -269,7 +271,7 @@ esp_err_t muse_settings_init(void)
     if (nvs_get_u8(s_nvs, "batt_prot", &b) == ESP_OK) atomic_store(&s_battery_protect, b != 0);
     if (nvs_get_u8(s_nvs, "ble_asleep", &b) == ESP_OK) atomic_store(&s_ble_asleep, b != 0);
     if (nvs_get_u8(s_nvs, "bluetooth", &b) == ESP_OK) atomic_store(&s_bluetooth, b != 0);
-    if (nvs_get_u8(s_nvs, "nap_s", &b) == ESP_OK && (b == 30 || b == 120)) atomic_store(&s_nap_s, b);
+    if (nvs_get_u8(s_nvs, "wifi_asleep", &b) == ESP_OK) atomic_store(&s_wifi_asleep, b != 0);
     if (nvs_get_u8(s_nvs, "history_card", &b) == ESP_OK) atomic_store(&s_history_card, b != 0);
     if (nvs_get_u8(s_nvs, "fast_screen", &b) == ESP_OK) atomic_store(&s_fast_screen, b != 0);
     uint16_t kb;
@@ -577,8 +579,6 @@ void muse_settings_set_developer(bool on)
 #endif
 #if CONFIG_MUSE_CHARM_UI
         muse_timing_reset();
-        atomic_store(&s_nap_s, NAP_DEFAULT_S);
-        erase_key("nap_s");
 #endif
         erase_key(MUSE_SETTINGS_KEY_DEVELOPER);   /* off is the default: no key, as after an owner change */
     }
@@ -650,6 +650,12 @@ void muse_settings_set_ble_asleep(bool on)
     atomic_store(&s_ble_asleep, on);
     save_u8("ble_asleep", on);
 }
+bool muse_settings_wifi_asleep(void) { return atomic_load(&s_wifi_asleep); }
+void muse_settings_set_wifi_asleep(bool on)
+{
+    atomic_store(&s_wifi_asleep, on);
+    save_u8("wifi_asleep", on);
+}
 int muse_settings_history_kb(void) { return atomic_load(&s_history_kb); }
 void muse_settings_set_history_kb(int kb)
 {
@@ -670,13 +676,7 @@ void muse_settings_set_history_card(bool on)
     atomic_store(&s_history_card, on);
     save_u8("history_card", on);
 }
-int muse_settings_nap_s(void) { return atomic_load(&s_nap_s); }
-void muse_settings_set_nap_s(int seconds)
-{
-    atomic_store(&s_nap_s, seconds);
-    save_u8("nap_s", (uint8_t)seconds);
-}
-bool muse_settings_nap_keeps_ble(void) { return muse_settings_ble_asleep() || muse_settings_keep_unlocked(); }
+bool muse_settings_ble_stays_on(void) { return muse_settings_ble_asleep() || muse_settings_keep_unlocked(); }
 #endif
 bool muse_settings_keep_unlocked(void) { return atomic_load(&s_keep_unlocked); }
 void muse_settings_set_keep_unlocked(bool on)
