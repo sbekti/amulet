@@ -37,6 +37,8 @@
 #include "esp_lcd_panel_io.h"
 #include "esp_lcd_panel_ops.h"
 #include "esp_log.h"
+#include "esp_pm.h"
+#include "esp_sleep.h"
 #include "esp_lv_adapter.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -83,11 +85,15 @@ static esp_lcd_panel_io_handle_t s_io;
 static esp_lcd_touch_handle_t s_tp;
 static muse_gpio_button_t s_key, s_boot;
 
+static esp_err_t on_light_sleep_end(int64_t slept_us, void *arg);
+
 static esp_err_t init(void)
 {
     ESP_RETURN_ON_ERROR(bsp_i2c_init(), TAG, "i2c init");
     ESP_RETURN_ON_ERROR(muse_gpio_button_init(&s_key, KEY_GPIO), TAG, "key button");
     ESP_RETURN_ON_ERROR(muse_gpio_button_init(&s_boot, GPIO_NUM_0), TAG, "boot button");
+    esp_pm_sleep_cbs_register_config_t sleep = { .exit_cb = on_light_sleep_end };
+    ESP_ERROR_CHECK_WITHOUT_ABORT(esp_pm_light_sleep_register_cbs(&sleep));   /* without it, some taps are missed */
 
     esp_err_t clock = muse_pcf85063_init(bsp_i2c_get_handle());
     if (clock != ESP_OK) {
@@ -374,6 +380,7 @@ static void panel_sleep(bool sleep)
 }
 
 static volatile bool s_tapped;
+static volatile TaskHandle_t s_tap_waiter;   /* the input task, while a tap wakes the charm */
 
 /* The touch controller's INT, low for a tap with the screen off. Level-triggered, so off until armed again. */
 static void on_tap(void *input_task)
@@ -383,6 +390,22 @@ static void on_tap(void *input_task)
     BaseType_t woken = pdFALSE;
     vTaskNotifyGiveFromISR(input_task, &woken);
     portYIELD_FROM_ISR(woken);
+}
+
+/* The idle task, after each light sleep, in a critical section. INT is often high again before the chip is awake, and then on_tap
+ * never runs. So a wake by a GPIO is a tap too, unless a button was held, whose release wakes the chip. */
+static esp_err_t IRAM_ATTR on_light_sleep_end(int64_t slept_us, void *arg)
+{
+    (void)arg;
+    TaskHandle_t waiter = s_tap_waiter;
+    if (!waiter || slept_us <= 0 || !(esp_sleep_get_wakeup_causes() & BIT(ESP_SLEEP_WAKEUP_GPIO)) ||
+        s_key.pressed || s_boot.pressed) {
+        return ESP_OK;
+    }
+    s_tapped = true;
+    BaseType_t woken = pdFALSE;
+    vTaskNotifyGiveFromISR(waiter, &woken);
+    return ESP_OK;
 }
 
 /*
@@ -400,10 +423,12 @@ static void display_pause(bool pause)
         esp_lcd_panel_io_tx_param(s_tp->io, 0xD1, (uint8_t[]){ tap ? 0x07 : 0x05 }, 1);
         if (tap) {
             s_tapped = false;
-            gpio_isr_handler_add(BSP_LCD_TOUCH_INT, on_tap, xTaskGetCurrentTaskHandle());
+            s_tap_waiter = xTaskGetCurrentTaskHandle();
+            gpio_isr_handler_add(BSP_LCD_TOUCH_INT, on_tap, s_tap_waiter);
             gpio_wakeup_enable(BSP_LCD_TOUCH_INT, GPIO_INTR_LOW_LEVEL);
         }
     } else {
+        s_tap_waiter = NULL;
         gpio_wakeup_disable(BSP_LCD_TOUCH_INT);
         gpio_set_intr_type(BSP_LCD_TOUCH_INT, GPIO_INTR_NEGEDGE);
         gpio_isr_handler_add(BSP_LCD_TOUCH_INT, (gpio_isr_t)s_tp->config.interrupt_callback, s_tp);
@@ -589,7 +614,10 @@ static void wait_buttons(int timeout_ms)
     muse_gpio_buttons_wait((muse_gpio_button_t *const[]){ &s_key, &s_boot }, 2, timeout_ms);
     if (s_tapped) {
         s_tapped = false;
-        muse_input_wake("tap");
+        vTaskDelay(pdMS_TO_TICKS(10));   /* a button's contacts settle */
+        if (gpio_get_level(KEY_GPIO) && gpio_get_level(GPIO_NUM_0)) {   /* else it was a press, for poll_buttons() */
+            muse_input_wake("tap");
+        }
     }
 }
 
