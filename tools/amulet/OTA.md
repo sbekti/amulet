@@ -17,6 +17,23 @@ Both slots share settings, pairing and apps. Only these tools know the name: Sof
 that isn't running. From a development version they replace the stable one. From the stable version they write the other slot: name
 that one afterwards.
 
+## Amulet 1.22.0
+
+**The phone reaches the charm while it sleeps.** Bluetooth now stays on with the screen off. Before, it turned off with Wi-Fi after a minute, which is Battery
+Saver's job.
+
+**Wi-Fi can stay on too.** Turn on **Stay On While Asleep** in Settings > Wi-Fi. By default Wi-Fi still turns off a minute after the screen, because it is the
+largest drain: with the screen off, a 400 mAh battery lasts about 10 hours with Wi-Fi on, 50 with Bluetooth only, and 130 with both off.
+
+- To turn Bluetooth off while the charm sleeps, as before, use the same switch in Settings > Bluetooth. If you changed it before, your choice stays.
+- Battery Saver turns both off 10 seconds after the screen, whatever the switches say.
+- Deep Sleep After is gone from Developer. Deep Sleep Now is still there.
+- A charm whose Screen Timeout was never changed now turns its screen off after 30 seconds, not 2 minutes.
+
+Also: the battery's voltage no longer jumps for a moment, and Muse's captions show ℃ and ℉.
+
+Pairing, settings and installed apps stay.
+
 ## Amulet 1.21.0
 
 **Quick Settings has a flashlight.** It starts white at 50 %. A tap changes the brightness, and the right button goes to red, for eyes that are used to the
