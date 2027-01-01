@@ -436,8 +436,7 @@ static void *no_memory(size_t size, lv_color_format_t format)
     return NULL;
 }
 
-/* The cells are drawn into a picture, which must not outlive what it shows. */
-static void grid_picture(void)
+static void grid_changes(void)
 {
     /* Fewer rows while it's scrolled to the end: it stops at the new end. */
     scroll_down();
@@ -446,7 +445,7 @@ static void grid_picture(void)
     run(300);
     assert(lv_obj_get_scroll_y(apps_grid()) < end && lv_obj_get_scroll_bottom(apps_grid()) == 0);
 
-    /* The apps change under a finger: its highlight goes, and doesn't stay in the picture. Its lift opens nothing. */
+    /* The apps change under a finger: its highlight goes. Its lift opens nothing. */
     s_opened[0] = '\0';
     s_finger = (lv_point_t){ 100, 150 };
     s_down = true;
@@ -460,16 +459,14 @@ static void grid_picture(void)
     run(300);
     assert(!s_opened[0]);
 
-    /* Without memory for one, after a grid that had it: the cells show themselves. */
-    lv_obj_clean(muse_app_view_root());
+    /* Without memory for the picture that it scrolls from. */
     lv_draw_buf_handlers_t *memory = lv_draw_buf_get_handlers();
     lv_draw_buf_malloc_cb_t get = memory->buf_malloc_cb;
     memory->buf_malloc_cb = no_memory;
-    muse_apps_launcher_show(false);
-    run(600);
+    lv_obj_scroll_to_y(apps_grid(), 0, LV_ANIM_OFF);
+    scroll_down();
     memory->buf_malloc_cb = get;
-    lv_obj_t *first = lv_obj_get_child(apps_grid(), 0);
-    assert(lv_obj_check_type(first, &lv_label_class) && lv_obj_get_style_opa_layered(first, 0) == LV_OPA_COVER);
+    assert(lv_obj_get_scroll_y(apps_grid()) > 0);
     lv_obj_clean(muse_app_view_root());
     muse_apps_launcher_show(false);
     run(600);
@@ -752,7 +749,7 @@ static void flow(void)
     lv_obj_clean(muse_app_view_root());
     muse_apps_launcher_show(false);
     assert(lv_obj_get_scroll_y(apps_grid()) == 0);
-    grid_picture();
+    grid_changes();
     update_all();
 
     /* Clawdmeter asks for its computer: the keyboard is up before the app goes. */

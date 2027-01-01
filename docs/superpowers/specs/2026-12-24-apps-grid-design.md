@@ -126,17 +126,16 @@ same family. The apps' icons were 37 stroke drawings of this firmware's own, thi
 ## Speed
 
 The time of a frame goes into memory, not into icons: every pixel is filled, drawn, and copied out through PSRAM. A profile on
-the charm showed what to leave out. With the first three below, the grid scrolls at 35 fps; the list did at 28.
+the charm showed what to leave out. What follows came of it.
 
-- **One picture.** The cells are drawn once, into an image behind them, and then hidden. A scroll copies the image. The cells keep
-  their touch and their names, and a pressed one draws itself over the image.
-- **Nothing behind it.** The image tells LVGL that it covers what is below, which LVGL otherwise paints black first: 7 ms a frame.
+- **Scrolled as a list.** While the grid moves, its rows are kept in a picture that goes straight to the display, without LVGL
+  (`muse_charm_scroll_picture()`, as Settings and the other lists). Only the rows that come into view are drawn. On 1.22.0 that is
+  53 fps, against 38 with an image of the whole grid that LVGL copied. The grid opens 40 ms sooner.
 - **One window for each band.** The display takes a band's pieces one after the other (Write Memory Continue, 3Ch) instead of a new
   window for each. This speeds up every screen: Settings scrolls at 31 fps instead of 28.
-- **Memory for speed.** The image takes 115 KB of PSRAM for each row of apps, while the grid is open. It goes before an app opens.
-  Without that memory, and while an app is being moved, the cells draw themselves and look the same.
-- **Three bands.** The display is drawn 57,600 px at a time. The grid is 416 x 414 px, so it takes three bands, each a row. Its edges are
-  on even columns, as the panel's windows are, so the image covers them whole and nothing is drawn under it.
+- **Memory for speed.** The picture takes 335 KB of PSRAM, only while the grid moves. Without that memory LVGL draws the cells, and
+  they look the same.
+- **Even columns.** The grid is 416 x 414 px. Its edges are on even columns, as the display's windows are.
 - **Fixed positions.** Cells are placed once, by arithmetic. Scrolling causes no layout.
 - **Only the grid redraws.** The top bar lies outside it, and the options screen is built when it is asked for.
 - **A move shows at once.** Flash is written afterwards, and nothing redraws again if the store agrees.
